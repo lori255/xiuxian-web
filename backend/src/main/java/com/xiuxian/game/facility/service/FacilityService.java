@@ -18,6 +18,7 @@ import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ public class FacilityService {
     private final PlayerService playerService;
     private final RankingService rankingService;
     private final FacilityConfigParser configParser;
+    private final RealtimeEventService realtimeEventService;
 
     public FacilityService(
             FacilityTemplateMapper templateMapper,
@@ -46,7 +48,8 @@ public class FacilityService {
             PlayerMapper playerMapper,
             PlayerService playerService,
             RankingService rankingService,
-            FacilityConfigParser configParser
+            FacilityConfigParser configParser,
+            RealtimeEventService realtimeEventService
     ) {
         this.templateMapper = templateMapper;
         this.playerFacilityMapper = playerFacilityMapper;
@@ -56,6 +59,7 @@ public class FacilityService {
         this.playerService = playerService;
         this.rankingService = rankingService;
         this.configParser = configParser;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public FacilityOverviewResponse overview(Long playerId) {
@@ -89,6 +93,7 @@ public class FacilityService {
         createSlots(facility, template);
         rankingService.evictAll();
         PlayerProfileResponse player = playerService.profile(playerId);
+        notifyFacilityState(playerId);
         return new FacilityActionResponse(toResponse(template, facility), player, List.of("已解锁" + template.getName()));
     }
 
@@ -115,7 +120,15 @@ public class FacilityService {
         ensureSlots(facility, template);
         rankingService.evictAll();
         PlayerProfileResponse player = playerService.profile(playerId);
+        notifyFacilityState(playerId);
         return new FacilityActionResponse(toResponse(template, facility), player, List.of(template.getName() + "提升至 " + targetLevel + " 级"));
+    }
+
+    private void notifyFacilityState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.FACILITY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     public int cultivationBonusPercent(Long playerId) {

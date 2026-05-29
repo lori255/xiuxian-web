@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
 import { api, authStore, type PlayerProfile } from './services/api'
+import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
 import { usePlayerStore } from './stores/player'
+import { setRuntimeCodeLabels } from './utils/format'
 
 type ThemeName = 'work' | 'game'
 
@@ -18,6 +20,9 @@ const isLoginRoute = computed(() => route.name === 'login')
 const routedViewUpdatesProfile = computed(() => route.meta.updatesProfile === true)
 let messageTimer: number | undefined
 let longTaskTimer: number | undefined
+let unsubscribeRealtime: (() => void) | undefined
+let playerRefreshInFlight = false
+let codeLabelsInFlight = false
 
 provide('currentPlayer', player)
 
@@ -34,10 +39,28 @@ const logout = () => {
   authStore.clear()
   playerStore.clearPlayer()
   readyLongTaskCount.value = 0
+  setRuntimeCodeLabels({})
+  disconnectRealtime()
 }
 
 const updatePlayer = (nextPlayer: PlayerProfile) => {
   playerStore.setPlayer(nextPlayer)
+  void refreshCodeLabels()
+  connectRealtime()
+  void refreshLongTaskReminder(false)
+}
+
+const refreshCodeLabels = async () => {
+  if (codeLabelsInFlight || !authStore.token) return
+  codeLabelsInFlight = true
+  try {
+    const result = await api.codeLabels()
+    setRuntimeCodeLabels(result.labels)
+  } catch {
+    setRuntimeCodeLabels({})
+  } finally {
+    codeLabelsInFlight = false
+  }
 }
 
 const showGlobalMessage = (message: string) => {
@@ -57,12 +80,7 @@ const refreshLongTaskReminder = async (notify = false) => {
   }
   try {
     const result = await api.longTasks()
-    const count = result.tasks.filter((task) => {
-      if (task.status === 'READY') {
-        return true
-      }
-      return task.status === 'RUNNING' && new Date(task.finishAt).getTime() <= Date.now()
-    }).length
+    const count = result.tasks.filter((task) => task.status === 'READY').length
     if (notify && readyLongTaskCount.value === 0 && count > 0) {
       showGlobalMessage(`有 ${count} 个派遣任务可领取`)
     }
@@ -72,11 +90,24 @@ const refreshLongTaskReminder = async (notify = false) => {
   }
 }
 
+const refreshPlayerState = async () => {
+  if (playerRefreshInFlight || !authStore.token || isLoginRoute.value) return
+  playerRefreshInFlight = true
+  try {
+    await playerStore.refreshPlayer(true)
+  } catch {
+    // Auth expiry is handled by the API layer.
+  } finally {
+    playerRefreshInFlight = false
+  }
+}
+
 const handleAuthExpired = async (event: Event) => {
   const message = (event as CustomEvent<{ message?: string }>).detail?.message || '登录已失效'
   authStore.clear()
   playerStore.clearPlayer()
   readyLongTaskCount.value = 0
+  setRuntimeCodeLabels({})
   showGlobalMessage(message)
   if (route.name !== 'login') {
     await router.push({ name: 'login', query: { redirect: route.fullPath } })
@@ -94,6 +125,47 @@ const handleLongTaskChanged = () => {
   refreshLongTaskReminder(false)
 }
 
+const localEventName = (event: RealtimeEvent) => {
+  const names: Record<string, string> = {
+    PLAYER_UPDATED: 'xiuxian:player-updated',
+    INVENTORY_UPDATED: 'xiuxian:inventory-updated',
+    LONG_TASK_UPDATED: 'xiuxian:long-task-changed',
+    GOALS_UPDATED: 'xiuxian:goals-updated',
+    ACHIEVEMENTS_UPDATED: 'xiuxian:achievements-updated',
+    SECT_UPDATED: 'xiuxian:sect-updated',
+    EXPLORE_UPDATED: 'xiuxian:explore-updated',
+    FACILITY_UPDATED: 'xiuxian:facility-updated',
+    MARKET_UPDATED: 'xiuxian:market-updated',
+    RANKING_UPDATED: 'xiuxian:ranking-updated'
+  }
+  return names[event.type] || ''
+}
+
+const handleRealtimeEvent = async (event: RealtimeEvent) => {
+  if (event.type === 'PLAYER_UPDATED') {
+    await refreshPlayerState()
+  }
+  const name = localEventName(event)
+  if (name) {
+    window.dispatchEvent(new CustomEvent(name, { detail: event }))
+  }
+  if (event.type === 'LONG_TASK_UPDATED') {
+    void refreshLongTaskReminder(true)
+  }
+}
+
+const connectRealtime = () => {
+  if (unsubscribeRealtime || !authStore.token) return
+  unsubscribeRealtime = subscribeRealtime(handleRealtimeEvent)
+}
+
+const disconnectRealtime = () => {
+  if (unsubscribeRealtime) {
+    unsubscribeRealtime()
+    unsubscribeRealtime = undefined
+  }
+}
+
 const handleShortcut = (event: KeyboardEvent) => {
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'g') {
     event.preventDefault()
@@ -108,10 +180,13 @@ onMounted(() => {
   window.addEventListener('xiuxian:api-error', handleApiError)
   window.addEventListener('xiuxian:long-task-changed', handleLongTaskChanged)
   if (authStore.token) {
+    connectRealtime()
+    refreshCodeLabels()
     playerStore.refreshPlayer().catch(() => {
       authStore.clear()
       playerStore.clearPlayer()
       readyLongTaskCount.value = 0
+      disconnectRealtime()
     })
     refreshLongTaskReminder(false)
   }
@@ -131,6 +206,7 @@ onBeforeUnmount(() => {
   if (longTaskTimer) {
     window.clearInterval(longTaskTimer)
   }
+  disconnectRealtime()
 })
 </script>
 

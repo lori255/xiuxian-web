@@ -17,6 +17,7 @@ import com.xiuxian.game.longtask.mapper.PlayerLongTaskMapper;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,6 +37,7 @@ public class LongTaskService {
     private final RewardService rewardService;
     private final LongTaskCostParser costParser;
     private final FacilityService facilityService;
+    private final RealtimeEventService realtimeEventService;
 
     public LongTaskService(
             PlayerService playerService,
@@ -44,7 +46,8 @@ public class LongTaskService {
             PlayerLongTaskMapper playerLongTaskMapper,
             RewardService rewardService,
             LongTaskCostParser costParser,
-            FacilityService facilityService
+            FacilityService facilityService,
+            RealtimeEventService realtimeEventService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -53,6 +56,7 @@ public class LongTaskService {
         this.rewardService = rewardService;
         this.costParser = costParser;
         this.facilityService = facilityService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public LongTaskListResponse list(Long playerId) {
@@ -116,6 +120,8 @@ public class LongTaskService {
 
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
         PlayerLongTaskResponse taskResponse = toTaskResponse(task, template, now);
+        notifyPlayerState(playerId);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
         return new LongTaskActionResponse(taskResponse, null, player, List.of("已开始" + template.getName()));
     }
 
@@ -141,6 +147,8 @@ public class LongTaskService {
         List<String> messages = reward.messages().isEmpty()
                 ? List.of("领取完成")
                 : reward.messages();
+        notifyPlayerState(playerId);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
         return new LongTaskActionResponse(toTaskResponse(claimedTask, template, now), reward, player, messages);
     }
 
@@ -162,7 +170,15 @@ public class LongTaskService {
         }
         PlayerLongTask canceledTask = requireTask(playerId, taskId);
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
+        notifyPlayerState(playerId);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
         return new LongTaskActionResponse(toTaskResponse(canceledTask, template, now), null, player, List.of("已取消" + template.getName()));
+    }
+
+    private void notifyPlayerState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
     }
 
     private List<LongTaskTemplate> enabledTemplates() {
@@ -225,7 +241,7 @@ public class LongTaskService {
                 ? Math.max(0, Duration.between(now, task.getFinishAt()).toSeconds())
                 : 0;
         return new PlayerLongTaskResponse(
-                task.getId(),
+                String.valueOf(task.getId()),
                 task.getTemplateCode(),
                 template == null ? task.getTemplateCode() : template.getName(),
                 template == null ? "UNKNOWN" : template.getTaskType(),

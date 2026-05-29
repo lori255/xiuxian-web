@@ -1,7 +1,7 @@
 package com.xiuxian.game.market.dto;
 
 public record MarketListingResponse(
-        Long id,
+        String id,
         Long sellerPlayerId,
         String sellerName,
         Long buyerPlayerId,

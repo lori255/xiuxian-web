@@ -3,7 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { CheckCircle2, Clock3, Play, RefreshCcw, XCircle } from '@lucide/vue'
 import { api, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatItemCode, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
+import { formatRewardJson, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
+import Modal from '../components/Modal.vue'
 
 const emit = defineEmits<{
   'profile-updated': [player: PlayerProfile]
@@ -15,8 +16,11 @@ const messages = ref<string[]>([])
 const loading = ref(false)
 const actingCode = ref('')
 const tick = ref(Date.now())
+const lastLoadedAt = ref(Date.now())
 const error = ref('')
+const pendingCancelTask = ref<PlayerLongTask | null>(null)
 let timer: number | undefined
+let readyRefreshInFlight = false
 
 const activeTasks = computed(() => data.value.tasks.filter((task) => task.status === 'RUNNING' || task.status === 'READY'))
 const historyTasks = computed(() => data.value.tasks.filter((task) => task.status !== 'RUNNING' && task.status !== 'READY').slice(0, 12))
@@ -32,16 +36,7 @@ const costText = (json: string) => {
 }
 
 const rewardText = (json: string) => {
-  const reward = readJson(json)
-  const parts: string[] = []
-  if (Number(reward.exp || 0) > 0) parts.push(`${reward.exp} 修为`)
-  if (Number(reward.spiritStone || 0) > 0) parts.push(`${reward.spiritStone} 灵石`)
-  if (Array.isArray(reward.items)) {
-    reward.items.forEach((item: { code?: string; quantity?: number }) => {
-      parts.push(`${formatItemCode(item.code)} x${item.quantity || 1}`)
-    })
-  }
-  return parts.length > 0 ? parts.join(' / ') : '无固定收益'
+  return formatRewardJson(json, '无固定收益')
 }
 
 const formatDuration = (minutes: number) => {
@@ -52,11 +47,18 @@ const formatDuration = (minutes: number) => {
   return `${minutes}分钟`
 }
 
-const formatRemaining = (task: PlayerLongTask) => {
+const remainingSeconds = (task: PlayerLongTask) => {
   tick.value
+  if (task.status === 'READY') return 0
+  if (task.status !== 'RUNNING') return Math.max(0, task.remainingSeconds || 0)
+  const elapsed = Math.floor((Date.now() - lastLoadedAt.value) / 1000)
+  return Math.max(0, (task.remainingSeconds || 0) - elapsed)
+}
+
+const formatRemaining = (task: PlayerLongTask) => {
   if (isTaskReady(task)) return '可领取'
-  const seconds = Math.max(0, Math.floor((new Date(task.finishAt).getTime() - Date.now()) / 1000))
-  if (seconds <= 0) return '可领取'
+  const seconds = remainingSeconds(task)
+  if (task.status === 'RUNNING' && seconds <= 0) return '确认中'
   const hours = Math.floor(seconds / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
   const rest = seconds % 60
@@ -66,8 +68,11 @@ const formatRemaining = (task: PlayerLongTask) => {
 }
 
 const isTaskReady = (task: PlayerLongTask) => {
-  tick.value
-  return task.status === 'READY' || (task.status === 'RUNNING' && new Date(task.finishAt).getTime() <= Date.now())
+  return task.status === 'READY'
+}
+
+const isWaitingForReady = (task: PlayerLongTask) => {
+  return task.status === 'RUNNING' && remainingSeconds(task) <= 0
 }
 
 const statusLabel = (status: string) => formatStatus(status)
@@ -78,6 +83,7 @@ const load = async () => {
   error.value = ''
   try {
     data.value = await api.longTasks()
+    lastLoadedAt.value = Date.now()
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
   } finally {
@@ -90,7 +96,25 @@ const refreshAfterAction = async (player: PlayerProfile, actionMessages: string[
   emit('profile-updated', player)
   messages.value.unshift(...actionMessages)
   data.value = await api.longTasks()
+  lastLoadedAt.value = Date.now()
   window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
+}
+
+const refreshReadyTasks = async () => {
+  if (readyRefreshInFlight || loading.value) return
+  const shouldRefresh = data.value.tasks.some((task) => task.status === 'RUNNING' && remainingSeconds(task) <= 0)
+  if (!shouldRefresh) return
+  readyRefreshInFlight = true
+  try {
+    await load()
+    window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
+  } finally {
+    readyRefreshInFlight = false
+  }
+}
+
+const handleLongTasksUpdated = () => {
+  void load()
 }
 
 const startTask = async (template: LongTaskTemplate) => {
@@ -122,6 +146,7 @@ const cancelTask = async (task: PlayerLongTask) => {
   try {
     const result = await api.cancelLongTask(task.id)
     await refreshAfterAction(result.player, result.messages)
+    pendingCancelTask.value = null
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '取消失败')
   } finally {
@@ -131,10 +156,15 @@ const cancelTask = async (task: PlayerLongTask) => {
 
 onMounted(() => {
   load()
-  timer = window.setInterval(() => { tick.value = Date.now() }, 1000)
+  window.addEventListener('xiuxian:long-task-changed', handleLongTasksUpdated)
+  timer = window.setInterval(() => {
+    tick.value = Date.now()
+    void refreshReadyTasks()
+  }, 1000)
 })
 
 onUnmounted(() => {
+  window.removeEventListener('xiuxian:long-task-changed', handleLongTasksUpdated)
   if (timer) window.clearInterval(timer)
 })
 </script>
@@ -157,8 +187,9 @@ onUnmounted(() => {
               <span class="text-label" style="font-size: 12px; color: var(--color-warning);">{{ formatRemaining(task) }}</span>
             </div>
             <div class="flex-row gap-2">
-              <button v-if="isTaskReady(task)" class="btn btn-small btn-success" :disabled="Boolean(actingCode)" @click="claimTask(task)">领取</button>
-              <button v-else class="btn btn-small btn-ghost" :disabled="Boolean(actingCode)" @click="cancelTask(task)">撤回</button>
+              <button v-if="isTaskReady(task)" class="btn btn-small btn-primary" :disabled="Boolean(actingCode)" @click="claimTask(task)">领取</button>
+              <button v-else-if="isWaitingForReady(task)" class="btn btn-small btn-ghost" disabled>确认中</button>
+              <button v-else class="btn btn-small btn-danger" :disabled="Boolean(actingCode)" @click="pendingCancelTask = task">撤回</button>
             </div>
           </div>
           <div v-if="activeTasks.length === 0" class="text-label" style="font-size: 12px;">暂无进行中的派遣。</div>
@@ -214,7 +245,22 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
-      </main>
+	      </main>
+	    </div>
+	  </div>
+
+  <Modal v-if="pendingCancelTask" :show="true" @update:show="pendingCancelTask = null" title="确认撤回派遣" tag="危险操作">
+    <div class="text-flow">
+      <span class="text-label">撤回后该派遣会取消，当前进度不会领取奖励。</span>
+      <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+        <span class="text-label">派遣目标</span>
+        <span class="text-value">{{ pendingCancelTask.name }}</span>
+        <span class="text-label">剩余 {{ formatRemaining(pendingCancelTask) }}</span>
+      </div>
     </div>
-  </div>
+    <template #footer>
+      <button class="btn btn-ghost" :disabled="Boolean(actingCode)" @click="pendingCancelTask = null">取消</button>
+      <button class="btn btn-danger" :disabled="Boolean(actingCode)" @click="cancelTask(pendingCancelTask)">{{ actingCode ? '处理中' : '确认撤回' }}</button>
+    </template>
+  </Modal>
 </template>

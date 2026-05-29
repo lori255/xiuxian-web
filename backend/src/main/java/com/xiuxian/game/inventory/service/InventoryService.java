@@ -18,6 +18,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
+import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
@@ -31,6 +32,7 @@ import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -54,7 +56,9 @@ public class InventoryService {
     private final ItemEffectParser itemEffectParser;
     private final EquipmentEffectParser equipmentEffectParser;
     private final GoalService goalService;
+    private final DisplayNameService displayNameService;
     private final RankingService rankingService;
+    private final RealtimeEventService realtimeEventService;
 
     public InventoryService(
             PlayerService playerService,
@@ -69,7 +73,9 @@ public class InventoryService {
             ItemEffectParser itemEffectParser,
             EquipmentEffectParser equipmentEffectParser,
             @Lazy GoalService goalService,
-            RankingService rankingService
+            DisplayNameService displayNameService,
+            RankingService rankingService,
+            RealtimeEventService realtimeEventService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -83,7 +89,9 @@ public class InventoryService {
         this.itemEffectParser = itemEffectParser;
         this.equipmentEffectParser = equipmentEffectParser;
         this.goalService = goalService;
+        this.displayNameService = displayNameService;
         this.rankingService = rankingService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public List<InventoryItemResponse> list(Long playerId) {
@@ -132,6 +140,7 @@ public class InventoryService {
         logItemUse(playerId, template, useQuantity, messages);
         goalService.recordAction(playerId, "USE_PILL", useQuantity, "{\"itemCode\":\"" + template.getCode() + "\"}");
         rankingService.evictAll();
+        notifyPlayerState(playerId);
 
         return new UseItemResponse(playerService.toProfile(playerService.requirePlayer(playerId)), list(playerId), messages);
     }
@@ -145,7 +154,7 @@ public class InventoryService {
                         .orderByDesc(RewardRecord::getCreatedAt)
         );
         return page.getRecords().stream()
-                .map(record -> new RewardRecordResponse(record.getId(), record.getSourceType(), record.getSourceId(), record.getRewardJson(), record.getCreatedAt()))
+                .map(this::toRewardRecordResponse)
                 .toList();
     }
 
@@ -158,8 +167,20 @@ public class InventoryService {
                         .orderByDesc(RewardRecord::getCreatedAt)
         );
         return page.getRecords().stream()
-                .map(record -> new RewardRecordResponse(record.getId(), record.getSourceType(), record.getSourceId(), record.getRewardJson(), record.getCreatedAt()))
+                .map(this::toRewardRecordResponse)
                 .toList();
+    }
+
+    private RewardRecordResponse toRewardRecordResponse(RewardRecord record) {
+        return new RewardRecordResponse(
+                record.getId(),
+                record.getSourceType(),
+                displayNameService.sourceTypeLabel(record.getSourceType()),
+                record.getSourceId(),
+                displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
+                record.getRewardJson(),
+                record.getCreatedAt()
+        );
     }
 
     @Transactional
@@ -212,6 +233,7 @@ public class InventoryService {
         playerEquipmentMapper.insert(equipment);
         goalService.recordAction(playerId, "EQUIP_ITEM", 1, "{\"itemCode\":\"" + template.getCode() + "\"}");
         rankingService.evict("power");
+        notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
@@ -248,6 +270,7 @@ public class InventoryService {
         goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1, "{\"equipmentId\":\"" + equipmentId + "\"}");
         rankingService.evict("power");
         rankingService.evict("wealth");
+        notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
@@ -278,6 +301,7 @@ public class InventoryService {
         }
         rankingService.evict("power");
         rankingService.evict("wealth");
+        notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
@@ -298,6 +322,7 @@ public class InventoryService {
         var stats = playerService.effectiveStats(refreshed);
         playerMapper.capVitals(playerId, stats.maxHp(), stats.maxMp());
         rankingService.evict("power");
+        notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
@@ -334,6 +359,7 @@ public class InventoryService {
         if (equippedCount == 0) {
             throw new BusinessException("没有可替换的更强装备");
         }
+        notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
@@ -365,7 +391,15 @@ public class InventoryService {
         }
         PlayerProfileResponse profile = playerService.toProfile(playerService.requirePlayer(playerId));
         rankingService.evict("wealth");
+        notifyPlayerState(playerId);
         return new SellItemResponse(profile, list(playerId), price, List.of("出售 " + template.getName() + " x" + sellQuantity + "，获得灵石 " + price));
+    }
+
+    private void notifyPlayerState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     public boolean hasUsablePill(Long playerId) {

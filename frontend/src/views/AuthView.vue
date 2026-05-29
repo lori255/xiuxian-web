@@ -97,7 +97,7 @@ const submit = async () => {
   justify-content: center;
   min-height: 100vh;
   width: 100vw;
-  background: radial-gradient(circle at center, var(--color-surface-muted) 0%, var(--color-background) 100%);
+  background: radial-gradient(circle at center, var(--color-surface-muted) 0%, var(--color-bg) 100%);
 }
 
 .auth-card {
@@ -149,7 +149,7 @@ const submit = async () => {
 
 .auth-input {
   padding: 12px 16px;
-  background: var(--color-background);
+  background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: 8px;
   color: var(--color-text);

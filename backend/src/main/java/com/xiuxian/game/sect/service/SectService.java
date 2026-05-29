@@ -1,6 +1,7 @@
 package com.xiuxian.game.sect.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -14,6 +15,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.dto.CreateSectRequest;
 import com.xiuxian.game.sect.dto.SectMemberResponse;
 import com.xiuxian.game.sect.dto.SectOverviewResponse;
@@ -22,17 +24,29 @@ import com.xiuxian.game.sect.dto.SectShopBuyResponse;
 import com.xiuxian.game.sect.dto.SectShopItemResponse;
 import com.xiuxian.game.sect.dto.SectTaskCompleteResponse;
 import com.xiuxian.game.sect.dto.SectTaskResponse;
+import com.xiuxian.game.sect.entity.PlayerSectTask;
 import com.xiuxian.game.sect.entity.Sect;
 import com.xiuxian.game.sect.entity.SectMember;
+import com.xiuxian.game.sect.entity.PlayerSectShopPurchase;
 import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.entity.SectTaskTemplate;
+import com.xiuxian.game.sect.mapper.PlayerSectShopPurchaseMapper;
+import com.xiuxian.game.sect.mapper.PlayerSectTaskMapper;
 import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.time.temporal.TemporalAdjusters;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +56,8 @@ public class SectService {
     private final SectMapper sectMapper;
     private final SectMemberMapper sectMemberMapper;
     private final SectTaskTemplateMapper taskTemplateMapper;
+    private final PlayerSectTaskMapper playerSectTaskMapper;
+    private final PlayerSectShopPurchaseMapper playerSectShopPurchaseMapper;
     private final SectShopItemMapper shopItemMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerMapper playerMapper;
@@ -50,11 +66,14 @@ public class SectService {
     private final GoalService goalService;
     private final RankingService rankingService;
     private final ObjectMapper objectMapper;
+    private final RealtimeEventService realtimeEventService;
 
     public SectService(
             SectMapper sectMapper,
             SectMemberMapper sectMemberMapper,
             SectTaskTemplateMapper taskTemplateMapper,
+            PlayerSectTaskMapper playerSectTaskMapper,
+            PlayerSectShopPurchaseMapper playerSectShopPurchaseMapper,
             SectShopItemMapper shopItemMapper,
             ItemTemplateMapper itemTemplateMapper,
             PlayerMapper playerMapper,
@@ -62,11 +81,14 @@ public class SectService {
             RewardService rewardService,
             @Lazy GoalService goalService,
             RankingService rankingService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RealtimeEventService realtimeEventService
     ) {
         this.sectMapper = sectMapper;
         this.sectMemberMapper = sectMemberMapper;
         this.taskTemplateMapper = taskTemplateMapper;
+        this.playerSectTaskMapper = playerSectTaskMapper;
+        this.playerSectShopPurchaseMapper = playerSectShopPurchaseMapper;
         this.shopItemMapper = shopItemMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerMapper = playerMapper;
@@ -75,6 +97,7 @@ public class SectService {
         this.goalService = goalService;
         this.rankingService = rankingService;
         this.objectMapper = objectMapper;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public List<SectResponse> list(Long playerId) {
@@ -120,6 +143,8 @@ public class SectService {
         member.setContribution(0L);
         member.setJoinedAt(LocalDateTime.now());
         sectMemberMapper.insert(member);
+        notifySectState(playerId);
+        realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "created");
         return overview(sect, member);
     }
 
@@ -138,6 +163,8 @@ public class SectService {
         member.setContribution(0L);
         member.setJoinedAt(LocalDateTime.now());
         sectMemberMapper.insert(member);
+        notifySectState(playerId);
+        realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "joined");
         return overview(sect, member);
     }
 
@@ -151,16 +178,19 @@ public class SectService {
             }
         }
         sectMemberMapper.deleteById(member.getId());
+        notifySectState(playerId);
+        realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "left");
         return new SectOverviewResponse(null, null, List.of());
     }
 
     public List<SectTaskResponse> tasks(Long playerId) {
         requireMember(playerId);
-        return taskTemplateMapper.selectList(new LambdaQueryWrapper<SectTaskTemplate>()
+        List<SectTaskTemplate> templates = taskTemplateMapper.selectList(new LambdaQueryWrapper<SectTaskTemplate>()
                         .eq(SectTaskTemplate::getEnabled, 1)
-                        .orderByAsc(SectTaskTemplate::getId))
-                .stream()
-                .map(this::toTaskResponse)
+                        .orderByAsc(SectTaskTemplate::getId));
+        Set<String> completedCodes = completedTaskCodes(playerId, LocalDate.now());
+        return templates.stream()
+                .map(task -> toTaskResponse(task, completedCodes.contains(task.getCode())))
                 .toList();
     }
 
@@ -174,6 +204,7 @@ public class SectService {
         if (task == null) {
             throw new BusinessException("宗门任务不存在");
         }
+        markTaskCompleted(playerId, member.getSectId(), task.getCode());
         spendTaskCost(playerId, task.getCostJson());
         RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "SECT_TASK", task.getCode());
         int contribution = Math.max(0, task.getContribution() == null ? 0 : task.getContribution());
@@ -185,18 +216,21 @@ public class SectService {
         }
         SectMember refreshed = sectMemberMapper.selectById(member.getId());
         Sect sect = requireSect(member.getSectId());
-        return new SectTaskCompleteResponse(toTaskResponse(task), reward, toMemberResponse(refreshed), toSectResponse(sect, true));
+        notifySectState(playerId);
+        realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "task");
+        return new SectTaskCompleteResponse(toTaskResponse(task, true), reward, toMemberResponse(refreshed), toSectResponse(sect, true));
     }
 
     public List<SectShopItemResponse> shop(Long playerId) {
         SectMember member = requireMember(playerId);
         Sect sect = requireSect(member.getSectId());
+        Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
         return shopItemMapper.selectList(new LambdaQueryWrapper<SectShopItem>()
                         .eq(SectShopItem::getEnabled, 1)
                         .orderByAsc(SectShopItem::getSectLevelRequired)
                         .orderByAsc(SectShopItem::getCostContribution))
                 .stream()
-                .map(item -> toShopItemResponse(item, sect, member))
+                .map(item -> toShopItemResponse(item, sect, member, purchasedQuantity(purchaseMap, item.getId())))
                 .toList();
     }
 
@@ -211,6 +245,7 @@ public class SectService {
         if (sect.getLevel() < item.getSectLevelRequired()) {
             throw new BusinessException("宗门等级不足");
         }
+        claimWeeklyShopQuota(playerId, member.getSectId(), item);
         int spent = sectMemberMapper.spendContribution(member.getId(), item.getCostContribution());
         if (spent != 1) {
             throw new BusinessException("宗门贡献不足");
@@ -219,12 +254,22 @@ public class SectService {
         ItemTemplate template = requireItem(item.getItemTemplateId());
         rewardService.addItem(playerId, template, 1);
         SectMember refreshed = sectMemberMapper.selectById(member.getId());
+        notifySectState(playerId);
+        Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
         return new SectShopBuyResponse(
-                toShopItemResponse(item, sect, refreshed),
+                toShopItemResponse(item, sect, refreshed, purchasedQuantity(purchaseMap, item.getId())),
                 toMemberResponse(refreshed),
                 toSectResponse(sect, true),
                 List.of("兑换 " + template.getName() + " x1，消耗贡献 " + item.getCostContribution())
         );
+    }
+
+    private void notifySectState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     private SectOverviewResponse overview(Sect sect, SectMember member) {
@@ -254,13 +299,43 @@ public class SectService {
         );
     }
 
-    private SectTaskResponse toTaskResponse(SectTaskTemplate task) {
-        return new SectTaskResponse(task.getCode(), task.getName(), task.getTaskType(), task.getCostJson(), task.getRewardJson(), task.getContribution());
+    private SectTaskResponse toTaskResponse(SectTaskTemplate task, boolean completedToday) {
+        return new SectTaskResponse(task.getCode(), task.getName(), task.getTaskType(), task.getCostJson(), task.getRewardJson(), task.getContribution(), completedToday);
     }
 
-    private SectShopItemResponse toShopItemResponse(SectShopItem item, Sect sect, SectMember member) {
+    private Set<String> completedTaskCodes(Long playerId, LocalDate today) {
+        List<PlayerSectTask> completed = playerSectTaskMapper.selectList(new LambdaQueryWrapper<PlayerSectTask>()
+                .eq(PlayerSectTask::getPlayerId, playerId)
+                .eq(PlayerSectTask::getTaskDate, today));
+        if (CollectionUtils.isEmpty(completed)) {
+            return Set.of();
+        }
+        return completed.stream().map(PlayerSectTask::getTaskCode).collect(Collectors.toSet());
+    }
+
+    private void markTaskCompleted(Long playerId, Long sectId, String taskCode) {
+        PlayerSectTask record = new PlayerSectTask();
+        record.setId(IdWorker.getId());
+        record.setPlayerId(playerId);
+        record.setSectId(sectId);
+        record.setTaskCode(taskCode);
+        record.setTaskDate(LocalDate.now());
+        record.setCompletedAt(LocalDateTime.now());
+        try {
+            playerSectTaskMapper.insert(record);
+        } catch (DuplicateKeyException exception) {
+            throw new BusinessException("今日已完成该宗门任务");
+        }
+    }
+
+    private SectShopItemResponse toShopItemResponse(SectShopItem item, Sect sect, SectMember member, int purchasedThisWeek) {
         ItemTemplate template = requireItem(item.getItemTemplateId());
-        boolean available = sect.getLevel() >= item.getSectLevelRequired() && member.getContribution() >= item.getCostContribution();
+        int weeklyLimit = normalizedWeeklyLimit(item);
+        Integer remainingThisWeek = weeklyLimit <= 0 ? null : Math.max(0, weeklyLimit - purchasedThisWeek);
+        boolean withinWeeklyLimit = remainingThisWeek == null || remainingThisWeek > 0;
+        boolean available = withinWeeklyLimit
+                && sect.getLevel() >= item.getSectLevelRequired()
+                && member.getContribution() >= item.getCostContribution();
         return new SectShopItemResponse(
                 item.getId(),
                 template.getId(),
@@ -270,8 +345,79 @@ public class SectService {
                 template.getRealmRequired(),
                 item.getCostContribution(),
                 item.getWeeklyLimit(),
+                Math.max(0, purchasedThisWeek),
+                remainingThisWeek,
                 available
         );
+    }
+
+    private void claimWeeklyShopQuota(Long playerId, Long sectId, SectShopItem item) {
+        int weeklyLimit = normalizedWeeklyLimit(item);
+        if (weeklyLimit <= 0) {
+            return;
+        }
+        LocalDate weekStart = currentWeekStart();
+        int updated = playerSectShopPurchaseMapper.incrementExistingWithinWeeklyLimit(
+                playerId,
+                item.getId(),
+                weekStart,
+                1,
+                weeklyLimit
+        );
+        if (updated == 1) {
+            return;
+        }
+
+        PlayerSectShopPurchase record = new PlayerSectShopPurchase();
+        record.setId(IdWorker.getId());
+        record.setPlayerId(playerId);
+        record.setSectId(sectId);
+        record.setShopItemId(item.getId());
+        record.setWeekStart(weekStart);
+        record.setQuantity(1);
+        try {
+            int inserted = playerSectShopPurchaseMapper.insert(record);
+            if (inserted == 1) {
+                return;
+            }
+        } catch (DuplicateKeyException exception) {
+            int retried = playerSectShopPurchaseMapper.incrementExistingWithinWeeklyLimit(
+                    playerId,
+                    item.getId(),
+                    weekStart,
+                    1,
+                    weeklyLimit
+            );
+            if (retried == 1) {
+                return;
+            }
+        }
+        if (updated < 1) {
+            throw new BusinessException("本周兑换次数已用完");
+        }
+    }
+
+    private Map<Long, PlayerSectShopPurchase> shopPurchaseMap(Long playerId, LocalDate weekStart) {
+        List<PlayerSectShopPurchase> purchases = playerSectShopPurchaseMapper.selectList(new LambdaQueryWrapper<PlayerSectShopPurchase>()
+                .eq(PlayerSectShopPurchase::getPlayerId, playerId)
+                .eq(PlayerSectShopPurchase::getWeekStart, weekStart));
+        if (CollectionUtils.isEmpty(purchases)) {
+            return Map.of();
+        }
+        return purchases.stream().collect(Collectors.toMap(PlayerSectShopPurchase::getShopItemId, Function.identity(), (left, right) -> left));
+    }
+
+    private int purchasedQuantity(Map<Long, PlayerSectShopPurchase> purchaseMap, Long shopItemId) {
+        PlayerSectShopPurchase purchase = purchaseMap.get(shopItemId);
+        return purchase == null || purchase.getQuantity() == null ? 0 : Math.max(0, purchase.getQuantity());
+    }
+
+    private int normalizedWeeklyLimit(SectShopItem item) {
+        return Math.max(0, item.getWeeklyLimit() == null ? 0 : item.getWeeklyLimit());
+    }
+
+    private LocalDate currentWeekStart() {
+        return LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
     private void spendTaskCost(Long playerId, String costJson) {

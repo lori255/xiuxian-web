@@ -26,6 +26,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.mapper.MapRegionMapper;
@@ -60,6 +61,7 @@ public class ExplorationService {
     private final WorldService worldService;
     private final ExploreChoiceParser choiceParser;
     private final ObjectMapper objectMapper;
+    private final RealtimeEventService realtimeEventService;
 
     public ExplorationService(
             ExplorationEventTemplateMapper eventTemplateMapper,
@@ -73,7 +75,8 @@ public class ExplorationService {
             RankingService rankingService,
             WorldService worldService,
             ExploreChoiceParser choiceParser,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RealtimeEventService realtimeEventService
     ) {
         this.eventTemplateMapper = eventTemplateMapper;
         this.sessionMapper = sessionMapper;
@@ -87,6 +90,7 @@ public class ExplorationService {
         this.worldService = worldService;
         this.choiceParser = choiceParser;
         this.objectMapper = objectMapper;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public ExploreStatusResponse status(Long playerId) {
@@ -144,6 +148,7 @@ public class ExplorationService {
         if (updated != 1) {
             throw new BusinessException("探索情报保存失败");
         }
+        notifyExploreState(playerId);
         PlayerExplorationState refreshed = ensureTodayState(playerId);
         return new ExploreIntelResponse(
                 targetRegionId,
@@ -186,6 +191,7 @@ public class ExplorationService {
         session.setExpiresAt(LocalDateTime.now().plusMinutes(10));
         sessionMapper.insert(session);
         consumeExploreAttempt(state);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         return toResponse(session.getId(), event, state);
     }
 
@@ -288,7 +294,16 @@ public class ExplorationService {
         goalService.recordAction(playerId, "EXPLORE", 1, explorationActionDetail(event, choice, choiceCode, success));
         rankingService.evict("explore");
         recordExploreChronicle(player, event, label, success, risk, reward);
+        notifyExploreState(playerId);
         return new ExploreResolveResponse(event.getName(), label, success, narrative, messages, reward, playerService.profile(playerId));
+    }
+
+    private void notifyExploreState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     private String explorationActionDetail(ExplorationEventTemplate event, ExploreChoiceSpec choice, String choiceCode, boolean success) {

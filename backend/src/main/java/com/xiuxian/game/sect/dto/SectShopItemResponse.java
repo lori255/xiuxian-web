@@ -9,6 +9,8 @@ public record SectShopItemResponse(
         String realmRequired,
         Long costContribution,
         Integer weeklyLimit,
+        Integer purchasedThisWeek,
+        Integer remainingThisWeek,
         boolean available
 ) {
 }

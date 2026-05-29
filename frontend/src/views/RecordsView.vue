@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Activity, Gift, History, PackageCheck, ScrollText, Swords } from '@lucide/vue'
 import { api, type BattleHistory, type ExplorationHistory, type RewardRecord, type TimelineRecord } from '../services/api'
-import { formatBattleType, formatItemCode, formatRewardLines, formatSourceType, formatStatus } from '../utils/format'
+import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
 import Tabs from '../components/Tabs.vue'
 import ListItem from '../components/ListItem.vue'
 
@@ -47,6 +47,24 @@ const formatTime = (value: string | null) => {
   return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
+const recordSummary = (record: TimelineRecord) => {
+  if (record.type === 'REWARD') {
+    const [sourceType, sourceId] = record.summary.split(' · ')
+    const parts = [sourceType || formatSourceType(sourceType)]
+    if (sourceId && sourceId !== 'null') parts.push(formatDetailValue('sourceId', sourceId))
+    return parts.join(' · ')
+  }
+  if (record.type === 'EXPLORE') {
+    const [status, choice] = record.summary.split(' · ')
+    return choice ? `${formatStatus(status)} · ${formatDetailValue('choice', choice)}` : formatStatus(status)
+  }
+  if (record.type === 'ACTION') {
+    const match = record.summary.match(/^([A-Z0-9_]+)\s+x(\d+)$/)
+    return match ? `${formatTaskType(match[1])} x${match[2]}` : record.summary
+  }
+  return record.summary
+}
+
 const jsonLines = (json: string | null, limit = 6) => {
   if (!json) return []
   try {
@@ -59,6 +77,11 @@ const jsonLines = (json: string | null, limit = 6) => {
     if (detail.exp) lines.push(`修为 +${detail.exp}`)
     if (detail.spiritStone) lines.push(`灵石 +${detail.spiritStone}`)
     if (Array.isArray(detail.items) && detail.items.length > 0) lines.push(`物品 ${detail.items.map((item: { code?: string; quantity?: number }) => `${formatItemCode(item.code)} x${item.quantity || 1}`).join('、')}`)
+    Object.entries(detail)
+      .filter(([key]) => !['narrative', 'messages', 'success', 'exp', 'spiritStone', 'items'].includes(key))
+      .forEach(([key, value]) => {
+        if (typeof value !== 'object') lines.push(`${formatDetailKey(key)}：${formatDetailValue(key, value)}`)
+      })
     return lines.length > 0 ? lines.slice(0, limit) : ['明细已记录']
   } catch { return ['明细待辨'] }
 }
@@ -127,7 +150,7 @@ onMounted(load)
                     <span class="text-value">{{ record.title }} <span class="tag" style="margin-left: 8px;">{{ typeLabel(record.type) }}</span></span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(record.createdAt) }}</span>
                   </div>
-                  <span class="text-label">{{ record.summary }}</span>
+                  <span class="text-label">{{ recordSummary(record) }}</span>
 
                   <div v-if="jsonLines(record.detailJson).length" class="flex-row flex-wrap gap-2" style="margin-top: 8px;">
                     <span v-for="line in jsonLines(record.detailJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">
@@ -179,7 +202,7 @@ onMounted(load)
                     <span class="text-value">{{ formatStatus(explore.status) }}</span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(explore.resolvedAt || explore.createdAt) }}</span>
                   </div>
-                  <span class="text-label">选择：{{ explore.selectedChoice ? '已决断' : '未决断' }}</span>
+                  <span class="text-label">选择：{{ explore.selectedChoice ? formatDetailValue('choice', explore.selectedChoice) : '未决断' }}</span>
 
                   <div v-if="jsonLines(explore.resultJson, 10).length" class="flex-col gap-1" style="margin-top: 8px; background: var(--color-surface-muted); padding: 8px; border-radius: 4px;">
                     <span v-for="line in jsonLines(explore.resultJson, 10)" :key="line" class="text-label" style="font-size: 13px;">{{ line }}</span>
@@ -201,10 +224,10 @@ onMounted(load)
                 </div>
                 <div class="flex-col gap-1" style="flex: 1;">
                   <div class="flex-row items-center justify-between">
-                    <span class="text-value">{{ formatSourceType(reward.sourceType) }}</span>
+                    <span class="text-value">{{ reward.sourceTypeName || formatSourceType(reward.sourceType) }}</span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(reward.createdAt) }}</span>
                   </div>
-                  <span class="text-label">来源标识：{{ reward.sourceId }}</span>
+                  <span class="text-label">来源：{{ reward.sourceName || formatDetailValue('sourceId', reward.sourceId) }}</span>
 
                   <div class="flex-row flex-wrap gap-2" style="margin-top: 8px;">
                     <span v-for="line in rewardText(reward.rewardJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">

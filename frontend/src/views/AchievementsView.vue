@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, type Achievement, type PlayerProfile, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
@@ -18,6 +18,7 @@ const error = ref('')
 const loading = ref(false)
 const actingTitleCode = ref('')
 const highlightedCode = computed(() => typeof route.query.achievement === 'string' ? route.query.achievement : '')
+let refreshQueued = false
 
 const completedAchievementCount = computed(() => achievements.value.filter((a) => a.completed).length)
 const acquiredTitleCount = computed(() => titles.value.filter((t) => t.acquired).length)
@@ -74,6 +75,15 @@ const load = async () => {
   }
 }
 
+const queueRefresh = () => {
+  if (refreshQueued || loading.value) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
+}
+
 const equipTitle = async (titleCode: string) => {
   actingTitleCode.value = titleCode
   error.value = ''
@@ -89,7 +99,14 @@ const equipTitle = async (titleCode: string) => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:achievements-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:achievements-updated', queueRefresh)
+})
 </script>
 
 <template>
@@ -169,7 +186,7 @@ onMounted(load)
 
         <h3 class="text-label" style="margin-top: 8px;">称号名录</h3>
         <div class="scroll-area flex-col gap-2">
-          <div v-for="title in titles" :key="title.code" class="list-item" ">
+          <div v-for="title in titles" :key="title.code" class="list-item">
             <div class="flex-col gap-1" style="flex: 1;">
               <div class="flex-row items-center gap-2">
                 <span class="text-value" :style="title.acquired ? 'color: var(--color-text);' : 'color: var(--color-muted);'">{{ title.name }}</span>

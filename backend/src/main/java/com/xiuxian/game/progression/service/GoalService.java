@@ -20,6 +20,7 @@ import com.xiuxian.game.progression.entity.PlayerDailyTask;
 import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDate;
@@ -40,6 +41,7 @@ public class GoalService {
     private final InventoryService inventoryService;
     private final WorldService worldService;
     private final AchievementService achievementService;
+    private final RealtimeEventService realtimeEventService;
 
     public GoalService(
             PlayerService playerService,
@@ -49,7 +51,8 @@ public class GoalService {
             RewardService rewardService,
             @Lazy InventoryService inventoryService,
             WorldService worldService,
-            @Lazy AchievementService achievementService
+            @Lazy AchievementService achievementService,
+            RealtimeEventService realtimeEventService
     ) {
         this.playerService = playerService;
         this.taskTemplateMapper = taskTemplateMapper;
@@ -59,6 +62,7 @@ public class GoalService {
         this.inventoryService = inventoryService;
         this.worldService = worldService;
         this.achievementService = achievementService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     @Transactional
@@ -95,6 +99,7 @@ public class GoalService {
         task.setClaimed(1);
         RewardSummary reward = rewardService.grant(playerId, template.getRewardJson(), "DAILY_TASK", taskCode);
         DailyTaskResponse response = toResponse(template, task);
+        notifyGoalState(playerId);
         return new ClaimTaskResponse(response, reward, playerService.profile(playerId));
     }
 
@@ -134,6 +139,13 @@ public class GoalService {
             }
         }
         achievementService.recordAction(playerId, actionType, Math.max(1, value), detailJson);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+    }
+
+    private void notifyGoalState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
     }
 
     public RecommendationResponse recommendations(Long playerId) {

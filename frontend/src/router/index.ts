@@ -123,8 +123,8 @@ router.beforeEach((to) => {
 })
 
 router.afterEach((to) => {
-  const title = typeof to.meta.title === 'string' ? to.meta.title : '运营数据中心'
-  document.title = `${title} - 运营数据中心`
+  const title = typeof to.meta.title === 'string' ? to.meta.title : '修仙无涯'
+  document.title = `${title} - 修仙无涯`
 })
 
 export default router

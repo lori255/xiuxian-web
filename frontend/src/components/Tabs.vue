@@ -14,10 +14,11 @@ const emit = defineEmits<{
 
 <template>
   <div class="tabs" :style="border === false ? 'border: none;' : ''">
-    <div v-for="tab in tabs" :key="tab.key"
-         class="tab" :class="{ active: modelValue === tab.key }"
-         @click="emit('update:modelValue', tab.key)">
+    <button v-for="tab in tabs" :key="tab.key"
+            type="button"
+            class="tab" :class="{ active: modelValue === tab.key }"
+            @click="emit('update:modelValue', tab.key)">
       {{ tab.label }}
-    </div>
+    </button>
   </div>
 </template>

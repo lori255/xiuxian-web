@@ -62,7 +62,8 @@ class GoalServiceTest {
                 rewardService,
                 mock(InventoryService.class),
                 worldService,
-                mock(AchievementService.class)
+                mock(AchievementService.class),
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         when(worldService.today()).thenReturn(new WorldStateResponse(
                 LocalDate.now(),

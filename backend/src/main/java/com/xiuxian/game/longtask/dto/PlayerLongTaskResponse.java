@@ -3,7 +3,7 @@ package com.xiuxian.game.longtask.dto;
 import java.time.LocalDateTime;
 
 public record PlayerLongTaskResponse(
-        Long id,
+        String id,
         String templateCode,
         String name,
         String taskType,

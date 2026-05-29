@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type InventoryItem, type MarketListing } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatItemType, formatRarity, formatRealmWithLevel } from '../utils/format'
@@ -19,6 +19,8 @@ const unitPrice = ref(20)
 const messages = ref<string[]>([])
 const error = ref('')
 const showSellPanel = ref(false)
+const pendingCancelListing = ref<MarketListing | null>(null)
+let refreshInFlight = false
 
 const tradeableItems = computed(() => inventory.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType) && item.quantity > 0))
 const selectedItem = computed(() => tradeableItems.value.find((item) => item.templateId === selectedItemTemplateId.value) || null)
@@ -69,9 +71,15 @@ const load = async () => {
 }
 
 const refreshMarket = async () => {
-  const [market, mine] = await Promise.all([api.marketListings(), api.myMarketListings()])
-  listings.value = market
-  myListings.value = mine
+  if (refreshInFlight) return
+  refreshInFlight = true
+  try {
+    const [market, mine] = await Promise.all([api.marketListings(), api.myMarketListings()])
+    listings.value = market
+    myListings.value = mine
+  } finally {
+    refreshInFlight = false
+  }
 }
 
 const createListing = async () => {
@@ -97,6 +105,7 @@ const buyListing = async (listing: MarketListing) => {
     await refreshMarket()
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '购买失败')
+    await refreshMarket()
   }
 }
 
@@ -106,13 +115,26 @@ const cancelListing = async (listing: MarketListing) => {
     playerStore.setPlayer(result.player)
     inventory.value = result.inventory
     messages.value.unshift(...result.messages)
+    pendingCancelListing.value = null
     await refreshMarket()
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '下架失败')
+    await refreshMarket()
   }
 }
 
-onMounted(load)
+const handleMarketUpdated = () => {
+  void refreshMarket()
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:market-updated', handleMarketUpdated)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:market-updated', handleMarketUpdated)
+})
 </script>
 
 <template>
@@ -136,7 +158,7 @@ onMounted(load)
             <span class="text-value">{{ listing.name }} x{{ listing.quantity }}</span>
             <span class="text-label" style="font-size: 12px;">总价 {{ listing.totalPrice }} · 估值 {{ listing.estimateUnitPrice }}/件</span>
           </div>
-          <button class="btn btn-small btn-ghost" style="margin-left: 8px;" :disabled="inCultivation" @click="cancelListing(listing)">下架</button>
+          <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="inCultivation" @click="pendingCancelListing = listing">下架</button>
         </ListItem>
           <div v-if="activeMyListings.length === 0" class="text-label" style="font-size: 12px;">当前没有上架商品。</div>
         </div>
@@ -242,6 +264,21 @@ onMounted(load)
     <template #footer>
       <button class="btn btn-ghost" @click="showSellPanel = false">取消</button>
       <button class="btn btn-primary" :disabled="Boolean(createDisabledReason)" :title="createDisabledReason" @click="createListing">确认上架</button>
+    </template>
+  </Modal>
+
+  <Modal v-if="pendingCancelListing" :show="true" @update:show="pendingCancelListing = null" title="确认下架商品" tag="危险操作">
+    <div class="text-flow">
+      <span class="text-label">下架后商品会从坊市撤回，并返还到背包。</span>
+      <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+        <span class="text-label">下架商品</span>
+        <span class="text-value">{{ pendingCancelListing.name }} x{{ pendingCancelListing.quantity }}</span>
+        <span class="text-label">总价 {{ pendingCancelListing.totalPrice }} 灵石</span>
+      </div>
+    </div>
+    <template #footer>
+      <button class="btn btn-ghost" @click="pendingCancelListing = null">取消</button>
+      <button class="btn btn-danger" :disabled="inCultivation" @click="cancelListing(pendingCancelListing)">确认下架</button>
     </template>
   </Modal>
 </template>

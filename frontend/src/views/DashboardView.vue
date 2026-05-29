@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, authStore, type CultivationStatus, type MapRegion, type PlayerProfile, type TimelineRecord, type TodayGoals, type WorldChronicle, type WorldState } from '../services/api'
 import { usePlayerStore } from '../stores/player'
@@ -27,6 +27,7 @@ const breakthroughResult = ref<{ success: boolean; event: string; narrative: str
 const showOfflinePreview = ref(false)
 const activeTab = ref('goals')
 const error = ref('')
+let refreshQueued = false
 
 const progress = computed(() => {
   if (!player.value || player.value.nextBreakthroughExp <= 0) {
@@ -97,6 +98,15 @@ const load = async () => {
   }
 }
 
+const queueRefresh = () => {
+  if (refreshQueued) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
+}
+
 const claimGoal = async (taskCode: string) => {
   try {
     const result = await api.claimGoal(taskCode)
@@ -157,7 +167,20 @@ const worldBuffsTooltip = computed(() => {
   return `闭关 ${multiplierLabel(worldState.value.cultivationRateMultiplier)}\n战斗 ${multiplierLabel(worldState.value.battleRewardMultiplier)}\n探索 ${multiplierLabel(worldState.value.explorationRewardMultiplier)}\n掉落 ${multiplierLabel(worldState.value.rareDropChanceMultiplier)}`
 })
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:player-updated', queueRefresh)
+  window.addEventListener('xiuxian:goals-updated', queueRefresh)
+  window.addEventListener('xiuxian:explore-updated', queueRefresh)
+  window.addEventListener('xiuxian:facility-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+  window.removeEventListener('xiuxian:goals-updated', queueRefresh)
+  window.removeEventListener('xiuxian:explore-updated', queueRefresh)
+  window.removeEventListener('xiuxian:facility-updated', queueRefresh)
+})
 </script>
 
 <template>
@@ -226,7 +249,7 @@ onMounted(load)
                   <span class="text-value">{{ task.name }}</span>
                   <span class="text-label" style="font-size: 13px;">{{ formatTaskType(task.taskType) }} · 进度: <span :style="{ color: task.completed ? 'var(--color-success)' : 'inherit' }">{{ task.progress }}/{{ task.targetCount }}</span></span>
                 </div>
-                <button v-if="task.completed && !task.claimed" class="btn btn-small btn-success" :disabled="inCultivation" @click="claimGoal(task.code)">领取</button>
+                <button v-if="task.completed && !task.claimed" class="btn btn-small btn-primary" :disabled="inCultivation" @click="claimGoal(task.code)">领取</button>
                 <span v-else-if="task.claimed" class="tag tag-success">已得</span>
               </div>
             </ListItem>

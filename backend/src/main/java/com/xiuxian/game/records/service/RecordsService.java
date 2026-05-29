@@ -12,6 +12,7 @@ import com.xiuxian.game.inventory.entity.RewardRecord;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
+import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
@@ -35,6 +36,7 @@ public class RecordsService {
     private final PlayerItemUseLogMapper itemUseLogMapper;
     private final PlayerActionLogMapper actionLogMapper;
     private final ItemTemplateMapper itemTemplateMapper;
+    private final DisplayNameService displayNameService;
 
     public RecordsService(
             PlayerService playerService,
@@ -43,7 +45,8 @@ public class RecordsService {
             PlayerExplorationSessionMapper explorationSessionMapper,
             PlayerItemUseLogMapper itemUseLogMapper,
             PlayerActionLogMapper actionLogMapper,
-            ItemTemplateMapper itemTemplateMapper
+            ItemTemplateMapper itemTemplateMapper,
+            DisplayNameService displayNameService
     ) {
         this.playerService = playerService;
         this.rewardRecordMapper = rewardRecordMapper;
@@ -52,6 +55,7 @@ public class RecordsService {
         this.itemUseLogMapper = itemUseLogMapper;
         this.actionLogMapper = actionLogMapper;
         this.itemTemplateMapper = itemTemplateMapper;
+        this.displayNameService = displayNameService;
     }
 
     public List<TimelineRecordResponse> timeline(Long playerId) {
@@ -77,7 +81,7 @@ public class RecordsService {
                         "reward:" + record.getId(),
                         "REWARD",
                         "获得奖励",
-                        record.getSourceType() + " · " + record.getSourceId(),
+                        displayNameService.sourceTypeLabel(record.getSourceType()) + " · " + displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
                         record.getRewardJson(),
                         record.getCreatedAt()
                 )));
@@ -107,7 +111,7 @@ public class RecordsService {
                         "explore:" + session.getId(),
                         "EXPLORE",
                         "探索记录",
-                        session.getStatus() + (session.getSelectedChoice() == null ? "" : " · " + session.getSelectedChoice()),
+                        displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"),
                         session.getResultJson(),
                         session.getResolvedAt() == null ? session.getCreatedAt() : session.getResolvedAt()
                 )));
@@ -141,7 +145,7 @@ public class RecordsService {
                         "action:" + log.getId(),
                         "ACTION",
                         "行为记录",
-                        log.getActionType() + " x" + log.getActionValue(),
+                        displayNameService.actionTypeLabel(log.getActionType()) + " x" + log.getActionValue(),
                         log.getDetailJson(),
                         log.getCreatedAt()
                 )));

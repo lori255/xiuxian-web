@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Hammer, Home, Leaf, RefreshCcw, Sparkles, Wrench } from '@lucide/vue'
 import { api, type Facility, type FacilityOverview, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
@@ -118,7 +118,18 @@ const upgrade = async (facility: Facility) => {
   }
 }
 
-onMounted(load)
+const handleFacilityUpdated = () => {
+  void load()
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:facility-updated', handleFacilityUpdated)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:facility-updated', handleFacilityUpdated)
+})
 </script>
 
 <template>

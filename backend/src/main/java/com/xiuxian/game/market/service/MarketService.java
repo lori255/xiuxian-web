@@ -12,6 +12,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
 import com.xiuxian.game.market.dto.MarketActionResponse;
+import com.xiuxian.game.market.dto.MarketEventResponse;
 import com.xiuxian.game.market.dto.MarketListingResponse;
 import com.xiuxian.game.market.entity.MarketListing;
 import com.xiuxian.game.market.entity.MarketTradeRecord;
@@ -21,9 +22,14 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.dto.RealtimeEventResponse;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -39,6 +45,8 @@ public class MarketService {
     private final PlayerService playerService;
     private final InventoryService inventoryService;
     private final RankingService rankingService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final RealtimeEventService realtimeEventService;
 
     public MarketService(
             MarketListingMapper listingMapper,
@@ -48,7 +56,9 @@ public class MarketService {
             PlayerMapper playerMapper,
             PlayerService playerService,
             InventoryService inventoryService,
-            RankingService rankingService
+            RankingService rankingService,
+            SimpMessagingTemplate messagingTemplate,
+            RealtimeEventService realtimeEventService
     ) {
         this.listingMapper = listingMapper;
         this.tradeRecordMapper = tradeRecordMapper;
@@ -58,6 +68,8 @@ public class MarketService {
         this.playerService = playerService;
         this.inventoryService = inventoryService;
         this.rankingService = rankingService;
+        this.messagingTemplate = messagingTemplate;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public List<MarketListingResponse> listings() {
@@ -127,9 +139,13 @@ public class MarketService {
         listing.setStatus("LISTED");
         listing.setListedAt(LocalDateTime.now());
         listingMapper.insert(listing);
+        MarketListingResponse listingResponse = toResponse(listing);
+        publishMarketChanged("LISTED", listingResponse);
+        notifyPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        notifyPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
 
         return new MarketActionResponse(
-                toResponse(listing),
+                listingResponse,
                 playerService.toProfile(playerService.requirePlayer(playerId)),
                 inventoryService.list(playerId),
                 List.of("已上架 " + template.getName() + " x" + quantity + "，单价 " + unitPrice)
@@ -170,8 +186,14 @@ public class MarketService {
         rankingService.evict("wealth");
 
         MarketListing soldListing = listingMapper.selectById(listingId);
+        MarketListingResponse listingResponse = toResponse(soldListing);
+        publishMarketChanged("SOLD", listingResponse);
+        notifyPlayer(buyerPlayerId, RealtimeEventService.PLAYER_UPDATED);
+        notifyPlayer(buyerPlayerId, RealtimeEventService.INVENTORY_UPDATED);
+        notifyPlayer(listing.getSellerPlayerId(), RealtimeEventService.PLAYER_UPDATED);
+        notifyPlayer(listing.getSellerPlayerId(), RealtimeEventService.MARKET_UPDATED);
         return new MarketActionResponse(
-                toResponse(soldListing),
+                listingResponse,
                 playerService.toProfile(playerService.requirePlayer(buyerPlayerId)),
                 inventoryService.list(buyerPlayerId),
                 List.of("购得 " + template.getName() + " x" + listing.getQuantity() + "，成交价 " + totalPrice + "；坊市扣税 " + taxAmount)
@@ -196,8 +218,12 @@ public class MarketService {
         ItemTemplate template = requireTemplate(listing.getItemTemplateId());
         playerItemMapper.upsertQuantity(IdWorker.getId(), sellerPlayerId, template.getId(), listing.getQuantity(), "BOUND");
         MarketListing canceledListing = listingMapper.selectById(listingId);
+        MarketListingResponse listingResponse = toResponse(canceledListing);
+        publishMarketChanged("CANCELED", listingResponse);
+        notifyPlayer(sellerPlayerId, RealtimeEventService.PLAYER_UPDATED);
+        notifyPlayer(sellerPlayerId, RealtimeEventService.INVENTORY_UPDATED);
         return new MarketActionResponse(
-                toResponse(canceledListing),
+                listingResponse,
                 playerService.toProfile(playerService.requirePlayer(sellerPlayerId)),
                 inventoryService.list(sellerPlayerId),
                 List.of("已下架 " + template.getName() + " x" + listing.getQuantity())
@@ -296,6 +322,32 @@ public class MarketService {
         tradeRecordMapper.insert(record);
     }
 
+    private void publishMarketChanged(String type, MarketListingResponse listing) {
+        MarketEventResponse event = new MarketEventResponse(type, listing);
+        RealtimeEventResponse realtimeEvent = new RealtimeEventResponse(
+                RealtimeEventService.MARKET_UPDATED,
+                "PUBLIC",
+                "market",
+                type
+        );
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            messagingTemplate.convertAndSend("/topic/market", event);
+            messagingTemplate.convertAndSend("/topic/events", realtimeEvent);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                messagingTemplate.convertAndSend("/topic/market", event);
+                messagingTemplate.convertAndSend("/topic/events", realtimeEvent);
+            }
+        });
+    }
+
+    private void notifyPlayer(Long playerId, String type) {
+        realtimeEventService.sendToPlayer(playerId, type, type, "");
+    }
+
     private MarketListingResponse toResponse(MarketListing listing) {
         ItemTemplate template = itemTemplateMapper.selectById(listing.getItemTemplateId());
         Player seller = playerMapper.selectById(listing.getSellerPlayerId());
@@ -304,7 +356,7 @@ public class MarketService {
                 : listing.getEstimateUnitPrice();
         long totalPrice = totalPrice(listing);
         return new MarketListingResponse(
-                listing.getId(),
+                String.valueOf(listing.getId()),
                 listing.getSellerPlayerId(),
                 seller == null ? "散修" : seller.getNickname(),
                 listing.getBuyerPlayerId(),

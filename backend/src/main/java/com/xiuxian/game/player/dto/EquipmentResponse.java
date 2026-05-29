@@ -1,7 +1,7 @@
 package com.xiuxian.game.player.dto;
 
 public record EquipmentResponse(
-        Long id,
+        String id,
         String slot,
         Long itemTemplateId,
         String code,

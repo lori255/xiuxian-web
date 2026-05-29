@@ -16,6 +16,7 @@ import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.longtask.dto.LongTaskActionResponse;
+import com.xiuxian.game.longtask.dto.LongTaskListResponse;
 import com.xiuxian.game.longtask.entity.LongTaskTemplate;
 import com.xiuxian.game.longtask.entity.PlayerLongTask;
 import com.xiuxian.game.longtask.mapper.LongTaskTemplateMapper;
@@ -58,7 +59,8 @@ class LongTaskServiceTest {
                 playerLongTaskMapper,
                 rewardService,
                 new LongTaskCostParser(new com.fasterxml.jackson.databind.ObjectMapper()),
-                facilityService
+                facilityService,
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         Player player = player();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
@@ -136,6 +138,23 @@ class LongTaskServiceTest {
                 .hasMessage("长期任务奖励已领取或状态变化");
 
         verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("LONG_TASK"), eq(String.valueOf(TASK_ID)));
+    }
+
+    @Test
+    void listReportsReadyOnlyWhenRunningTaskHasFinished() {
+        PlayerLongTask running = task(LocalDateTime.now().plusMinutes(5), "RUNNING");
+        PlayerLongTask ready = task(LocalDateTime.now().minusMinutes(1), "RUNNING");
+        ready.setId(TASK_ID + 1);
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template()));
+        when(playerLongTaskMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(running, ready));
+
+        LongTaskListResponse response = longTaskService.list(PLAYER_ID);
+
+        assertThat(response.tasks())
+                .extracting(task -> task.id() + ":" + task.status())
+                .containsExactly(String.valueOf(TASK_ID) + ":RUNNING", String.valueOf(TASK_ID + 1) + ":READY");
+        assertThat(response.tasks().get(0).remainingSeconds()).isPositive();
+        assertThat(response.tasks().get(1).remainingSeconds()).isZero();
     }
 
     private LongTaskTemplate template() {

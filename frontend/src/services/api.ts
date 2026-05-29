@@ -54,7 +54,7 @@ export interface PlayerProfile {
 }
 
 export interface Equipment {
-  id: number
+  id: string
   slot: string
   itemTemplateId: number
   code: string
@@ -269,7 +269,7 @@ export interface InventoryItem {
 }
 
 export interface MarketListing {
-  id: number
+  id: string
   sellerPlayerId: number
   sellerName: string
   buyerPlayerId: number | null
@@ -382,6 +382,7 @@ export interface SectTask {
   costJson: string
   rewardJson: string
   contribution: number
+  completedToday: boolean
 }
 
 export interface SectTaskComplete {
@@ -400,6 +401,8 @@ export interface SectShopItem {
   realmRequired: string
   costContribution: number
   weeklyLimit: number
+  purchasedThisWeek: number
+  remainingThisWeek: number | null
   available: boolean
 }
 
@@ -443,9 +446,15 @@ export interface ExplorationHistory {
 export interface RewardRecord {
   id: number
   sourceType: string
+  sourceTypeName: string
   sourceId: string
+  sourceName: string
   rewardJson: string
   createdAt: string
+}
+
+export interface CodeLabels {
+  labels: Record<string, string>
 }
 
 export interface RankingEntry {
@@ -505,7 +514,7 @@ export interface LongTaskTemplate {
 }
 
 export interface PlayerLongTask {
-  id: number
+  id: string
   templateCode: string
   name: string
   taskType: string
@@ -584,13 +593,16 @@ export const authStore = {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const headers = new Headers(options.headers)
+type RequestOptions = RequestInit & { silent?: boolean }
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { silent, ...fetchOptions } = options
+  const headers = new Headers(fetchOptions.headers)
   headers.set('Content-Type', 'application/json')
   if (authStore.token) {
     headers.set('Authorization', `Bearer ${authStore.token}`)
   }
-  const response = await fetch(path, { ...options, headers })
+  const response = await fetch(path, { ...fetchOptions, headers })
   const payload = (await response.json().catch(() => ({
     success: false,
     data: null,
@@ -598,6 +610,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }))) as ApiResponse<T>
   if (!response.ok || !payload.success) {
     const message = payload.message || '请求失败'
+    if (silent) {
+      throw new ApiError(message, response.status)
+    }
     if (response.status === 401 || authExpiredMessages.has(message)) {
       authStore.clear()
       window.dispatchEvent(new CustomEvent('xiuxian:auth-expired', { detail: { message } }))
@@ -626,6 +641,7 @@ export const api = {
     authStore.setToken(result.token)
     return result
   },
+  codeLabels: () => request<CodeLabels>('/api/meta/code-labels', { silent: true }),
   me: () => request<PlayerProfile>('/api/player/me'),
   skillCatalog: () => request<Skill[]>('/api/skills'),
   learnSkill: (skillId: number) => request<PlayerProfile>('/api/skills/learn', {
@@ -664,11 +680,11 @@ export const api = {
     body: JSON.stringify({ itemId })
   }),
   autoEquip: () => request<PlayerProfile>('/api/inventory/auto-equip', { method: 'POST' }),
-  upgradeEquipment: (equipmentId: number) => request<PlayerProfile>('/api/equipment/upgrade', {
+  upgradeEquipment: (equipmentId: string) => request<PlayerProfile>('/api/equipment/upgrade', {
     method: 'POST',
     body: JSON.stringify({ equipmentId })
   }),
-  repairEquipment: (equipmentId: number) => request<PlayerProfile>('/api/equipment/repair', {
+  repairEquipment: (equipmentId: string) => request<PlayerProfile>('/api/equipment/repair', {
     method: 'POST',
     body: JSON.stringify({ equipmentId })
   }),
@@ -682,9 +698,9 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ itemTemplateId, quantity, unitPrice })
   }),
-  buyMarketListing: (listingId: number) => request<MarketAction>(`/api/market/${listingId}/buy`, { method: 'POST' }),
-  cancelMarketListing: (listingId: number) => request<MarketAction>(`/api/market/${listingId}/cancel`, { method: 'POST' }),
-  recentRewards: () => request<Array<{ id: number; sourceType: string; sourceId: string; rewardJson: string; createdAt: string }>>('/api/rewards/recent'),
+  buyMarketListing: (listingId: string) => request<MarketAction>(`/api/market/${listingId}/buy`, { method: 'POST' }),
+  cancelMarketListing: (listingId: string) => request<MarketAction>(`/api/market/${listingId}/cancel`, { method: 'POST' }),
+  recentRewards: () => request<RewardRecord[]>('/api/rewards/recent'),
   achievements: () => request<Achievement[]>('/api/achievements'),
   titles: () => request<Title[]>('/api/titles'),
   equipTitle: (titleCode: string) => request<PlayerProfile>('/api/titles/equip', {
@@ -719,8 +735,8 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ templateCode })
   }),
-  claimLongTask: (taskId: number) => request<LongTaskAction>(`/api/long-tasks/${taskId}/claim`, { method: 'POST' }),
-  cancelLongTask: (taskId: number) => request<LongTaskAction>(`/api/long-tasks/${taskId}/cancel`, { method: 'POST' }),
+  claimLongTask: (taskId: string) => request<LongTaskAction>(`/api/long-tasks/${taskId}/claim`, { method: 'POST' }),
+  cancelLongTask: (taskId: string) => request<LongTaskAction>(`/api/long-tasks/${taskId}/cancel`, { method: 'POST' }),
   facilities: () => request<FacilityOverview>('/api/facilities'),
   unlockFacility: (facilityCode: string) => request<FacilityAction>('/api/facilities/unlock', {
     method: 'POST',

@@ -20,6 +20,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
+import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
@@ -81,7 +82,9 @@ class InventoryServiceTest {
                 itemEffectParser,
                 equipmentEffectParser,
                 goalService,
-                mock(RankingService.class)
+                mock(DisplayNameService.class),
+                mock(RankingService.class),
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
     }
 

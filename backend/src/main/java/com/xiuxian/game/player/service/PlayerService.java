@@ -385,12 +385,12 @@ public class PlayerService {
     private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment) {
         ItemTemplate template = itemTemplateMapper.selectById(equipment.getItemTemplateId());
         if (template == null) {
-            return new EquipmentResponse(equipment.getId(), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", "{}");
+            return new EquipmentResponse(String.valueOf(equipment.getId()), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", "{}");
         }
         EquipmentEffect effect = instanceEquipmentEffect(equipment, template);
         int level = safeEquipmentLevel(equipment);
         return new EquipmentResponse(
-                equipment.getId(),
+                String.valueOf(equipment.getId()),
                 equipment.getSlot(),
                 template.getId(),
                 template.getCode(),

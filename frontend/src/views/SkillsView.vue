@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealm, formatSkillPath, formatSkillType } from '../utils/format'
@@ -19,6 +19,7 @@ const selectedPath = ref('ALL')
 const loading = ref(true)
 const actingSkillId = ref<number | null>(null)
 const error = ref('')
+let refreshQueued = false
 
 const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
 
@@ -98,7 +99,23 @@ const load = async () => {
   }
 }
 
-onMounted(load)
+const queueRefresh = () => {
+  if (refreshQueued || loading.value || actingSkillId.value !== null) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:player-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+})
 </script>
 
 <template>
@@ -205,7 +222,7 @@ onMounted(load)
         </template>
       </SplitLayout>
     </template>
-    <div v-else class="text-label" ">
+    <div v-else class="text-label">
       {{ loading ? '加载中...' : '暂无数据' }}
     </div>
   </div>

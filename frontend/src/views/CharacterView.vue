@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type Achievement, type Equipment, type PlayerProfile, type Skill, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatAchievementType, formatElement, formatEffectType, formatRarity, formatRealmWithLevel, formatRewardJson, formatSkillPath, formatSpiritRoot } from '../utils/format'
@@ -18,6 +18,7 @@ const error = ref('')
 
 const activeTab = ref('equipment') // 'equipment', 'skills', 'achievements'
 const selectedEquipment = ref<Equipment | null>(null)
+let refreshQueued = false
 
 
 const equippedTitle = computed(() => titles.value.find((title) => title.equipped) ?? null)
@@ -73,17 +74,17 @@ const parseEquipmentAffix = (json: string) => {
 
 const upgradeEquipment = async (eq: Equipment) => {
   if (inCultivation.value) return
-  try { playerStore.setPlayer(await api.upgradeEquipment(eq.id)) } catch (err) { error.value = String(err) }
+  try { playerStore.setPlayer(await api.upgradeEquipment(eq.id)) } catch (err) { error.value = errorMessage(err, '强化失败') }
 }
 
 const repairEquipment = async (eq: Equipment) => {
   if (inCultivation.value) return
-  try { playerStore.setPlayer(await api.repairEquipment(eq.id)) } catch (err) { error.value = String(err) }
+  try { playerStore.setPlayer(await api.repairEquipment(eq.id)) } catch (err) { error.value = errorMessage(err, '修理失败') }
 }
 
 const unequip = async (id: number) => {
   if (inCultivation.value) return
-  try { playerStore.setPlayer(await api.unequipItem(id)) } catch (err) { error.value = String(err) }
+  try { playerStore.setPlayer(await api.unequipItem(id)) } catch (err) { error.value = errorMessage(err, '卸下失败') }
 }
 
 const load = async () => {
@@ -95,7 +96,16 @@ const load = async () => {
     skillCatalog.value = catalog
     achievements.value = ach
     titles.value = tits
-  } catch (err) { error.value = String(err) }
+  } catch (err) { error.value = errorMessage(err, '角色加载失败') }
+}
+
+const queueRefresh = () => {
+  if (refreshQueued) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
 }
 
 const refreshSkills = async (p: PlayerProfile) => {
@@ -103,16 +113,27 @@ const refreshSkills = async (p: PlayerProfile) => {
   skillCatalog.value = await api.skillCatalog()
 }
 
-const learnSkill = async (id: number) => { try { await refreshSkills(await api.learnSkill(id)) } catch (e) { error.value = String(e) } }
-const equipSkill = async (id: number) => { try { await refreshSkills(await api.equipSkill(id)) } catch (e) { error.value = String(e) } }
-const unequipSkill = async (id: number) => { try { await refreshSkills(await api.unequipSkill(id)) } catch (e) { error.value = String(e) } }
-const upgradeSkill = async (id: number) => { try { await refreshSkills(await api.upgradeSkill(id)) } catch (e) { error.value = String(e) } }
+const learnSkill = async (id: number) => { try { await refreshSkills(await api.learnSkill(id)) } catch (err) { error.value = errorMessage(err, '学习失败') } }
+const equipSkill = async (id: number) => { try { await refreshSkills(await api.equipSkill(id)) } catch (err) { error.value = errorMessage(err, '装配失败') } }
+const unequipSkill = async (id: number) => { try { await refreshSkills(await api.unequipSkill(id)) } catch (err) { error.value = errorMessage(err, '卸下失败') } }
+const upgradeSkill = async (id: number) => { try { await refreshSkills(await api.upgradeSkill(id)) } catch (err) { error.value = errorMessage(err, '升级失败') } }
 
 const skillTooltip = (s: Skill) => {
   return `${s.description}\n类型：${formatElement(s.element)}·${formatSkillPath(s.pathType || s.type)}\n消耗：${s.mpCost} 灵力`
 }
 
-onMounted(load)
+const errorMessage = (err: unknown, fallback: string) => err instanceof Error ? err.message : fallback
+
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:player-updated', queueRefresh)
+  window.addEventListener('xiuxian:achievements-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+  window.removeEventListener('xiuxian:achievements-updated', queueRefresh)
+})
 </script>
 
 <template>
@@ -163,14 +184,14 @@ onMounted(load)
           <ListItem v-for="eq in player.equipment" :key="eq.id">
             <div class="flex-col gap-1">
               <span class="text-label">{{ slotLabel(eq.slot) }}</span>
-              <button class="interactive-text text-value has-tooltip" v-tooltip="'点击查看详情'" @click="selectedEquipment = eq">
+              <button type="button" class="interactive-text text-value has-tooltip" v-tooltip="'点击查看详情'" @click="selectedEquipment = eq">
                 {{ eq.name }} <span class="text-label" style="font-size: 12px; margin-left: 4px;">Lv.{{ eq.level }}</span>
               </button>
             </div>
             <div class="flex-row gap-2" style="margin-left: 16px;">
-              <button class="btn btn-small btn-ghost" @click="upgradeEquipment(eq)">强化</button>
-              <button class="btn btn-small btn-ghost" @click="repairEquipment(eq)">修理</button>
-              <button class="btn btn-small btn-danger" @click="unequip(eq.itemTemplateId)">卸下</button>
+              <button type="button" class="btn btn-small btn-ghost" :disabled="inCultivation" :title="inCultivation ? '闭关中不能强化装备' : ''" @click="upgradeEquipment(eq)">强化</button>
+              <button type="button" class="btn btn-small btn-ghost" :disabled="inCultivation" :title="inCultivation ? '闭关中不能修理装备' : ''" @click="repairEquipment(eq)">修理</button>
+              <button type="button" class="btn btn-small btn-danger" :disabled="inCultivation" :title="inCultivation ? '闭关中不能卸下装备' : ''" @click="unequip(eq.itemTemplateId)">卸下</button>
             </div>
           </ListItem>
 
@@ -209,12 +230,12 @@ onMounted(load)
 
               <div class="flex-row gap-2" style="margin-top: 8px;">
                 <template v-if="!sk.learned">
-                  <button class="btn btn-small btn-primary" @click="learnSkill(sk.id)">领悟 (耗 {{ sk.upgradeExpCost }}修为 / {{ sk.upgradeSpiritStoneCost }}灵石)</button>
+                  <button type="button" class="btn btn-small btn-primary" :disabled="inCultivation" :title="inCultivation ? '闭关中不能领悟功法' : ''" @click="learnSkill(sk.id)">领悟 (耗 {{ sk.upgradeExpCost }}修为 / {{ sk.upgradeSpiritStoneCost }}灵石)</button>
                 </template>
                 <template v-else>
-                  <button v-if="!sk.equipped" class="btn btn-small btn-ghost" style="border: 1px solid var(--color-primary-soft);" @click="equipSkill(sk.id)">装配</button>
-                  <button v-else class="btn btn-small btn-danger" @click="unequipSkill(sk.id)">卸下</button>
-                  <button class="btn btn-small btn-primary" @click="upgradeSkill(sk.id)">参悟至Lv.{{ sk.level + 1 }} (耗 {{ sk.upgradeExpCost }}修为 / {{ sk.upgradeSpiritStoneCost }}灵石)</button>
+                  <button v-if="!sk.equipped" type="button" class="btn btn-small btn-ghost" style="border: 1px solid var(--color-primary-soft);" :disabled="inCultivation" :title="inCultivation ? '闭关中不能装配功法' : ''" @click="equipSkill(sk.id)">装配</button>
+                  <button v-else type="button" class="btn btn-small btn-danger" :disabled="inCultivation" :title="inCultivation ? '闭关中不能卸下功法' : ''" @click="unequipSkill(sk.id)">卸下</button>
+                  <button type="button" class="btn btn-small btn-primary" :disabled="inCultivation" :title="inCultivation ? '闭关中不能参悟功法' : ''" @click="upgradeSkill(sk.id)">参悟至Lv.{{ sk.level + 1 }} (耗 {{ sk.upgradeExpCost }}修为 / {{ sk.upgradeSpiritStoneCost }}灵石)</button>
                 </template>
               </div>
             </div>

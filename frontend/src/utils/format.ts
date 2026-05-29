@@ -1,5 +1,11 @@
 type OptionalCode = string | null | undefined
 
+let runtimeCodeLabels: Record<string, string> = {}
+
+export const setRuntimeCodeLabels = (labels: Record<string, string> | null | undefined) => {
+  runtimeCodeLabels = labels || {}
+}
+
 const realmLabels: Record<string, string> = {
   QI_REFINING: '练气',
   FOUNDATION: '筑基',
@@ -189,6 +195,31 @@ const effectTypeLabels: Record<string, string> = {
   ADD_EXP: '增长修为'
 }
 
+const detailKeyLabels: Record<string, string> = {
+  action: '行为',
+  actionType: '行为',
+  achievement: '成就',
+  battleType: '战斗类型',
+  choice: '选择',
+  event: '事件',
+  eventType: '事件类型',
+  equipmentId: '装备',
+  fromLevel: '原层数',
+  fromRealm: '原境界',
+  itemCode: '物品',
+  npc: '对手',
+  regionId: '区域',
+  rewardItem: '奖励',
+  skillId: '功法',
+  sourceId: '来源',
+  sourceType: '来源类型',
+  success: '结果',
+  taskCode: '任务',
+  title: '称号',
+  toLevel: '新层数',
+  toRealm: '新境界'
+}
+
 const knownCodeLabels: Record<string, string> = {
   LOW_HEAL_PILL: '小还丹',
   LOW_QI_PILL: '凝气丹',
@@ -205,6 +236,13 @@ const knownCodeLabels: Record<string, string> = {
   MIST_JADE_CHARM: '雾玉护符',
   STONE_SKIN_BOOTS: '石皮步履',
   RUIN_EDGE_SWORD: '残碑剑',
+  DAILY_EXPLORE_1: '完成一次区域探索',
+  DAILY_BATTLE_1: '赢得一次 NPC 战斗',
+  DAILY_USE_PILL_1: '服用一次丹药',
+  DAILY_SKILL_1: '学习或升级一次功法',
+  SECT_FIELD_DUTY: '照看宗门灵田',
+  SECT_PATROL_MIST: '巡查迷雾林边界',
+  SECT_DONATE_STONES: '上缴灵石供奉',
   DEEP_CULTIVATION_2H: '深度闭关',
   SPIRIT_FIELD_CARE_1H: '灵田培育',
   ARTIFACT_WARMING_90M: '法宝温养',
@@ -296,7 +334,7 @@ export const formatCode = (code: OptionalCode, fallback = '未命名条目') => 
   if (!value) {
     return fallback
   }
-  const direct = knownCodeLabels[value] || knownCodeLabels[value.toUpperCase()]
+  const direct = runtimeCodeLabels[value] || runtimeCodeLabels[value.toUpperCase()] || knownCodeLabels[value] || knownCodeLabels[value.toUpperCase()]
   if (direct) {
     return direct
   }
@@ -331,6 +369,37 @@ export const formatAchievementType = (type: OptionalCode) => fromMap(type, achie
 export const formatBattleType = (type: OptionalCode) => fromMap(type, battleTypeLabels, '战斗')
 export const formatEffectType = (type: OptionalCode) => fromMap(type, effectTypeLabels, '状态效果')
 export const formatItemCode = (code: OptionalCode) => formatCode(code, '未知物品')
+
+export const formatDetailKey = (key: OptionalCode) => {
+  const value = readCode(key)
+  return detailKeyLabels[value] || detailKeyLabels[value.toUpperCase()] || formatCode(value, '明细')
+}
+
+export const formatDetailValue = (key: OptionalCode, raw: unknown) => {
+  if (raw === null || raw === undefined || raw === '') return '无'
+  const keyText = readCode(key)
+  const lowerKey = keyText.toLowerCase()
+  if (typeof raw === 'boolean') return raw ? '是' : '否'
+  if (typeof raw === 'number') return String(raw)
+  const value = String(raw)
+  if (lowerKey.includes('realm')) return formatRealm(value)
+  if (lowerKey.includes('status')) return formatStatus(value)
+  if (lowerKey === 'sourceid') return formatCode(value, '系统记录')
+  if (lowerKey.includes('sourcetype')) return formatSourceType(value)
+  if (lowerKey.includes('event')) return formatEventType(value)
+  if (lowerKey.includes('choice')) return formatCode(value, '已决断')
+  if (lowerKey.includes('item') || lowerKey.includes('reward')) return formatItemCode(value)
+  if (lowerKey === 'taskcode' || lowerKey === 'task_code') return formatCode(value, '未知任务')
+  if (lowerKey.includes('achievement')) return formatCode(value, '未知成就')
+  if (lowerKey.includes('action') || lowerKey.includes('task')) return formatTaskType(value)
+  if (lowerKey.includes('battle')) return formatBattleType(value)
+  if (lowerKey.includes('title')) return formatCode(value, '未知称号')
+  if (lowerKey.includes('npc')) return formatCode(value, '未知对手')
+  if (lowerKey.includes('skill')) return formatCode(value, '未知功法')
+  if (value === 'true') return '是'
+  if (value === 'false') return '否'
+  return formatCode(value, value)
+}
 
 export const formatRewardJson = (rewardJson: string, emptyText = '无额外奖励') => {
   try {

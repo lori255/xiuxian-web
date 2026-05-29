@@ -17,10 +17,24 @@ const onClick = () => {
     emit('click')
   }
 }
+
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    onClick()
+  }
+}
 </script>
 
 <template>
-  <div class="list-item-wrapper" :class="{ 'is-clickable': clickable, 'is-selected': selected, 'is-disabled': disabled }" @click="onClick">
+  <div
+    class="list-item-wrapper"
+    :class="{ 'is-clickable': clickable, 'is-selected': selected, 'is-disabled': disabled }"
+    :role="clickable ? 'button' : undefined"
+    :tabindex="clickable && !disabled ? 0 : undefined"
+    @click="onClick"
+    @keydown="onKeydown"
+  >
     <div class="list-item-content">
       <slot></slot>
     </div>

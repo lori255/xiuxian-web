@@ -3,7 +3,7 @@ import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import { AlertTriangle, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { api, type PlayerProfile, type WorldChronicle, type WorldState } from '../services/api'
-import { formatCode, formatEventType, formatRealmWithLevel } from '../utils/format'
+import { formatCode, formatDetailValue, formatEventType, formatRealmWithLevel } from '../utils/format'
 
 const chronicles = ref<WorldChronicle[]>([])
 const todayState = ref<WorldState | null>(null)
@@ -57,14 +57,14 @@ const payloadLines = (payloadJson: string) => {
     if (payload.rounds) lines.push(`回合：${payload.rounds}`)
     if (typeof payload.damageDealt === 'number') lines.push(`造成伤害：${payload.damageDealt}`)
     if (typeof payload.damageTaken === 'number') lines.push(`承受伤害：${payload.damageTaken}`)
-    if (payload.choice) lines.push(`选择：${payload.choice}`)
+    if (payload.choice) lines.push(`选择：${formatDetailValue('choice', payload.choice)}`)
     if (typeof payload.risk === 'number') lines.push(`风险：${payload.risk}`)
     if (payload.fromRealm && payload.toRealm) lines.push(`${formatRealmWithLevel(payload.fromRealm, payload.fromLevel)} -> ${formatRealmWithLevel(payload.toRealm, payload.toLevel)}`)
     if (Array.isArray(payload.rewardMessages) && payload.rewardMessages.length > 0) lines.push(`收获：${payload.rewardMessages.slice(0, 3).join('、')}`)
     if (payload.previousCode || payload.stateCode) lines.push(`天象：${payload.previousCode ? formatCode(payload.previousCode, '未生成') : '未生成'} -> ${formatCode(payload.stateCode, '未生成')}`)
     if (payload.stateName) lines.push(`新状态：${payload.stateName}`)
     if (payload.achievement) lines.push(`成就：${formatCode(payload.achievement, '未知成就')}`)
-    if (payload.title) lines.push(`称号：${payload.title}`)
+    if (payload.title) lines.push(`称号：${formatDetailValue('title', payload.title)}`)
     return lines.length > 0 ? lines.slice(0, 5) : ['纪事明细已记录']
   } catch { return ['纪事明细待辨'] }
 }

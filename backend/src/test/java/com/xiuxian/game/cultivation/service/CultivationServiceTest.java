@@ -64,6 +64,7 @@ class CultivationServiceTest {
                 mock(RankingService.class),
                 facilityService,
                 breakthroughRequirementService,
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 8
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);

@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
+import com.xiuxian.game.market.dto.MarketEventResponse;
 import com.xiuxian.game.market.entity.MarketListing;
 import com.xiuxian.game.market.entity.MarketTradeRecord;
 import com.xiuxian.game.market.mapper.MarketListingMapper;
@@ -28,6 +29,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.mockito.ArgumentCaptor;
 
 class MarketServiceTest {
@@ -45,6 +47,7 @@ class MarketServiceTest {
     private PlayerService playerService;
     private InventoryService inventoryService;
     private RankingService rankingService;
+    private SimpMessagingTemplate messagingTemplate;
     private MarketService marketService;
 
     @BeforeEach
@@ -57,6 +60,7 @@ class MarketServiceTest {
         playerService = mock(PlayerService.class);
         inventoryService = mock(InventoryService.class);
         rankingService = mock(RankingService.class);
+        messagingTemplate = mock(SimpMessagingTemplate.class);
         marketService = new MarketService(
                 listingMapper,
                 tradeRecordMapper,
@@ -65,7 +69,9 @@ class MarketServiceTest {
                 playerMapper,
                 playerService,
                 inventoryService,
-                rankingService
+                rankingService,
+                messagingTemplate,
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
     }
 
@@ -90,7 +96,7 @@ class MarketServiceTest {
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2)).thenReturn(1);
         when(inventoryService.list(SELLER_ID)).thenReturn(List.of());
 
-        marketService.createListing(SELLER_ID, new CreateMarketListingRequest(ITEM_TEMPLATE_ID, 2, 20L));
+        var response = marketService.createListing(SELLER_ID, new CreateMarketListingRequest(ITEM_TEMPLATE_ID, 2, 20L));
 
         verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2);
         ArgumentCaptor<MarketListing> captor = ArgumentCaptor.forClass(MarketListing.class);
@@ -98,6 +104,8 @@ class MarketServiceTest {
         assertThat(captor.getValue().getStatus()).isEqualTo("LISTED");
         assertThat(captor.getValue().getEstimateUnitPrice()).isEqualTo(18L);
         assertThat(captor.getValue().getTaxRatePercent()).isEqualTo(8);
+        assertThat(response.listing().id()).isEqualTo(String.valueOf(captor.getValue().getId()));
+        verify(messagingTemplate).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
     }
 
     @Test
@@ -126,6 +134,7 @@ class MarketServiceTest {
         verify(tradeRecordMapper).insert(captor.capture());
         assertThat(captor.getValue().getTaxAmount()).isEqualTo(4L);
         verify(rankingService).evict("wealth");
+        verify(messagingTemplate).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
     }
 
     private ItemTemplate material() {

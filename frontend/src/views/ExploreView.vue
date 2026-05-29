@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type ExploreChoice, type ExploreEvent, type ExploreStatus, type MapRegion, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatRegionType } from '../utils/format'
@@ -20,6 +20,7 @@ const loading = ref(false)
 const revealing = ref(false)
 const buyingIntel = ref(false)
 const error = ref('')
+let refreshQueued = false
 
 const selectedRegion = computed(() => regions.value.find((region) => region.id === selectedRegionId.value))
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
@@ -83,6 +84,15 @@ const load = async () => {
   }
 }
 
+const queueRefresh = () => {
+  if (refreshQueued || loading.value) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
+}
+
 const startExplore = async () => {
   loading.value = true
   error.value = ''
@@ -141,7 +151,16 @@ const choose = async (choiceCode: string) => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:explore-updated', queueRefresh)
+  window.addEventListener('xiuxian:player-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:explore-updated', queueRefresh)
+  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+})
 </script>
 
 <template>

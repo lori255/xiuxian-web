@@ -13,6 +13,7 @@ import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -37,6 +38,7 @@ public class CultivationService {
     private final RankingService rankingService;
     private final FacilityService facilityService;
     private final BreakthroughRequirementService breakthroughRequirementService;
+    private final RealtimeEventService realtimeEventService;
     private final long maxOfflineHours;
 
     public CultivationService(
@@ -49,6 +51,7 @@ public class CultivationService {
             RankingService rankingService,
             FacilityService facilityService,
             BreakthroughRequirementService breakthroughRequirementService,
+            RealtimeEventService realtimeEventService,
             @Value("${game.cultivation.offline-settlement-max-hours}") long maxOfflineHours
     ) {
         this.playerService = playerService;
@@ -60,6 +63,7 @@ public class CultivationService {
         this.rankingService = rankingService;
         this.facilityService = facilityService;
         this.breakthroughRequirementService = breakthroughRequirementService;
+        this.realtimeEventService = realtimeEventService;
         this.maxOfflineHours = maxOfflineHours;
     }
 
@@ -83,6 +87,7 @@ public class CultivationService {
         }
         player.setCultivationStatus("CULTIVATING");
         player.setCultivationStartedAt(startedAt);
+        notifyPlayerState(playerId);
         return toStatusResponse(player, 0, 0, false);
     }
 
@@ -105,6 +110,7 @@ public class CultivationService {
         player.setCultivationStatus("IDLE");
         player.setCultivationStartedAt(null);
         rankingService.evict("exp");
+        notifyPlayerState(playerId);
         return toStatusResponse(player, offlineSeconds, gain, true);
     }
 
@@ -174,7 +180,15 @@ public class CultivationService {
                         : player.getNickname() + "尝试冲击" + realmName(beforeRealm) + "瓶颈，气血受损后暂且收功。",
                 "{\"fromRealm\":\"" + beforeRealm + "\",\"fromLevel\":" + beforeLevel + ",\"toRealm\":\"" + player.getRealm() + "\",\"toLevel\":" + player.getRealmLevel() + ",\"success\":" + success + "}"
         );
+        notifyPlayerState(playerId);
         return new BreakthroughResponse(success, event, narrative, playerService.toProfile(player));
+    }
+
+    private void notifyPlayerState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate, List<BreakthroughMaterialResponse> requiredMaterials) {

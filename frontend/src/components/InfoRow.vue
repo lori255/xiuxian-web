@@ -10,7 +10,9 @@ const props = defineProps<{
 
 <template>
   <div class="text-row justify-between">
-    <span class="text-label">{{ label }}</span>
+    <span class="text-label">
+      <slot name="label">{{ label }}</slot>
+    </span>
     <span class="text-value" :style="valueColor ? `color: ${valueColor};` : ''">
       <slot>{{ value }}</slot>
     </span>

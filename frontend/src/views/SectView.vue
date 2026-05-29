@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type Sect, type SectOverview, type SectShopItem, type SectTask } from '../services/api'
-import { formatItemCode, formatRarity, formatTaskType } from '../utils/format'
+import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
+import Tabs from '../components/Tabs.vue'
 
 const sects = ref<Sect[]>([])
 const overview = ref<SectOverview>({ sect: null, me: null, members: [] })
@@ -17,6 +18,14 @@ const loading = ref(false)
 const newSectName = ref('')
 const newSectNotice = ref('同道互助，稳步修行。')
 const showCreateSect = ref(false)
+const showLeaveConfirm = ref(false)
+const activeSectPanel = ref<'tasks' | 'shop'>('tasks')
+let refreshQueued = false
+
+const sectPanelTabs = [
+  { key: 'tasks', label: '宗门任务' },
+  { key: 'shop', label: '珍宝阁' }
+]
 
 const joined = computed(() => Boolean(overview.value.sect && overview.value.me))
 const contribution = computed(() => overview.value.me?.contribution || 0)
@@ -36,14 +45,18 @@ const parseCost = (costJson: string) => {
 }
 
 const parseReward = (rewardJson: string) => {
-  try {
-    const reward = JSON.parse(rewardJson || '{}') as { exp?: number; spiritStone?: number; items?: Array<{ code?: string; quantity?: number }> }
-    const parts: string[] = []
-    if (reward.exp) parts.push(`修为 ${reward.exp}`)
-    if (reward.spiritStone) parts.push(`灵石 ${reward.spiritStone}`)
-    if (reward.items?.length) parts.push(`物品 ${reward.items.map((item) => `${formatItemCode(item.code)} x${item.quantity || 1}`).join('、')}`)
-    return parts.length ? parts.join(' / ') : '无固定收益'
-  } catch { return '奖励配置异常' }
+  return formatRewardJson(rewardJson, '无固定收益')
+}
+
+const shopLimitText = (item: SectShopItem) => {
+  if (!item.weeklyLimit) return '不限购'
+  return `本周剩余 ${item.remainingThisWeek ?? 0}/${item.weeklyLimit}`
+}
+
+const shopButtonText = (item: SectShopItem) => {
+  if (item.weeklyLimit && item.remainingThisWeek === 0) return '已达上限'
+  if (contribution.value < item.costContribution) return '贡献不足'
+  return item.available ? '兑换' : '不可兑换'
 }
 
 const load = async () => {
@@ -66,6 +79,15 @@ const load = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const queueRefresh = () => {
+  if (refreshQueued || loading.value) return
+  refreshQueued = true
+  window.setTimeout(() => {
+    refreshQueued = false
+    void load()
+  }, 120)
 }
 
 const createSect = async () => {
@@ -104,6 +126,7 @@ const leaveSect = async () => {
   try {
     await api.leaveSect()
     messages.value.unshift('已退出宗门')
+    showLeaveConfirm.value = false
     await load()
   } catch (err) {
     error.value = err instanceof Error ? err.message : '退出宗门失败'
@@ -113,11 +136,13 @@ const leaveSect = async () => {
 }
 
 const completeTask = async (task: SectTask) => {
+  if (task.completedToday) return
   loading.value = true
   error.value = ''
   try {
     const result = await api.completeSectTask(task.code)
     messages.value.unshift(...result.reward.messages, `宗门贡献 +${task.contribution}`)
+    messages.value = messages.value.slice(0, 12)
     await load()
   } catch (err) {
     error.value = err instanceof Error ? err.message : '宗门任务失败'
@@ -127,6 +152,7 @@ const completeTask = async (task: SectTask) => {
 }
 
 const buyItem = async (item: SectShopItem) => {
+  if (!item.available) return
   loading.value = true
   error.value = ''
   try {
@@ -140,11 +166,18 @@ const buyItem = async (item: SectShopItem) => {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:sect-updated', queueRefresh)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:sect-updated', queueRefresh)
+})
 </script>
 
 <template>
-  <div>
+  <div class="sect-view">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
     <template v-if="joined">
@@ -153,7 +186,7 @@ onMounted(load)
         <template #aside>
           <div class="flex-row items-center justify-between">
             <h2>{{ overview.sect?.name }}</h2>
-            <button class="btn btn-small btn-ghost" :disabled="loading" @click="leaveSect">退出宗门</button>
+            <button class="btn btn-small btn-danger" :disabled="loading" @click="showLeaveConfirm = true">退出宗门</button>
           </div>
           <p class="text-label" style="font-size: 13px;">{{ overview.sect?.notice }}</p>
           <hr />
@@ -176,7 +209,7 @@ onMounted(load)
           </div>
 
           <h3 class="text-label" style="margin-top: 16px;">事务日志</h3>
-          <div class="scroll-area text-flow">
+          <div class="scroll-area text-flow" style="flex: 1; min-height: 0;">
             <div v-for="(msg, index) in messages" :key="index" class="text-row" style="font-size: 13px; opacity: 0.8;">
               <span class="text-label">·</span>
               <span>{{ msg }}</span>
@@ -187,50 +220,56 @@ onMounted(load)
 
         <!-- 右侧：宗门任务与商店 -->
         <template #default>
-          <h2>宗门任务</h2>
-          <hr style="margin-top: 8px;" />
-          <div class="scroll-area text-flow" style="max-height: 40%;">
-            <ListItem v-for="task in tasks" :key="task.code" style="margin-bottom: 12px;">
-              <div class="flex-row items-center gap-4">
-                <div class="flex-col gap-1" style="flex: 1;">
-                  <div class="flex-row items-center gap-2">
-                    <span class="text-value">{{ task.name }}</span>
-                    <span class="tag">{{ formatTaskType(task.taskType) }}</span>
-                  </div>
-                  <span class="text-label" style="font-size: 12px;">{{ parseReward(task.rewardJson) }}</span>
-                </div>
-                <div class="flex-col gap-1" style="font-size: 12px; align-items: flex-end;">
-                  <span style="color: var(--color-warning);">贡献 +{{ task.contribution }}</span>
-                  <span class="text-label">{{ parseCost(task.costJson) }}</span>
-                </div>
-                <button class="btn btn-primary btn-small" :disabled="loading" @click="completeTask(task)">领赏</button>
-              </div>
-            </ListItem>
-            <div v-if="tasks.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">暂无宗门任务。</div>
-          </div>
+          <section class="sect-workspace">
+            <div class="sect-workspace-header">
+              <Tabs :tabs="sectPanelTabs" v-model="activeSectPanel" :border="false" />
+              <span class="text-label" style="font-size: 12px;">{{ activeSectPanel === 'tasks' ? '每日各一次' : '优先兑换宗门补给' }}</span>
+            </div>
 
-          <h2 style="margin-top: 16px;">珍宝阁</h2>
-          <hr style="margin-top: 8px;" />
-          <div class="scroll-area text-flow">
-            <ListItem v-for="item in shopItems" :key="item.id" style="margin-bottom: 12px;">
-              <div class="flex-row items-center gap-4">
-                <div class="flex-col gap-1" style="flex: 1;">
-                  <div class="flex-row items-center gap-2">
-                    <span class="text-value">{{ item.name }}</span>
-                    <span class="tag">{{ rarityLabel(item.rarity) }}</span>
+            <div v-if="activeSectPanel === 'tasks'" class="sect-scroll text-flow">
+              <ListItem v-for="task in tasks" :key="task.code" style="margin-bottom: 8px;">
+                <div class="flex-row items-center gap-4">
+                  <div class="flex-col gap-1" style="flex: 1; min-width: 0;">
+                    <div class="flex-row items-center gap-2">
+                      <span class="text-value">{{ task.name }}</span>
+                      <span class="tag">{{ formatTaskType(task.taskType) }}</span>
+                      <span v-if="task.completedToday" class="tag tag-success">今日已完成</span>
+                    </div>
+                    <span class="text-label" style="font-size: 12px;">{{ parseReward(task.rewardJson) }}</span>
                   </div>
-                  <span class="text-label" style="font-size: 12px;">周限购: {{ item.weeklyLimit || '不限' }}</span>
-                </div>
-                <div class="flex-row items-center gap-3">
-                  <span style="color: var(--color-warning); font-size: 13px;">{{ item.costContribution }} 贡献</span>
-                  <button class="btn btn-small" :class="item.available ? 'btn-ghost' : 'btn-disabled'" style="border: 1px solid currentColor;" :disabled="loading || !item.available" @click="buyItem(item)">
-                    {{ item.available ? '兑换' : '库存不足' }}
+                  <div class="flex-col gap-1" style="font-size: 12px; align-items: flex-end;">
+                    <span style="color: var(--color-warning);">贡献 +{{ task.contribution }}</span>
+                    <span class="text-label">{{ parseCost(task.costJson) }}</span>
+                  </div>
+                  <button class="btn btn-primary btn-small" :disabled="loading || task.completedToday" @click="completeTask(task)">
+                    {{ task.completedToday ? '已完成' : '领赏' }}
                   </button>
                 </div>
-              </div>
-            </ListItem>
-            <div v-if="shopItems.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">珍宝阁暂无可兑换物品。</div>
-          </div>
+              </ListItem>
+              <div v-if="tasks.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">暂无宗门任务。</div>
+            </div>
+
+            <div v-else class="sect-scroll sect-shop-scroll text-flow">
+              <ListItem v-for="item in shopItems" :key="item.id" style="margin-bottom: 8px;">
+                <div class="flex-row items-center gap-4">
+                  <div class="flex-col gap-1" style="flex: 1;">
+                    <div class="flex-row items-center gap-2">
+                      <span class="text-value">{{ item.name }}</span>
+                      <span class="tag">{{ rarityLabel(item.rarity) }}</span>
+                    </div>
+                    <span class="text-label" style="font-size: 12px;">{{ shopLimitText(item) }}</span>
+                  </div>
+                  <div class="flex-row items-center gap-3">
+                    <span style="color: var(--color-warning); font-size: 13px;">{{ item.costContribution }} 贡献</span>
+                    <button class="btn btn-small" :class="item.available ? 'btn-ghost' : 'btn-danger'" style="border: 1px solid currentColor;" :disabled="loading || !item.available" @click="buyItem(item)">
+                      {{ shopButtonText(item) }}
+                    </button>
+                  </div>
+                </div>
+              </ListItem>
+              <div v-if="shopItems.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">珍宝阁暂无可兑换物品。</div>
+            </div>
+          </section>
         </template>
       </SplitLayout>
     </template>
@@ -281,7 +320,94 @@ onMounted(load)
         <button class="btn btn-primary" :disabled="loading || newSectName.trim().length < 2" @click="createSect">广纳门徒</button>
       </template>
     </Modal>
+
+    <Modal v-if="showLeaveConfirm" :show="true" @update:show="showLeaveConfirm = false" title="确认退出宗门" tag="危险操作">
+      <div class="text-flow">
+        <span class="text-label">退出后将离开当前宗门，宗门任务和珍宝阁兑换需要重新加入宗门后才能使用。</span>
+        <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+          <span class="text-label">当前宗门</span>
+          <span class="text-value">{{ overview.sect?.name || '未知宗门' }}</span>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost" :disabled="loading" @click="showLeaveConfirm = false">取消</button>
+        <button class="btn btn-danger" :disabled="loading" @click="leaveSect">{{ loading ? '处理中' : '确认退出' }}</button>
+      </template>
+    </Modal>
     </template>
 
   </div>
 </template>
+
+<style scoped>
+.sect-view {
+  height: 100%;
+  min-height: 0;
+}
+
+.sect-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sect-workspace-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sect-panel {
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  flex-direction: column;
+}
+
+.sect-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding-right: 8px;
+  padding-bottom: 12px;
+}
+
+.sect-shop-scroll {
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 900px) {
+  .sect-view {
+    height: auto;
+  }
+
+  .sect-workspace {
+    height: auto;
+    overflow: visible;
+  }
+
+  .sect-workspace-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .sect-panel {
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .sect-scroll {
+    overflow: visible;
+    padding-right: 0;
+  }
+}
+</style>

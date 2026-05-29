@@ -55,7 +55,8 @@ class FacilityServiceTest {
                 playerMapper,
                 playerService,
                 mock(RankingService.class),
-                new FacilityConfigParser(new com.fasterxml.jackson.databind.ObjectMapper())
+                new FacilityConfigParser(new com.fasterxml.jackson.databind.ObjectMapper()),
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         Player player = new Player();
         player.setId(PLAYER_ID);

@@ -20,12 +20,14 @@ import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +42,7 @@ public class AchievementService {
     private final RewardService rewardService;
     private final WorldService worldService;
     private final ObjectMapper objectMapper;
+    private final RealtimeEventService realtimeEventService;
 
     public AchievementService(
             AchievementTemplateMapper achievementTemplateMapper,
@@ -49,7 +52,8 @@ public class AchievementService {
             PlayerService playerService,
             RewardService rewardService,
             WorldService worldService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RealtimeEventService realtimeEventService
     ) {
         this.achievementTemplateMapper = achievementTemplateMapper;
         this.playerAchievementMapper = playerAchievementMapper;
@@ -59,6 +63,7 @@ public class AchievementService {
         this.rewardService = rewardService;
         this.worldService = worldService;
         this.objectMapper = objectMapper;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public List<AchievementResponse> achievements(Long playerId) {
@@ -96,6 +101,7 @@ public class AchievementService {
         if (updated < 1) {
             throw new BusinessException("称号装配失败");
         }
+        notifyAchievementState(playerId);
         return playerService.profile(playerId);
     }
 
@@ -145,6 +151,7 @@ public class AchievementService {
         int nextProgress = Math.min(condition.targetCount(), (existing == null ? 0 : Math.max(0, existing.getProgress())) + value);
         boolean completed = nextProgress >= condition.targetCount();
         LocalDateTime completedAt = completed ? LocalDateTime.now() : null;
+        boolean progressChanged;
         if (existing == null) {
             PlayerAchievement achievement = new PlayerAchievement();
             achievement.setId(IdWorker.getId());
@@ -153,15 +160,21 @@ public class AchievementService {
             achievement.setProgress(nextProgress);
             achievement.setCompleted(completed ? 1 : 0);
             achievement.setCompletedAt(completedAt);
-            playerAchievementMapper.insert(achievement);
+            try {
+                playerAchievementMapper.insert(achievement);
+                progressChanged = true;
+            } catch (DuplicateKeyException exception) {
+                return;
+            }
         } else {
-            playerAchievementMapper.update(null, new LambdaUpdateWrapper<PlayerAchievement>()
+            progressChanged = playerAchievementMapper.update(null, new LambdaUpdateWrapper<PlayerAchievement>()
                     .eq(PlayerAchievement::getId, existing.getId())
+                    .eq(PlayerAchievement::getCompleted, 0)
                     .set(PlayerAchievement::getProgress, nextProgress)
                     .set(PlayerAchievement::getCompleted, completed ? 1 : 0)
-                    .set(completed, PlayerAchievement::getCompletedAt, completedAt));
+                    .set(completed, PlayerAchievement::getCompletedAt, completedAt)) == 1;
         }
-        if (completed) {
+        if (progressChanged && completed) {
             completeAchievement(player, template);
         }
     }
@@ -180,6 +193,13 @@ public class AchievementService {
                 player.getNickname() + "完成“" + template.getName() + "”，获得新的修行履历。",
                 "{\"achievement\":\"" + template.getCode() + "\",\"title\":\"" + (template.getTitleCode() == null ? "" : template.getTitleCode()) + "\"}"
         );
+        notifyAchievementState(player.getId());
+    }
+
+    private void notifyAchievementState(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.ACHIEVEMENTS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
     }
 
     private AchievementResponse toAchievementResponse(Long playerId, AchievementTemplate template) {

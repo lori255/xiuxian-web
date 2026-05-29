@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { api, type InventoryItem, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatEffectType, formatItemType, formatRarity, formatRealm, formatRealmWithLevel } from '../utils/format'
@@ -155,7 +155,18 @@ const itemTooltip = (item: InventoryItem) => {
   return `${item.description}\n限制：${realmLabel(item.realmRequired)}\n来源：${item.sourceText}`
 }
 
-onMounted(load)
+const handleInventoryUpdated = () => {
+  void load()
+}
+
+onMounted(() => {
+  load()
+  window.addEventListener('xiuxian:inventory-updated', handleInventoryUpdated)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('xiuxian:inventory-updated', handleInventoryUpdated)
+})
 </script>
 
 <template>

@@ -6,6 +6,7 @@ public record SectTaskResponse(
         String taskType,
         String costJson,
         String rewardJson,
-        Integer contribution
+        Integer contribution,
+        boolean completedToday
 ) {
 }

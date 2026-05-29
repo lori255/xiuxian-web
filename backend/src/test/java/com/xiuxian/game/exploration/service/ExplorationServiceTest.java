@@ -75,7 +75,8 @@ class ExplorationServiceTest {
                 mock(RankingService.class),
                 worldService,
                 new ExploreChoiceParser(new ObjectMapper()),
-                new ObjectMapper()
+                new ObjectMapper(),
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         when(sessionMapper.selectById(SESSION_ID)).thenReturn(session());
         when(sessionMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1, 1);
