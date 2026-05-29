@@ -943,7 +943,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - 护盾
   - 闪避
   - 失败原因
-  - `部分完成：结算 summary 已结构化，逐回合日志结构化后续在 N3 继续`
+  - `完成第一版：前端将逐回合文本日志解析为伤害、治疗、护身、失机、胜负等结构化条目`
 
 ### 内容任务
 
@@ -1023,6 +1023,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - 金克木、木克土、土克水、水克火、火克金。
   - 雷对基础五行有轻微压制。
   - 克制关系先只影响 PVE，PVP 后续再开。
+  - `完成第一版：战斗伤害按技能元素与目标境界五行倾向进行修正，日志标注五行克制 / 五行受制 / 雷法压制`
 
 ### 前端任务
 
@@ -1033,6 +1034,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - 受击震动
   - 治疗高亮
   - 护盾闪光
+  - `完成第一版：战斗日志按伤害、治疗、护身、失机、胜负使用不同颜色和固定结构展示，并补充受击震动、治疗高亮、护盾闪光动效`
 - 木人阁入口。`完成第一版：战斗目标列表支持推演`
 - 战斗结果页展示奖励、伤害、消耗。
 - 战斗目标列表展示战力与推荐。`完成第一版`
@@ -1076,6 +1078,8 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 木人推演后立即开战成功，说明推演未占用活跃战斗房间。
 - 战斗页技能详情前端构建通过。
 - 前端战斗页 `/battle` 路由返回 200。
+- 单测覆盖五行克制、受制、雷法压制和兽类攻击不参与五行修正。
+- 前端构建覆盖结构化战斗日志、战斗日志基础动效和通知抽屉修行文案。
 
 ---
 
@@ -1210,7 +1214,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - BCrypt/Argon2。`完成第一版：新密码使用 BCrypt，旧 SHA-256 登录成功后自动升级`
 - 统一 Auth 拦截器。`完成第一版：业务控制器通过 @CurrentPlayerId 统一解析当前玩家，移除手写 Authorization 解析`
 - WebSocket 鉴权。`完成第一版：握手和 STOMP CONNECT 均校验 JWT，战斗订阅改为用户队列并校验房间归属`
-- 生产 origin 限制。`完成第一版：WebSocket allowed-origin-patterns 改为配置项，默认仅允许本地前后端地址`
+- 生产 origin 限制。`完成第一版：WebSocket allowed-origin-patterns 改为配置项，默认允许本机与私有网段开发前端；生产环境必须通过 WEBSOCKET_ALLOWED_ORIGIN_PATTERNS 收紧到正式域名`
 - 统一错误码。`部分完成：500 不再向前端返回内部异常 message，改为通用错误并记录服务端日志`
 - 请求日志和审计日志。`完成第一版：HTTP 请求记录方法、路径、状态、耗时和来源；账号注册/登录/限流写安全审计日志，不记录密码、token 或请求体`
 - 登录限流。`完成第一版：按用户名记录失败次数，达到阈值后 Redis 短期锁定，成功登录清理失败状态`
@@ -1254,7 +1258,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 新增 `WebSocketAuthHandshakeInterceptor`，SockJS 握手必须携带 `access_token`，缺失或失效会拒绝连接。
 - 新增 `WebSocketAuthChannelInterceptor`，STOMP `CONNECT` 校验 JWT 并绑定 `WebSocketPlayerPrincipal`。
 - 战斗推送从公开 `/topic/battle/{roomId}` 改为 `/user/queue/battle/{roomId}`，订阅时读取 Redis 战斗房间并校验 `playerId` 归属。
-- `WebSocketConfig` 的 `allowed-origin-patterns` 改为 `WEBSOCKET_ALLOWED_ORIGIN_PATTERNS` 配置，默认仅允许 `http://localhost:5173` 和 `http://localhost:8080`。
+- `WebSocketConfig` 的 `allowed-origin-patterns` 改为 `WEBSOCKET_ALLOWED_ORIGIN_PATTERNS` 配置，默认允许本机与私有网段开发前端，避免局域网调试 WebSocket 被 CORS 拒绝；生产环境必须显式设置正式域名白名单。
 - `GlobalExceptionHandler` 对未知 500 只返回“服务器内部错误，请稍后再试”，详细异常写入服务端日志。
 - 新增 `LoginRateLimitService`，通过 Redis 记录 `auth:login:fail:{username}` 和 `auth:login:lock:{username}`，登录失败达到阈值后短期锁定账号维度登录尝试。
 - `AccountService.login` 在密码校验前检查限流，密码错误记录失败，登录成功清理失败和锁定状态。

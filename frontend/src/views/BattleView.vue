@@ -75,6 +75,53 @@ const skillEffectText = (skill: Skill) => {
 
 const isSkillDisabled = (skill: Skill) => Boolean(skillDisabledReason(skill))
 
+type BattleLogKind = 'damage' | 'heal' | 'shield' | 'skip' | 'finish' | 'start' | 'normal'
+
+const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, index) => {
+  const roundMatch = log.match(/第\s*(\d+)\s*回合/)
+  const damageMatch = log.match(/造成\s*(\d+)\s*点影响/)
+  const healMatch = log.match(/恢复\s*(\d+)\s*点体力/)
+  let kind: BattleLogKind = 'normal'
+  let tag = '战况'
+  let amount = ''
+
+  if (log.includes('战斗开始')) {
+    kind = 'start'
+    tag = '开战'
+  } else if (log.includes('战斗结束')) {
+    kind = 'finish'
+    tag = '胜负'
+  } else if (log.includes('错失出手')) {
+    kind = 'skip'
+    tag = '失机'
+  } else if (healMatch) {
+    kind = 'heal'
+    tag = '疗伤'
+    amount = `+${healMatch[1]}`
+  } else if (log.includes('进入护身状态')) {
+    kind = 'shield'
+    tag = '护身'
+  } else if (damageMatch) {
+    kind = 'damage'
+    tag = log.includes(room.value?.player.name ?? '') ? '出招' : '受击'
+    amount = `-${damageMatch[1]}`
+  }
+
+  const detail = log
+    .replace(/^第\s*\d+\s*回合：/, '')
+    .replace(/^战斗开始：/, '')
+    .replace(/^战斗结束：/, '')
+
+  return {
+    id: `${index}-${log}`,
+    round: roundMatch?.[1] ?? '',
+    kind,
+    tag,
+    amount,
+    detail
+  }
+}))
+
 const load = async () => {
   if (!authStore.token) {
     await router.push('/login')
@@ -259,8 +306,13 @@ onBeforeUnmount(() => {
           <span v-for="line in room.summary.narrative" :key="line" class="text-value" style="margin-top: 4px;">{{ line }}</span>
         </div>
 
-        <div v-for="(log, idx) in room.battleLog" :key="idx" class="text-label" style="font-size: 14px; line-height: 1.6;">
-          {{ log }}
+        <div v-for="item in battleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">
+          <span class="battle-log-item__tag">{{ item.tag }}</span>
+          <span class="battle-log-item__content">
+            <small v-if="item.round">第 {{ item.round }} 回合</small>
+            <strong>{{ item.detail }}</strong>
+          </span>
+          <span v-if="item.amount" class="battle-log-item__amount">{{ item.amount }}</span>
         </div>
       </div>
 

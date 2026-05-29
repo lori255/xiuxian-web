@@ -576,6 +576,9 @@ public class BattleService {
             };
         }
         damage = applyIncomingStanceModifier(defender, damage);
+        ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
+        damage = elemental.damage();
+        prefix.append(elemental.prefix());
         BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
         return new RoundResult(nextAttacker, nextDefender, prefix + "造成 " + damage + " 点影响");
     }

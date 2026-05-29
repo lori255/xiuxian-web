@@ -192,7 +192,7 @@ const refreshPage = () => {
         <header class="notification-drawer__header">
           <div>
             <span class="text-label">通知</span>
-            <h2>{{ readyLongTaskCount > 0 ? `${readyLongTaskCount} 个事项待处理` : '暂无待处理事项' }}</h2>
+            <h2>{{ readyLongTaskCount > 0 ? `${readyLongTaskCount} 条修行提醒` : '暂无修行提醒' }}</h2>
           </div>
           <button class="icon-button" type="button" title="关闭通知" @click="closeNotifications">
             <X :size="18" />
