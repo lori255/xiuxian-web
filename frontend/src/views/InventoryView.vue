@@ -16,6 +16,8 @@ const activeType = ref('ALL')
 const messages = ref<string[]>([])
 const error = ref('')
 const pendingSale = ref<InventoryItem | null>(null)
+const loading = ref(true)
+const actingItemId = ref<number | null>(null)
 
 const tabs = [
   { key: 'ALL', label: '全部储物' },
@@ -44,11 +46,32 @@ const meetsRealmRequirement = (item: InventoryItem) => {
 }
 
 const useDisabledReason = (item: InventoryItem) => {
+  if (actingItemId.value === item.itemId) return '处理中'
   if (inCultivation.value) return '闭关中'
   if (item.itemType !== 'PILL') return '不可用'
   if (!meetsRealmRequirement(item)) return `需${realmLabel(item.realmRequired)}`
   return ''
 }
+
+const equipDisabledReason = (item: InventoryItem) => {
+  if (actingItemId.value === item.itemId) return '处理中'
+  if (inCultivation.value) return '闭关中不能穿戴'
+  if (equippedTemplateIds.value.has(item.templateId)) return '已穿戴'
+  return ''
+}
+
+const sellDisabledReason = (item: InventoryItem) => {
+  if (actingItemId.value === item.itemId) return '处理中'
+  if (inCultivation.value) return '闭关中不能出售'
+  return ''
+}
+
+const autoEquipDisabledReason = computed(() => {
+  if (loading.value) return '储物袋加载中'
+  if (inCultivation.value) return '闭关中不能换装'
+  if (!items.value.some((item) => item.itemType === 'EQUIPMENT')) return '暂无可穿戴法器'
+  return ''
+})
 
 const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
   const effects: ParsedItemEffect[] = []
@@ -109,46 +132,71 @@ const slotLabel = (slot: string) => {
 
 const load = async () => {
   error.value = ''
+  loading.value = true
   try {
     const [profile, inventory] = await Promise.all([playerStore.refreshPlayer(), api.inventory()])
     playerStore.setPlayer(profile)
     items.value = inventory
-  } catch (err) { error.value = err instanceof Error ? err.message : '加载失败' }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '加载失败'
+  } finally {
+    loading.value = false
+  }
 }
 
 const useItem = async (item: InventoryItem) => {
+  actingItemId.value = item.itemId
   try {
     const result = await api.useItem(item.templateId, 1)
     playerStore.setPlayer(result.player)
     items.value = result.items
     messages.value.unshift(...result.messages)
-  } catch (err) { messages.value.unshift(err instanceof Error ? err.message : '使用失败') }
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '使用失败')
+  } finally {
+    actingItemId.value = null
+  }
 }
 
 const equipItem = async (item: InventoryItem) => {
+  actingItemId.value = item.itemId
   try {
     playerStore.setPlayer(await api.equipItem(item.templateId))
     items.value = await api.inventory()
     messages.value.unshift(`已穿戴 ${item.name}`)
-  } catch (err) { messages.value.unshift(err instanceof Error ? err.message : '穿戴失败') }
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '穿戴失败')
+  } finally {
+    actingItemId.value = null
+  }
 }
 
 const autoEquip = async () => {
+  actingItemId.value = -1
   try {
     playerStore.setPlayer(await api.autoEquip())
     items.value = await api.inventory()
     messages.value.unshift('已自动穿戴评分更高的装备')
-  } catch (err) { messages.value.unshift(err instanceof Error ? err.message : '自动穿戴失败') }
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '自动穿戴失败')
+  } finally {
+    actingItemId.value = null
+  }
 }
 
 const sellItem = async (item: InventoryItem) => {
+  actingItemId.value = item.itemId
   try {
     const result = await api.sellItem(item.templateId, 1)
     playerStore.setPlayer(result.player)
     items.value = result.items
     messages.value.unshift(...result.messages)
     pendingSale.value = null
-  } catch (err) { messages.value.unshift(err instanceof Error ? err.message : '出售失败') }
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '出售失败')
+  } finally {
+    actingItemId.value = null
+  }
 }
 
 const itemTooltip = (item: InventoryItem) => {
@@ -192,13 +240,20 @@ onUnmounted(() => {
       <template #default>
         <div class="flex-row items-center justify-between" style="margin-bottom: 16px;">
           <Tabs :tabs="tabs" v-model="activeType" :border="false" style="margin-bottom: 0;" />
-          <button class="btn btn-ghost btn-small" :disabled="inCultivation" @click="autoEquip">一键换装</button>
+          <button class="btn btn-ghost btn-small" :disabled="Boolean(autoEquipDisabledReason)" :title="autoEquipDisabledReason" @click="autoEquip">
+            {{ actingItemId === -1 ? '换装中' : '一键换装' }}
+          </button>
         </div>
 
         <hr style="margin-top: 0;" />
 
         <div class="scroll-area text-flow">
-          <ListItem v-for="item in filteredItems" :key="item.itemId" style="margin-bottom: 12px;">
+          <div v-if="loading" class="state-panel">
+            <strong>正在整理储物袋</strong>
+            <span>读取物品、装备和可用状态。</span>
+          </div>
+
+          <ListItem v-for="item in filteredItems" v-else :key="item.itemId" style="margin-bottom: 12px;">
             <div class="flex-row items-center gap-4" style="flex: 1;">
               <!-- 数量与名称 -->
               <div class="flex-col gap-1" style="min-width: 180px;">
@@ -224,22 +279,28 @@ onUnmounted(() => {
               <!-- 交互按钮 -->
               <div class="flex-row gap-2">
                 <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-primary"
-                        :disabled="inCultivation || equippedTemplateIds.has(item.templateId)"
+                        :disabled="Boolean(equipDisabledReason(item))"
+                        :title="equipDisabledReason(item)"
                         @click="equipItem(item)">
-                  {{ equippedTemplateIds.has(item.templateId) ? '已穿戴' : '穿戴' }}
+                  {{ equipDisabledReason(item) || '穿戴' }}
                 </button>
                 <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-danger"
-                        :disabled="inCultivation" @click="pendingSale = item">出售</button>
+                        :disabled="Boolean(sellDisabledReason(item))"
+                        :title="sellDisabledReason(item)"
+                        @click="pendingSale = item">出售</button>
                 <button v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost"
-                        :disabled="Boolean(useDisabledReason(item))" @click="useItem(item)">
+                        :disabled="Boolean(useDisabledReason(item))"
+                        :title="useDisabledReason(item)"
+                        @click="useItem(item)">
                   {{ useDisabledReason(item) || '使用' }}
                 </button>
               </div>
             </div>
           </ListItem>
 
-          <div v-if="filteredItems.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
-            储物袋空空如也
+          <div v-if="!loading && filteredItems.length === 0" class="state-panel">
+            <strong>{{ activeType === 'ALL' ? '储物袋空空如也' : '当前分类暂无物品' }}</strong>
+            <span>可通过探索、战斗、坊市交易或宗门兑换获得物品。</span>
           </div>
         </div>
       </template>
@@ -257,7 +318,9 @@ onUnmounted(() => {
 
     <template #footer>
       <button class="btn btn-ghost" @click="pendingSale = null">再想想</button>
-      <button class="btn btn-danger" :disabled="inCultivation" @click="sellItem(pendingSale!)">确认出售 1 件</button>
+      <button class="btn btn-danger" :disabled="Boolean(sellDisabledReason(pendingSale!))" :title="sellDisabledReason(pendingSale!)" @click="sellItem(pendingSale!)">
+        {{ actingItemId === pendingSale.itemId ? '出售中' : '确认出售 1 件' }}
+      </button>
     </template>
   </Modal>
 </template>

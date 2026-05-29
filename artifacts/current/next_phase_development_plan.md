@@ -1004,7 +1004,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 ### 后端任务
 
-- 抽出 `BattleEngine`。
+- 抽出 `BattleEngine`。`完成第一版：BattleEngine 承接纯回合结算、技能效果、姿态、冷却、Buff 衰减和胜负判断；BattleService 保留锁、Redis、奖励、记录和事件编排`
 - 元素克制。
 - 技能 cooldown。
 - Buff 持续回合。
@@ -1015,10 +1015,11 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - `完成第一版：BattleActionRequest 支持 stance，后端实现 ATTACK / DEFENSE / CHARGE`
 - 战力评分。`完成第一版：玩家/NPC 战力评分用于挑战建议`
 - 木人阁模拟战。`完成第一版：/api/battle/training/simulate 返回胜率、预计回合、建议和叙事`
-- NPC 区域/境界推荐。`部分完成：/api/npc/challenges 返回当前玩家视角的挑战建议`
+- NPC 区域/境界推荐。`完成第一版：/api/npc/challenges 返回推荐等级、出没区域、区域最低境界和区域风险，战斗页列表展示区域门槛`
 - 技能成长：
   - 技能等级影响伤害、治疗或持续时间。
   - 被动技能可影响修炼、战斗或探索。
+  - `完成第一版：主动技能等级影响伤害/治疗数值，防御技能等级影响护盾持续回合；被动技能已影响气血、灵力、攻防、修炼、突破和探索风险`
 - 五行克制：
   - 金克木、木克土、土克水、水克火、火克金。
   - 雷对基础五行有轻微压制。
@@ -1029,14 +1030,14 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 - 战斗页展示技能详情。`完成第一版：展示效果类型/数值、灵力、冷却、元素和描述`
 - 战斗页展示姿态选择。`完成第一版`
-- 战斗日志结构化。
+- 战斗日志结构化。`完成第一版：前端将逐回合文本日志解析为伤害、治疗、护身、失机、胜负等结构化条目`
 - 增加基础 CSS 反馈：
   - 受击震动
   - 治疗高亮
   - 护盾闪光
   - `完成第一版：战斗日志按伤害、治疗、护身、失机、胜负使用不同颜色和固定结构展示，并补充受击震动、治疗高亮、护盾闪光动效`
 - 木人阁入口。`完成第一版：战斗目标列表支持推演`
-- 战斗结果页展示奖励、伤害、消耗。
+- 战斗结果页展示奖励、伤害、消耗。`完成第一版：战斗结束后展示结算面板，包含胜负、回合、输出、承伤、治疗、耗灵、关键回合和战利品标签`
 - 战斗目标列表展示战力与推荐。`完成第一版`
 
 ### 验收
@@ -1055,6 +1056,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - `DEFENSE`：玩家本回合承受伤害降低，造成伤害降低。
   - `CHARGE`：玩家本回合承受伤害提高，并获得下一次出招强化。
 - `BattleFighter` 新增 `withoutBuff`，用于消费 `CHARGED` 强化状态。
+- 新增 `BattleEngine`，将纯回合结算从 `BattleService` 抽出，服务层只负责状态读取、并发锁、NPC 技能选择、奖励、记录和推送编排。
 - 战斗页新增姿态选择控件，释放技能后自动回到平衡姿态。
 - 新增 `/api/npc/challenges`，返回 NPC 战力、玩家战力、推荐等级和推荐文案。
 - 战斗页目标列表改用挑战推荐接口，并按 NPC 战力从低到高展示。
@@ -1078,8 +1080,11 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 木人推演后立即开战成功，说明推演未占用活跃战斗房间。
 - 战斗页技能详情前端构建通过。
 - 前端战斗页 `/battle` 路由返回 200。
+- 单测覆盖 BattleEngine 主动出招、超时失机、NPC 出手、冷却推进和胜负结算。
 - 单测覆盖五行克制、受制、雷法压制和兽类攻击不参与五行修正。
-- 前端构建覆盖结构化战斗日志、战斗日志基础动效和通知抽屉修行文案。
+- 单测覆盖主动技能等级成长公式和防御技能护盾持续回合成长。
+- 前端构建覆盖 NPC 挑战列表区域、境界门槛和战力推荐展示。
+- 前端构建覆盖结构化战斗日志、战斗日志基础动效、战斗结算面板和通知抽屉修行文案。
 
 ---
 
@@ -1215,7 +1220,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 统一 Auth 拦截器。`完成第一版：业务控制器通过 @CurrentPlayerId 统一解析当前玩家，移除手写 Authorization 解析`
 - WebSocket 鉴权。`完成第一版：握手和 STOMP CONNECT 均校验 JWT，战斗订阅改为用户队列并校验房间归属`
 - 生产 origin 限制。`完成第一版：WebSocket allowed-origin-patterns 改为配置项，默认允许本机与私有网段开发前端；生产环境必须通过 WEBSOCKET_ALLOWED_ORIGIN_PATTERNS 收紧到正式域名`
-- 统一错误码。`部分完成：500 不再向前端返回内部异常 message，改为通用错误并记录服务端日志`
+- 统一错误码。`完成第一版：ApiResponse 新增稳定 code 字段，业务/权限/重复键/系统错误分别返回 BUSINESS_ERROR / FORBIDDEN / DUPLICATE_KEY / INTERNAL_ERROR，认证缺失和失效返回 AUTH_MISSING / AUTH_EXPIRED，前端 ApiError 保留 code`
 - 请求日志和审计日志。`完成第一版：HTTP 请求记录方法、路径、状态、耗时和来源；账号注册/登录/限流写安全审计日志，不记录密码、token 或请求体`
 - 登录限流。`完成第一版：按用户名记录失败次数，达到阈值后 Redis 短期锁定，成功登录清理失败状态`
 
@@ -1227,16 +1232,17 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 全局玩家状态。`完成第一版：新增轻量 composable player store，App、主控台、背包、探索、战斗、角色、功法、成就页复用缓存玩家并在操作后统一写回`
 - 引入 Pinia 或等价 composable store：
   - 玩家基础信息。`完成第一版：usePlayerStore 缓存 PlayerProfile、去重并发刷新、登录失效清空`
-  - 今日目标
-  - 最近奖励
+  - 今日目标。`完成第一版：usePlayerStore 缓存 TodayGoals、去重并发刷新，首页和领取目标后统一刷新 store`
+  - 最近奖励。`完成第一版：usePlayerStore 缓存 RewardRecord[]、去重并发刷新，首页展示近期收获并在领取目标后刷新`
   - 全局消息。`完成第一版：App 顶层 toast 已承接 API 错误和登录失效事件`
-- 关键页面补齐 loading、empty、disabled reason。
+- 关键页面补齐 loading、empty、disabled reason。`完成第一版：背包和坊市补齐加载态、空态、操作处理中状态和按钮禁用原因；其他记录/榜单/宗门/探索/功法等关键页已有基础状态文案`
 
 ### 验收
 
 - 未登录访问业务 API 返回统一错误。
 - WebSocket 不能订阅不属于自己的战斗房间。
 - 500 不向前端泄漏内部异常。
+- API 失败响应包含稳定 `code` 字段。
 
 ### 当前进度
 
@@ -1260,6 +1266,9 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 战斗推送从公开 `/topic/battle/{roomId}` 改为 `/user/queue/battle/{roomId}`，订阅时读取 Redis 战斗房间并校验 `playerId` 归属。
 - `WebSocketConfig` 的 `allowed-origin-patterns` 改为 `WEBSOCKET_ALLOWED_ORIGIN_PATTERNS` 配置，默认允许本机与私有网段开发前端，避免局域网调试 WebSocket 被 CORS 拒绝；生产环境必须显式设置正式域名白名单。
 - `GlobalExceptionHandler` 对未知 500 只返回“服务器内部错误，请稍后再试”，详细异常写入服务端日志。
+- `ApiResponse` 新增 `code` 字段，成功返回 `OK`，业务错误默认返回 `BUSINESS_ERROR`，权限、重复键、内部错误分别返回稳定错误码。
+- `BusinessException` 支持携带稳定错误码，JWT 缺失和失效分别返回 `AUTH_MISSING` / `AUTH_EXPIRED`。
+- 前端 `ApiError` 保存 `code`，认证失效判断优先使用稳定错误码并兼容历史中文 message。
 - 新增 `LoginRateLimitService`，通过 Redis 记录 `auth:login:fail:{username}` 和 `auth:login:lock:{username}`，登录失败达到阈值后短期锁定账号维度登录尝试。
 - `AccountService.login` 在密码校验前检查限流，密码错误记录失败，登录成功清理失败和锁定状态。
 - 新增 `RequestLoggingFilter`，每个 HTTP 请求记录 method、path、status、durationMs、remote，避免记录请求体、密码和 token。
@@ -1270,7 +1279,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 已验证：
 
-- `JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，当前 102 个后端测试成功。
+- `JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，当前 146 个后端测试成功。
 - `npm run build` 通过。
 - 已执行 `package -DskipTests` 并重启本地后端，当前 `localhost:8080` 跑的是新打包 jar，`/api/health` 返回 `UP`。
 - 真实接口验证：
@@ -1283,6 +1292,8 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 单测覆盖登录失败首次设置统计窗口、达到阈值写入锁定 key、锁定后拒绝登录、成功登录清理限流状态。
 - 单测覆盖登录成功/失败会调用审计日志服务；全量后端测试覆盖请求日志 Filter 编译接入。
 - 前端构建验证登录失效事件、全局 toast 与战斗 socket 订阅类型通过类型检查。
+- 前端构建验证全局 store 缓存玩家基础信息、今日目标和最近奖励通过类型检查。
+- 前端构建验证背包与坊市 loading、empty、disabled reason 状态通过类型检查。
 
 ---
 

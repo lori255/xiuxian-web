@@ -16,25 +16,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiResponse<Void> handleBusinessException(BusinessException exception) {
-        return ApiResponse.fail(exception.getMessage());
+        return ApiResponse.fail(exception.getMessage(), exception.getCode());
     }
 
     @ExceptionHandler(ForbiddenException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public ApiResponse<Void> handleForbiddenException(ForbiddenException exception) {
-        return ApiResponse.fail(exception.getMessage());
+        return ApiResponse.fail(exception.getMessage(), "FORBIDDEN");
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public ApiResponse<Void> handleDuplicateKey() {
-        return ApiResponse.fail("数据已存在");
+    public ApiResponse<Void> handleDuplicateKey(DuplicateKeyException exception) {
+        return ApiResponse.fail("数据已存在", "DUPLICATE_KEY");
     }
 
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ApiResponse<Void> handleException(Exception exception) {
         log.error("Unhandled server exception", exception);
-        return ApiResponse.fail("服务器内部错误，请稍后再试");
+        return ApiResponse.fail("服务器内部错误，请稍后再试", "INTERNAL_ERROR");
     }
 }

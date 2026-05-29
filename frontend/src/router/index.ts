@@ -15,6 +15,7 @@ import AchievementsView from '../views/AchievementsView.vue'
 import LongTasksView from '../views/LongTasksView.vue'
 import FacilitiesView from '../views/FacilitiesView.vue'
 import MarketView from '../views/MarketView.vue'
+import AdminResourcesView from '../views/AdminResourcesView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -108,6 +109,12 @@ const router = createRouter({
       name: 'market',
       component: MarketView,
       meta: { title: '坊市', requiresAuth: true }
+    },
+    {
+      path: '/admin/resources',
+      name: 'admin-resources',
+      component: AdminResourcesView,
+      meta: { title: '资源目录', requiresAuth: true }
     }
   ]
 })

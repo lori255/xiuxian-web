@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, authStore, type BattleRoom, type NpcTemplate, type PlayerProfile, type Skill, type TrainingSimulation } from '../services/api'
 import { subscribeBattle } from '../services/battleSocket'
 import { usePlayerStore } from '../stores/player'
-import { formatElement, formatRealmWithLevel, formatStatus } from '../utils/format'
+import { formatElement, formatRealm, formatRealmWithLevel, formatStatus } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -76,6 +76,42 @@ const skillEffectText = (skill: Skill) => {
 const isSkillDisabled = (skill: Skill) => Boolean(skillDisabledReason(skill))
 
 type BattleLogKind = 'damage' | 'heal' | 'shield' | 'skip' | 'finish' | 'start' | 'normal'
+
+const battleResultOutcome = computed(() => {
+  if (!room.value?.summary) {
+    return null
+  }
+  const won = room.value.winnerId === room.value.playerId
+  return {
+    title: won ? '斗法获胜' : '斗法失利',
+    tone: won ? 'success' : 'danger',
+    subtitle: won ? `击败 ${room.value.npc.name}` : `败退于 ${room.value.npc.name}`
+  }
+})
+
+const battleResultStats = computed(() => {
+  const summary = room.value?.summary
+  if (!summary) return []
+  return [
+    { label: '输出', value: summary.totalDamageDealt, tone: 'damage' },
+    { label: '承伤', value: summary.totalDamageTaken, tone: 'danger' },
+    { label: '治疗', value: summary.totalHealing, tone: 'heal' },
+    { label: '耗灵', value: summary.totalMpCost, tone: 'mana' },
+    { label: '关键回合', value: summary.keyRound, tone: 'round' }
+  ]
+})
+
+const battleRewards = computed(() => {
+  const rewardLog = (room.value?.battleLog ?? []).find((log) => log.startsWith('战利品：'))
+  if (!rewardLog) return []
+  return rewardLog
+    .replace(/^战利品：/, '')
+    .split('，')
+    .map((reward) => reward.trim())
+    .filter(Boolean)
+})
+
+const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
 
 const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, index) => {
   const roundMatch = log.match(/第\s*(\d+)\s*回合/)
@@ -252,6 +288,11 @@ onBeforeUnmount(() => {
                 <span class="tag">{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }}</span>
                 <span class="text-label" style="font-size: 12px;">战力 {{ npc.powerScore }}</span>
               </div>
+              <div class="flex-row gap-2" style="font-size: 12px;">
+                <span class="tag">{{ npc.regionName || '未知区域' }}</span>
+                <span class="text-label">区域门槛 {{ formatRealm(npc.regionMinRealm || npc.realm) }}</span>
+                <span v-if="npc.regionRiskLevel !== null" class="text-label">风险 {{ npc.regionRiskLevel }}</span>
+              </div>
               <span class="text-label" style="font-size: 12px;">{{ npc.profileText }}</span>
             </div>
 
@@ -286,7 +327,7 @@ onBeforeUnmount(() => {
         <div class="flex-col items-center gap-1" style="width: 40%;">
           <span class="text-value">第 {{ room.roundNumber }} 回合</span>
           <span v-if="room.status === 'ACTIVE'" class="tag tag-warning">{{ String(secondsLeft).padStart(2, '0') }}s</span>
-          <span v-else class="tag" :class="String(room.winnerId) === room.player.id ? 'tag-success' : 'tag-danger'">战斗结束</span>
+          <span v-else class="tag" :class="room.winnerId === room.playerId ? 'tag-success' : 'tag-danger'">战斗结束</span>
         </div>
 
         <div class="flex-col gap-1 items-end" style="width: 30%;">
@@ -300,10 +341,36 @@ onBeforeUnmount(() => {
 
       <!-- 战斗日志区 -->
       <div class="scroll-area flex-col gap-1" style="background: var(--color-bg-accent); padding: 16px; border-radius: 8px;">
-        <div v-if="room.summary" class="flex-col gap-1" style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed var(--color-border);">
-          <span class="text-value" style="color: var(--color-warning);">胜负已定</span>
-          <span class="text-label" style="font-size: 13px;">输出 {{ room.summary.totalDamageDealt }} | 承伤 {{ room.summary.totalDamageTaken }} | 治疗 {{ room.summary.totalHealing }} | 耗灵 {{ room.summary.totalMpCost }}</span>
-          <span v-for="line in room.summary.narrative" :key="line" class="text-value" style="margin-top: 4px;">{{ line }}</span>
+        <div v-if="room.summary && battleResultOutcome" class="battle-result-panel">
+          <div class="battle-result-panel__header">
+            <div class="flex-col gap-1">
+              <span class="text-label">战斗结算</span>
+              <strong :class="`battle-result-panel__title--${battleResultOutcome.tone}`">{{ battleResultOutcome.title }}</strong>
+              <small>{{ battleResultOutcome.subtitle }}</small>
+            </div>
+            <span class="tag" :class="battleResultOutcome.tone === 'success' ? 'tag-success' : 'tag-danger'">
+              {{ room.roundNumber }} 回合
+            </span>
+          </div>
+
+          <div class="battle-result-stats">
+            <div v-for="stat in battleResultStats" :key="stat.label" class="battle-result-stat" :class="`battle-result-stat--${stat.tone}`">
+              <span>{{ stat.label }}</span>
+              <strong>{{ stat.value }}</strong>
+            </div>
+          </div>
+
+          <div class="battle-result-rewards">
+            <span class="text-label">奖励</span>
+            <div v-if="battleRewards.length > 0" class="battle-reward-list">
+              <span v-for="reward in battleRewards" :key="reward" class="battle-reward-chip">{{ reward }}</span>
+            </div>
+            <span v-else class="text-label">无战利品</span>
+          </div>
+
+          <div class="battle-result-narrative">
+            <span v-for="line in battleNarrative" :key="line">{{ line }}</span>
+          </div>
         </div>
 
         <div v-for="item in battleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">

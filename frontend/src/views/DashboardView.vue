@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, authStore, type CultivationStatus, type MapRegion, type PlayerProfile, type TimelineRecord, type TodayGoals, type WorldChronicle, type WorldState } from '../services/api'
+import { api, authStore, type CultivationStatus, type MapRegion, type PlayerProfile, type RewardRecord, type TimelineRecord, type WorldChronicle, type WorldState } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatEventType, formatRealmWithLevel, formatSourceType, formatSpiritRoot, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
@@ -16,9 +16,10 @@ const emit = defineEmits<{
 }>()
 const playerStore = usePlayerStore()
 const player = playerStore.player
+const goals = playerStore.todayGoals
+const recentRewards = playerStore.recentRewards
 const cultivation = ref<CultivationStatus | null>(null)
 const regions = ref<MapRegion[]>([])
-const goals = ref<TodayGoals | null>(null)
 const worldState = ref<WorldState | null>(null)
 const chronicles = ref<WorldChronicle[]>([])
 const records = ref<TimelineRecord[]>([])
@@ -38,6 +39,7 @@ const progress = computed(() => {
 
 const recentRecords = computed(() => records.value)
 const recentChronicles = computed(() => chronicles.value.slice(0, 5))
+const latestRewards = computed<RewardRecord[]>(() => recentRewards.value.slice(0, 3))
 const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
 const breakthroughMaterials = computed(() => cultivation.value?.breakthroughMaterials || [])
 const missingBreakthroughMaterials = computed(() => breakthroughMaterials.value.filter((item) => !item.sufficient))
@@ -73,19 +75,21 @@ const load = async () => {
     return
   }
   try {
-    const [profile, cultivationStatus, regionList, todayGoals, todayWorldState, worldChronicles, timeline] = await Promise.all([
+    const [profile, cultivationStatus, regionList, todayGoals, todayWorldState, worldChronicles, timeline, rewards] = await Promise.all([
       playerStore.refreshPlayer(),
       api.cultivationStatus(),
       api.regions(),
-      api.todayGoals(),
+      playerStore.refreshTodayGoals(),
       api.worldToday(),
       api.worldChronicle(4),
-      api.timelineRecords()
+      api.timelineRecords(),
+      playerStore.refreshRecentRewards()
     ])
     playerStore.setPlayer(profile)
     cultivation.value = cultivationStatus
     regions.value = regionList
-    goals.value = todayGoals
+    playerStore.setTodayGoals(todayGoals)
+    playerStore.setRecentRewards(rewards)
     worldState.value = todayWorldState
     chronicles.value = worldChronicles
     records.value = timeline
@@ -112,7 +116,8 @@ const claimGoal = async (taskCode: string) => {
     const result = await api.claimGoal(taskCode)
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
-    goals.value = await api.todayGoals()
+    await playerStore.refreshTodayGoals(true)
+    await playerStore.refreshRecentRewards(true)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '领取失败'
   }
@@ -243,6 +248,10 @@ onUnmounted(() => {
         <div class="scroll-area text-flow">
           <!-- 日常目标紧凑列表 -->
           <template v-if="activeTab === 'goals'">
+            <div v-if="latestRewards.length > 0" class="flex-row gap-2" style="margin-bottom: 12px;">
+              <span class="text-label">近期收获</span>
+              <span v-for="reward in latestRewards" :key="reward.id" class="tag tag-success">{{ reward.sourceName }}</span>
+            </div>
             <ListItem v-for="task in goals?.tasks || []" :key="task.code" style="margin-bottom: 12px;">
               <div class="flex-row items-center justify-between" style="width: 100%;">
                 <div class="flex-col gap-1">

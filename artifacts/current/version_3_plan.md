@@ -942,6 +942,7 @@ game_resource(
 - `POST /api/admin/resources/{type}`
 - `PUT /api/admin/resources/{type}/{code}`
 - `POST /api/admin/resources/reload`
+- `完成第一版：已实现管理员资源接口 GET /types、GET /{type}、POST /{type}、PUT /{type}/{code} 和 POST /reload；从现有数据库模板表汇总物品、功法、区域、探索事件、NPC、每日目标、天象、成就、称号、宗门任务、宗门商店、长期派遣、设施和设施派遣；通用写入仅开放有自然 code 的模板资源，无 code 的商店/关联表保持只读`
 
 先不做完整后台，但必须做到：
 
@@ -955,12 +956,14 @@ game_resource(
 - 暂不做完整 GM 后台。
 - 预留 `/admin/resources` 页面入口。
 - 普通游戏页面读取资源展示，不写死资源名。
+- `完成第一版：新增 /admin/resources 只读资源目录页，管理员导航显示入口，可查看类型数量、启用数量和资源摘要`
 
 ### 验收
 
 - 新增一条丹药资源后，不改 Java 代码即可在背包中展示和使用。
 - 新增一条秘境资源后，不改前端代码即可出现在探索列表。
 - 禁用资源后不会进入掉落或列表。
+- `通过第一版：资源目录接口和页面已接入现有数据库模板表；reload 已接入，动态编辑接口已提供基础 POST/PUT，统一 game_resource 表和完整 GM 表单留待后台阶段`
 
 ---
 

@@ -20,6 +20,9 @@ const messages = ref<string[]>([])
 const error = ref('')
 const showSellPanel = ref(false)
 const pendingCancelListing = ref<MarketListing | null>(null)
+const loading = ref(true)
+const actingListingId = ref<string | null>(null)
+const creatingListing = ref(false)
 let refreshInFlight = false
 
 const tradeableItems = computed(() => inventory.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType) && item.quantity > 0))
@@ -31,6 +34,8 @@ const estimatedUnitPrice = computed(() => selectedItem.value ? estimateUnitPrice
 const maxUnitPrice = computed(() => Math.max(50, estimatedUnitPrice.value * 5))
 
 const createDisabledReason = computed(() => {
+  if (loading.value) return '坊市加载中'
+  if (creatingListing.value) return '上架中'
   if (inCultivation.value) return '闭关中不能交易'
   if (!selectedItem.value) return '请选择物品'
   if (quantity.value < 1 || quantity.value > selectedItem.value.quantity) return '数量超出背包库存'
@@ -38,6 +43,20 @@ const createDisabledReason = computed(() => {
   if (unitPrice.value > maxUnitPrice.value) return `超过熔断价 ${maxUnitPrice.value}`
   return ''
 })
+
+const buyDisabledReason = (listing: MarketListing) => {
+  if (actingListingId.value === listing.id) return '交易中'
+  if (inCultivation.value) return '闭关中不能交易'
+  if (listing.sellerPlayerId === player.value?.id) return '不能购买自己上架的物品'
+  if ((player.value?.spiritStone || 0) < listing.totalPrice) return '灵石不足'
+  return ''
+}
+
+const cancelDisabledReason = (listing: MarketListing) => {
+  if (actingListingId.value === listing.id) return '下架中'
+  if (inCultivation.value) return '闭关中不能下架'
+  return ''
+}
 
 const rarityLabel = (rarity: string) => formatRarity(rarity)
 
@@ -55,6 +74,7 @@ const formatTime = (value: string | null) => {
 
 const load = async () => {
   error.value = ''
+  loading.value = true
   try {
     const [profile, bag, market, mine] = await Promise.all([playerStore.refreshPlayer(), api.inventory(), api.marketListings(), api.myMarketListings()])
     playerStore.setPlayer(profile)
@@ -67,6 +87,8 @@ const load = async () => {
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '坊市加载失败'
+  } finally {
+    loading.value = false
   }
 }
 
@@ -84,6 +106,7 @@ const refreshMarket = async () => {
 
 const createListing = async () => {
   if (!selectedItem.value) return
+  creatingListing.value = true
   try {
     const result = await api.createMarketListing(selectedItem.value.templateId, quantity.value, unitPrice.value)
     playerStore.setPlayer(result.player)
@@ -93,10 +116,13 @@ const createListing = async () => {
     showSellPanel.value = false
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '上架失败')
+  } finally {
+    creatingListing.value = false
   }
 }
 
 const buyListing = async (listing: MarketListing) => {
+  actingListingId.value = listing.id
   try {
     const result = await api.buyMarketListing(listing.id)
     playerStore.setPlayer(result.player)
@@ -106,10 +132,13 @@ const buyListing = async (listing: MarketListing) => {
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '购买失败')
     await refreshMarket()
+  } finally {
+    actingListingId.value = null
   }
 }
 
 const cancelListing = async (listing: MarketListing) => {
+  actingListingId.value = listing.id
   try {
     const result = await api.cancelMarketListing(listing.id)
     playerStore.setPlayer(result.player)
@@ -120,6 +149,8 @@ const cancelListing = async (listing: MarketListing) => {
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '下架失败')
     await refreshMarket()
+  } finally {
+    actingListingId.value = null
   }
 }
 
@@ -142,7 +173,7 @@ onUnmounted(() => {
     <template #aside>
       <div class="flex-row items-center justify-between">
         <h2>仙城坊市</h2>
-        <button class="btn btn-small btn-primary" @click="showSellPanel = true">摆摊出售</button>
+        <button class="btn btn-small btn-primary" :disabled="loading || inCultivation" :title="loading ? '坊市加载中' : inCultivation ? '闭关中不能交易' : ''" @click="showSellPanel = true">摆摊出售</button>
       </div>
       <hr />
 
@@ -158,9 +189,18 @@ onUnmounted(() => {
             <span class="text-value">{{ listing.name }} x{{ listing.quantity }}</span>
             <span class="text-label" style="font-size: 12px;">总价 {{ listing.totalPrice }} · 估值 {{ listing.estimateUnitPrice }}/件</span>
           </div>
-          <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="inCultivation" @click="pendingCancelListing = listing">下架</button>
+          <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
+            {{ actingListingId === listing.id ? '处理中' : '下架' }}
+          </button>
         </ListItem>
-          <div v-if="activeMyListings.length === 0" class="text-label" style="font-size: 12px;">当前没有上架商品。</div>
+          <div v-if="loading" class="state-panel" style="min-height: 96px; padding: 16px;">
+            <strong>正在核对摊位</strong>
+            <span>读取你当前上架的物品。</span>
+          </div>
+          <div v-else-if="activeMyListings.length === 0" class="state-panel" style="min-height: 96px; padding: 16px;">
+            <strong>当前没有上架商品</strong>
+            <span>点击右上角“摆摊出售”可上架丹药或材料。</span>
+          </div>
         </div>
 
         <h3 class="text-label" style="margin-top: 16px;">交易账本</h3>
@@ -182,7 +222,12 @@ onUnmounted(() => {
         <hr style="margin-top: 0;" />
 
       <div class="scroll-area text-flow">
-        <ListItem v-for="listing in listedItems" :key="listing.id" style="margin-bottom: 12px;">
+        <div v-if="loading" class="state-panel">
+          <strong>正在巡视坊市</strong>
+          <span>读取在售物品和你的灵石状态。</span>
+        </div>
+
+        <ListItem v-for="listing in listedItems" v-else :key="listing.id" style="margin-bottom: 12px;">
           <div class="flex-row items-center gap-4" style="flex: 1;">
 
               <div class="flex-col gap-1" style="min-width: 200px;">
@@ -203,17 +248,18 @@ onUnmounted(() => {
 
               <div class="flex-row gap-2">
                 <button class="btn btn-primary"
-                        :disabled="inCultivation || listing.sellerPlayerId === player?.id || (player?.spiritStone || 0) < listing.totalPrice"
-                        :title="inCultivation ? '闭关中不能交易' : listing.sellerPlayerId === player?.id ? '不能买自己的' : (player?.spiritStone || 0) < listing.totalPrice ? '灵石不足' : ''"
+                        :disabled="Boolean(buyDisabledReason(listing))"
+                        :title="buyDisabledReason(listing)"
                         @click="buyListing(listing)">
-                  购买
+                  {{ actingListingId === listing.id ? '交易中' : '购买' }}
                 </button>
               </div>
             </div>
           </ListItem>
 
-        <div v-if="listedItems.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
-          坊市冷清，暂无人在售卖物品。
+        <div v-if="!loading && listedItems.length === 0" class="state-panel">
+          <strong>坊市冷清</strong>
+          <span>暂无人在售卖物品。可从右上角摆摊出售自己的丹药或材料。</span>
         </div>
       </div>
     </template>
@@ -263,7 +309,9 @@ onUnmounted(() => {
 
     <template #footer>
       <button class="btn btn-ghost" @click="showSellPanel = false">取消</button>
-      <button class="btn btn-primary" :disabled="Boolean(createDisabledReason)" :title="createDisabledReason" @click="createListing">确认上架</button>
+      <button class="btn btn-primary" :disabled="Boolean(createDisabledReason)" :title="createDisabledReason" @click="createListing">
+        {{ creatingListing ? '上架中' : '确认上架' }}
+      </button>
     </template>
   </Modal>
 
@@ -278,7 +326,9 @@ onUnmounted(() => {
     </div>
     <template #footer>
       <button class="btn btn-ghost" @click="pendingCancelListing = null">取消</button>
-      <button class="btn btn-danger" :disabled="inCultivation" @click="cancelListing(pendingCancelListing)">确认下架</button>
+      <button class="btn btn-danger" :disabled="Boolean(cancelDisabledReason(pendingCancelListing))" :title="cancelDisabledReason(pendingCancelListing)" @click="cancelListing(pendingCancelListing)">
+        {{ actingListingId === pendingCancelListing.id ? '下架中' : '确认下架' }}
+      </button>
     </template>
   </Modal>
 </template>

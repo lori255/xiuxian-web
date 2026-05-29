@@ -289,7 +289,7 @@ public class BattleService {
             }
             PlayerSkillContext playerSkill = requireOwnedSkill(playerId, request.skillId());
             validatePlayerSkill(room, playerSkill.skill());
-            String stance = normalizeStance(request.stance());
+            String stance = BattleEngine.normalizeStance(request.stance());
             BattleRoom nextRoom = resolveRound(playerId, room, npcTemplate, playerSkill, stance, false);
             saveResolvedRoom(room, nextRoom);
             BattleRoom responseRoom = applyFinishedBattleEffects(playerId, nextRoom, npcTemplate);
@@ -329,73 +329,8 @@ public class BattleService {
     private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, PlayerSkillContext playerSkill, String stance, boolean playerTimeout) {
         List<Skill> npcSkillList = npcSkills(npcTemplate);
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
-
-        List<String> logs = new ArrayList<>(room.battleLog());
-        BattleFighter player = room.player();
-        BattleFighter npc = room.npc();
-        if (playerTimeout) {
-            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
-        } else {
-            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), stance, playerSkill.level());
-            player = playerResult.attacker();
-            npc = playerResult.defender();
-            player = applyStanceAfterAction(player, stance);
-            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 使用 " + playerSkill.skill().getName() + "，" + stanceLabel(stance) + "，" + playerResult.message());
-        }
-
-        if (npc.hp() > 0 && npcSkill != null) {
-            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", 1);
-            npc = npcResult.attacker();
-            player = npcResult.defender();
-            logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 使用 " + npcSkill.getName() + "，" + npcResult.message());
-        } else if (npc.hp() > 0) {
-            logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 灵力不足，未能出手");
-        }
-
-        Map<String, Integer> playerCooldowns = tickCooldowns(room.playerCooldowns());
-        if (!playerTimeout) {
-            int playerCooldown = cooldownRemainingAfterUse(playerSkill.skill());
-            if (playerCooldown > 0) {
-                playerCooldowns.put(String.valueOf(playerSkill.skill().getId()), playerCooldown);
-            }
-        }
-        Map<String, Integer> npcCooldowns = tickCooldowns(room.npcCooldowns());
-        if (npcSkill != null) {
-            int npcCooldown = cooldownRemainingAfterUse(npcSkill);
-            if (npcCooldown > 0) {
-                npcCooldowns.put(String.valueOf(npcSkill.getId()), npcCooldown);
-            }
-        }
-
-        BattleRoom nextRoom;
-        if (player.hp() <= 0 || npc.hp() <= 0) {
-            Long winnerId = player.hp() > 0 ? playerId : null;
-            String status = "FINISHED";
-            if (winnerId != null) {
-                logs.add("战斗结束：" + player.name() + " 获胜");
-            } else {
-                logs.add("战斗结束：" + player.name() + " 战败");
-            }
-            nextRoom = new BattleRoom(room.roomId(), roomVersion(room) + 1, room.playerId(), room.npcTemplateId(), status, room.roundNumber(), Instant.now(), player, npc, playerCooldowns, npcCooldowns, winnerId, null, logs);
-        } else {
-            nextRoom = new BattleRoom(
-                    room.roomId(),
-                    roomVersion(room) + 1,
-                    room.playerId(),
-                    room.npcTemplateId(),
-                    "ACTIVE",
-                    room.roundNumber() + 1,
-                    Instant.now().plusSeconds(roundSeconds),
-                    player.tickBuffs(),
-                    npc.tickBuffs(),
-                    playerCooldowns,
-                    npcCooldowns,
-                    null,
-                    null,
-                    logs
-            );
-        }
-        return nextRoom;
+        BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level());
+        return BattleEngine.resolveRound(room, action, npcSkill, stance, playerTimeout, roundSeconds);
     }
 
     private BattleRoom applyFinishedBattleEffects(Long playerId, BattleRoom room, NpcTemplate npcTemplate) {
@@ -546,84 +481,6 @@ public class BattleService {
         return Integer.parseInt(matcher.group(1));
     }
 
-    private RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level) {
-        int nextMp = Math.max(0, attacker.mp() - Math.max(0, skill.getMpCost()));
-        int levelBonus = Math.max(0, level - 1);
-        if ("SUPPORT".equals(skill.getType()) || skill.getDamage() < 0) {
-            int heal = Math.round(Math.abs(skill.getDamage()) * (1.0f + levelBonus * 0.12f));
-            BattleFighter nextAttacker = attacker.withHpMp(Math.min(attacker.maxHp(), attacker.hp() + heal), nextMp);
-            return new RoundResult(nextAttacker, defender, "恢复 " + heal + " 点体力");
-        }
-        if ("DEFENSE".equals(skill.getType())) {
-            BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp).withBuff("SHIELD");
-            return new RoundResult(nextAttacker, defender, "进入护身状态");
-        }
-        int shieldReduction = defender.hasBuff("SHIELD") ? 12 : 0;
-        int skillDamage = Math.round(Math.max(0, skill.getDamage()) * (1.0f + levelBonus * 0.12f));
-        int damage = Math.max(1, attacker.attack() + skillDamage - defender.defense() - shieldReduction);
-        StringBuilder prefix = new StringBuilder();
-        BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp);
-        if ("PLAYER".equals(attacker.type())) {
-            if (attacker.hasBuff("CHARGED")) {
-                damage = Math.max(1, Math.round(damage * 1.5f));
-                nextAttacker = nextAttacker.withoutBuff("CHARGED");
-                prefix.append("蓄势强化，");
-            }
-            damage = switch (stance) {
-                case "ATTACK" -> Math.max(1, Math.round(damage * 1.2f));
-                case "DEFENSE" -> Math.max(1, Math.round(damage * 0.85f));
-                default -> damage;
-            };
-        }
-        damage = applyIncomingStanceModifier(defender, damage);
-        ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
-        damage = elemental.damage();
-        prefix.append(elemental.prefix());
-        BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
-        return new RoundResult(nextAttacker, nextDefender, prefix + "造成 " + damage + " 点影响");
-    }
-
-    private BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
-        return switch (stance) {
-            case "ATTACK" -> player.withBuff("STANCE_ATTACK");
-            case "DEFENSE" -> player.withBuff("STANCE_DEFENSE");
-            case "CHARGE" -> player.withBuff("STANCE_CHARGE").withBuff("CHARGED", 2);
-            default -> player;
-        };
-    }
-
-    private int applyIncomingStanceModifier(BattleFighter defender, int damage) {
-        if (defender.hasBuff("STANCE_ATTACK")) {
-            return Math.max(1, Math.round(damage * 1.15f));
-        }
-        if (defender.hasBuff("STANCE_DEFENSE")) {
-            return Math.max(1, Math.round(damage * 0.75f));
-        }
-        if (defender.hasBuff("STANCE_CHARGE")) {
-            return Math.max(1, Math.round(damage * 1.25f));
-        }
-        return damage;
-    }
-
-    private String normalizeStance(String stance) {
-        if (stance == null || stance.isBlank()) {
-            return "BALANCED";
-        }
-        return switch (stance) {
-            case "ATTACK", "DEFENSE", "CHARGE" -> stance;
-            default -> "BALANCED";
-        };
-    }
-
-    private String stanceLabel(String stance) {
-        return switch (stance) {
-            case "ATTACK" -> "攻势";
-            case "DEFENSE" -> "守势";
-            case "CHARGE" -> "蓄势";
-            default -> "平衡";
-        };
-    }
-
     private int roomVersion(BattleRoom room) {
         return room.version() == null ? 0 : room.version();
     }
@@ -651,24 +508,6 @@ public class BattleService {
                 .filter(skill -> room.npc().mp() >= Math.max(0, skill.getMpCost()))
                 .findFirst()
                 .orElse(null);
-    }
-
-    private int cooldownRemainingAfterUse(Skill skill) {
-        return Math.max(0, (skill.getCooldown() == null ? 0 : skill.getCooldown()) - 1);
-    }
-
-    private Map<String, Integer> tickCooldowns(Map<String, Integer> current) {
-        Map<String, Integer> next = new HashMap<>();
-        if (current == null) {
-            return next;
-        }
-        current.forEach((skillId, cooldown) -> {
-            int remain = cooldown == null ? 0 : cooldown - 1;
-            if (remain > 0) {
-                next.put(skillId, remain);
-            }
-        });
-        return next;
     }
 
     private void persistPlayerBattleState(Long playerId, BattleFighter fighter) {
@@ -814,9 +653,6 @@ public class BattleService {
 
     private String battleLockKey(String roomId) {
         return "battle:lock:" + roomId;
-    }
-
-    private record RoundResult(BattleFighter attacker, BattleFighter defender, String message) {
     }
 
     private record PlayerSkillContext(Skill skill, int level) {

@@ -648,7 +648,7 @@ public class PlayerService {
                 return "治疗 " + value;
             }
             if ("DEFENSE".equals(skill.getType())) {
-                return "护盾减伤";
+                return "护盾 " + activeShieldRounds(level) + " 回合";
             }
             return "伤害 " + value;
         }
@@ -735,6 +735,10 @@ public class PlayerService {
             throw new BusinessException("功法被动字段 " + field + " 必须是非负整数");
         }
         return node.asInt();
+    }
+
+    private int activeShieldRounds(int level) {
+        return 1 + Math.max(0, level - 1) / 4;
     }
 
     private String pathType(Skill skill) {

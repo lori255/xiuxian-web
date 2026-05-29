@@ -10,6 +10,8 @@ import com.xiuxian.game.npc.mapper.NpcSpawnMapper;
 import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.world.entity.MapRegion;
+import com.xiuxian.game.world.mapper.MapRegionMapper;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -23,12 +25,14 @@ public class NpcService {
     private final NpcSpawnMapper npcSpawnMapper;
     private final StringRedisTemplate redisTemplate;
     private final PlayerService playerService;
+    private final MapRegionMapper mapRegionMapper;
 
-    public NpcService(NpcTemplateMapper npcTemplateMapper, NpcSpawnMapper npcSpawnMapper, StringRedisTemplate redisTemplate, PlayerService playerService) {
+    public NpcService(NpcTemplateMapper npcTemplateMapper, NpcSpawnMapper npcSpawnMapper, StringRedisTemplate redisTemplate, PlayerService playerService, MapRegionMapper mapRegionMapper) {
         this.npcTemplateMapper = npcTemplateMapper;
         this.npcSpawnMapper = npcSpawnMapper;
         this.redisTemplate = redisTemplate;
         this.playerService = playerService;
+        this.mapRegionMapper = mapRegionMapper;
     }
 
     public List<NpcTemplate> listTemplates() {
@@ -48,7 +52,7 @@ public class NpcService {
         int playerPower = playerService.effectiveStats(player).powerScore();
         return npcTemplateMapper.selectList(null)
                 .stream()
-                .map(template -> toChallengeResponse(template, playerPower))
+                .map(template -> toChallengeResponse(template, playerPower, primarySpawn(template.getId())))
                 .sorted(Comparator.comparing(NpcChallengeResponse::powerScore))
                 .toList();
     }
@@ -100,8 +104,9 @@ public class NpcService {
         }
     }
 
-    private NpcChallengeResponse toChallengeResponse(NpcTemplate template, int playerPower) {
+    private NpcChallengeResponse toChallengeResponse(NpcTemplate template, int playerPower, NpcSpawn spawn) {
         int npcPower = npcPower(template);
+        MapRegion region = spawn == null ? null : mapRegionMapper.selectById(spawn.getRegionId());
         String level;
         String recommendation;
         if (npcPower <= playerPower * 0.85) {
@@ -130,6 +135,10 @@ public class NpcService {
                 template.getDefense(),
                 npcPower,
                 playerPower,
+                spawn == null ? null : spawn.getRegionId(),
+                region == null ? "未知区域" : region.getName(),
+                region == null ? template.getRealm() : region.getMinRealm(),
+                region == null ? null : region.getRiskLevel(),
                 level,
                 recommendation,
                 template.getProfileText(),
@@ -137,6 +146,16 @@ public class NpcService {
                 template.getDefeatLine(),
                 template.getVictoryLine()
         );
+    }
+
+    private NpcSpawn primarySpawn(Long templateId) {
+        return npcSpawnMapper.selectList(new LambdaQueryWrapper<NpcSpawn>()
+                        .eq(NpcSpawn::getTemplateId, templateId)
+                        .orderByAsc(NpcSpawn::getRegionId)
+                        .last("LIMIT 1"))
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     private int npcPower(NpcTemplate template) {

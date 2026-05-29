@@ -1,0 +1,111 @@
+package com.xiuxian.game.battle.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.xiuxian.game.battle.model.BattleFighter;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.player.entity.Skill;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class BattleEngineTest {
+
+    @Test
+    void resolvesPlayerActionAndAdvancesActiveRound() {
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(80)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "基础剑气", "ATTACK", "BEAST", 10, 5, 3), 1),
+                null,
+                "ATTACK",
+                false,
+                30
+        );
+
+        assertThat(next.status()).isEqualTo("ACTIVE");
+        assertThat(next.roundNumber()).isEqualTo(2);
+        assertThat(next.version()).isEqualTo(1);
+        assertThat(next.player().mp()).isEqualTo(35);
+        assertThat(next.npc().hp()).isEqualTo(50);
+        assertThat(next.playerCooldowns()).containsEntry("1001", 2);
+        assertThat(next.battleLog().get(next.battleLog().size() - 1)).contains("灵力不足");
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("基础剑气", "攻势", "造成 30 点影响"));
+    }
+
+    @Test
+    void timeoutSkipsPlayerActionButNpcCanAct() {
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(80)),
+                null,
+                skill(1007L, "撕咬", "ATTACK", "BEAST", 8, 0, 1),
+                "BALANCED",
+                true,
+                30
+        );
+
+        assertThat(next.status()).isEqualTo("ACTIVE");
+        assertThat(next.roundNumber()).isEqualTo(2);
+        assertThat(next.player().hp()).isEqualTo(77);
+        assertThat(next.playerCooldowns()).isEmpty();
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("错失出手机会"));
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("灰鬃狼妖 使用 撕咬", "造成 23 点影响"));
+    }
+
+    @Test
+    void finishingRoundSetsWinnerAndDoesNotTickBuffs() {
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player().withBuff("CHARGED", 2), npc(20)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "基础剑气", "ATTACK", "BEAST", 10, 5, 1), 1),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.status()).isEqualTo("FINISHED");
+        assertThat(next.winnerId()).isEqualTo(1L);
+        assertThat(next.npc().hp()).isZero();
+        assertThat(next.player().buffs()).isEmpty();
+        assertThat(next.battleLog().get(next.battleLog().size() - 1)).isEqualTo("战斗结束：测试修士 获胜");
+    }
+
+    private BattleRoom room(BattleFighter player, BattleFighter npc) {
+        return new BattleRoom(
+                "room-1",
+                0,
+                1L,
+                3001L,
+                "ACTIVE",
+                1,
+                Instant.now().plusSeconds(30),
+                player,
+                npc,
+                Map.of(),
+                Map.of(),
+                null,
+                null,
+                List.of("战斗开始：测试修士 遭遇 灰鬃狼妖")
+        );
+    }
+
+    private BattleFighter player() {
+        return new BattleFighter("player:1", "测试修士", "PLAYER", 1L, "QI_REFINING", 1, 100, 100, 40, 40, 20, 5, List.of());
+    }
+
+    private BattleFighter npc(int hp) {
+        return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "QI_REFINING", 1, hp, 80, 20, 20, 20, 5, List.of());
+    }
+
+    private Skill skill(Long id, String name, String type, String element, int damage, int mpCost, int cooldown) {
+        Skill skill = new Skill();
+        skill.setId(id);
+        skill.setName(name);
+        skill.setType(type);
+        skill.setElement(element);
+        skill.setDamage(damage);
+        skill.setMpCost(mpCost);
+        skill.setCooldown(cooldown);
+        return skill;
+    }
+}

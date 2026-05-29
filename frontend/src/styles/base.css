@@ -429,6 +429,148 @@ hr, .divider {
   font-size: 12px;
 }
 
+.battle-result-panel {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.battle-result-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.battle-result-panel__header strong {
+  color: var(--color-text);
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.battle-result-panel__header small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.battle-result-panel__title--success {
+  color: var(--color-success) !important;
+}
+
+.battle-result-panel__title--danger {
+  color: var(--color-danger) !important;
+}
+
+.battle-result-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(72px, 1fr));
+  gap: 8px;
+}
+
+.battle-result-stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+}
+
+.battle-result-stat span {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battle-result-stat strong {
+  color: var(--color-text);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.battle-result-stat--damage strong {
+  color: var(--color-warning);
+}
+
+.battle-result-stat--danger strong {
+  color: var(--color-danger);
+}
+
+.battle-result-stat--heal strong {
+  color: var(--color-success);
+}
+
+.battle-result-stat--mana strong {
+  color: var(--color-cyan);
+}
+
+.battle-result-rewards {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.battle-reward-list {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.battle-reward-chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px 7px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent);
+  border-radius: 4px;
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battle-result-narrative {
+  display: grid;
+  gap: 4px;
+  color: var(--color-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.state-panel {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 120px;
+  padding: 24px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.state-panel strong {
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.state-panel span {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .battle-log-item {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;
@@ -964,6 +1106,10 @@ hr, .divider {
     min-width: 0;
   }
 
+  .battle-result-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .scroll-area {
     max-height: none !important;
     overflow: visible;
@@ -984,6 +1130,14 @@ hr, .divider {
 
   .flex-row {
     flex-wrap: wrap;
+  }
+
+  .battle-result-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .battle-result-rewards {
+    grid-template-columns: 1fr;
   }
 
   .modal-panel {

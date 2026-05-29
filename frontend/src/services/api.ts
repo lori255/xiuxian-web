@@ -2,6 +2,7 @@ export interface ApiResponse<T> {
   success: boolean
   data: T
   message: string
+  code?: string
 }
 
 export interface Skill {
@@ -161,6 +162,10 @@ export interface NpcTemplate {
   defense: number
   powerScore: number
   playerPowerScore: number
+  regionId: number | null
+  regionName: string
+  regionMinRealm: string
+  regionRiskLevel: number | null
   recommendationLevel: string
   recommendation: string
   profileText: string
@@ -478,6 +483,22 @@ export interface Ranking {
   updatedAt: string
 }
 
+export interface AdminResourceType {
+  type: string
+  name: string
+  count: number
+  enabledCount: number
+}
+
+export interface AdminResource {
+  type: string
+  id: number
+  code: string
+  name: string
+  enabled: boolean
+  summary: Record<string, unknown>
+}
+
 export interface WorldChronicle {
   id: number
   eventType: string
@@ -570,14 +591,17 @@ export interface FacilityAction {
 
 const tokenKey = 'xiuxian-token'
 const authExpiredMessages = new Set(['缺少登录令牌', '登录已失效'])
+const authExpiredCodes = new Set(['AUTH_MISSING', 'AUTH_EXPIRED'])
 
 export class ApiError extends Error {
   status: number
+  code: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code = 'ERROR') {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.code = code
   }
 }
 
@@ -606,20 +630,22 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const payload = (await response.json().catch(() => ({
     success: false,
     data: null,
-    message: response.status >= 500 ? '服务器内部错误，请稍后再试' : '请求失败'
+    message: response.status >= 500 ? '服务器内部错误，请稍后再试' : '请求失败',
+    code: response.status >= 500 ? 'INTERNAL_ERROR' : 'HTTP_ERROR'
   }))) as ApiResponse<T>
   if (!response.ok || !payload.success) {
     const message = payload.message || '请求失败'
+    const code = payload.code || 'ERROR'
     if (silent) {
-      throw new ApiError(message, response.status)
+      throw new ApiError(message, response.status, code)
     }
-    if (response.status === 401 || authExpiredMessages.has(message)) {
+    if (response.status === 401 || authExpiredCodes.has(code) || authExpiredMessages.has(message)) {
       authStore.clear()
       window.dispatchEvent(new CustomEvent('xiuxian:auth-expired', { detail: { message } }))
     } else {
       window.dispatchEvent(new CustomEvent('xiuxian:api-error', { detail: { message } }))
     }
-    throw new ApiError(message, response.status)
+    throw new ApiError(message, response.status, code)
   }
   return payload.data
 }
@@ -642,6 +668,9 @@ export const api = {
     return result
   },
   codeLabels: () => request<CodeLabels>('/api/meta/code-labels', { silent: true }),
+  adminResourceTypes: () => request<AdminResourceType[]>('/api/admin/resources/types'),
+  adminResources: (type: string) => request<AdminResource[]>(`/api/admin/resources/${type}`),
+  reloadAdminResources: () => request<AdminResourceType[]>('/api/admin/resources/reload', { method: 'POST' }),
   me: () => request<PlayerProfile>('/api/player/me'),
   skillCatalog: () => request<Skill[]>('/api/skills'),
   learnSkill: (skillId: number) => request<PlayerProfile>('/api/skills/learn', {

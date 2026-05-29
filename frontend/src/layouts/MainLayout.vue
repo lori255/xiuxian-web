@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Award, Backpack, Bell, BookOpenText, CheckCircle2, Clock3, History, Home, IdCard, LayoutDashboard, LogOut, Map, MoonStar, Newspaper, RefreshCcw, ShieldCheck, Sparkles, Store, Swords, Trophy, UsersRound, Menu, X } from '@lucide/vue'
+import { Award, Backpack, Bell, BookOpenText, CheckCircle2, Clock3, Database, History, Home, IdCard, LayoutDashboard, LogOut, Map, MoonStar, Newspaper, RefreshCcw, ShieldCheck, Sparkles, Store, Swords, Trophy, UsersRound, Menu, X } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { PlayerLongTask, PlayerProfile } from '../services/api'
 import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatTaskType } from '../utils/format'
@@ -20,6 +20,7 @@ const route = useRoute()
 const router = useRouter()
 const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : '数据看板'))
 const readyLongTaskCount = computed(() => props.readyLongTasks.length)
+const isAdmin = computed(() => props.player?.role === 'ADMIN')
 
 const isCollapsed = ref(false)
 const notificationsOpen = ref(false)
@@ -141,6 +142,10 @@ const refreshPage = () => {
         <RouterLink class="nav-item" to="/market" title="坊市">
           <Store :size="18" />
           <span>坊市</span>
+        </RouterLink>
+        <RouterLink v-if="isAdmin" class="nav-item" to="/admin/resources" title="资源目录">
+          <Database :size="18" />
+          <span>资源</span>
         </RouterLink>
       </nav>
 
