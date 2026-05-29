@@ -5,6 +5,9 @@ import { api, authStore, type BattleRoom, type NpcTemplate, type PlayerProfile, 
 import { subscribeBattle } from '../services/battleSocket'
 import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealmWithLevel, formatStatus } from '../utils/format'
+import SplitLayout from '../components/SplitLayout.vue'
+import ListItem from '../components/ListItem.vue'
+import InfoRow from '../components/InfoRow.vue'
 
 const router = useRouter()
 const playerStore = usePlayerStore()
@@ -39,56 +42,34 @@ const recommendationClass = (level: string) => ({
 const usableSkills = computed<Skill[]>(() => (player.value?.skills ?? []).filter((skill) => skill.equipped && skill.type !== 'PASSIVE'))
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const secondsLeft = computed(() => {
-  if (!room.value) {
-    return 0
-  }
+  if (!room.value) return 0
   return Math.max(0, Math.ceil((new Date(room.value.turnDeadline).getTime() - now.value) / 1000))
 })
 
 const skillCooldown = (skill: Skill) => room.value?.playerCooldowns?.[String(skill.id)] ?? 0
 
 const skillDisabledReason = (skill: Skill) => {
-  if (!room.value) {
-    return ''
-  }
-  if (actingSkillId.value === skill.id) {
-    return '施法中'
-  }
-  if (inCultivation.value) {
-    return '闭关中不能出招'
-  }
-  if (room.value.status !== 'ACTIVE') {
-    return '战斗已结束'
-  }
+  if (!room.value) return ''
+  if (actingSkillId.value === skill.id) return '施法中'
+  if (inCultivation.value) return '闭关中不能出招'
+  if (room.value.status !== 'ACTIVE') return '战斗已结束'
   const cooldown = skillCooldown(skill)
-  if (cooldown > 0) {
-    return `冷却 ${cooldown} 回合`
-  }
-  if (room.value.player.mp < skill.mpCost) {
-    return `灵力不足 ${room.value.player.mp}/${skill.mpCost}`
-  }
+  if (cooldown > 0) return `冷却 ${cooldown} 回合`
+  if (room.value.player.mp < skill.mpCost) return `灵力不足 ${room.value.player.mp}/${skill.mpCost}`
   return ''
 }
 
 const skillMeta = (skill: Skill) => {
   const cooldown = skillCooldown(skill)
   const parts = [`灵力 ${skill.mpCost}`, `冷却 ${cooldown > 0 ? cooldown : skill.cooldown}`]
-  if (skill.element) {
-    parts.push(formatElement(skill.element))
-  }
+  if (skill.element) parts.push(formatElement(skill.element))
   return parts.join(' · ')
 }
 
 const skillEffectText = (skill: Skill) => {
-  if (skill.passiveSummary && skill.type === 'PASSIVE') {
-    return skill.passiveSummary
-  }
-  if (skill.type === 'SUPPORT' || skill.damage < 0) {
-    return `治疗 ${Math.abs(skill.damage)}`
-  }
-  if (skill.type === 'DEFENSE') {
-    return '护盾减伤'
-  }
+  if (skill.passiveSummary && skill.type === 'PASSIVE') return skill.passiveSummary
+  if (skill.type === 'SUPPORT' || skill.damage < 0) return `治疗 ${Math.abs(skill.damage)}`
+  if (skill.type === 'DEFENSE') return '护盾减伤'
   return `伤害 ${skill.damage}`
 }
 
@@ -138,9 +119,7 @@ const simulateNpc = async (npcTemplateId: number) => {
 }
 
 const useSkill = async (skillId: number) => {
-  if (!room.value || actingSkillId.value !== null) {
-    return
-  }
+  if (!room.value || actingSkillId.value !== null) return
   error.value = ''
   actingSkillId.value = skillId
   try {
@@ -154,9 +133,7 @@ const useSkill = async (skillId: number) => {
 }
 
 const refreshExpiredRoom = async () => {
-  if (!room.value || room.value.status !== 'ACTIVE' || secondsLeft.value > 0 || timeoutRefreshing) {
-    return
-  }
+  if (!room.value || room.value.status !== 'ACTIVE' || secondsLeft.value > 0 || timeoutRefreshing) return
   timeoutRefreshing = true
   try {
     room.value = await api.battleRoom(room.value.roomId)
@@ -165,6 +142,12 @@ const refreshExpiredRoom = async () => {
   } finally {
     timeoutRefreshing = false
   }
+}
+
+const leaveBattle = () => {
+  unsubscribe?.()
+  room.value = null
+  simulation.value = null
 }
 
 onMounted(() => {
@@ -176,156 +159,143 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   unsubscribe?.()
-  if (timer) {
-    window.clearInterval(timer)
-  }
+  if (timer) window.clearInterval(timer)
 })
 </script>
 
 <template>
-  <section class="battle-header">
-    <div>
-      <h2>{{ room ? `斗法 #${room.roomId.slice(0, 8)}` : '妖兽试炼' }}</h2>
-      <p>{{ error || (room ? `${room.npc.name} · 第 ${room.roundNumber} 回合` : '选择一名对手开启斗法') }}</p>
-    </div>
-    <div class="timer-box">
-      <span>出手时限</span>
-      <strong>{{ String(secondsLeft).padStart(2, '0') }}s</strong>
-    </div>
-  </section>
+  <div style="height: 100%;">
+    <div v-if="error" class="global-toast">{{ error }}</div>
 
-  <section v-if="room" class="fighter-grid">
-    <article class="fighter-card">
-      <div class="panel-title">
-        <h2>修士</h2>
-        <span class="status-tag">手动出招</span>
-      </div>
-      <h3>{{ room.player.name }}</h3>
-      <p>{{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }}</p>
-      <div class="meter-group">
-        <label><span>体力</span><i>{{ room.player.hp }} / {{ room.player.maxHp }}</i></label>
-        <div class="meter"><span :style="{ width: `${Math.round(room.player.hp / room.player.maxHp * 100)}%` }" /></div>
-        <label><span>精力</span><i>{{ room.player.mp }} / {{ room.player.maxMp }}</i></label>
-        <div class="meter mana"><span :style="{ width: `${Math.round(room.player.mp / room.player.maxMp * 100)}%` }" /></div>
-      </div>
-    </article>
+    <!-- 非战斗状态：妖兽试炼/切磋列表 -->
+    <SplitLayout v-if="!room" narrow-title="论道与试炼">
+      <template #aside>
 
-    <article class="fighter-card">
-      <div class="panel-title">
-        <h2>敌手</h2>
-        <span class="status-tag warning">{{ room.npc.buffs.join('、') || formatStatus(room.status) }}</span>
-      </div>
-      <h3>{{ room.npc.name }}</h3>
-      <p>{{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }}</p>
-      <div class="meter-group">
-        <label><span>体力</span><i>{{ room.npc.hp }} / {{ room.npc.maxHp }}</i></label>
-        <div class="meter"><span :style="{ width: `${Math.round(room.npc.hp / room.npc.maxHp * 100)}%` }" /></div>
-        <label><span>精力</span><i>{{ room.npc.mp }} / {{ room.npc.maxMp }}</i></label>
-        <div class="meter mana"><span :style="{ width: `${Math.round(room.npc.mp / room.npc.maxMp * 100)}%` }" /></div>
-      </div>
-    </article>
-  </section>
+        <div v-if="player" class="flex-col gap-2">
+          <InfoRow label="你的战力" :value="player.powerScore" value-color="var(--color-warning)" />
+          <InfoRow label="境界" :value="formatRealmWithLevel(player.realm, player.realmLevel)" />
+        </div>
 
-  <section v-if="room?.summary" class="battle-summary-panel board-panel">
-    <div class="panel-title">
-      <h2>{{ room.winnerId ? '胜负已分' : '败走收功' }}</h2>
-      <span>第 {{ room.summary.keyRound }} 回合关键</span>
-    </div>
-    <div class="summary-grid">
-      <span>造成伤害<strong>{{ room.summary.totalDamageDealt }}</strong></span>
-      <span>承受伤害<strong>{{ room.summary.totalDamageTaken }}</strong></span>
-      <span>治疗恢复<strong>{{ room.summary.totalHealing }}</strong></span>
-      <span>消耗灵力<strong>{{ room.summary.totalMpCost }}</strong></span>
-    </div>
-    <ol class="message-list narrative-list">
-      <li v-for="line in room.summary.narrative" :key="line">
-        <span>{{ line }}</span>
-      </li>
-    </ol>
-  </section>
+        <hr />
+        <span class="text-label">点击列表中的对手可以进行推演，预估胜率。</span>
+      </template>
 
-  <section class="battle-workspace">
-    <article class="action-panel">
-      <div class="panel-title">
-        <h2>{{ room ? '神通法术' : '可挑战目标' }}</h2>
-        <span>{{ room ? `${usableSkills.length} 门已学` : `${npcs.length} 名对手` }}</span>
+      <template #default>
+        <!-- 推演结果面板 -->
+        <div v-if="simulation" class="flex-col gap-2" style="background: var(--color-surface-muted); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
+          <div class="flex-row items-center justify-between">
+            <span class="text-value">木人推演 · {{ simulation.npcName }}</span>
+            <span class="tag" :class="simulation.estimatedWinRate > 50 ? 'tag-success' : 'tag-danger'">胜率预估 {{ simulation.estimatedWinRate }}%</span>
+          </div>
+          <div class="flex-row gap-4" style="font-size: 13px;">
+            <span class="text-label">战力对比：{{ simulation.playerPowerScore }} vs {{ simulation.npcPowerScore }}</span>
+            <span class="text-label">预计鏖战 {{ simulation.estimatedRounds }} 回合</span>
+          </div>
+          <div class="flex-col gap-1" style="margin-top: 8px;">
+            <span v-for="line in simulation.narrative" :key="line" class="text-label" style="font-size: 13px;">{{ line }}</span>
+          </div>
+        </div>
+
+        <h3 class="text-label" style="margin-bottom: 12px;">可挑战目标 ({{ npcs.length }})</h3>
+        <div class="scroll-area text-flow">
+          <ListItem v-for="npc in npcs" :key="npc.id" style="margin-bottom: 8px; border-radius: 8px;">
+            <div class="flex-col gap-1">
+              <div class="flex-row items-center gap-2">
+                <span class="text-value">{{ npc.name }}</span>
+                <span class="tag">{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }}</span>
+                <span class="text-label" style="font-size: 12px;">战力 {{ npc.powerScore }}</span>
+              </div>
+              <span class="text-label" style="font-size: 12px;">{{ npc.profileText }}</span>
+            </div>
+
+            <div class="flex-row gap-2">
+              <span class="text-label" style="margin-right: 12px; font-size: 12px;" :class="recommendationClass(npc.recommendationLevel)">
+                {{ npc.recommendation }}
+              </span>
+              <button class="btn btn-small btn-ghost" :disabled="simulatingNpcId === npc.id || inCultivation" @click="simulateNpc(npc.id)">
+                {{ simulatingNpcId === npc.id ? '推演中' : '推演' }}
+              </button>
+              <button class="btn btn-small btn-danger" :disabled="startingNpcId === npc.id || inCultivation" @click="startBattle(npc.id)">
+                {{ startingNpcId === npc.id ? '开战中' : '拔剑' }}
+              </button>
+            </div>
+          </ListItem>
+        </div>
+      </template>
+    </SplitLayout>
+
+    <!-- 战斗状态：修仙战报流 -->
+    <div v-else class="flex-col" style="height: 100%; gap: 16px;">
+      <!-- 战斗头部状态栏 -->
+      <div class="flex-row justify-between items-center" style="background: var(--color-surface-muted); border-radius: 8px; flex-shrink: 0;">
+        <div class="flex-col gap-1" style="width: 30%;">
+          <span class="text-value" style="color: var(--color-primary);">{{ room.player.name }} <span class="text-label">({{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }})</span></span>
+          <div class="flex-row gap-2" style="font-size: 13px;">
+            <span class="text-label">血</span> <span class="text-value">{{ room.player.hp }}/{{ room.player.maxHp }}</span>
+            <span class="text-label">灵</span> <span class="text-value">{{ room.player.mp }}/{{ room.player.maxMp }}</span>
+          </div>
+        </div>
+
+        <div class="flex-col items-center gap-1" style="width: 40%;">
+          <span class="text-value">第 {{ room.roundNumber }} 回合</span>
+          <span v-if="room.status === 'ACTIVE'" class="tag tag-warning">{{ String(secondsLeft).padStart(2, '0') }}s</span>
+          <span v-else class="tag" :class="String(room.winnerId) === room.player.id ? 'tag-success' : 'tag-danger'">战斗结束</span>
+        </div>
+
+        <div class="flex-col gap-1 items-end" style="width: 30%;">
+          <span class="text-value" style="color: var(--color-danger);">{{ room.npc.name }} <span class="text-label">({{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }})</span></span>
+          <div class="flex-row gap-2" style="font-size: 13px;">
+            <span class="text-value">{{ room.npc.hp }}/{{ room.npc.maxHp }}</span> <span class="text-label">血</span>
+            <span class="text-value">{{ room.npc.mp }}/{{ room.npc.maxMp }}</span> <span class="text-label">灵</span>
+          </div>
+        </div>
       </div>
-      <div v-if="room" class="action-grid">
-        <div class="stance-row">
-          <button
-            v-for="stance in stances"
-            :key="stance.key"
-            type="button"
-            :class="{ active: selectedStance === stance.key }"
-            :title="stance.desc"
-            :disabled="room.status !== 'ACTIVE' || inCultivation"
-            @click="selectedStance = stance.key"
-          >
-            <strong>{{ stance.label }}</strong>
-            <span>{{ stance.title }}</span>
+
+      <!-- 战斗日志区 -->
+      <div class="scroll-area flex-col gap-1" style="background: var(--color-bg-accent); padding: 16px; border-radius: 8px;">
+        <div v-if="room.summary" class="flex-col gap-1" style="margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px dashed var(--color-border);">
+          <span class="text-value" style="color: var(--color-warning);">胜负已定</span>
+          <span class="text-label" style="font-size: 13px;">输出 {{ room.summary.totalDamageDealt }} | 承伤 {{ room.summary.totalDamageTaken }} | 治疗 {{ room.summary.totalHealing }} | 耗灵 {{ room.summary.totalMpCost }}</span>
+          <span v-for="line in room.summary.narrative" :key="line" class="text-value" style="margin-top: 4px;">{{ line }}</span>
+        </div>
+
+        <div v-for="(log, idx) in room.battleLog" :key="idx" class="text-label" style="font-size: 14px; line-height: 1.6;">
+          {{ log }}
+        </div>
+      </div>
+
+      <!-- 战斗操作区 -->
+      <div v-if="room.status === 'ACTIVE'" class="flex-col gap-2" style="flex-shrink: 0;">
+        <div class="flex-row gap-2 items-center">
+          <span class="text-label">架势：</span>
+          <button v-for="stance in stances" :key="stance.key"
+                  class="btn btn-small"
+                  :class="selectedStance === stance.key ? 'btn-primary' : 'btn-ghost'"
+                  :title="stance.desc"
+                  :disabled="inCultivation"
+                  @click="selectedStance = stance.key">
+            {{ stance.label }}
           </button>
         </div>
-        <button
-          v-for="skill in usableSkills"
-          :key="skill.id"
-          class="skill-button"
-          type="button"
-          :disabled="isSkillDisabled(skill)"
-          :title="skillDisabledReason(skill) || skill.description"
-          @click="useSkill(skill.id)"
-        >
-          <span class="skill-name">{{ skill.name }}</span>
-          <span class="skill-effect">{{ skillEffectText(skill) }}</span>
-          <span class="skill-meta">{{ skillMeta(skill) }}</span>
-          <span class="skill-desc">{{ skill.description }}</span>
-          <span v-if="skillDisabledReason(skill)" class="skill-reason">{{ skillDisabledReason(skill) }}</span>
-        </button>
-        <p v-if="usableSkills.length === 0" class="empty-hint">尚未掌握可用神通。</p>
-      </div>
-      <div v-else class="action-grid">
-        <div v-if="simulation" class="simulation-box">
-          <div class="panel-title">
-            <h2>木人推演 · {{ simulation.npcName }}</h2>
-            <span>{{ simulation.estimatedWinRate }}%</span>
-          </div>
-          <div class="summary-grid">
-            <span>你的战力<strong>{{ simulation.playerPowerScore }}</strong></span>
-            <span>对手战力<strong>{{ simulation.npcPowerScore }}</strong></span>
-            <span>预计回合<strong>{{ simulation.estimatedRounds }}</strong></span>
-          </div>
-          <ol class="message-list compact">
-            <li v-for="line in simulation.narrative" :key="line">{{ line }}</li>
-          </ol>
+
+        <div class="flex-row gap-2 flex-wrap">
+          <button v-for="skill in usableSkills" :key="skill.id"
+                  class="btn btn-ghost"
+                  style="border: 1px solid var(--color-primary-soft);"
+                  :disabled="isSkillDisabled(skill)"
+                  :title="skillDisabledReason(skill) || skill.description"
+                  @click="useSkill(skill.id)">
+            <span class="text-value">{{ skill.name }}</span>
+            <span class="text-label" style="font-size: 12px; margin-left: 4px;">({{ skillMeta(skill) }})</span>
+          </button>
+          <span v-if="usableSkills.length === 0" class="text-label">尚未掌握可用神通。</span>
         </div>
-
-        <article v-for="npc in npcs" :key="npc.id" class="npc-target">
-          <div>
-            <strong>{{ npc.name }}</strong>
-            <span>{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }} · 战力 {{ npc.powerScore }} / 你 {{ npc.playerPowerScore }}</span>
-            <p>{{ npc.profileText }}</p>
-            <small>{{ npc.openingLine }}</small>
-            <em class="npc-recommendation" :class="recommendationClass(npc.recommendationLevel)">{{ npc.recommendation }}</em>
-          </div>
-          <div class="inline-actions npc-actions">
-            <button type="button" :disabled="simulatingNpcId === npc.id || inCultivation" :title="inCultivation ? '闭关中不能推演' : ''" @click="simulateNpc(npc.id)">
-              {{ simulatingNpcId === npc.id ? '推演中' : '推演' }}
-            </button>
-            <button type="button" :disabled="startingNpcId === npc.id || inCultivation" :title="inCultivation ? '闭关中不能开战' : ''" @click="startBattle(npc.id)">
-              {{ startingNpcId === npc.id ? '开战中' : '开战' }}
-            </button>
-          </div>
-        </article>
       </div>
-    </article>
 
-    <article class="log-panel">
-      <div class="panel-title">
-        <h2>战斗日志</h2>
-        <span>WebSocket 已订阅</span>
+      <div v-else class="flex-row justify-between" style="flex-shrink: 0;">
+        <button class="btn btn-primary" @click="leaveBattle">收功退出</button>
       </div>
-      <ol class="message-list compact">
-        <li v-for="log in room?.battleLog ?? ['等待战斗开始']" :key="log">{{ log }}</li>
-      </ol>
-    </article>
-  </section>
+
+    </div>
+  </div>
 </template>

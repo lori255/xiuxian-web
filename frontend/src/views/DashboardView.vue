@@ -4,6 +4,11 @@ import { useRouter } from 'vue-router'
 import { api, authStore, type CultivationStatus, type MapRegion, type PlayerProfile, type TimelineRecord, type TodayGoals, type WorldChronicle, type WorldState } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatEventType, formatRealmWithLevel, formatSourceType, formatSpiritRoot, formatTaskType } from '../utils/format'
+import SplitLayout from '../components/SplitLayout.vue'
+import Tabs from '../components/Tabs.vue'
+import Modal from '../components/Modal.vue'
+import ListItem from '../components/ListItem.vue'
+import InfoRow from '../components/InfoRow.vue'
 
 const router = useRouter()
 const emit = defineEmits<{
@@ -20,6 +25,7 @@ const records = ref<TimelineRecord[]>([])
 const messages = ref<string[]>([])
 const breakthroughResult = ref<{ success: boolean; event: string; narrative: string[] } | null>(null)
 const showOfflinePreview = ref(false)
+const activeTab = ref('goals')
 const error = ref('')
 
 const progress = computed(() => {
@@ -29,102 +35,34 @@ const progress = computed(() => {
   return Math.min(100, Math.round((player.value.exp / player.value.nextBreakthroughExp) * 100))
 })
 
-const stats = computed(() => {
-  if (!player.value || !cultivation.value) {
-    return []
-  }
-  return [
-    { label: '当前境界', value: formatRealmWithLevel(player.value.realm, player.value.realmLevel), trend: `突破进度 ${progress.value}%` },
-    { label: '灵石储备', value: String(player.value.spiritStone), trend: '突破消耗动态计算' },
-    {
-      label: '挂机收益',
-      value: `${cultivation.value.ratePerHour} / 时辰`,
-      trend: cultivation.value.toxicityPenaltyPercent > 0
-        ? `丹毒压制 ${cultivation.value.toxicityPenaltyPercent}%`
-        : `待结算 ${cultivation.value.gainedExp}`
-    },
-    { label: '地图区域', value: String(regions.value.length), trend: 'NPC 刷新已接入' }
-  ]
-})
-
 const recentRecords = computed(() => records.value)
-const recentChronicles = computed(() => chronicles.value)
+const recentChronicles = computed(() => chronicles.value.slice(0, 5))
 const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
 const breakthroughMaterials = computed(() => cultivation.value?.breakthroughMaterials || [])
 const missingBreakthroughMaterials = computed(() => breakthroughMaterials.value.filter((item) => !item.sufficient))
 const breakthroughDisabled = computed(() => inCultivation.value || missingBreakthroughMaterials.value.length > 0)
 const breakthroughTitle = computed(() => {
-  if (inCultivation.value) {
-    return '闭关中不能突破'
-  }
+  if (inCultivation.value) return '闭关中不能突破'
   if (missingBreakthroughMaterials.value.length > 0) {
     return `缺少 ${missingBreakthroughMaterials.value.map((item) => `${item.name} ${item.ownedQuantity}/${item.requiredQuantity}`).join('、')}`
   }
-  return ''
+  return '可尝试突破当前境界'
 })
 
 const multiplierLabel = (value: number) => {
   const percent = Math.round((value - 1) * 100)
-  if (percent === 0) {
-    return '持平'
-  }
+  if (percent === 0) return '无波动'
   return percent > 0 ? `+${percent}%` : `${percent}%`
 }
 
 const recordTypeLabel = (type: string) => {
-  const labels: Record<string, string> = {
-    REWARD: '奖励',
-    BATTLE: '战斗',
-    EXPLORE: '探索',
-    ITEM_USE: '服丹',
-    ACTION: '行为'
-  }
+  const labels: Record<string, string> = { REWARD: '奖励', BATTLE: '战斗', EXPLORE: '探索', ITEM_USE: '服丹', ACTION: '行为' }
   return labels[type] || formatSourceType(type)
 }
 
-const chronicleTypeLabel = (type: string) => {
-  const labels: Record<string, string> = {
-    WORLD_STATE: '天象',
-    BREAKTHROUGH_SUCCESS: '破境',
-    BREAKTHROUGH_FAILED: '冲关',
-    BATTLE_WIN: '战斗',
-    BATTLE_LOSE: '战斗',
-    EXPLORE_SUCCESS: '探索',
-    EXPLORE_FAILED: '探索'
-  }
-  return labels[type] || formatEventType(type)
-}
-
 const formatRecordTime = (value: string) => {
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(new Date(value))
-}
-
-const formatOfflineDuration = (seconds: number) => {
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  if (hours > 0) {
-    return `${hours} 小时 ${minutes} 分钟`
-  }
-  if (minutes > 0) {
-    return `${minutes} 分钟`
-  }
-  return `${seconds} 秒`
-}
-
-const cultivationEventLabel = (type: string) => {
-  const labels: Record<string, string> = {
-    INSIGHT: '顿悟',
-    AURA_TIDE: '灵气潮汐',
-    TOXIN: '丹毒滞脉',
-    IDLE: '短暂调息',
-    NORMAL: '闭关平稳'
-  }
-  return labels[type] || formatEventType(type)
+  const d = new Date(value)
+  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
 const load = async () => {
@@ -150,18 +88,10 @@ const load = async () => {
     worldState.value = todayWorldState
     chronicles.value = worldChronicles
     records.value = timeline
-    messages.value = [
-      `${todayWorldState.name}：${todayWorldState.summary}`,
-      cultivationStatus.inCultivation
-        ? `正在闭关，当前预计可得修为 ${cultivationStatus.gainedExp} 点。`
-        : '当前未闭关，点击闭关后开始累积收益。',
-      cultivationStatus.toxicityPenaltyPercent > 0
-        ? `丹毒压制 ${cultivationStatus.toxicityPenaltyPercent}%，修炼速率 ${cultivationStatus.baseRatePerHour} -> ${cultivationStatus.ratePerHour} / 时辰。`
-        : `当前区域修炼速率 ${cultivationStatus.ratePerHour} / 时辰。`,
-      `世界地图已加载 ${regionList.length} 个区域。`
-    ]
+    if (cultivationStatus.gainedExp > 0) {
+      showOfflinePreview.value = true
+    }
     emit('profile-updated', profile)
-    showOfflinePreview.value = false
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
   }
@@ -173,9 +103,8 @@ const claimGoal = async (taskCode: string) => {
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
     goals.value = await api.todayGoals()
-    messages.value.unshift(...result.reward.messages)
   } catch (err) {
-    messages.value.unshift(err instanceof Error ? err.message : '领取失败')
+    error.value = err instanceof Error ? err.message : '领取失败'
   }
 }
 
@@ -185,9 +114,8 @@ const startCultivation = async () => {
     cultivation.value = result
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
-    messages.value.unshift('已入定闭关。闭关期间只能查看状态，出关后结算收益。')
   } catch (err) {
-    messages.value.unshift(err instanceof Error ? err.message : '闭关失败')
+    error.value = err instanceof Error ? err.message : '闭关失败'
   }
 }
 
@@ -198,9 +126,17 @@ const exitCultivation = async () => {
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
     showOfflinePreview.value = false
-    messages.value.unshift(`出关完成，获得 ${result.gainedExp} 点修为。`)
   } catch (err) {
-    messages.value.unshift(err instanceof Error ? err.message : '出关失败')
+    error.value = err instanceof Error ? err.message : '出关失败'
+  }
+}
+
+const previewExitCultivation = async () => {
+  try {
+    cultivation.value = await api.cultivationStatus()
+    showOfflinePreview.value = true
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '获取状态失败'
   }
 }
 
@@ -210,191 +146,155 @@ const breakthrough = async () => {
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
     cultivation.value = await api.cultivationStatus()
-    breakthroughResult.value = {
-      success: result.success,
-      event: result.event,
-      narrative: result.narrative
-    }
-    messages.value.unshift(result.event)
+    breakthroughResult.value = { success: result.success, event: result.event, narrative: result.narrative }
   } catch (err) {
-    messages.value.unshift(err instanceof Error ? err.message : '突破失败')
+    error.value = err instanceof Error ? err.message : '突破失败'
   }
 }
+
+const worldBuffsTooltip = computed(() => {
+  if (!worldState.value) return ''
+  return `闭关 ${multiplierLabel(worldState.value.cultivationRateMultiplier)}\n战斗 ${multiplierLabel(worldState.value.battleRewardMultiplier)}\n探索 ${multiplierLabel(worldState.value.explorationRewardMultiplier)}\n掉落 ${multiplierLabel(worldState.value.rareDropChanceMultiplier)}`
+})
 
 onMounted(load)
 </script>
 
 <template>
-  <section class="notice-bar">
-    <strong>系统通知</strong>
-    <span>{{ error || (worldState ? `${worldState.name}：${worldState.summary}` : goals?.worldSummary) || '今日建议：先结算离线收益，再按推荐区域执行一次探索。' }}</span>
-  </section>
-
-  <template v-if="player && cultivation">
-    <section class="home-ops">
-      <article class="home-identity-panel">
-        <div class="panel-title">
-          <h2>个人信息</h2>
-          <span class="status-tag">{{ inCultivation ? '闭关中' : '在线' }}</span>
-        </div>
-        <div class="profile-body">
-          <div class="avatar">{{ player.nickname.slice(0, 1) }}</div>
-          <div>
-            <h3>{{ player.nickname }}</h3>
-            <p>{{ formatSpiritRoot(player.spiritRoot) }} · {{ formatRealmWithLevel(player.realm, player.realmLevel) }}</p>
+  <SplitLayout v-if="player && cultivation" :error="error" narrow-title="修仙境地">
+    <template #aside>
+        <div class="flex-col gap-2">
+          <h1>{{ player.nickname }}</h1>
+          <div class="text-row">
+            <span class="has-tooltip" v-tooltip="`灵根：${formatSpiritRoot(player.spiritRoot)}`">
+              {{ formatRealmWithLevel(player.realm, player.realmLevel) }}
+            </span>
+            <span class="tag" :class="inCultivation ? 'tag-primary' : 'tag-warning'">
+              {{ inCultivation ? '闭关中' : '在线游历' }}
+            </span>
           </div>
         </div>
-        <div class="meter-group">
-          <label>
-            <span>突破进度</span>
-            <i>{{ progress }}%</i>
-          </label>
-          <div class="meter"><span :style="{ width: `${progress}%` }" /></div>
-          <label>
-            <span>灵力</span>
-            <i>{{ player.mp }} / {{ player.maxMp }}</i>
-          </label>
-          <div class="meter mana"><span :style="{ width: `${Math.round(player.mp / player.maxMp * 100)}%` }" /></div>
-        </div>
-      </article>
 
-      <article v-for="item in stats" :key="item.label" class="home-stat-tile">
-        <span>{{ item.label }}</span>
-        <strong>{{ item.value }}</strong>
-        <small>{{ item.trend }}</small>
-      </article>
-    </section>
+        <hr />
 
-    <section class="home-workbench">
-      <article v-if="worldState" class="world-buff-panel board-panel">
-        <div class="panel-title">
-          <h2>{{ worldState.name }}</h2>
-          <span>{{ worldState.stateDate }}</span>
+        <div class="flex-col gap-3">
+          <InfoRow label="破境进度" :value="`${progress}%`" />
+          <InfoRow label="气血池" :value="`${player.hp} / ${player.maxHp}`" />
+          <InfoRow label="灵力海" :value="`${player.mp} / ${player.maxMp}`" />
+          <InfoRow label="储备灵石" :value="player.spiritStone" />
+          <InfoRow label="周天运转" :value="`${cultivation.ratePerHour} / 时辰`">
+            <template #label>
+              <span class="has-tooltip" v-tooltip="cultivation.toxicityPenaltyPercent > 0 ? `丹毒压制 ${cultivation.toxicityPenaltyPercent}%` : '基础修炼速率'">
+                周天运转
+              </span>
+            </template>
+          </InfoRow>
         </div>
-        <p>{{ worldState.summary }}</p>
-        <div class="buff-row">
-          <span>闭关 {{ multiplierLabel(worldState.cultivationRateMultiplier) }}</span>
-          <span>战斗 {{ multiplierLabel(worldState.battleRewardMultiplier) }}</span>
-          <span>探索 {{ multiplierLabel(worldState.explorationRewardMultiplier) }}</span>
-          <span>风险 {{ multiplierLabel(worldState.explorationRiskMultiplier) }}</span>
-          <span>掉落 {{ multiplierLabel(worldState.rareDropChanceMultiplier) }}</span>
-        </div>
-      </article>
 
-      <article class="next-action-panel compact-action-panel">
-        <div class="panel-title">
-          <h2>下一步行动</h2>
-          <span>推荐</span>
-        </div>
-        <div class="next-action-body">
-          <strong>{{ goals?.recommendation.title || '完成一次区域探索' }}</strong>
-          <div class="inline-actions">
-            <button v-if="!inCultivation" type="button" @click="startCultivation">闭关</button>
-            <button v-else type="button" @click="exitCultivation">出关</button>
-            <button type="button" :disabled="inCultivation" :title="inCultivation ? '闭关中不能行动' : ''" @click="router.push(goals?.recommendation.route || '/explore')">前往处理</button>
-          </div>
-        </div>
-      </article>
+        <div class="flex-col gap-2" style="margin-top: 24px;">
+          <button v-if="!inCultivation" class="btn btn-primary" @click="startCultivation">入定闭关</button>
+          <button v-else class="btn btn-primary" @click="previewExitCultivation">出关结算</button>
 
-      <article class="home-task-panel">
-        <div class="panel-title">
-          <h2>今日目标</h2>
-          <span>{{ goals?.tasks.filter((task) => task.completed).length || 0 }} / {{ goals?.tasks.length || 0 }}</span>
+          <button class="btn btn-ghost" :class="{ 'has-tooltip': breakthroughTitle }" v-tooltip="breakthroughTitle" :disabled="breakthroughDisabled" @click="breakthrough">
+            尝试破境
+          </button>
         </div>
-        <div class="home-task-table">
-          <div v-for="task in goals?.tasks || []" :key="task.code" class="home-task-row">
-            <div>
-              <strong>{{ task.name }}</strong>
-              <span>{{ formatTaskType(task.taskType) }} · {{ task.progress }} / {{ task.targetCount }}</span>
-            </div>
-            <div class="mini-progress">
-              <span :style="{ width: `${Math.min(100, Math.round(task.progress / task.targetCount * 100))}%` }" />
-            </div>
-            <button v-if="task.completed && !task.claimed" type="button" class="small-button" :disabled="inCultivation" :title="inCultivation ? '闭关中不能领取' : ''" @click="claimGoal(task.code)">领取</button>
-            <span v-else-if="task.claimed" class="status-tag">已领</span>
-          </div>
-        </div>
-      </article>
+    </template>
 
-      <article class="home-events-panel">
-        <div class="panel-title">
-          <h2>最近事件</h2>
-          <span>世界与修行</span>
+    <template #default>
+        <div class="flex-row items-center gap-4" style="margin-bottom: 24px;">
+          <h2 class="has-tooltip text-label" style="margin: 0;" v-tooltip="worldBuffsTooltip">
+            天象：{{ worldState?.name || '平稳' }}
+          </h2>
+          <span class="text-label">|</span>
+          <span class="text-label">今日机缘：{{ goals?.recommendation.title || '探索四方' }}</span>
+          <button class="btn btn-small btn-ghost" style="margin-left: auto;" @click="router.push(goals?.recommendation.route || '/explore')">前往</button>
         </div>
-        <div class="panel-scroll-area home-events-scroll">
-          <div v-if="recentChronicles.length" class="recent-records chronicle-brief">
-            <div v-for="item in recentChronicles" :key="item.id">
-              <strong>{{ item.title }}</strong>
-              <span>{{ chronicleTypeLabel(item.eventType) }} · {{ item.content }}</span>
-              <time>{{ formatRecordTime(item.createdAt) }}</time>
-            </div>
-          </div>
-          <div v-if="recentRecords.length" class="recent-records">
-            <div v-for="record in recentRecords" :key="record.id">
-              <strong>{{ record.title }}</strong>
-              <span>{{ recordTypeLabel(record.type) }} · {{ record.summary }}</span>
-              <time>{{ formatRecordTime(record.createdAt) }}</time>
-            </div>
-          </div>
-          <ol v-if="breakthroughMaterials.length" class="message-list compact breakthrough-materials">
-            <li v-for="material in breakthroughMaterials" :key="material.code">
-              <strong>{{ material.name }}</strong>
-              <span>{{ material.ownedQuantity }} / {{ material.requiredQuantity }} · {{ material.sourceText }}</span>
-              <span class="status-tag" :class="{ warning: !material.sufficient }">{{ material.sufficient ? '已备齐' : '缺材料' }}</span>
-            </li>
-          </ol>
-        </div>
-        <div class="inline-actions">
-          <button v-if="!inCultivation" type="button" @click="startCultivation">闭关</button>
-          <button v-else type="button" @click="exitCultivation">出关</button>
-          <button type="button" :disabled="breakthroughDisabled" :title="breakthroughTitle" @click="breakthrough">突破</button>
-          <button type="button" @click="router.push('/records')">全部记录</button>
-          <button type="button" @click="router.push('/chronicle')">世界纪事</button>
-        </div>
-      </article>
-    </section>
 
-    <div v-if="showOfflinePreview && cultivation" class="modal-backdrop" @click.self="showOfflinePreview = false">
-      <article class="modal-panel">
-        <div class="panel-title">
-          <h2>闭关收获</h2>
-          <span>{{ cultivationEventLabel(cultivation.eventType) }}</span>
+        <Tabs :tabs="[
+          { key: 'goals', label: '日常目标' },
+          { key: 'chronicles', label: '世界风云' },
+          { key: 'records', label: '个人记录' }
+        ]" v-model="activeTab" />
+
+        <div class="scroll-area text-flow">
+          <!-- 日常目标紧凑列表 -->
+          <template v-if="activeTab === 'goals'">
+            <ListItem v-for="task in goals?.tasks || []" :key="task.code" style="margin-bottom: 12px;">
+              <div class="flex-row items-center justify-between" style="width: 100%;">
+                <div class="flex-col gap-1">
+                  <span class="text-value">{{ task.name }}</span>
+                  <span class="text-label" style="font-size: 13px;">{{ formatTaskType(task.taskType) }} · 进度: <span :style="{ color: task.completed ? 'var(--color-success)' : 'inherit' }">{{ task.progress }}/{{ task.targetCount }}</span></span>
+                </div>
+                <button v-if="task.completed && !task.claimed" class="btn btn-small btn-success" :disabled="inCultivation" @click="claimGoal(task.code)">领取</button>
+                <span v-else-if="task.claimed" class="tag tag-success">已得</span>
+              </div>
+            </ListItem>
+            <div v-if="!goals?.tasks.length" class="text-label" style="font-size: 13px; text-align: center; padding: 32px 0;">暂无日常目标。</div>
+          </template>
+
+          <!-- 世界纪事 -->
+          <template v-if="activeTab === 'chronicles'">
+            <ListItem v-for="item in chronicles" :key="item.id" style="margin-bottom: 12px; align-items: flex-start;">
+              <div class="flex-row items-start" style="width: 100%;">
+                <div class="flex-col gap-1" style="flex: 1;">
+                  <div class="flex-row items-center justify-between">
+                    <span class="text-value" style="color: var(--color-primary);">{{ item.title }}</span>
+                    <span class="text-label" style="font-size: 12px;">{{ formatRecordTime(item.createdAt) }}</span>
+                  </div>
+                  <span class="text-label" style="font-size: 13px; line-height: 1.5;">{{ item.content }}</span>
+                </div>
+              </div>
+            </ListItem>
+            <button v-if="chronicles.length > 0" class="btn btn-ghost" style="width: 100%; margin-top: 8px;" @click="router.push('/chronicle')">查看更多历史纪事</button>
+            <div v-if="chronicles.length === 0" class="text-label" style="font-size: 13px; text-align: center; padding: 32px 0;">近期天下太平。</div>
+          </template>
+
+          <!-- 个人记录 -->
+          <template v-if="activeTab === 'records'">
+            <ListItem v-for="record in recentRecords" :key="record.id" style="margin-bottom: 12px; align-items: flex-start;">
+              <div class="flex-row items-start" style="width: 100%;">
+                <div class="flex-col gap-1" style="flex: 1;">
+                  <div class="flex-row items-center justify-between">
+                    <span class="text-value">{{ recordTypeLabel(record.type) }}：{{ record.title }}</span>
+                    <span class="text-label" style="font-size: 12px;">{{ formatRecordTime(record.createdAt) }}</span>
+                  </div>
+                  <span class="text-label" style="font-size: 13px;">{{ record.summary }}</span>
+                </div>
+              </div>
+            </ListItem>
+            <button v-if="recentRecords.length > 0" class="btn btn-ghost" style="width: 100%; margin-top: 8px;" @click="router.push('/records')">翻阅完整个人手札</button>
+            <div v-if="recentRecords.length === 0" class="text-label" style="font-size: 13px; text-align: center; padding: 32px 0;">暂无修行记录。</div>
+          </template>
         </div>
-        <div class="summary-grid">
-          <span>离线时长<strong>{{ formatOfflineDuration(cultivation.offlineSeconds) }}</strong></span>
-          <span>可得修为<strong>{{ cultivation.gainedExp }}</strong></span>
-          <span>修炼速率<strong>{{ cultivation.ratePerHour }} / 时辰</strong></span>
-        </div>
-        <ol class="message-list narrative-list">
-          <li v-for="(line, index) in cultivation.narrative" :key="line">
-            <strong>第 {{ index + 1 }} 段</strong>
-            <span>{{ line }}</span>
-          </li>
-        </ol>
-        <div class="inline-actions modal-actions">
-          <button type="button" @click="showOfflinePreview = false">稍后</button>
-          <button type="button" @click="exitCultivation">出关结算</button>
-        </div>
-      </article>
+    </template>
+  </SplitLayout>
+
+  <!-- 弹窗：离线/闭关收益预览 -->
+  <Modal v-if="showOfflinePreview && cultivation" :show="true" @update:show="showOfflinePreview = false"
+         title="修仙岁月" :tag="formatEventType(cultivation.eventType) || '闭关静修'">
+    <div class="flex-col gap-2">
+      <InfoRow label="流逝时长" :value="`${Math.floor((cultivation.offlineSeconds || 0) / 60)} 分钟`" />
+      <InfoRow label="沉淀修为" :value="`+${cultivation.gainedExp}`" value-color="var(--color-success)" />
+      <InfoRow label="运转周天" :value="`${cultivation.ratePerHour} / 时辰`" />
     </div>
 
-    <div v-if="breakthroughResult" class="modal-backdrop" @click.self="breakthroughResult = null">
-      <article class="modal-panel">
-        <div class="panel-title">
-          <h2>{{ breakthroughResult.success ? '破境成功' : '冲关受阻' }}</h2>
-          <span>{{ breakthroughResult.event }}</span>
-        </div>
-        <ol class="message-list narrative-list">
-          <li v-for="(line, index) in breakthroughResult.narrative" :key="line">
-            <strong>第 {{ index + 1 }} 段</strong>
-            <span>{{ line }}</span>
-          </li>
-        </ol>
-        <div class="inline-actions modal-actions">
-          <button type="button" @click="breakthroughResult = null">收起</button>
-          <button type="button" @click="router.push('/character')">查看角色</button>
-        </div>
-      </article>
+    <div v-if="cultivation.narrative?.length" class="scroll-area flex-col gap-1" style="max-height: 120px; background: var(--color-surface-muted); padding: 12px; border-radius: 6px; margin-top: 8px;">
+      <span v-for="(line, idx) in cultivation.narrative" :key="idx" class="text-label" style="font-size: 13px;">{{ line }}</span>
     </div>
-  </template>
+
+    <template #footer>
+      <button class="btn btn-ghost" @click="showOfflinePreview = false">暂且搁置</button>
+      <button class="btn btn-primary" @click="exitCultivation">纳入丹田 (结算)</button>
+    </template>
+  </Modal>
+
+  <!-- 弹窗：突破结果 -->
+  <Modal v-if="breakthroughResult" :show="true" @update:show="breakthroughResult = null"
+         :title="breakthroughResult.success ? '破境成功' : '冲关受阻'" :tag="breakthroughResult.event">
+    <p class="text-label" v-for="(line, idx) in breakthroughResult.narrative" :key="idx">{{ line }}</p>
+    <template #footer>
+      <button class="btn btn-primary" @click="breakthroughResult = null">收起玉简</button>
+    </template>
+  </Modal>
 </template>

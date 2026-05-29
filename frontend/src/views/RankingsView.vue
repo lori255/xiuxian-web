@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, type Ranking } from '../services/api'
 import { formatRealm } from '../utils/format'
+import Tabs from '../components/Tabs.vue'
+import ListItem from '../components/ListItem.vue'
 
 const rankingTypes = [
   { key: 'power', label: '战力榜' },
@@ -10,7 +12,7 @@ const rankingTypes = [
   { key: 'exp', label: '修为榜' },
   { key: 'battle', label: '战斗榜' },
   { key: 'explore', label: '秘境榜' },
-  { key: 'sect', label: '宗门贡献榜' }
+  { key: 'sect', label: '宗门榜' }
 ]
 
 const activeType = ref('power')
@@ -20,20 +22,11 @@ const loading = ref(false)
 
 const entries = computed(() => ranking.value?.entries || [])
 
-const realmLabel = (realm: string) => {
-  return formatRealm(realm)
-}
+const realmLabel = (realm: string) => formatRealm(realm)
 
 const formatTime = (value: string | null) => {
-  if (!value) {
-    return '暂无'
-  }
-  return new Intl.DateTimeFormat('zh-CN', {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(new Date(value))
+  if (!value) return '暂无'
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
 const load = async (type = activeType.value) => {
@@ -53,55 +46,59 @@ onMounted(() => load())
 </script>
 
 <template>
-  <section class="notice-bar">
-    <strong>排行榜</strong>
-    <span>{{ error || '战力、境界、财富、修为、战斗、秘境和宗门贡献榜每 60 秒缓存一次，关键资源变化会主动刷新。' }}</span>
-  </section>
+  <div class="view-container">
+    <div v-if="error" class="global-toast">{{ error }}</div>
 
-  <section class="records-layout">
-    <article class="board-panel">
-      <div class="panel-title">
-        <h2>{{ ranking?.title || '战力榜' }}</h2>
-        <span>{{ loading ? '刷新中' : `更新时间 ${formatTime(ranking?.updatedAt || null)}` }}</span>
-      </div>
+    <div class="flex-col gap-4" style="height: 100%;">
 
-      <div class="tab-row">
-        <button
-          v-for="tab in rankingTypes"
-          :key="tab.key"
-          type="button"
-          :class="{ active: activeType === tab.key }"
-          :disabled="loading"
-          @click="load(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
-
-      <div v-if="entries.length" class="ranking-table">
-        <div class="ranking-row ranking-head">
-          <span>排名</span>
-          <span>道号</span>
-          <span>境界</span>
-          <span>战力</span>
-          <span>指标</span>
-          <span>修为</span>
-          <span>灵石</span>
-          <span>更新</span>
-        </div>
-        <div v-for="entry in entries" :key="entry.playerId" class="ranking-row">
-          <strong>#{{ entry.rank }}</strong>
-          <span>{{ entry.nickname }}</span>
-          <span>{{ realmLabel(entry.realm) }} {{ entry.realmLevel }} 层</span>
-          <span>{{ entry.powerScore }}</span>
-          <span>{{ entry.metricValue === null ? '-' : `${entry.metricValue} ${entry.metricLabel}` }}</span>
-          <span>{{ entry.exp }}</span>
-          <span>{{ entry.spiritStone }}</span>
-          <time>{{ formatTime(entry.updatedAt) }}</time>
+      <div class="flex-row justify-between items-center" style="flex-shrink: 0;">
+        <Tabs :tabs="rankingTypes" v-model="activeType" @update:model-value="load" :border="false" style="margin-bottom: 0;" />
+        <div class="flex-col gap-1 items-end">
+          <span class="text-value">{{ ranking?.title || '榜单' }}</span>
+          <span class="text-label" style="font-size: 12px;">{{ loading ? '刷新中...' : `更新于 ${formatTime(ranking?.updatedAt || null)}` }}</span>
         </div>
       </div>
+      <hr style="margin-top: 0; margin-bottom: 0;" />
 
-      <p v-else class="empty-hint">{{ loading ? '正在整理榜单。' : '暂无可展示的排行数据。' }}</p>
-    </article>
-  </section>
+      <div class="flex-col" style="flex: 1; overflow: hidden;">
+        <div class="scroll-area text-flow">
+          <ListItem v-for="entry in entries" :key="entry.playerId" style="margin-bottom: 12px;">
+            <div class="flex-row items-center gap-4" style="width: 100%;">
+
+              <!-- 排名与名字 -->
+              <div class="flex-row items-center gap-3" style="width: 180px;">
+                <span class="text-value" :style="entry.rank <= 3 ? 'color: var(--color-warning); font-size: 18px; font-weight: bold;' : 'color: var(--color-muted);'">
+                  #{{ entry.rank }}
+                </span>
+                <span class="text-value">{{ entry.nickname }}</span>
+              </div>
+
+              <!-- 境界 -->
+              <div class="flex-col gap-1" style="width: 120px;">
+                <span class="tag tag-primary" style="align-self: flex-start;">{{ realmLabel(entry.realm) }} {{ entry.realmLevel }}层</span>
+              </div>
+
+              <!-- 核心指标 -->
+              <div class="flex-col gap-1" style="flex: 1;">
+                <span class="text-value" style="color: var(--color-warning);">战力 {{ entry.powerScore }}</span>
+                <span v-if="entry.metricValue !== null" class="text-label" style="font-size: 12px;">{{ entry.metricLabel }}: {{ entry.metricValue }}</span>
+              </div>
+
+              <!-- 其它属性 -->
+              <div class="flex-col gap-1 items-end" style="width: 120px; font-size: 12px;">
+                <span class="text-label">修为: <span class="text-value">{{ entry.exp }}</span></span>
+                <span class="text-label">灵石: <span class="text-value">{{ entry.spiritStone }}</span></span>
+              </div>
+
+            </div>
+          </ListItem>
+
+          <div v-if="entries.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
+            {{ loading ? '正在整理榜单...' : '暂无可展示的排行数据。' }}
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
 </template>

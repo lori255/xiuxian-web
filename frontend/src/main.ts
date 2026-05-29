@@ -1,7 +1,9 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
+import FloatingVue from 'floating-vue'
+import 'floating-vue/dist/style.css'
 import './styles/theme.css'
 import './styles/base.css'
 
-createApp(App).use(router).mount('#app')
+createApp(App).use(router).use(FloatingVue).mount('#app')
