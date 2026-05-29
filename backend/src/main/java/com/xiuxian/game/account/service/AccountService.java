@@ -3,6 +3,7 @@ package com.xiuxian.game.account.service;
 import com.xiuxian.game.account.dto.AuthResponse;
 import com.xiuxian.game.account.dto.LoginRequest;
 import com.xiuxian.game.account.dto.RegisterRequest;
+import com.xiuxian.game.common.security.AuditLogService;
 import com.xiuxian.game.common.security.JwtService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.entity.Player;
@@ -16,11 +17,21 @@ public class AccountService {
     private final PlayerService playerService;
     private final JwtService jwtService;
     private final PasswordHashService passwordHashService;
+    private final LoginRateLimitService loginRateLimitService;
+    private final AuditLogService auditLogService;
 
-    public AccountService(PlayerService playerService, JwtService jwtService, PasswordHashService passwordHashService) {
+    public AccountService(
+            PlayerService playerService,
+            JwtService jwtService,
+            PasswordHashService passwordHashService,
+            LoginRateLimitService loginRateLimitService,
+            AuditLogService auditLogService
+    ) {
         this.playerService = playerService;
         this.jwtService = jwtService;
         this.passwordHashService = passwordHashService;
+        this.loginRateLimitService = loginRateLimitService;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional
@@ -35,18 +46,29 @@ public class AccountService {
                 request.nickname(),
                 request.spiritRoot()
         );
+        auditLogService.record("AUTH_REGISTER_SUCCESS", request.username(), "playerId=" + player.getId());
         return authResponse(player);
     }
 
     public AuthResponse login(LoginRequest request) {
         validateCredentials(request.username(), request.password());
+        try {
+            loginRateLimitService.assertAllowed(request.username());
+        } catch (BusinessException exception) {
+            auditLogService.record("AUTH_LOGIN_RATE_LIMITED", request.username(), "rateLimit=true");
+            throw exception;
+        }
         Player player = playerService.findByUsername(request.username());
         if (player == null || !passwordHashService.matches(request.password(), player.getPasswordHash())) {
+            loginRateLimitService.recordFailure(request.username());
+            auditLogService.record("AUTH_LOGIN_FAILURE", request.username(), "reason=bad_credentials");
             throw new BusinessException("账号或密码错误");
         }
         if (passwordHashService.needsRehash(player.getPasswordHash())) {
             playerService.updatePasswordHash(player.getId(), passwordHashService.hash(request.password()));
         }
+        loginRateLimitService.recordSuccess(request.username());
+        auditLogService.record("AUTH_LOGIN_SUCCESS", request.username(), "playerId=" + player.getId());
         return authResponse(player);
     }
 

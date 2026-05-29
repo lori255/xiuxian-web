@@ -1,0 +1,80 @@
+package com.xiuxian.game.account.service;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.xiuxian.game.account.dto.LoginRequest;
+import com.xiuxian.game.common.security.AuditLogService;
+import com.xiuxian.game.common.security.JwtService;
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.service.PlayerService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AccountServiceTest {
+
+    private PlayerService playerService;
+    private PasswordHashService passwordHashService;
+    private LoginRateLimitService loginRateLimitService;
+    private AuditLogService auditLogService;
+    private AccountService accountService;
+
+    @BeforeEach
+    void setUp() {
+        playerService = mock(PlayerService.class);
+        passwordHashService = mock(PasswordHashService.class);
+        loginRateLimitService = mock(LoginRateLimitService.class);
+        auditLogService = mock(AuditLogService.class);
+        accountService = new AccountService(
+                playerService,
+                new JwtService("xiuxian-game", "test-secret-for-account-service-test", 120),
+                passwordHashService,
+                loginRateLimitService,
+                auditLogService
+        );
+    }
+
+    @Test
+    void loginChecksRateLimitBeforePasswordValidation() {
+        LoginRequest request = new LoginRequest("tester", "password123");
+        when(playerService.findByUsername("tester")).thenReturn(player());
+        when(passwordHashService.matches("password123", "{bcrypt}hash")).thenReturn(false);
+
+        assertThatThrownBy(() -> accountService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("账号或密码错误");
+
+        verify(loginRateLimitService).assertAllowed("tester");
+        verify(loginRateLimitService).recordFailure("tester");
+        verify(loginRateLimitService, never()).recordSuccess("tester");
+        verify(auditLogService).record("AUTH_LOGIN_FAILURE", "tester", "reason=bad_credentials");
+    }
+
+    @Test
+    void loginClearsRateLimitOnSuccess() {
+        LoginRequest request = new LoginRequest("tester", "password123");
+        Player player = player();
+        when(playerService.findByUsername("tester")).thenReturn(player);
+        when(passwordHashService.matches("password123", "{bcrypt}hash")).thenReturn(true);
+        when(playerService.toProfile(player)).thenReturn(null);
+
+        accountService.login(request);
+
+        verify(loginRateLimitService).assertAllowed("tester");
+        verify(loginRateLimitService, never()).recordFailure("tester");
+        verify(loginRateLimitService).recordSuccess("tester");
+        verify(auditLogService).record("AUTH_LOGIN_SUCCESS", "tester", "playerId=1");
+    }
+
+    private Player player() {
+        Player player = new Player();
+        player.setId(1L);
+        player.setUsername("tester");
+        player.setPasswordHash("{bcrypt}hash");
+        return player;
+    }
+}

@@ -8,6 +8,10 @@ public record ExploreStatusResponse(
         int remainingCount,
         LocalDateTime nextAvailableAt,
         long cooldownSeconds,
-        boolean hasActiveSession
+        boolean hasActiveSession,
+        Long intelRegionId,
+        int intelRiskReduction,
+        String intelRewardHint,
+        LocalDateTime intelExpiresAt
 ) {
 }

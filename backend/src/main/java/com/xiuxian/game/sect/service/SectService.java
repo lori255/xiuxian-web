@@ -1,0 +1,324 @@
+package com.xiuxian.game.sect.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.sect.dto.CreateSectRequest;
+import com.xiuxian.game.sect.dto.SectMemberResponse;
+import com.xiuxian.game.sect.dto.SectOverviewResponse;
+import com.xiuxian.game.sect.dto.SectResponse;
+import com.xiuxian.game.sect.dto.SectShopBuyResponse;
+import com.xiuxian.game.sect.dto.SectShopItemResponse;
+import com.xiuxian.game.sect.dto.SectTaskCompleteResponse;
+import com.xiuxian.game.sect.dto.SectTaskResponse;
+import com.xiuxian.game.sect.entity.Sect;
+import com.xiuxian.game.sect.entity.SectMember;
+import com.xiuxian.game.sect.entity.SectShopItem;
+import com.xiuxian.game.sect.entity.SectTaskTemplate;
+import com.xiuxian.game.sect.mapper.SectMapper;
+import com.xiuxian.game.sect.mapper.SectMemberMapper;
+import com.xiuxian.game.sect.mapper.SectShopItemMapper;
+import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SectService {
+
+    private final SectMapper sectMapper;
+    private final SectMemberMapper sectMemberMapper;
+    private final SectTaskTemplateMapper taskTemplateMapper;
+    private final SectShopItemMapper shopItemMapper;
+    private final ItemTemplateMapper itemTemplateMapper;
+    private final PlayerMapper playerMapper;
+    private final PlayerService playerService;
+    private final RewardService rewardService;
+    private final GoalService goalService;
+    private final RankingService rankingService;
+    private final ObjectMapper objectMapper;
+
+    public SectService(
+            SectMapper sectMapper,
+            SectMemberMapper sectMemberMapper,
+            SectTaskTemplateMapper taskTemplateMapper,
+            SectShopItemMapper shopItemMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerMapper playerMapper,
+            PlayerService playerService,
+            RewardService rewardService,
+            @Lazy GoalService goalService,
+            RankingService rankingService,
+            ObjectMapper objectMapper
+    ) {
+        this.sectMapper = sectMapper;
+        this.sectMemberMapper = sectMemberMapper;
+        this.taskTemplateMapper = taskTemplateMapper;
+        this.shopItemMapper = shopItemMapper;
+        this.itemTemplateMapper = itemTemplateMapper;
+        this.playerMapper = playerMapper;
+        this.playerService = playerService;
+        this.rewardService = rewardService;
+        this.goalService = goalService;
+        this.rankingService = rankingService;
+        this.objectMapper = objectMapper;
+    }
+
+    public List<SectResponse> list(Long playerId) {
+        SectMember joined = currentMember(playerId);
+        return sectMapper.selectList(new LambdaQueryWrapper<Sect>().orderByDesc(Sect::getFund).orderByAsc(Sect::getCreatedAt))
+                .stream()
+                .map(sect -> toSectResponse(sect, joined != null && joined.getSectId().equals(sect.getId())))
+                .toList();
+    }
+
+    public SectOverviewResponse mine(Long playerId) {
+        SectMember member = currentMember(playerId);
+        if (member == null) {
+            return new SectOverviewResponse(null, null, List.of());
+        }
+        Sect sect = requireSect(member.getSectId());
+        return overview(sect, member);
+    }
+
+    @Transactional
+    public SectOverviewResponse create(Long playerId, CreateSectRequest request) {
+        playerService.requirePlayer(playerId);
+        if (currentMember(playerId) != null) {
+            throw new BusinessException("已加入宗门，不能重复创建");
+        }
+        String name = request == null ? "" : safeTrim(request.name());
+        if (name.length() < 2 || name.length() > 16) {
+            throw new BusinessException("宗门名称需为 2 到 16 字");
+        }
+        Sect sect = new Sect();
+        sect.setId(IdWorker.getId());
+        sect.setName(name);
+        sect.setLevel(1);
+        sect.setFund(0L);
+        sect.setNotice(request == null || request.notice() == null || request.notice().isBlank() ? "同道互助，稳步修行。" : request.notice());
+        sect.setOwnerPlayerId(playerId);
+        sectMapper.insert(sect);
+        SectMember member = new SectMember();
+        member.setId(IdWorker.getId());
+        member.setSectId(sect.getId());
+        member.setPlayerId(playerId);
+        member.setRole("OWNER");
+        member.setContribution(0L);
+        member.setJoinedAt(LocalDateTime.now());
+        sectMemberMapper.insert(member);
+        return overview(sect, member);
+    }
+
+    @Transactional
+    public SectOverviewResponse join(Long playerId, Long sectId) {
+        playerService.requirePlayer(playerId);
+        if (currentMember(playerId) != null) {
+            throw new BusinessException("已加入宗门");
+        }
+        Sect sect = requireSect(sectId);
+        SectMember member = new SectMember();
+        member.setId(IdWorker.getId());
+        member.setSectId(sectId);
+        member.setPlayerId(playerId);
+        member.setRole("MEMBER");
+        member.setContribution(0L);
+        member.setJoinedAt(LocalDateTime.now());
+        sectMemberMapper.insert(member);
+        return overview(sect, member);
+    }
+
+    @Transactional
+    public SectOverviewResponse leave(Long playerId) {
+        SectMember member = requireMember(playerId);
+        if ("OWNER".equals(member.getRole())) {
+            long memberCount = sectMemberMapper.selectCount(new LambdaQueryWrapper<SectMember>().eq(SectMember::getSectId, member.getSectId()));
+            if (memberCount > 1) {
+                throw new BusinessException("宗主需先移交宗门后才能退出");
+            }
+        }
+        sectMemberMapper.deleteById(member.getId());
+        return new SectOverviewResponse(null, null, List.of());
+    }
+
+    public List<SectTaskResponse> tasks(Long playerId) {
+        requireMember(playerId);
+        return taskTemplateMapper.selectList(new LambdaQueryWrapper<SectTaskTemplate>()
+                        .eq(SectTaskTemplate::getEnabled, 1)
+                        .orderByAsc(SectTaskTemplate::getId))
+                .stream()
+                .map(this::toTaskResponse)
+                .toList();
+    }
+
+    @Transactional
+    public SectTaskCompleteResponse completeTask(Long playerId, String taskCode) {
+        SectMember member = requireMember(playerId);
+        SectTaskTemplate task = taskTemplateMapper.selectOne(new LambdaQueryWrapper<SectTaskTemplate>()
+                .eq(SectTaskTemplate::getCode, taskCode)
+                .eq(SectTaskTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (task == null) {
+            throw new BusinessException("宗门任务不存在");
+        }
+        spendTaskCost(playerId, task.getCostJson());
+        RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "SECT_TASK", task.getCode());
+        int contribution = Math.max(0, task.getContribution() == null ? 0 : task.getContribution());
+        if (contribution > 0) {
+            sectMemberMapper.addContribution(member.getId(), contribution);
+            sectMapper.addFund(member.getSectId(), contribution);
+            goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution, "{\"taskCode\":\"" + task.getCode() + "\"}");
+            rankingService.evict("sect");
+        }
+        SectMember refreshed = sectMemberMapper.selectById(member.getId());
+        Sect sect = requireSect(member.getSectId());
+        return new SectTaskCompleteResponse(toTaskResponse(task), reward, toMemberResponse(refreshed), toSectResponse(sect, true));
+    }
+
+    public List<SectShopItemResponse> shop(Long playerId) {
+        SectMember member = requireMember(playerId);
+        Sect sect = requireSect(member.getSectId());
+        return shopItemMapper.selectList(new LambdaQueryWrapper<SectShopItem>()
+                        .eq(SectShopItem::getEnabled, 1)
+                        .orderByAsc(SectShopItem::getSectLevelRequired)
+                        .orderByAsc(SectShopItem::getCostContribution))
+                .stream()
+                .map(item -> toShopItemResponse(item, sect, member))
+                .toList();
+    }
+
+    @Transactional
+    public SectShopBuyResponse buyShopItem(Long playerId, Long shopItemId) {
+        SectMember member = requireMember(playerId);
+        Sect sect = requireSect(member.getSectId());
+        SectShopItem item = shopItemMapper.selectById(shopItemId);
+        if (item == null || !Integer.valueOf(1).equals(item.getEnabled())) {
+            throw new BusinessException("宗门商店物品不存在");
+        }
+        if (sect.getLevel() < item.getSectLevelRequired()) {
+            throw new BusinessException("宗门等级不足");
+        }
+        int spent = sectMemberMapper.spendContribution(member.getId(), item.getCostContribution());
+        if (spent != 1) {
+            throw new BusinessException("宗门贡献不足");
+        }
+        rankingService.evict("sect");
+        ItemTemplate template = requireItem(item.getItemTemplateId());
+        rewardService.addItem(playerId, template, 1);
+        SectMember refreshed = sectMemberMapper.selectById(member.getId());
+        return new SectShopBuyResponse(
+                toShopItemResponse(item, sect, refreshed),
+                toMemberResponse(refreshed),
+                toSectResponse(sect, true),
+                List.of("兑换 " + template.getName() + " x1，消耗贡献 " + item.getCostContribution())
+        );
+    }
+
+    private SectOverviewResponse overview(Sect sect, SectMember member) {
+        List<SectMemberResponse> members = sectMemberMapper.selectList(new LambdaQueryWrapper<SectMember>()
+                        .eq(SectMember::getSectId, sect.getId())
+                        .orderByDesc(SectMember::getContribution)
+                        .orderByAsc(SectMember::getJoinedAt))
+                .stream()
+                .map(this::toMemberResponse)
+                .toList();
+        return new SectOverviewResponse(toSectResponse(sect, true), toMemberResponse(member), members);
+    }
+
+    private SectResponse toSectResponse(Sect sect, boolean joined) {
+        long memberCount = sectMemberMapper.selectCount(new LambdaQueryWrapper<SectMember>().eq(SectMember::getSectId, sect.getId()));
+        return new SectResponse(String.valueOf(sect.getId()), sect.getName(), sect.getLevel(), sect.getFund(), sect.getNotice(), String.valueOf(sect.getOwnerPlayerId()), memberCount, joined);
+    }
+
+    private SectMemberResponse toMemberResponse(SectMember member) {
+        Player player = playerMapper.selectById(member.getPlayerId());
+        return new SectMemberResponse(
+                member.getPlayerId(),
+                player == null ? "未知修士" : player.getNickname(),
+                member.getRole(),
+                member.getContribution(),
+                member.getJoinedAt()
+        );
+    }
+
+    private SectTaskResponse toTaskResponse(SectTaskTemplate task) {
+        return new SectTaskResponse(task.getCode(), task.getName(), task.getTaskType(), task.getCostJson(), task.getRewardJson(), task.getContribution());
+    }
+
+    private SectShopItemResponse toShopItemResponse(SectShopItem item, Sect sect, SectMember member) {
+        ItemTemplate template = requireItem(item.getItemTemplateId());
+        boolean available = sect.getLevel() >= item.getSectLevelRequired() && member.getContribution() >= item.getCostContribution();
+        return new SectShopItemResponse(
+                item.getId(),
+                template.getId(),
+                template.getCode(),
+                template.getName(),
+                template.getRarity(),
+                template.getRealmRequired(),
+                item.getCostContribution(),
+                item.getWeeklyLimit(),
+                available
+        );
+    }
+
+    private void spendTaskCost(Long playerId, String costJson) {
+        try {
+            JsonNode root = costJson == null || costJson.isBlank() ? objectMapper.createObjectNode() : objectMapper.readTree(costJson);
+            long spiritStone = root.path("spiritStone").asLong(0);
+            if (spiritStone > 0 && playerMapper.spendSpiritStone(playerId, spiritStone) != 1) {
+                throw new BusinessException("灵石不足，无法完成供奉");
+            }
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException("宗门任务消耗配置错误");
+        }
+    }
+
+    private SectMember currentMember(Long playerId) {
+        return sectMemberMapper.selectOne(new LambdaQueryWrapper<SectMember>()
+                .eq(SectMember::getPlayerId, playerId)
+                .last("LIMIT 1"));
+    }
+
+    private SectMember requireMember(Long playerId) {
+        SectMember member = currentMember(playerId);
+        if (member == null) {
+            throw new BusinessException("尚未加入宗门");
+        }
+        return member;
+    }
+
+    private Sect requireSect(Long sectId) {
+        Sect sect = sectMapper.selectById(sectId);
+        if (sect == null) {
+            throw new BusinessException("宗门不存在");
+        }
+        return sect;
+    }
+
+    private ItemTemplate requireItem(Long itemTemplateId) {
+        ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
+        if (template == null || !Integer.valueOf(1).equals(template.getEnabled())) {
+            throw new BusinessException("宗门商店物品不存在");
+        }
+        return template;
+    }
+
+    private String safeTrim(String value) {
+        return value == null ? "" : value.trim();
+    }
+}

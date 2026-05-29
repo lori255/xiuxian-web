@@ -3,9 +3,12 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, authStore, type BattleRoom, type NpcTemplate, type PlayerProfile, type Skill, type TrainingSimulation } from '../services/api'
 import { subscribeBattle } from '../services/battleSocket'
+import { usePlayerStore } from '../stores/player'
+import { formatElement, formatRealmWithLevel, formatStatus } from '../utils/format'
 
 const router = useRouter()
-const player = ref<PlayerProfile | null>(null)
+const playerStore = usePlayerStore()
+const player = playerStore.player
 const npcs = ref<NpcTemplate[]>([])
 const room = ref<BattleRoom | null>(null)
 const error = ref('')
@@ -33,7 +36,7 @@ const recommendationClass = (level: string) => ({
   avoid: level === 'AVOID'
 })
 
-const usableSkills = computed<Skill[]>(() => player.value?.skills ?? [])
+const usableSkills = computed<Skill[]>(() => (player.value?.skills ?? []).filter((skill) => skill.equipped && skill.type !== 'PASSIVE'))
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const secondsLeft = computed(() => {
   if (!room.value) {
@@ -71,12 +74,15 @@ const skillMeta = (skill: Skill) => {
   const cooldown = skillCooldown(skill)
   const parts = [`灵力 ${skill.mpCost}`, `冷却 ${cooldown > 0 ? cooldown : skill.cooldown}`]
   if (skill.element) {
-    parts.push(skill.element)
+    parts.push(formatElement(skill.element))
   }
   return parts.join(' · ')
 }
 
 const skillEffectText = (skill: Skill) => {
+  if (skill.passiveSummary && skill.type === 'PASSIVE') {
+    return skill.passiveSummary
+  }
   if (skill.type === 'SUPPORT' || skill.damage < 0) {
     return `治疗 ${Math.abs(skill.damage)}`
   }
@@ -94,8 +100,8 @@ const load = async () => {
     return
   }
   try {
-    const [profile, npcList] = await Promise.all([api.me(), api.npcs()])
-    player.value = profile
+    const [profile, npcList] = await Promise.all([playerStore.refreshPlayer(), api.npcs()])
+    playerStore.setPlayer(profile)
     npcs.value = npcList
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
@@ -195,7 +201,7 @@ onBeforeUnmount(() => {
         <span class="status-tag">手动出招</span>
       </div>
       <h3>{{ room.player.name }}</h3>
-      <p>{{ room.player.realm }} {{ room.player.realmLevel }} 层</p>
+      <p>{{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }}</p>
       <div class="meter-group">
         <label><span>体力</span><i>{{ room.player.hp }} / {{ room.player.maxHp }}</i></label>
         <div class="meter"><span :style="{ width: `${Math.round(room.player.hp / room.player.maxHp * 100)}%` }" /></div>
@@ -207,10 +213,10 @@ onBeforeUnmount(() => {
     <article class="fighter-card">
       <div class="panel-title">
         <h2>敌手</h2>
-        <span class="status-tag warning">{{ room.npc.buffs.join(',') || room.status }}</span>
+        <span class="status-tag warning">{{ room.npc.buffs.join('、') || formatStatus(room.status) }}</span>
       </div>
       <h3>{{ room.npc.name }}</h3>
-      <p>{{ room.npc.realm }} {{ room.npc.realmLevel }} 层</p>
+      <p>{{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }}</p>
       <div class="meter-group">
         <label><span>体力</span><i>{{ room.npc.hp }} / {{ room.npc.maxHp }}</i></label>
         <div class="meter"><span :style="{ width: `${Math.round(room.npc.hp / room.npc.maxHp * 100)}%` }" /></div>
@@ -295,7 +301,9 @@ onBeforeUnmount(() => {
         <article v-for="npc in npcs" :key="npc.id" class="npc-target">
           <div>
             <strong>{{ npc.name }}</strong>
-            <span>{{ npc.realm }} {{ npc.realmLevel }} 层 · 战力 {{ npc.powerScore }} / 你 {{ npc.playerPowerScore }}</span>
+            <span>{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }} · 战力 {{ npc.powerScore }} / 你 {{ npc.playerPowerScore }}</span>
+            <p>{{ npc.profileText }}</p>
+            <small>{{ npc.openingLine }}</small>
             <em class="npc-recommendation" :class="recommendationClass(npc.recommendationLevel)">{{ npc.recommendation }}</em>
           </div>
           <div class="inline-actions npc-actions">

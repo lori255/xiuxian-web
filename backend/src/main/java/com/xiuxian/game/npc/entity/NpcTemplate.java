@@ -22,6 +22,10 @@ public class NpcTemplate {
     private String skillsJson;
     private String decisionTreeJson;
     private String dropTableJson;
+    private String profileText;
+    private String openingLine;
+    private String defeatLine;
+    private String victoryLine;
     private Integer respawnSeconds;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

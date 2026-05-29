@@ -5,6 +5,7 @@ import java.util.List;
 public record PlayerProfileResponse(
         Long id,
         String username,
+        String role,
         String nickname,
         String spiritRoot,
         String realm,
@@ -17,11 +18,13 @@ public record PlayerProfileResponse(
         Integer maxMp,
         Integer attack,
         Integer defense,
+        Integer powerScore,
         Long spiritStone,
         Long currentRegionId,
         String cultivationStatus,
         String cultivationStartedAt,
         List<SkillResponse> skills,
-        List<StatusEffectResponse> statusEffects
+        List<StatusEffectResponse> statusEffects,
+        List<EquipmentResponse> equipment
 ) {
 }

@@ -1,8 +1,10 @@
 package com.xiuxian.game.cultivation.service;
 
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cultivation.dto.BreakthroughMaterialResponse;
 import com.xiuxian.game.cultivation.dto.BreakthroughResponse;
 import com.xiuxian.game.cultivation.dto.CultivationStatusResponse;
+import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -10,6 +12,7 @@ import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,6 +34,9 @@ public class CultivationService {
     private final PlayerStatusEffectMapper statusEffectMapper;
     private final WorldService worldService;
     private final GoalService goalService;
+    private final RankingService rankingService;
+    private final FacilityService facilityService;
+    private final BreakthroughRequirementService breakthroughRequirementService;
     private final long maxOfflineHours;
 
     public CultivationService(
@@ -40,6 +46,9 @@ public class CultivationService {
             PlayerStatusEffectMapper statusEffectMapper,
             WorldService worldService,
             GoalService goalService,
+            RankingService rankingService,
+            FacilityService facilityService,
+            BreakthroughRequirementService breakthroughRequirementService,
             @Value("${game.cultivation.offline-settlement-max-hours}") long maxOfflineHours
     ) {
         this.playerService = playerService;
@@ -48,6 +57,9 @@ public class CultivationService {
         this.statusEffectMapper = statusEffectMapper;
         this.worldService = worldService;
         this.goalService = goalService;
+        this.rankingService = rankingService;
+        this.facilityService = facilityService;
+        this.breakthroughRequirementService = breakthroughRequirementService;
         this.maxOfflineHours = maxOfflineHours;
     }
 
@@ -92,6 +104,7 @@ public class CultivationService {
         player.setLastOnlineAt(settledAt);
         player.setCultivationStatus("IDLE");
         player.setCultivationStartedAt(null);
+        rankingService.evict("exp");
         return toStatusResponse(player, offlineSeconds, gain, true);
     }
 
@@ -112,6 +125,8 @@ public class CultivationService {
         if (player.getSpiritStone() < requiredStone) {
             throw new BusinessException("灵石不足，无法突破");
         }
+        List<BreakthroughMaterialResponse> requiredMaterials = breakthroughRequirementService.materialStatus(playerId, player);
+        breakthroughRequirementService.consume(playerId, player);
 
         player.setSpiritStone(player.getSpiritStone() - requiredStone);
         player.setExp(player.getExp() - requiredExp);
@@ -148,15 +163,28 @@ public class CultivationService {
             throw new BusinessException("突破状态已变化，请重试");
         }
         goalService.recordAction(playerId, "BREAKTHROUGH", 1, "{\"success\":" + success + "}");
-        List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate);
+        rankingService.evictAll();
+        List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate, requiredMaterials);
+        worldService.recordChronicle(
+                playerId,
+                success ? "BREAKTHROUGH_SUCCESS" : "BREAKTHROUGH_FAILED",
+                success ? player.getNickname() + "破境有成" : player.getNickname() + "冲关受阻",
+                success
+                        ? player.getNickname() + "自" + realmName(beforeRealm) + " " + beforeLevel + " 层破关，境界稳固在" + realmName(player.getRealm()) + " " + player.getRealmLevel() + " 层。"
+                        : player.getNickname() + "尝试冲击" + realmName(beforeRealm) + "瓶颈，气血受损后暂且收功。",
+                "{\"fromRealm\":\"" + beforeRealm + "\",\"fromLevel\":" + beforeLevel + ",\"toRealm\":\"" + player.getRealm() + "\",\"toLevel\":" + player.getRealmLevel() + ",\"success\":" + success + "}"
+        );
         return new BreakthroughResponse(success, event, narrative, playerService.toProfile(player));
     }
 
-    private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate) {
+    private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate, List<BreakthroughMaterialResponse> requiredMaterials) {
         List<String> narrative = new ArrayList<>();
         String before = realmName(beforeRealm) + " " + beforeLevel + " 层";
         String after = realmName(player.getRealm()) + " " + player.getRealmLevel() + " 层";
         narrative.add("你封闭洞府门户，收束杂念，将" + before + "的修为压入丹田深处。");
+        if (!requiredMaterials.isEmpty()) {
+            narrative.add("这次冲关耗去" + formatMaterialSummary(requiredMaterials) + "，用以护持瓶颈处的灵机。");
+        }
         narrative.add(requiredStone + " 枚灵石依次嵌入阵眼，灵气沿经脉回涌，突破成功率约为 " + Math.round(successRate * 100) + "%。");
         if (success) {
             narrative.add(successBreakthroughText(beforeRealm, player.getSpiritRoot()));
@@ -166,6 +194,13 @@ public class CultivationService {
         narrative.add(failedBreakthroughText(beforeRealm, player.getSpiritRoot()));
         narrative.add("冲关失败后，你强行压住翻涌气血，当前气血跌至 " + player.getHp() + " / " + player.getMaxHp() + "。瓶颈仍在，但这次经验不会白费。");
         return narrative;
+    }
+
+    private String formatMaterialSummary(List<BreakthroughMaterialResponse> materials) {
+        return materials.stream()
+                .map(material -> material.name() + " x" + material.requiredQuantity())
+                .reduce((left, right) -> left + "、" + right)
+                .orElse("突破材料");
     }
 
     private String successBreakthroughText(String realm, String spiritRoot) {
@@ -205,13 +240,15 @@ public class CultivationService {
         BigDecimal regionRate = worldService.cultivationRate(player.getCurrentRegionId());
         BigDecimal realmRate = BigDecimal.valueOf(1.0 + playerService.realmIndex(player.getRealm()) * 0.65);
         BigDecimal levelRate = BigDecimal.valueOf(1.0 + Math.max(0, player.getRealmLevel() - 1) * 0.08);
-        BigDecimal skillRate = BigDecimal.valueOf(1.0 + equippedSkillLevel(player.getId()) * 0.06);
+        BigDecimal skillRate = BigDecimal.valueOf(1.0 + playerService.cultivationSkillRatePercent(player.getId()) / 100.0);
+        BigDecimal facilityRate = BigDecimal.valueOf(1.0 + facilityService.cultivationBonusPercent(player.getId()) / 100.0);
         BigDecimal buffRate = player.getMp() >= player.getMaxMp() * 0.8 ? BigDecimal.valueOf(1.05) : BigDecimal.ONE;
         return BigDecimal.valueOf(240)
                 .multiply(regionRate)
                 .multiply(realmRate)
                 .multiply(levelRate)
                 .multiply(skillRate)
+                .multiply(facilityRate)
                 .multiply(buffRate)
                 .setScale(2, RoundingMode.HALF_UP)
                 .doubleValue();
@@ -228,17 +265,6 @@ public class CultivationService {
             return 0;
         }
         return Math.min(45, Math.max(0, toxin.getStackCount()) * 3);
-    }
-
-    private int equippedSkillLevel(Long playerId) {
-        return playerSkillMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.xiuxian.game.player.entity.PlayerSkill>()
-                        .eq(com.xiuxian.game.player.entity.PlayerSkill::getPlayerId, playerId)
-                        .eq(com.xiuxian.game.player.entity.PlayerSkill::getEquipped, 1))
-                .stream()
-                .map(com.xiuxian.game.player.entity.PlayerSkill::getLevel)
-                .filter(level -> level != null && level > 0)
-                .findFirst()
-                .orElse(1);
     }
 
     private long cultivationSeconds(Player player) {
@@ -262,6 +288,7 @@ public class CultivationService {
                 ratePerHour(player),
                 baseRatePerHour(player),
                 toxicityPenaltyPercent(player),
+                breakthroughRequirementService.materialStatus(player.getId(), player),
                 eventType,
                 buildCultivationNarrative(player, offlineSeconds, gain, eventType, settled),
                 settled,
@@ -327,6 +354,7 @@ public class CultivationService {
         switch (player.getRealm()) {
             case "QI_REFINING" -> player.setRealm("FOUNDATION");
             case "FOUNDATION" -> player.setRealm("GOLDEN_CORE");
+            case "GOLDEN_CORE" -> player.setRealm("NASCHANT_SOUL");
             default -> player.setRealm(player.getRealm());
         }
         player.setRealmLevel(1);

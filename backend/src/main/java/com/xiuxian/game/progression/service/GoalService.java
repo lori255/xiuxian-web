@@ -3,6 +3,7 @@ package com.xiuxian.game.progression.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.xiuxian.game.achievement.service.AchievementService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.InventoryService;
@@ -19,6 +20,8 @@ import com.xiuxian.game.progression.entity.PlayerDailyTask;
 import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
+import com.xiuxian.game.world.dto.WorldStateResponse;
+import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -35,6 +38,8 @@ public class GoalService {
     private final PlayerActionLogMapper actionLogMapper;
     private final RewardService rewardService;
     private final InventoryService inventoryService;
+    private final WorldService worldService;
+    private final AchievementService achievementService;
 
     public GoalService(
             PlayerService playerService,
@@ -42,7 +47,9 @@ public class GoalService {
             PlayerDailyTaskMapper playerDailyTaskMapper,
             PlayerActionLogMapper actionLogMapper,
             RewardService rewardService,
-            @Lazy InventoryService inventoryService
+            @Lazy InventoryService inventoryService,
+            WorldService worldService,
+            @Lazy AchievementService achievementService
     ) {
         this.playerService = playerService;
         this.taskTemplateMapper = taskTemplateMapper;
@@ -50,13 +57,16 @@ public class GoalService {
         this.actionLogMapper = actionLogMapper;
         this.rewardService = rewardService;
         this.inventoryService = inventoryService;
+        this.worldService = worldService;
+        this.achievementService = achievementService;
     }
 
     @Transactional
     public TodayGoalsResponse today(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
         List<DailyTaskResponse> tasks = ensureTodayTasks(playerId);
-        return new TodayGoalsResponse(tasks, recommendation(player, tasks), "灵田灵气平稳，迷雾林出现数起妖兽踪迹。");
+        WorldStateResponse worldState = worldService.today();
+        return new TodayGoalsResponse(tasks, recommendation(player, tasks), worldState.name() + "：" + worldState.summary());
     }
 
     @Transactional
@@ -123,6 +133,7 @@ public class GoalService {
                 );
             }
         }
+        achievementService.recordAction(playerId, actionType, Math.max(1, value), detailJson);
     }
 
     public RecommendationResponse recommendations(Long playerId) {

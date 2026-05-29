@@ -1,0 +1,248 @@
+package com.xiuxian.game.ranking.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.battle.mapper.BattleRecordMapper;
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.ranking.dto.RankingEntryResponse;
+import com.xiuxian.game.ranking.dto.RankingMetricRow;
+import com.xiuxian.game.ranking.dto.RankingResponse;
+import com.xiuxian.game.sect.mapper.SectMemberMapper;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+public class RankingService {
+
+    private static final int LIMIT = 50;
+
+    private final PlayerMapper playerMapper;
+    private final PlayerService playerService;
+    private final BattleRecordMapper battleRecordMapper;
+    private final PlayerExplorationSessionMapper explorationSessionMapper;
+    private final SectMemberMapper sectMemberMapper;
+    private final StringRedisTemplate redisTemplate;
+    private final ObjectMapper objectMapper;
+
+    public RankingService(
+            PlayerMapper playerMapper,
+            PlayerService playerService,
+            BattleRecordMapper battleRecordMapper,
+            PlayerExplorationSessionMapper explorationSessionMapper,
+            SectMemberMapper sectMemberMapper,
+            StringRedisTemplate redisTemplate,
+            ObjectMapper objectMapper
+    ) {
+        this.playerMapper = playerMapper;
+        this.playerService = playerService;
+        this.battleRecordMapper = battleRecordMapper;
+        this.explorationSessionMapper = explorationSessionMapper;
+        this.sectMemberMapper = sectMemberMapper;
+        this.redisTemplate = redisTemplate;
+        this.objectMapper = objectMapper;
+    }
+
+    public RankingResponse ranking(String type) {
+        RankingType rankingType = RankingType.from(type);
+        String cacheKey = "ranking:" + rankingType.type();
+        RankingResponse cached = readCache(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        List<RankingEntryResponse> ranked = rankingType.metric()
+                ? metricEntries(rankingType)
+                : playerEntries(rankingType);
+        RankingResponse response = new RankingResponse(rankingType.type(), rankingType.title(), ranked, LocalDateTime.now().toString());
+        writeCache(cacheKey, response);
+        return response;
+    }
+
+    public void evictAll() {
+        for (RankingType rankingType : RankingType.values()) {
+            evict(rankingType.type());
+        }
+    }
+
+    public void evict(String type) {
+        try {
+            redisTemplate.delete("ranking:" + type);
+        } catch (Exception ignored) {
+            // Ranking cache is best-effort; failed eviction falls back to TTL.
+        }
+    }
+
+    private List<RankingEntryResponse> playerEntries(RankingType rankingType) {
+        List<Player> players = playerMapper.selectList(new LambdaQueryWrapper<Player>()
+                .eq(Player::getDeleted, 0));
+        List<RankingEntryResponse> entries = new ArrayList<>();
+        for (Player player : players) {
+            entries.add(toEntry(0, player, player.getUpdatedAt(), null, rankingType.metricLabel()));
+        }
+        List<RankingEntryResponse> sorted = entries.stream()
+                .sorted(rankingType.comparator())
+                .limit(LIMIT)
+                .toList();
+        return rerank(sorted);
+    }
+
+    private List<RankingEntryResponse> metricEntries(RankingType rankingType) {
+        List<RankingMetricRow> rows = switch (rankingType) {
+            case BATTLE -> battleRecordMapper.topBattleWins(LIMIT);
+            case EXPLORE -> explorationSessionMapper.topResolvedExplorations(LIMIT);
+            case SECT -> sectMemberMapper.topContribution(LIMIT);
+            default -> List.of();
+        };
+        List<RankingEntryResponse> entries = new ArrayList<>();
+        for (RankingMetricRow row : rows) {
+            Player player = playerMapper.selectById(row.playerId());
+            if (player != null && !Integer.valueOf(1).equals(player.getDeleted())) {
+                entries.add(toEntry(0, player, row.updatedAt(), row.metricValue(), rankingType.metricLabel()));
+            }
+        }
+        return rerank(entries);
+    }
+
+    private List<RankingEntryResponse> rerank(List<RankingEntryResponse> entries) {
+        List<RankingEntryResponse> ranked = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            RankingEntryResponse entry = entries.get(i);
+            ranked.add(new RankingEntryResponse(
+                    i + 1,
+                    entry.playerId(),
+                    entry.nickname(),
+                    entry.realm(),
+                    entry.realmLevel(),
+                    entry.exp(),
+                    entry.spiritStone(),
+                    entry.powerScore(),
+                    entry.metricValue(),
+                    entry.metricLabel(),
+                    entry.updatedAt()
+            ));
+        }
+        return ranked;
+    }
+
+    private RankingEntryResponse toEntry(Integer rank, Player player, LocalDateTime updatedAt, Long metricValue, String metricLabel) {
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        return new RankingEntryResponse(
+                rank,
+                player.getId(),
+                player.getNickname(),
+                player.getRealm(),
+                player.getRealmLevel(),
+                player.getExp(),
+                player.getSpiritStone(),
+                stats.powerScore(),
+                metricValue,
+                metricLabel,
+                updatedAt == null ? null : updatedAt.toString()
+        );
+    }
+
+    private RankingResponse readCache(String cacheKey) {
+        try {
+            String raw = redisTemplate.opsForValue().get(cacheKey);
+            if (raw == null || raw.isBlank()) {
+                return null;
+            }
+            return objectMapper.readValue(raw, new TypeReference<RankingResponse>() {});
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private void writeCache(String cacheKey, RankingResponse response) {
+        try {
+            redisTemplate.opsForValue().set(cacheKey, objectMapper.writeValueAsString(response), Duration.ofSeconds(60));
+        } catch (Exception ignored) {
+            // Ranking can be rebuilt from MySQL if Redis is temporarily unavailable.
+        }
+    }
+
+    private enum RankingType {
+        POWER("power", "战力榜", Comparator.comparing(RankingEntryResponse::powerScore).reversed()
+                .thenComparing(Comparator.comparing(RankingEntryResponse::exp).reversed())),
+        REALM("realm", "境界榜", Comparator
+                .comparingInt((RankingEntryResponse entry) -> realmIndex(entry.realm())).reversed()
+                .thenComparing(Comparator.comparing(RankingEntryResponse::realmLevel).reversed())
+                .thenComparing(Comparator.comparing(RankingEntryResponse::exp).reversed())),
+        WEALTH("wealth", "财富榜", Comparator.comparing(RankingEntryResponse::spiritStone).reversed()
+                .thenComparing(Comparator.comparing(RankingEntryResponse::powerScore).reversed())),
+        EXP("exp", "修为榜", false, "修为", Comparator.comparing(RankingEntryResponse::exp).reversed()
+                .thenComparing(Comparator.comparing(RankingEntryResponse::powerScore).reversed())),
+        BATTLE("battle", "战斗榜", true, "胜场", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
+        EXPLORE("explore", "秘境榜", true, "探索", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
+        SECT("sect", "宗门贡献榜", true, "贡献", Comparator.comparing(RankingEntryResponse::metricValue).reversed());
+
+        private final String type;
+        private final String title;
+        private final boolean metric;
+        private final String metricLabel;
+        private final Comparator<RankingEntryResponse> comparator;
+
+        RankingType(String type, String title, Comparator<RankingEntryResponse> comparator) {
+            this(type, title, false, title.replace("榜", ""), comparator);
+        }
+
+        RankingType(String type, String title, boolean metric, String metricLabel, Comparator<RankingEntryResponse> comparator) {
+            this.type = type;
+            this.title = title;
+            this.metric = metric;
+            this.metricLabel = metricLabel;
+            this.comparator = comparator;
+        }
+
+        static RankingType from(String type) {
+            String normalized = type == null ? "" : type.toLowerCase();
+            for (RankingType rankingType : values()) {
+                if (rankingType.type.equals(normalized)) {
+                    return rankingType;
+                }
+            }
+            throw new BusinessException("未知排行榜类型");
+        }
+
+        String type() {
+            return type;
+        }
+
+        String title() {
+            return title;
+        }
+
+        Comparator<RankingEntryResponse> comparator() {
+            return comparator;
+        }
+
+        boolean metric() {
+            return metric;
+        }
+
+        String metricLabel() {
+            return metricLabel;
+        }
+
+        private static int realmIndex(String realm) {
+            return switch (realm) {
+                case "FOUNDATION" -> 1;
+                case "GOLDEN_CORE" -> 2;
+                case "NASCHANT_SOUL" -> 3;
+                default -> 0;
+            };
+        }
+    }
+}

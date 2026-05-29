@@ -14,6 +14,10 @@ public record NpcChallengeResponse(
         Integer powerScore,
         Integer playerPowerScore,
         String recommendationLevel,
-        String recommendation
+        String recommendation,
+        String profileText,
+        String openingLine,
+        String defeatLine,
+        String victoryLine
 ) {
 }

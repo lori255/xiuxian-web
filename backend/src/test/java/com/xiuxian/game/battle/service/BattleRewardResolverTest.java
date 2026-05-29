@@ -11,6 +11,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.world.dto.WorldStateResponse;
+import com.xiuxian.game.world.service.WorldService;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +28,7 @@ class BattleRewardResolverTest {
     private DropTableParser dropTableParser;
     private RewardService rewardService;
     private ObjectMapper objectMapper;
+    private WorldService worldService;
     private BattleRewardResolver resolver;
 
     @BeforeEach
@@ -30,7 +36,20 @@ class BattleRewardResolverTest {
         dropTableParser = mock(DropTableParser.class);
         rewardService = mock(RewardService.class);
         objectMapper = new ObjectMapper();
-        resolver = new BattleRewardResolver(dropTableParser, rewardService, objectMapper);
+        worldService = mock(WorldService.class);
+        when(worldService.today()).thenReturn(new WorldStateResponse(
+                LocalDate.now(),
+                "BEAST_RESTLESS",
+                "妖兽躁动",
+                "战斗收益提升。",
+                BigDecimal.ONE,
+                BigDecimal.valueOf(1.12),
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.valueOf(1.25),
+                LocalDateTime.now()
+        ));
+        resolver = new BattleRewardResolver(dropTableParser, rewardService, objectMapper, worldService);
     }
 
     @Test
@@ -42,14 +61,20 @@ class BattleRewardResolverTest {
                 new DropSpec("LOW_QI_PILL", 0.0D, 0, 0, 1)
         ));
         RewardSummary summary = new RewardSummary(240, 45, List.of("狼妖獠牙 x2"), List.of("获得修为 240"));
-        when(rewardService.grant(eq(PLAYER_ID), org.mockito.ArgumentMatchers.any(String.class), eq("BATTLE"), eq("WILD_WOLF_DEMON")))
+        when(rewardService.grant(
+                eq(PLAYER_ID),
+                org.mockito.ArgumentMatchers.any(String.class),
+                eq("BATTLE"),
+                eq("WILD_WOLF_DEMON"),
+                eq(BigDecimal.valueOf(1.12))
+        ))
                 .thenReturn(summary);
 
         RewardSummary response = resolver.grantWinner(PLAYER_ID, npc);
 
         assertThat(response).isSameAs(summary);
         ArgumentCaptor<String> rewardJson = ArgumentCaptor.forClass(String.class);
-        verify(rewardService).grant(eq(PLAYER_ID), rewardJson.capture(), eq("BATTLE"), eq("WILD_WOLF_DEMON"));
+        verify(rewardService).grant(eq(PLAYER_ID), rewardJson.capture(), eq("BATTLE"), eq("WILD_WOLF_DEMON"), eq(BigDecimal.valueOf(1.12)));
         JsonNode reward = objectMapper.readTree(rewardJson.getValue());
         assertThat(reward.path("exp").asLong()).isEqualTo(240);
         assertThat(reward.path("spiritStone").asLong()).isEqualTo(45);

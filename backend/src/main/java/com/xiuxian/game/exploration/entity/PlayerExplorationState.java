@@ -15,6 +15,10 @@ public class PlayerExplorationState {
     private Integer dailyLimit;
     private Integer usedCount;
     private LocalDateTime nextAvailableAt;
+    private Long intelRegionId;
+    private Integer intelRiskReduction;
+    private String intelRewardHint;
+    private LocalDateTime intelExpiresAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

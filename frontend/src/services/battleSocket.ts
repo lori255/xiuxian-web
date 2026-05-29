@@ -1,13 +1,15 @@
 import { Client, type IMessage } from '@stomp/stompjs'
 import SockJS from 'sockjs-client'
-import type { BattleRoom } from './api'
+import { authStore, type BattleRoom } from './api'
 
 export function subscribeBattle(roomId: string, onMessage: (room: BattleRoom) => void) {
+  const token = authStore.token ?? ''
   const client = new Client({
-    webSocketFactory: () => new SockJS('/ws'),
+    webSocketFactory: () => new SockJS(`/ws?access_token=${encodeURIComponent(token)}`),
+    connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
-      client.subscribe(`/topic/battle/${roomId}`, (message: IMessage) => {
+      client.subscribe(`/user/queue/battle/${roomId}`, (message: IMessage) => {
         onMessage(JSON.parse(message.body) as BattleRoom)
       })
     }

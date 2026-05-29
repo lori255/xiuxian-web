@@ -2,14 +2,25 @@ package com.xiuxian.game.player.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.achievement.entity.PlayerTitle;
+import com.xiuxian.game.achievement.entity.TitleTemplate;
+import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
+import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.player.dto.EquipmentResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.dto.StatusEffectResponse;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
@@ -22,17 +33,43 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlayerService {
+    private static final int MAX_EQUIPPED_SKILLS = 4;
+    private static final int MAX_SKILL_LEVEL = 10;
+    public static final int MAX_EQUIPMENT_LEVEL = 10;
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final PlayerStatusEffectMapper statusEffectMapper;
+    private final PlayerEquipmentMapper playerEquipmentMapper;
+    private final ItemTemplateMapper itemTemplateMapper;
+    private final EquipmentEffectParser equipmentEffectParser;
+    private final PlayerTitleMapper playerTitleMapper;
+    private final TitleTemplateMapper titleTemplateMapper;
+    private final ObjectMapper objectMapper;
 
-    public PlayerService(PlayerMapper playerMapper, SkillMapper skillMapper, PlayerSkillMapper playerSkillMapper, PlayerStatusEffectMapper statusEffectMapper) {
+    public PlayerService(
+            PlayerMapper playerMapper,
+            SkillMapper skillMapper,
+            PlayerSkillMapper playerSkillMapper,
+            PlayerStatusEffectMapper statusEffectMapper,
+            PlayerEquipmentMapper playerEquipmentMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            EquipmentEffectParser equipmentEffectParser,
+            PlayerTitleMapper playerTitleMapper,
+            TitleTemplateMapper titleTemplateMapper,
+            ObjectMapper objectMapper
+    ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.statusEffectMapper = statusEffectMapper;
+        this.playerEquipmentMapper = playerEquipmentMapper;
+        this.itemTemplateMapper = itemTemplateMapper;
+        this.equipmentEffectParser = equipmentEffectParser;
+        this.playerTitleMapper = playerTitleMapper;
+        this.titleTemplateMapper = titleTemplateMapper;
+        this.objectMapper = objectMapper;
     }
 
     public Player requirePlayer(Long playerId) {
@@ -59,6 +96,7 @@ public class PlayerService {
         player.setId(IdWorker.getId());
         player.setUsername(username);
         player.setPasswordHash(passwordHash);
+        player.setRole("PLAYER");
         player.setNickname(nickname == null || nickname.isBlank() ? username : nickname);
         player.setSpiritRoot(spiritRoot == null || spiritRoot.isBlank() ? "MIXED" : spiritRoot);
         player.setRealm("QI_REFINING");
@@ -87,6 +125,7 @@ public class PlayerService {
     }
 
     public PlayerProfileResponse toProfile(Player player) {
+        EffectivePlayerStats stats = effectiveStats(player);
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(
                 new LambdaQueryWrapper<PlayerSkill>().eq(PlayerSkill::getPlayerId, player.getId())
         );
@@ -94,19 +133,7 @@ public class PlayerService {
         for (PlayerSkill playerSkill : playerSkills) {
             Skill skill = skillMapper.selectById(playerSkill.getSkillId());
             if (skill != null) {
-                skills.add(new SkillResponse(
-                        skill.getId(),
-                        skill.getCode(),
-                        skill.getName(),
-                        skill.getType(),
-                        skill.getElement(),
-                        skill.getDamage(),
-                        skill.getMpCost(),
-                        skill.getCooldown(),
-                        skill.getDescription(),
-                        playerSkill.getLevel(),
-                        Integer.valueOf(1).equals(playerSkill.getEquipped())
-                ));
+                skills.add(toSkillResponse(skill, playerSkill));
             }
         }
         List<StatusEffectResponse> statusEffects = statusEffectMapper.selectList(new LambdaQueryWrapper<PlayerStatusEffect>()
@@ -125,28 +152,367 @@ public class PlayerService {
                         effect.getExpiresAt()
                 ))
                 .toList();
+        List<EquipmentResponse> equipment = equipment(player.getId());
         return new PlayerProfileResponse(
                 player.getId(),
                 player.getUsername(),
+                normalizedRole(player),
                 player.getNickname(),
                 player.getSpiritRoot(),
                 player.getRealm(),
                 player.getRealmLevel(),
                 player.getExp(),
                 nextBreakthroughExp(player),
-                player.getHp(),
-                player.getMaxHp(),
-                player.getMp(),
-                player.getMaxMp(),
-                player.getAttack(),
-                player.getDefense(),
+                stats.hp(),
+                stats.maxHp(),
+                stats.mp(),
+                stats.maxMp(),
+                stats.attack(),
+                stats.defense(),
+                stats.powerScore(),
                 player.getSpiritStone(),
                 player.getCurrentRegionId(),
                 cultivationStatus(player),
                 player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString(),
                 skills,
-                statusEffects
+                statusEffects,
+                equipment
         );
+    }
+
+    public boolean isAdmin(Long playerId) {
+        return "ADMIN".equals(normalizedRole(requirePlayer(playerId)));
+    }
+
+    private String normalizedRole(Player player) {
+        return player.getRole() == null || player.getRole().isBlank() ? "PLAYER" : player.getRole();
+    }
+
+    public List<SkillResponse> skillCatalog(Long playerId) {
+        Player player = requirePlayer(playerId);
+        List<PlayerSkill> learned = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId));
+        List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
+                .orderByAsc(Skill::getRealmRequired)
+                .orderByAsc(Skill::getId));
+        return skills.stream()
+                .filter(this::isPlayerLearnable)
+                .map(skill -> {
+                    PlayerSkill playerSkill = learned.stream()
+                            .filter(item -> item.getSkillId().equals(skill.getId()))
+                            .findFirst()
+                            .orElse(null);
+                    int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
+                    return toSkillResponse(skill, playerSkill);
+                })
+                .toList();
+    }
+
+    @Transactional
+    public PlayerProfileResponse learnSkill(Long playerId, Long skillId) {
+        Player player = requirePlayer(playerId);
+        requireNotInCultivation(playerId);
+        Skill skill = requireSkill(skillId);
+        if (!isPlayerLearnable(skill)) {
+            throw new BusinessException("该功法不可学习");
+        }
+        if (realmIndex(player.getRealm()) < realmIndex(skill.getRealmRequired())) {
+            throw new BusinessException("境界不足，暂不能学习该功法");
+        }
+        PlayerSkill existing = findPlayerSkill(playerId, skillId);
+        if (existing != null) {
+            throw new BusinessException("已掌握该功法");
+        }
+        long expCost = learnExpCost(skill);
+        long stoneCost = learnSpiritStoneCost(skill);
+        int spent = playerMapper.spendForSkill(playerId, expCost, stoneCost);
+        if (spent != 1) {
+            throw new BusinessException("修为或灵石不足，无法学习");
+        }
+        PlayerSkill playerSkill = new PlayerSkill();
+        playerSkill.setId(IdWorker.getId());
+        playerSkill.setPlayerId(playerId);
+        playerSkill.setSkillId(skillId);
+        playerSkill.setLevel(1);
+        playerSkill.setExp(0L);
+        playerSkill.setEquipped(0);
+        playerSkillMapper.insert(playerSkill);
+        return toProfile(requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse equipSkill(Long playerId, Long skillId) {
+        requireNotInCultivation(playerId);
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+        if (playerSkill == null) {
+            throw new BusinessException("未掌握该功法");
+        }
+        long equippedCount = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                        .eq(PlayerSkill::getPlayerId, playerId)
+                        .eq(PlayerSkill::getEquipped, 1))
+                .stream()
+                .filter(skill -> !skill.getSkillId().equals(skillId))
+                .count();
+        if (equippedCount >= MAX_EQUIPPED_SKILLS) {
+            throw new BusinessException("装配功法已达上限");
+        }
+        int updated = playerSkillMapper.equip(playerId, skillId);
+        if (updated != 1) {
+            throw new BusinessException("功法装配失败");
+        }
+        return toProfile(requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse unequipSkill(Long playerId, Long skillId) {
+        requireNotInCultivation(playerId);
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+        if (playerSkill == null) {
+            throw new BusinessException("未掌握该功法");
+        }
+        int updated = playerSkillMapper.unequip(playerId, skillId);
+        if (updated != 1) {
+            throw new BusinessException("功法卸下失败");
+        }
+        return toProfile(requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse upgradeSkill(Long playerId, Long skillId) {
+        requireNotInCultivation(playerId);
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+        if (playerSkill == null) {
+            throw new BusinessException("未掌握该功法");
+        }
+        int level = safeSkillLevel(playerSkill);
+        if (level >= MAX_SKILL_LEVEL) {
+            throw new BusinessException("功法已修至当前上限");
+        }
+        Skill skill = requireSkill(skillId);
+        long expCost = upgradeExpCost(skill, level);
+        long stoneCost = upgradeSpiritStoneCost(skill, level);
+        int spent = playerMapper.spendForSkill(playerId, expCost, stoneCost);
+        if (spent != 1) {
+            throw new BusinessException("修为或灵石不足，无法升级");
+        }
+        int upgraded = playerSkillMapper.upgrade(playerId, skillId, level, MAX_SKILL_LEVEL);
+        if (upgraded != 1) {
+            throw new BusinessException("功法状态已变化，请重试");
+        }
+        return toProfile(requirePlayer(playerId));
+    }
+
+    public EffectivePlayerStats effectiveStats(Player player) {
+        EquipmentEffect total = totalEquipmentEffect(player.getId())
+                .plus(totalTitleEffect(player.getId()))
+                .plus(totalSkillPassiveEffect(player.getId()));
+        return EffectivePlayerStats.from(player, total, combatPower(
+                player.getMaxHp() + total.hpBonus(),
+                player.getMaxMp() + total.mpBonus(),
+                player.getAttack() + total.attackBonus(),
+                player.getDefense() + total.defenseBonus(),
+                player.getRealm(),
+                player.getRealmLevel()
+        ));
+    }
+
+    public int combatPower(int maxHp, int maxMp, int attack, int defense, String realm, int realmLevel) {
+        return (int) Math.round(
+                maxHp * 0.35
+                        + maxMp * 0.2
+                        + Math.max(1, attack) * 6.0
+                        + Math.max(0, defense) * 5.0
+                        + realmIndex(realm) * 180.0
+                        + Math.max(1, realmLevel) * 30.0
+        );
+    }
+
+    public int cultivationSkillRatePercent(Long playerId) {
+        return equippedSkillPassiveEffects(playerId).stream()
+                .mapToInt(SkillPassiveEffect::cultivationRatePercent)
+                .sum();
+    }
+
+    public boolean isPassiveSkill(Skill skill) {
+        return skill != null && "PASSIVE".equals(skill.getType());
+    }
+
+    public List<EquipmentResponse> equipment(Long playerId) {
+        return playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
+                        .eq(PlayerEquipment::getPlayerId, playerId)
+                        .orderByAsc(PlayerEquipment::getSlot))
+                .stream()
+                .map(this::toEquipmentResponse)
+                .toList();
+    }
+
+    public EquipmentEffect totalEquipmentEffect(Long playerId) {
+        EquipmentEffect total = EquipmentEffect.empty("");
+        for (PlayerEquipment equipment : playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getPlayerId, playerId))) {
+            ItemTemplate template = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+            if (template != null && "EQUIPMENT".equals(template.getItemType()) && Integer.valueOf(1).equals(template.getEnabled())) {
+                total = total.plus(instanceEquipmentEffect(equipment, template));
+            }
+        }
+        return total;
+    }
+
+    public EquipmentEffect totalTitleEffect(Long playerId) {
+        EquipmentEffect total = EquipmentEffect.empty("");
+        for (PlayerTitle title : playerTitleMapper.selectList(new LambdaQueryWrapper<PlayerTitle>()
+                .eq(PlayerTitle::getPlayerId, playerId)
+                .eq(PlayerTitle::getEquipped, 1))) {
+            TitleTemplate template = titleTemplateMapper.selectOne(new LambdaQueryWrapper<TitleTemplate>()
+                    .eq(TitleTemplate::getCode, title.getTitleCode())
+                    .eq(TitleTemplate::getEnabled, 1)
+                    .last("LIMIT 1"));
+            if (template != null) {
+                total = total.plus(parseTitleEffect(template.getAttrJson()));
+            }
+        }
+        return total;
+    }
+
+    public EquipmentEffect totalSkillPassiveEffect(Long playerId) {
+        EquipmentEffect total = EquipmentEffect.empty("");
+        for (SkillPassiveEffect effect : equippedSkillPassiveEffects(playerId)) {
+            total = total.plus(new EquipmentEffect("", effect.hp(), effect.mp(), effect.attack(), effect.defense()));
+        }
+        return total;
+    }
+
+    private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment) {
+        ItemTemplate template = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+        if (template == null) {
+            return new EquipmentResponse(equipment.getId(), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", "{}");
+        }
+        EquipmentEffect effect = instanceEquipmentEffect(equipment, template);
+        int level = safeEquipmentLevel(equipment);
+        return new EquipmentResponse(
+                equipment.getId(),
+                equipment.getSlot(),
+                template.getId(),
+                template.getCode(),
+                template.getName(),
+                template.getRarity(),
+                template.getRealmRequired(),
+                level,
+                safeDurability(equipment),
+                safeMaxDurability(equipment),
+                effect.hpBonus(),
+                effect.mpBonus(),
+                effect.attackBonus(),
+                effect.defenseBonus(),
+                level >= MAX_EQUIPMENT_LEVEL ? 0L : equipmentUpgradeSpiritStoneCost(level),
+                template.getDescription(),
+                affixJson(equipment),
+                template.getEffectJson()
+        );
+    }
+
+    private EquipmentEffect instanceEquipmentEffect(PlayerEquipment equipment, ItemTemplate template) {
+        if (safeDurability(equipment) <= 0) {
+            return EquipmentEffect.empty(equipment.getSlot());
+        }
+        EquipmentEffect base = equipmentEffectParser.parse(template.getEffectJson());
+        int level = safeEquipmentLevel(equipment);
+        EquipmentEffect levelBonus = new EquipmentEffect(
+                base.slot(),
+                scaleInstanceBonus(base.hpBonus(), level),
+                scaleInstanceBonus(base.mpBonus(), level),
+                scaleInstanceBonus(base.attackBonus(), level),
+                scaleInstanceBonus(base.defenseBonus(), level)
+        );
+        return base.plus(levelBonus).plus(parseEquipmentAffix(base.slot(), affixJson(equipment)));
+    }
+
+    private int scaleInstanceBonus(int baseValue, int level) {
+        if (baseValue <= 0 || level <= 1) {
+            return 0;
+        }
+        return Math.max(1, Math.round(baseValue * 0.10f * (level - 1)));
+    }
+
+    private EquipmentEffect parseEquipmentAffix(String slot, String affixJson) {
+        try {
+            JsonNode root = objectMapper.readTree(affixJson == null || affixJson.isBlank() ? "{}" : affixJson);
+            if (root == null || !root.isObject()) {
+                throw new BusinessException("装备词缀必须是对象");
+            }
+            root.fieldNames().forEachRemaining(field -> {
+                if (!List.of("hp", "mp", "attack", "defense").contains(field)) {
+                    throw new BusinessException("未知装备词缀字段：" + field);
+                }
+            });
+            return new EquipmentEffect(
+                    slot,
+                    titleAttr(root, "hp"),
+                    titleAttr(root, "mp"),
+                    titleAttr(root, "attack"),
+                    titleAttr(root, "defense")
+            );
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException("装备词缀配置错误");
+        }
+    }
+
+    private int safeEquipmentLevel(PlayerEquipment equipment) {
+        return Math.max(1, equipment.getLevel() == null ? 1 : equipment.getLevel());
+    }
+
+    private int safeDurability(PlayerEquipment equipment) {
+        return Math.max(0, equipment.getDurability() == null ? safeMaxDurability(equipment) : equipment.getDurability());
+    }
+
+    private int safeMaxDurability(PlayerEquipment equipment) {
+        return Math.max(1, equipment.getMaxDurability() == null ? 100 : equipment.getMaxDurability());
+    }
+
+    public long equipmentUpgradeSpiritStoneCost(int currentLevel) {
+        return 120L * Math.max(1, currentLevel);
+    }
+
+    private String affixJson(PlayerEquipment equipment) {
+        return equipment.getAffixJson() == null || equipment.getAffixJson().isBlank() ? "{}" : equipment.getAffixJson();
+    }
+
+    private EquipmentEffect parseTitleEffect(String attrJson) {
+        try {
+            JsonNode root = objectMapper.readTree(attrJson);
+            if (root == null || !root.isObject()) {
+                throw new BusinessException("称号属性必须是对象");
+            }
+            root.fieldNames().forEachRemaining(field -> {
+                if (!List.of("hp", "mp", "attack", "defense").contains(field)) {
+                    throw new BusinessException("未知称号属性字段：" + field);
+                }
+            });
+            return new EquipmentEffect(
+                    "",
+                    titleAttr(root, "hp"),
+                    titleAttr(root, "mp"),
+                    titleAttr(root, "attack"),
+                    titleAttr(root, "defense")
+            );
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException("称号属性配置错误");
+        }
+    }
+
+    private int titleAttr(JsonNode root, String field) {
+        JsonNode node = root.get(field);
+        if (node == null) {
+            return 0;
+        }
+        if (!node.isInt() || node.asInt() < 0) {
+            throw new BusinessException("称号属性 " + field + " 必须是非负整数");
+        }
+        return node.asInt();
     }
 
     public void requireNotInCultivation(Long playerId) {
@@ -178,6 +544,215 @@ public class PlayerService {
         };
     }
 
+    private Skill requireSkill(Long skillId) {
+        Skill skill = skillMapper.selectById(skillId);
+        if (skill == null) {
+            throw new BusinessException("功法不存在");
+        }
+        return skill;
+    }
+
+    private boolean isPlayerLearnable(Skill skill) {
+        return skill != null
+                && !"BEAST".equals(skill.getElement())
+                && !Integer.valueOf(0).equals(skill.getEnabled());
+    }
+
+    private int safeSkillLevel(PlayerSkill playerSkill) {
+        return Math.max(1, playerSkill.getLevel() == null ? 1 : playerSkill.getLevel());
+    }
+
+    private PlayerSkill findPlayerSkill(Long playerId, Long skillId) {
+        return playerSkillMapper.selectOne(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId)
+                .eq(PlayerSkill::getSkillId, skillId)
+                .last("LIMIT 1"));
+    }
+
+    private long learnExpCost(Skill skill) {
+        JsonNode cost = upgradeCost(skill);
+        JsonNode configured = cost.get("learnExp");
+        if (configured != null && configured.isLong()) {
+            return Math.max(0L, configured.asLong());
+        }
+        if (configured != null && configured.isInt()) {
+            return Math.max(0L, configured.asLong());
+        }
+        return 120L * (realmIndex(skill.getRealmRequired()) + 1);
+    }
+
+    private long learnSpiritStoneCost(Skill skill) {
+        JsonNode cost = upgradeCost(skill);
+        JsonNode configured = cost.get("learnSpiritStone");
+        if (configured != null && configured.isLong()) {
+            return Math.max(0L, configured.asLong());
+        }
+        if (configured != null && configured.isInt()) {
+            return Math.max(0L, configured.asLong());
+        }
+        return 30L * (realmIndex(skill.getRealmRequired()) + 1);
+    }
+
+    private long upgradeExpCost(Skill skill, int currentLevel) {
+        return upgradeCostBase(skill, "upgradeExpBase", 80L) * Math.max(1, currentLevel);
+    }
+
+    private long upgradeSpiritStoneCost(Skill skill, int currentLevel) {
+        return upgradeCostBase(skill, "upgradeSpiritStoneBase", 20L) * Math.max(1, currentLevel);
+    }
+
+    private long upgradeCostBase(Skill skill, String field, long fallback) {
+        JsonNode configured = upgradeCost(skill).get(field);
+        if (configured == null) {
+            return fallback;
+        }
+        if (!configured.isInt() && !configured.isLong()) {
+            throw new BusinessException("功法升级配置 " + field + " 必须是整数");
+        }
+        return Math.max(0L, configured.asLong());
+    }
+
+    private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill) {
+        int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
+        boolean learned = playerSkill != null;
+        int currentEffectLevel = learned ? level : 1;
+        int nextEffectLevel = learned ? Math.min(MAX_SKILL_LEVEL, level + 1) : 1;
+        return new SkillResponse(
+                skill.getId(),
+                skill.getCode(),
+                skill.getName(),
+                skill.getType(),
+                pathType(skill),
+                skill.getElement(),
+                skill.getRealmRequired(),
+                safeNumber(skill.getDamage()),
+                safeNumber(skill.getMpCost()),
+                safeNumber(skill.getCooldown()),
+                skill.getDescription(),
+                passiveEffectJson(skill),
+                upgradeCostJson(skill),
+                effectSummary(skill, currentEffectLevel),
+                effectSummary(skill, nextEffectLevel),
+                level,
+                playerSkill != null && Integer.valueOf(1).equals(playerSkill.getEquipped()),
+                learned,
+                learned ? upgradeExpCost(skill, level) : learnExpCost(skill),
+                learned ? upgradeSpiritStoneCost(skill, level) : learnSpiritStoneCost(skill)
+        );
+    }
+
+    private String effectSummary(Skill skill, int level) {
+        if (!isPassiveSkill(skill)) {
+            int value = Math.round(Math.abs(safeNumber(skill.getDamage())) * (1.0f + Math.max(0, level - 1) * 0.12f));
+            if ("SUPPORT".equals(skill.getType()) || safeNumber(skill.getDamage()) < 0) {
+                return "治疗 " + value;
+            }
+            if ("DEFENSE".equals(skill.getType())) {
+                return "护盾减伤";
+            }
+            return "伤害 " + value;
+        }
+        SkillPassiveEffect effect = parsePassiveEffect(skill, level);
+        List<String> parts = new ArrayList<>();
+        if (effect.hp() > 0) {
+            parts.add("气血 +" + effect.hp());
+        }
+        if (effect.mp() > 0) {
+            parts.add("灵力 +" + effect.mp());
+        }
+        if (effect.attack() > 0) {
+            parts.add("攻击 +" + effect.attack());
+        }
+        if (effect.defense() > 0) {
+            parts.add("防御 +" + effect.defense());
+        }
+        if (effect.cultivationRatePercent() > 0) {
+            parts.add("修炼 +" + effect.cultivationRatePercent() + "%");
+        }
+        if (effect.breakthroughRatePercent() > 0) {
+            parts.add("突破 +" + effect.breakthroughRatePercent() + "%");
+        }
+        if (effect.exploreRiskReduction() > 0) {
+            parts.add("探索风险 -" + effect.exploreRiskReduction() + "%");
+        }
+        return parts.isEmpty() ? "被动功法" : String.join(" / ", parts);
+    }
+
+    private List<SkillPassiveEffect> equippedSkillPassiveEffects(Long playerId) {
+        List<SkillPassiveEffect> effects = new ArrayList<>();
+        for (PlayerSkill playerSkill : playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId)
+                .eq(PlayerSkill::getEquipped, 1))) {
+            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
+            if (isPassiveSkill(skill)) {
+                effects.add(parsePassiveEffect(skill, safeSkillLevel(playerSkill)));
+            }
+        }
+        return effects;
+    }
+
+    private SkillPassiveEffect parsePassiveEffect(Skill skill, int level) {
+        JsonNode root = passiveEffect(skill);
+        return new SkillPassiveEffect(
+                passiveInt(root, "hp") * level,
+                passiveInt(root, "mp") * level,
+                passiveInt(root, "attack") * level,
+                passiveInt(root, "defense") * level,
+                passiveInt(root, "cultivationRatePercent") * level,
+                passiveInt(root, "breakthroughRatePercent") * level,
+                passiveInt(root, "exploreRiskReduction") * level
+        );
+    }
+
+    private JsonNode passiveEffect(Skill skill) {
+        return parseJsonObject(passiveEffectJson(skill), "功法被动效果配置错误");
+    }
+
+    private JsonNode upgradeCost(Skill skill) {
+        return parseJsonObject(upgradeCostJson(skill), "功法升级消耗配置错误");
+    }
+
+    private JsonNode parseJsonObject(String json, String errorMessage) {
+        try {
+            JsonNode root = objectMapper.readTree(json == null || json.isBlank() ? "{}" : json);
+            if (root == null || !root.isObject()) {
+                throw new BusinessException(errorMessage);
+            }
+            return root;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException(errorMessage);
+        }
+    }
+
+    private int passiveInt(JsonNode root, String field) {
+        JsonNode node = root.get(field);
+        if (node == null) {
+            return 0;
+        }
+        if (!node.isInt() || node.asInt() < 0) {
+            throw new BusinessException("功法被动字段 " + field + " 必须是非负整数");
+        }
+        return node.asInt();
+    }
+
+    private String pathType(Skill skill) {
+        return skill.getPathType() == null || skill.getPathType().isBlank() ? "COMBAT" : skill.getPathType();
+    }
+
+    private String passiveEffectJson(Skill skill) {
+        return skill.getPassiveEffectJson() == null || skill.getPassiveEffectJson().isBlank() ? "{}" : skill.getPassiveEffectJson();
+    }
+
+    private String upgradeCostJson(Skill skill) {
+        return skill.getUpgradeCostJson() == null || skill.getUpgradeCostJson().isBlank() ? "{}" : skill.getUpgradeCostJson();
+    }
+
+    private int safeNumber(Integer value) {
+        return value == null ? 0 : value;
+    }
+
     private void equipInitialSkill(Long playerId, Long skillId, boolean equipped) {
         PlayerSkill playerSkill = new PlayerSkill();
         playerSkill.setId(IdWorker.getId());
@@ -187,5 +762,16 @@ public class PlayerService {
         playerSkill.setExp(0L);
         playerSkill.setEquipped(equipped ? 1 : 0);
         playerSkillMapper.insert(playerSkill);
+    }
+
+    private record SkillPassiveEffect(
+            int hp,
+            int mp,
+            int attack,
+            int defense,
+            int cultivationRatePercent,
+            int breakthroughRatePercent,
+            int exploreRiskReduction
+    ) {
     }
 }

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, type ExploreChoice, type ExploreEvent, type ExploreStatus, type MapRegion, type PlayerProfile } from '../services/api'
+import { usePlayerStore } from '../stores/player'
+import { formatRegionType } from '../utils/format'
 
 const regions = ref<MapRegion[]>([])
 const selectedRegionId = ref(2002)
 const event = ref<ExploreEvent | null>(null)
-const player = ref<PlayerProfile | null>(null)
+const playerStore = usePlayerStore()
+const player = playerStore.player
 const status = ref<ExploreStatus | null>(null)
 const messages = ref<string[]>([])
 const narrative = ref<string[]>([])
@@ -13,6 +16,7 @@ const rewardMessages = ref<string[]>([])
 const lastResult = ref<{ eventName: string; choiceLabel: string; success: boolean } | null>(null)
 const loading = ref(false)
 const revealing = ref(false)
+const buyingIntel = ref(false)
 const error = ref('')
 
 const selectedRegion = computed(() => regions.value.find((region) => region.id === selectedRegionId.value))
@@ -41,6 +45,14 @@ const startDisabledReason = computed(() => {
   }
   return ''
 })
+const selectedRegionHasIntel = computed(() => status.value?.intelRegionId === selectedRegionId.value && (status.value?.intelRiskReduction || 0) > 0)
+const intelText = computed(() => {
+  if (!status.value?.intelRegionId || status.value.intelRiskReduction <= 0) {
+    return '暂无情报'
+  }
+  const region = regions.value.find((item) => item.id === status.value?.intelRegionId)
+  return `${region?.name || '未知区域'}：风险 -${status.value.intelRiskReduction}% · ${status.value.intelRewardHint || '收益未明'}`
+})
 
 const riskLabel = (risk: number) => {
   if (risk >= 30) {
@@ -50,6 +62,16 @@ const riskLabel = (risk: number) => {
     return '有风险'
   }
   return '低风险'
+}
+
+const realmRank = (realm: string) => {
+  const ranks: Record<string, number> = {
+    QI_REFINING: 0,
+    FOUNDATION: 1,
+    GOLDEN_CORE: 2,
+    NASCHANT_SOUL: 3
+  }
+  return ranks[realm] ?? 0
 }
 
 const rewardPreview = (choice: ExploreChoice) => {
@@ -78,11 +100,11 @@ const rewardPreview = (choice: ExploreChoice) => {
 const load = async () => {
   error.value = ''
   try {
-    const [profile, regionList, exploreStatus] = await Promise.all([api.me(), api.regions(), api.exploreStatus()])
-    player.value = profile
+    const [profile, regionList, exploreStatus] = await Promise.all([playerStore.refreshPlayer(), api.regions(), api.exploreStatus()])
+    playerStore.setPlayer(profile)
     status.value = exploreStatus
-    regions.value = regionList.filter((region) => region.id === 2002 || region.id === 2003)
-    selectedRegionId.value = regions.value[0]?.id || 2002
+    regions.value = regionList.filter((region) => realmRank(profile.realm) >= realmRank(region.minRealm))
+    selectedRegionId.value = regions.value[0]?.id || regionList[0]?.id || 2002
   } catch (err) {
     error.value = err instanceof Error ? err.message : '探索初始化失败'
   }
@@ -105,6 +127,24 @@ const startExplore = async () => {
   }
 }
 
+const buyIntel = async () => {
+  if (!selectedRegion.value || buyingIntel.value) {
+    return
+  }
+  buyingIntel.value = true
+  error.value = ''
+  try {
+    const result = await api.buyExploreIntel(selectedRegionId.value)
+    status.value = result.status
+    messages.value.unshift(`打听到${result.regionName}情报：风险降低 ${result.riskReduction}%，可能收获 ${result.rewardHint}`)
+    playerStore.setPlayer(await playerStore.refreshPlayer(true))
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '情报打听失败'
+  } finally {
+    buyingIntel.value = false
+  }
+}
+
 const choose = async (choiceCode: string) => {
   if (!event.value) {
     return
@@ -117,7 +157,7 @@ const choose = async (choiceCode: string) => {
   try {
     const result = await api.resolveExplore(event.value.sessionId, choiceCode)
     await new Promise((resolve) => window.setTimeout(resolve, 450))
-    player.value = result.player
+    playerStore.setPlayer(result.player)
     narrative.value = result.narrative
     rewardMessages.value = result.reward.messages.length > 0 ? result.reward.messages : result.messages
     lastResult.value = {
@@ -157,11 +197,12 @@ onMounted(load)
         <div><span>灵石</span><strong>{{ player.spiritStone }}</strong></div>
         <div v-if="status"><span>今日探索</span><strong>{{ status.remainingCount }} / {{ status.dailyLimit }}</strong></div>
         <div v-if="status"><span>冷却</span><strong>{{ cooldownText || '可探索' }}</strong></div>
+        <div v-if="status"><span>情报</span><strong>{{ intelText }}</strong></div>
       </div>
     </article>
 
     <article v-for="region in regions" :key="region.id" class="stat-card selectable-card" :class="{ active: selectedRegionId === region.id }" @click="selectedRegionId = region.id">
-      <span>{{ region.regionType }}</span>
+      <span>{{ formatRegionType(region.regionType) }}</span>
       <strong>{{ region.name }}</strong>
       <small>{{ region.description }}</small>
     </article>
@@ -196,9 +237,20 @@ onMounted(load)
             <strong>开始一次探索</strong>
             <p>当前区域会随机出现采集、行商、风险事件。完成后会推进今日探索目标。</p>
           </template>
-          <button type="button" :disabled="Boolean(startDisabledReason)" :title="startDisabledReason" @click="startExplore">
-            {{ startDisabledReason || '开始探索' }}
-          </button>
+          <div class="inline-actions explore-actions">
+            <button
+              type="button"
+              class="link-button"
+              :disabled="buyingIntel || inCultivation || selectedRegionHasIntel || !selectedRegion"
+              :title="selectedRegionHasIntel ? '当前区域已有情报' : inCultivation ? '闭关中不能打听情报' : '花费 18 灵石，下一次该区域探索风险降低'"
+              @click="buyIntel"
+            >
+              {{ selectedRegionHasIntel ? '已有情报' : buyingIntel ? '打听中' : '打听情报' }}
+            </button>
+            <button type="button" :disabled="Boolean(startDisabledReason)" :title="startDisabledReason" @click="startExplore">
+              {{ startDisabledReason || '开始探索' }}
+            </button>
+          </div>
         </template>
       </div>
     </article>

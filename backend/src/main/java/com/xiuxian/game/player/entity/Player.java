@@ -12,6 +12,7 @@ public class Player {
     private Long id;
     private String username;
     private String passwordHash;
+    private String role;
     private String nickname;
     private String spiritRoot;
     private String realm;

@@ -14,12 +14,14 @@ import static org.mockito.Mockito.when;
 
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.cultivation.dto.CultivationStatusResponse;
+import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -38,6 +40,8 @@ class CultivationServiceTest {
     private PlayerStatusEffectMapper statusEffectMapper;
     private WorldService worldService;
     private GoalService goalService;
+    private FacilityService facilityService;
+    private BreakthroughRequirementService breakthroughRequirementService;
     private CultivationService cultivationService;
 
     @BeforeEach
@@ -48,6 +52,8 @@ class CultivationServiceTest {
         statusEffectMapper = mock(PlayerStatusEffectMapper.class);
         worldService = mock(WorldService.class);
         goalService = mock(GoalService.class);
+        facilityService = mock(FacilityService.class);
+        breakthroughRequirementService = mock(BreakthroughRequirementService.class);
         cultivationService = new CultivationService(
                 playerService,
                 playerMapper,
@@ -55,10 +61,15 @@ class CultivationServiceTest {
                 statusEffectMapper,
                 worldService,
                 goalService,
+                mock(RankingService.class),
+                facilityService,
+                breakthroughRequirementService,
                 8
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(worldService.cultivationRate(REGION_ID)).thenReturn(BigDecimal.ONE);
+        when(facilityService.cultivationBonusPercent(PLAYER_ID)).thenReturn(0);
+        when(breakthroughRequirementService.materialStatus(eq(PLAYER_ID), any(Player.class))).thenReturn(List.of());
         when(playerSkillMapper.selectList(any())).thenReturn(List.of());
     }
 

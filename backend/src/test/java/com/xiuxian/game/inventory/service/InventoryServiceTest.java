@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -20,12 +21,21 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.PlayerEquipment;
+import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
+import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
+import com.xiuxian.game.player.service.EquipmentEffect;
+import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.assertj.core.api.Assertions;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,7 +50,9 @@ class InventoryServiceTest {
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemUseLogMapper playerItemUseLogMapper;
     private PlayerStatusEffectMapper statusEffectMapper;
+    private PlayerEquipmentMapper playerEquipmentMapper;
     private ItemEffectParser itemEffectParser;
+    private EquipmentEffectParser equipmentEffectParser;
     private GoalService goalService;
     private InventoryService inventoryService;
 
@@ -52,7 +64,9 @@ class InventoryServiceTest {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemUseLogMapper = mock(PlayerItemUseLogMapper.class);
         statusEffectMapper = mock(PlayerStatusEffectMapper.class);
+        playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         itemEffectParser = mock(ItemEffectParser.class);
+        equipmentEffectParser = mock(EquipmentEffectParser.class);
         goalService = mock(GoalService.class);
         inventoryService = new InventoryService(
                 playerService,
@@ -62,9 +76,12 @@ class InventoryServiceTest {
                 itemTemplateMapper,
                 mock(RewardRecordMapper.class),
                 statusEffectMapper,
+                playerEquipmentMapper,
                 new ObjectMapper(),
                 itemEffectParser,
-                goalService
+                equipmentEffectParser,
+                goalService,
+                mock(RankingService.class)
         );
     }
 
@@ -159,6 +176,185 @@ class InventoryServiceTest {
         );
     }
 
+    @Test
+    void equipItemConsumesOneEquipmentAndCreatesSlotRecord() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(equipmentEffectParser.parse(anyString())).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6101L));
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(null);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+
+        inventoryService.equipItem(PLAYER_ID, 6101L);
+
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1);
+        ArgumentCaptor<PlayerEquipment> captor = ArgumentCaptor.forClass(PlayerEquipment.class);
+        verify(playerEquipmentMapper).insert(captor.capture());
+        Assertions.assertThat(captor.getValue().getLevel()).isEqualTo(1);
+        Assertions.assertThat(captor.getValue().getAffixJson()).isEqualTo("{}");
+        Assertions.assertThat(captor.getValue().getDurability()).isEqualTo(100);
+        Assertions.assertThat(captor.getValue().getMaxDurability()).isEqualTo(100);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("EQUIP_ITEM"), eq(1), anyString());
+    }
+
+    @Test
+    void equipItemDoesNotCreateRecordWhenConditionalDecrementFails() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(equipmentEffectParser.parse(anyString())).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6101L));
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(null);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(0);
+
+        assertThatThrownBy(() -> inventoryService.equipItem(PLAYER_ID, 6101L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("背包装备数量不足");
+
+        verify(playerEquipmentMapper, never()).insert(any(PlayerEquipment.class));
+    }
+
+    @Test
+    void unequipItemReturnsEquipmentToInventoryAndCapsVitals() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
+
+        inventoryService.unequipItem(PLAYER_ID, 6101L);
+
+        verify(playerEquipmentMapper).deleteById(20L);
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(PLAYER_ID), eq(6101L), eq(1), eq("BOUND"));
+        verify(playerMapper).capVitals(PLAYER_ID, 120, 80);
+    }
+
+    @Test
+    void autoEquipChoosesBetterEquipmentFromInventory() {
+        PlayerEquipment current = new PlayerEquipment();
+        current.setId(30L);
+        current.setPlayerId(PLAYER_ID);
+        current.setSlot("WEAPON");
+        current.setItemTemplateId(6101L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of(playerItem(1, 6102L)));
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(itemTemplateMapper.selectById(6102L)).thenReturn(strongerWeapon());
+        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":6}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":10}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 10, 0));
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(current, current);
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6102L));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+
+        inventoryService.autoEquip(PLAYER_ID);
+
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(PLAYER_ID), eq(6101L), eq(1), eq("BOUND"));
+        verify(playerEquipmentMapper).deleteById(30L);
+        verify(playerEquipmentMapper).insert(any(PlayerEquipment.class));
+    }
+
+    @Test
+    void sellItemOnlyConsumesInventoryEquipmentAndAddsSpiritStone() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(2, 6101L));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":6}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(playerMapper.addRewardStats(PLAYER_ID, 0, 192L)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        SellItemResponse response = inventoryService.sellItem(PLAYER_ID, 6101L, 2);
+
+        Assertions.assertThat(response.gainedSpiritStone()).isEqualTo(192L);
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2);
+        verify(playerMapper).addRewardStats(PLAYER_ID, 0, 192L);
+        verify(playerEquipmentMapper, never()).deleteById(anyLong());
+    }
+
+    @Test
+    void sellItemRejectsNonInventoryEquipment() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(playerItemMapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> inventoryService.sellItem(PLAYER_ID, 6101L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("背包装备数量不足");
+
+        verify(playerEquipmentMapper, never()).deleteById(anyLong());
+        verify(playerMapper, never()).addRewardStats(anyLong(), anyLong(), anyLong());
+    }
+
+    @Test
+    void upgradeEquipmentSpendsSpiritStoneAndIncrementsLevel() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setLevel(2);
+        equipment.setAffixJson("{}");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(playerService.equipmentUpgradeSpiritStoneCost(2)).thenReturn(240L);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 240L)).thenReturn(1);
+        when(playerEquipmentMapper.upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL)).thenReturn(1);
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
+
+        inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L));
+
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 240L);
+        verify(playerEquipmentMapper).upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL);
+        verify(playerMapper).capVitals(PLAYER_ID, 120, 80);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("UPGRADE_EQUIPMENT"), eq(1), anyString());
+    }
+
+    @Test
+    void upgradeEquipmentRejectsMaxLevel() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setLevel(PlayerService.MAX_EQUIPMENT_LEVEL);
+        equipment.setAffixJson("{}");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+
+        assertThatThrownBy(() -> inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("装备已强化至当前上限");
+
+        verify(playerMapper, never()).spendSpiritStone(anyLong(), anyLong());
+        verify(playerEquipmentMapper, never()).upgrade(anyLong(), anyLong(), anyInt(), anyInt());
+    }
+
+    @Test
+    void repairEquipmentSpendsMissingDurabilityCostAndRestoresDurability() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setDurability(88);
+        equipment.setMaxDurability(100);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 36L)).thenReturn(1);
+        when(playerEquipmentMapper.repair(20L, PLAYER_ID)).thenReturn(1);
+
+        inventoryService.repairEquipment(PLAYER_ID, 20L);
+
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 36L);
+        verify(playerEquipmentMapper).repair(20L, PLAYER_ID);
+    }
+
     private PlayerItem playerItem(int quantity) {
         return playerItem(quantity, 6001L);
     }
@@ -195,6 +391,30 @@ class InventoryServiceTest {
         return item;
     }
 
+    private ItemTemplate weapon() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6101L);
+        item.setCode("IRONWOOD_SWORD");
+        item.setName("铁木剑");
+        item.setItemType("EQUIPMENT");
+        item.setRealmRequired("QI_REFINING");
+        item.setEffectJson("{\"slot\":\"WEAPON\",\"attack\":6}");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate strongerWeapon() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6102L);
+        item.setCode("IRONWOOD_SWORD_PLUS");
+        item.setName("精炼铁木剑");
+        item.setItemType("EQUIPMENT");
+        item.setRealmRequired("QI_REFINING");
+        item.setEffectJson("{\"slot\":\"WEAPON\",\"attack\":10}");
+        item.setEnabled(1);
+        return item;
+    }
+
     private Player player() {
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -204,6 +424,8 @@ class InventoryServiceTest {
         player.setMaxHp(120);
         player.setMp(10);
         player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
         return player;
     }
 }

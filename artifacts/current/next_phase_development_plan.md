@@ -513,6 +513,14 @@ backend/src/main/resources/db/migration/
 - 新环境启动后能自动迁移到最新结构。
 - 不再依赖手工粘贴 SQL。
 
+### 当前进度
+
+- `完成第一版`：后端新增 Flyway 依赖 `flyway-core` / `flyway-mysql`。
+- `完成第一版`：新增 `backend/src/main/resources/db/migration/V1__init_schema.sql`，以当前主 schema 作为新环境初始结构。
+- `完成第一版`：新增 `backend/src/main/resources/db/migration/V2__seed_data.sql`，以当前 seed data 初始化技能、地图、天象、NPC、日常、物品、探索事件、称号、成就、宗门任务和商店。
+- `完成第一版`：`application.yml` 启用 `spring.flyway`，迁移目录为 `classpath:db/migration`，并开启 `baseline-on-migrate` 兼容既有手工建库环境。
+- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，108 个后端测试成功。
+
 ---
 
 ## 4. 并发与幂等保护不足
@@ -592,6 +600,14 @@ WHERE id = ?
 
 - `RedisTemplate<String, String>`
 - 由 `ObjectMapper` 在业务层显式序列化/反序列化。
+
+### 当前进度
+
+- `完成第一版`：移除 `RedisConfig` 中的 `activateDefaultTyping` 和 `GenericJackson2JsonRedisSerializer`。
+- `完成第一版`：RedisTemplate 改为 `RedisTemplate<String, String>` 并统一使用 `StringRedisSerializer`。
+- `完成第一版`：NPC 刷新缓存从对象 RedisTemplate 改为 `StringRedisTemplate`，存活数以字符串存储并显式解析。
+- `已验证`：`rg` 确认代码中不再存在 `activateDefaultTyping` / `GenericJackson2JsonRedisSerializer` / `RedisTemplate<String, Object>`。
+- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，102 个后端测试成功。
 
 ---
 
@@ -737,9 +753,9 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 单测覆盖丹毒叠层的原子 upsert 路径。
 - 真实 HTTP 验证服用小还丹后角色状态返回 `PILL_TOXIN:1`。
 
-待完成：
+已完成：
 
-- 后续新增 Buff 统一按回合衰减。
+- 后续新增 Buff 统一按 `BUFF:剩余回合` 格式由 `BattleFighter.tickBuffs()` 衰减，单测覆盖过期移除和剩余回合递减。
 
 ### 后端任务
 
@@ -811,14 +827,14 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 丹药境界限制。`完成`
 - 丹毒规则。`完成：服丹叠加丹毒，丹毒按层数压制修炼收益并 24 小时后过期`
 - 清除丹毒类丹药。`完成：新增 CLEAR_PILL_TOXIN / REDUCE_PILL_TOXIN 效果类型，清丹毒丹药不再额外叠毒`
-- 奖励记录分页。`部分完成：时间线聚合查询已接入，独立分页后续补`
+- 奖励记录分页。`完成第一版：/api/rewards/history 返回最近 50 条，/records 奖励记录视图已接入；页码式分页后续按数据量再扩展`
 - 探索记录。`完成：探索 session 进入时间线`
 - 行为记录查询。`完成：player_action_log 进入时间线`
 
 ### 前端任务
 
 - 新增 `/records`。`完成`
-- 背包显示丹药限制、副作用、效果。`部分完成：背包角色状态区显示当前状态效果`
+- 背包显示丹药限制、副作用、效果。`完成第一版：背包物品卡解析丹药效果、丹毒副作用、境界限制和禁用原因，角色状态区显示当前状态效果`
 - 角色页显示状态效果。`完成`
 - 首页显示最近奖励和最近事件。`完成：从记录时间线取最近事件`
 
@@ -1075,23 +1091,23 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 - 效果 DSL 强类型化。`完成第一版：服用物品前严格解析 effects，未知字段、未知类型、非法 value 直接失败并回滚`
 - 掉落表强类型化。`完成第一版：战斗发奖前严格解析 drop_table_json，非法结构、宽松数值和未知物品 code 不再静默吞掉`
 - 探索事件选项 DSL 强类型化。`完成第一版：start/resolve 共用 choices_json 强解析，非法字段、字符串数值、非法风险和非法奖励结构直接失败`
-- Seed data 校验测试。`完成第一版：校验技能、物品、掉落、奖励、效果类型引用`
+- Seed data 校验测试。`完成第一版：校验技能、物品、掉落、奖励、效果类型引用，并约束 20+ 探索事件、10+ 物品、5+ NPC 与 NPC 叙事字段`
 - Flyway 迁移。
-- 增加 20+ 探索事件。
-- 增加 10+ 物品。
-- 增加 5+ NPC。
-- 增加 NPC 背景字段：
+- 增加 20+ 探索事件。`完成第一版：种子探索事件扩展到 20 条，覆盖外门山坡、灵田、迷雾林、临时洞府、上古遗迹`
+- 增加 10+ 物品。`完成第一版：种子物品扩展到 10+，包含丹药、材料、装备，并接入新增 NPC 掉落`
+- 增加 5+ NPC。`完成第一版：种子 NPC 扩展到 5 个，并增加对应刷新点`
+- 增加 NPC 背景字段。`完成第一版：npc_template 新增字段并在挑战接口和战斗页展示`
   - `profile_text`
   - `opening_line`
   - `defeat_line`
   - `victory_line`
-- 新增探索情报机制：
+- 新增探索情报机制。`完成第一版：新增 /api/explore/intel，花费灵石获取当前区域一次性情报，状态中返回风险降低、收益提示和过期时间；探索预览和结算会应用风险降低，结算后消耗情报`
   - 花费灵石获取区域风险提示。
   - 情报能降低探索风险或揭示可能奖励类型。
 
 ### 前端任务
 
-- 探索事件显示更丰富。
+- 探索事件显示更丰富。`完成第一版：探索页区域列表从后端资源读取，并按玩家境界过滤，不再写死 2002/2003`
 - 探索选择展示后果预览。`完成第一版：选项按钮展示风险分层、灵石消耗和可能奖励类型，不展示精确成功率`
   - 风险等级
   - 可能消耗
@@ -1104,8 +1120,9 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 - 错误 item code 会让测试失败。`通过第一版 seed 校验测试覆盖`
 - 掉落表中的未知物品 code 会在解析阶段失败。`通过 DropTableParserTest 覆盖`
-- 新增一个事件不需要改前端代码即可展示。
-- 每个可战斗 NPC 至少有背景和战斗台词。
+- 新增一个事件不需要改前端代码即可展示。`通过第一版：探索页区域不再硬编码 id，事件仍由后端 choices_json 驱动展示`
+- 探索情报能花费灵石降低下一次对应区域探索风险，并展示可能奖励类型。`通过第一版：探索页新增打听情报入口，ExplorationServiceTest 覆盖购买情报和风险预览降低`
+- 每个可战斗 NPC 至少有背景和战斗台词。`通过第一版：SeedDataValidationTest 断言 NPC 数量和关键叙事字段，战斗目标卡展示背景和开场台词`
 
 ### 当前进度
 
@@ -1192,23 +1209,23 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 - BCrypt/Argon2。`完成第一版：新密码使用 BCrypt，旧 SHA-256 登录成功后自动升级`
 - 统一 Auth 拦截器。`完成第一版：业务控制器通过 @CurrentPlayerId 统一解析当前玩家，移除手写 Authorization 解析`
-- WebSocket 鉴权。
-- 生产 origin 限制。
-- 统一错误码。
-- 请求日志和审计日志。
-- 登录限流。
+- WebSocket 鉴权。`完成第一版：握手和 STOMP CONNECT 均校验 JWT，战斗订阅改为用户队列并校验房间归属`
+- 生产 origin 限制。`完成第一版：WebSocket allowed-origin-patterns 改为配置项，默认仅允许本地前后端地址`
+- 统一错误码。`部分完成：500 不再向前端返回内部异常 message，改为通用错误并记录服务端日志`
+- 请求日志和审计日志。`完成第一版：HTTP 请求记录方法、路径、状态、耗时和来源；账号注册/登录/限流写安全审计日志，不记录密码、token 或请求体`
+- 登录限流。`完成第一版：按用户名记录失败次数，达到阈值后 Redis 短期锁定，成功登录清理失败状态`
 
 ### 前端任务
 
-- 路由守卫。
-- 登录失效自动跳转。
-- 全局错误提示。
-- 全局玩家状态。
+- 路由守卫。`完成第一版：业务路由需登录，未登录跳转 /login 并保留 redirect`
+- 登录失效自动跳转。`完成第一版：API 层识别缺少令牌/登录失效后清 token，并由 App 统一跳登录`
+- 全局错误提示。`完成第一版：API 错误广播到 App 顶层 toast，页面内原有错误提示保留`
+- 全局玩家状态。`完成第一版：新增轻量 composable player store，App、主控台、背包、探索、战斗、角色、功法、成就页复用缓存玩家并在操作后统一写回`
 - 引入 Pinia 或等价 composable store：
-  - 玩家基础信息
+  - 玩家基础信息。`完成第一版：usePlayerStore 缓存 PlayerProfile、去重并发刷新、登录失效清空`
   - 今日目标
   - 最近奖励
-  - 全局消息
+  - 全局消息。`完成第一版：App 顶层 toast 已承接 API 错误和登录失效事件`
 - 关键页面补齐 loading、empty、disabled reason。
 
 ### 验收
@@ -1234,10 +1251,23 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - 玩家、修炼、背包、目标、探索、记录、战斗、NPC 挑战等业务控制器不再直接依赖 `JwtService`。
   - 缺少或失效 token 继续通过 `BusinessException` 返回统一 `ApiResponse.fail`。
 - 新增 `CurrentPlayerIdArgumentResolverTest`，覆盖参数支持、合法 Bearer token 解析和缺失 token 错误。
+- 新增 `WebSocketAuthHandshakeInterceptor`，SockJS 握手必须携带 `access_token`，缺失或失效会拒绝连接。
+- 新增 `WebSocketAuthChannelInterceptor`，STOMP `CONNECT` 校验 JWT 并绑定 `WebSocketPlayerPrincipal`。
+- 战斗推送从公开 `/topic/battle/{roomId}` 改为 `/user/queue/battle/{roomId}`，订阅时读取 Redis 战斗房间并校验 `playerId` 归属。
+- `WebSocketConfig` 的 `allowed-origin-patterns` 改为 `WEBSOCKET_ALLOWED_ORIGIN_PATTERNS` 配置，默认仅允许 `http://localhost:5173` 和 `http://localhost:8080`。
+- `GlobalExceptionHandler` 对未知 500 只返回“服务器内部错误，请稍后再试”，详细异常写入服务端日志。
+- 新增 `LoginRateLimitService`，通过 Redis 记录 `auth:login:fail:{username}` 和 `auth:login:lock:{username}`，登录失败达到阈值后短期锁定账号维度登录尝试。
+- `AccountService.login` 在密码校验前检查限流，密码错误记录失败，登录成功清理失败和锁定状态。
+- 新增 `RequestLoggingFilter`，每个 HTTP 请求记录 method、path、status、durationMs、remote，避免记录请求体、密码和 token。
+- 新增 `AuditLogService`，安全审计日志使用独立 `security-audit` logger，并对换行、制表符做基础清洗。
+- 账号注册、登录成功、登录失败、登录限流拦截均写入审计事件。
+- 前端 `battleSocket` 连接时携带 token，订阅用户队列，不再订阅公开战斗 topic。
+- 前端 API 层增加 `ApiError`、认证过期事件和 API 错误事件；`App.vue` 统一处理登录失效跳转与全局 toast。
 
 已验证：
 
-- `mvn test` 通过，当前 66 个后端测试成功。
+- `JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，当前 102 个后端测试成功。
+- `npm run build` 通过。
 - 已执行 `package -DskipTests` 并重启本地后端，当前 `localhost:8080` 跑的是新打包 jar，`/api/health` 返回 `UP`。
 - 真实接口验证：
   - 新注册账号可正常登录，数据库 `password_hash` 以 `{bcrypt}` 开头。
@@ -1245,6 +1275,10 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
   - 旧 SHA-256 账号登录成功后，数据库 `password_hash` 自动升级为 `{bcrypt}`。
   - 未带 token 访问 `/api/player/me` 返回 `success=false` 和 `缺少登录令牌`。
   - 带 token 访问 `/api/player/me` 和 `/api/goals/today` 正常返回玩家信息和 3 个今日目标。
+- 单测覆盖 WebSocket 握手缺 token 拒绝、合法 token 绑定玩家、战斗用户队列订阅校验房间归属、越权订阅失败、公开 battle topic 被拒绝。
+- 单测覆盖登录失败首次设置统计窗口、达到阈值写入锁定 key、锁定后拒绝登录、成功登录清理限流状态。
+- 单测覆盖登录成功/失败会调用审计日志服务；全量后端测试覆盖请求日志 Filter 编译接入。
+- 前端构建验证登录失效事件、全局 toast 与战斗 socket 订阅类型通过类型检查。
 
 ---
 

@@ -1,12 +1,14 @@
 package com.xiuxian.game.battle.controller;
 
 import com.xiuxian.game.battle.dto.BattleActionRequest;
+import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.dto.TrainingSimulationResponse;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
+import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -38,6 +40,11 @@ public class BattleController {
             @RequestBody StartNpcBattleRequest request
     ) {
         return ApiResponse.ok(battleService.simulateTraining(playerId, request));
+    }
+
+    @GetMapping("/history")
+    public ApiResponse<List<BattleHistoryResponse>> history(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(battleService.history(playerId));
     }
 
     @GetMapping("/{roomId}")

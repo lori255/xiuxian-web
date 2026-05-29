@@ -2,9 +2,11 @@ package com.xiuxian.game.battle.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.BattleActionRequest;
+import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.dto.TrainingSimulationResponse;
 import com.xiuxian.game.battle.model.BattleFighter;
@@ -21,10 +23,14 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.world.service.WorldService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -47,6 +53,7 @@ public class BattleService {
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
+    private final PlayerEquipmentMapper playerEquipmentMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final SkillMapper skillMapper;
     private final NpcService npcService;
@@ -54,6 +61,8 @@ public class BattleService {
     private final BattleRecordMapper battleRecordMapper;
     private final BattleRewardResolver battleRewardResolver;
     private final GoalService goalService;
+    private final RankingService rankingService;
+    private final WorldService worldService;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
@@ -64,6 +73,7 @@ public class BattleService {
     public BattleService(
             PlayerService playerService,
             PlayerMapper playerMapper,
+            PlayerEquipmentMapper playerEquipmentMapper,
             PlayerSkillMapper playerSkillMapper,
             SkillMapper skillMapper,
             NpcService npcService,
@@ -71,6 +81,8 @@ public class BattleService {
             BattleRecordMapper battleRecordMapper,
             BattleRewardResolver battleRewardResolver,
             GoalService goalService,
+            RankingService rankingService,
+            WorldService worldService,
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
             ObjectMapper objectMapper,
@@ -79,6 +91,7 @@ public class BattleService {
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
+        this.playerEquipmentMapper = playerEquipmentMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.skillMapper = skillMapper;
         this.npcService = npcService;
@@ -86,6 +99,8 @@ public class BattleService {
         this.battleRecordMapper = battleRecordMapper;
         this.battleRewardResolver = battleRewardResolver;
         this.goalService = goalService;
+        this.rankingService = rankingService;
+        this.worldService = worldService;
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
@@ -109,6 +124,7 @@ public class BattleService {
         Player player = playerService.requirePlayer(playerId);
         playerService.requireNotInCultivation(playerId);
         NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
         String roomId = UUID.randomUUID().toString();
         BattleRoom room = new BattleRoom(
                 roomId,
@@ -125,12 +141,12 @@ public class BattleService {
                         player.getId(),
                         player.getRealm(),
                         player.getRealmLevel(),
-                        player.getHp(),
-                        player.getMaxHp(),
-                        player.getMp(),
-                        player.getMaxMp(),
-                        player.getAttack(),
-                        player.getDefense(),
+                        stats.hp(),
+                        stats.maxHp(),
+                        stats.mp(),
+                        stats.maxMp(),
+                        stats.attack(),
+                        stats.defense(),
                         List.of()
                 ),
                 new BattleFighter(
@@ -169,6 +185,25 @@ public class BattleService {
         return readRoom(roomId);
     }
 
+    public List<BattleHistoryResponse> history(Long playerId) {
+        playerService.requirePlayer(playerId);
+        return battleRecordMapper.selectPage(Page.of(1, 50), new LambdaQueryWrapper<BattleRecord>()
+                        .eq(BattleRecord::getAttackerId, playerId)
+                        .orderByDesc(BattleRecord::getCreatedAt))
+                .getRecords()
+                .stream()
+                .map(record -> new BattleHistoryResponse(
+                        record.getId(),
+                        record.getBattleType(),
+                        record.getDefenderNpcTemplateId(),
+                        record.getWinnerId(),
+                        record.getWinnerId() == null ? "LOSE" : "WIN",
+                        record.getBattleLogJson(),
+                        record.getCreatedAt()
+                ))
+                .toList();
+    }
+
     @Transactional
     public BattleRoom getRoom(Long playerId, String roomId) {
         BattleRoom room = readRoom(roomId);
@@ -197,13 +232,14 @@ public class BattleService {
         Player player = playerService.requirePlayer(playerId);
         playerService.requireNotInCultivation(playerId);
         NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
-        int playerPower = combatPower(player.getMaxHp(), player.getMaxMp(), player.getAttack(), player.getDefense(), player.getRealm(), player.getRealmLevel());
-        int npcPower = combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        int playerPower = stats.powerScore();
+        int npcPower = playerService.combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
         int winRate = Math.max(5, Math.min(95, 50 + Math.round((playerPower - npcPower) * 45.0f / Math.max(1, npcPower))));
-        int playerDamage = Math.max(1, player.getAttack() + 32 - npc.getDefense());
-        int npcDamage = Math.max(1, npc.getAttack() + 24 - player.getDefense());
+        int playerDamage = Math.max(1, stats.attack() + 32 - npc.getDefense());
+        int npcDamage = Math.max(1, npc.getAttack() + 24 - stats.defense());
         int playerRoundsToWin = (int) Math.ceil(npc.getMaxHp() / (double) playerDamage);
-        int npcRoundsToWin = (int) Math.ceil(player.getMaxHp() / (double) npcDamage);
+        int npcRoundsToWin = (int) Math.ceil(stats.maxHp() / (double) npcDamage);
         int estimatedRounds = Math.max(1, Math.min(playerRoundsToWin, npcRoundsToWin));
         String level;
         String recommendation;
@@ -251,8 +287,8 @@ public class BattleService {
                 publish(responseRoom);
                 return responseRoom;
             }
-            Skill playerSkill = requireOwnedSkill(playerId, request.skillId());
-            validatePlayerSkill(room, playerSkill);
+            PlayerSkillContext playerSkill = requireOwnedSkill(playerId, request.skillId());
+            validatePlayerSkill(room, playerSkill.skill());
             String stance = normalizeStance(request.stance());
             BattleRoom nextRoom = resolveRound(playerId, room, npcTemplate, playerSkill, stance, false);
             saveResolvedRoom(room, nextRoom);
@@ -290,7 +326,7 @@ public class BattleService {
         return applyFinishedBattleEffects(room.playerId(), nextRoom, npcTemplate);
     }
 
-    private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, Skill playerSkill, String stance, boolean playerTimeout) {
+    private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, PlayerSkillContext playerSkill, String stance, boolean playerTimeout) {
         List<Skill> npcSkillList = npcSkills(npcTemplate);
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
 
@@ -300,15 +336,15 @@ public class BattleService {
         if (playerTimeout) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
         } else {
-            RoundResult playerResult = applySkill(player, npc, playerSkill, stance);
+            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), stance, playerSkill.level());
             player = playerResult.attacker();
             npc = playerResult.defender();
             player = applyStanceAfterAction(player, stance);
-            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 使用 " + playerSkill.getName() + "，" + stanceLabel(stance) + "，" + playerResult.message());
+            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 使用 " + playerSkill.skill().getName() + "，" + stanceLabel(stance) + "，" + playerResult.message());
         }
 
         if (npc.hp() > 0 && npcSkill != null) {
-            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED");
+            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", 1);
             npc = npcResult.attacker();
             player = npcResult.defender();
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 使用 " + npcSkill.getName() + "，" + npcResult.message());
@@ -318,9 +354,9 @@ public class BattleService {
 
         Map<String, Integer> playerCooldowns = tickCooldowns(room.playerCooldowns());
         if (!playerTimeout) {
-            int playerCooldown = cooldownRemainingAfterUse(playerSkill);
+            int playerCooldown = cooldownRemainingAfterUse(playerSkill.skill());
             if (playerCooldown > 0) {
-                playerCooldowns.put(String.valueOf(playerSkill.getId()), playerCooldown);
+                playerCooldowns.put(String.valueOf(playerSkill.skill().getId()), playerCooldown);
             }
         }
         Map<String, Integer> npcCooldowns = tickCooldowns(room.npcCooldowns());
@@ -368,6 +404,11 @@ public class BattleService {
         }
         persistPlayerBattleState(playerId, room.player());
         List<String> logs = new ArrayList<>(room.battleLog());
+        int damagedEquipment = playerEquipmentMapper.damageEquippedDurability(playerId, 1);
+        if (damagedEquipment > 0) {
+            logs.add("装备耐久：已穿戴装备耐久 -1");
+            rankingService.evict("power");
+        }
         RewardSummary reward = null;
         if (room.winnerId() != null) {
             reward = battleRewardResolver.grantWinner(playerId, npcTemplate);
@@ -376,6 +417,7 @@ public class BattleService {
         }
         BattleSummary summary = buildBattleSummary(room, npcTemplate, reward);
         logs.add("战斗复盘：" + String.join("；", summary.narrative()));
+        recordBattleChronicle(playerId, room, npcTemplate, summary, reward);
         BattleRoom enrichedRoom = new BattleRoom(
                 room.roomId(),
                 roomVersion(room),
@@ -444,6 +486,36 @@ public class BattleService {
         return new BattleSummary(damageDealt, damageTaken, healing, mpCost, keyRound, narrative);
     }
 
+    private void recordBattleChronicle(Long playerId, BattleRoom room, NpcTemplate npcTemplate, BattleSummary summary, RewardSummary reward) {
+        Player player = playerService.requirePlayer(playerId);
+        String eventType = room.winnerId() != null ? "BATTLE_WIN" : "BATTLE_LOSE";
+        String title = room.winnerId() != null
+                ? player.getNickname() + "击败" + npcTemplate.getName()
+                : player.getNickname() + "败退于" + npcTemplate.getName();
+        String content = room.winnerId() != null
+                ? player.getNickname() + "与" + npcTemplate.getName() + "斗法 " + room.roundNumber() + " 回合后取胜，关键回合为第 " + summary.keyRound() + " 回合。"
+                : player.getNickname() + "挑战" + npcTemplate.getName() + "失利，承受伤害 " + summary.totalDamageTaken() + " 后退回洞府调息。";
+        try {
+            worldService.recordChronicle(
+                    playerId,
+                    eventType,
+                    title,
+                    content,
+                    objectMapper.writeValueAsString(Map.of(
+                            "npcCode", npcTemplate.getCode(),
+                            "npcName", npcTemplate.getName(),
+                            "rounds", room.roundNumber(),
+                            "winner", room.winnerId() != null,
+                            "damageDealt", summary.totalDamageDealt(),
+                            "damageTaken", summary.totalDamageTaken(),
+                            "rewardMessages", reward == null ? List.of() : reward.messages()
+                    ))
+            );
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException("世界纪事保存失败");
+        }
+    }
+
     private Map<String, Integer> playerSkillCostByName(Long playerId) {
         Map<String, Integer> costs = new HashMap<>();
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
@@ -474,10 +546,11 @@ public class BattleService {
         return Integer.parseInt(matcher.group(1));
     }
 
-    private RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance) {
+    private RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level) {
         int nextMp = Math.max(0, attacker.mp() - Math.max(0, skill.getMpCost()));
+        int levelBonus = Math.max(0, level - 1);
         if ("SUPPORT".equals(skill.getType()) || skill.getDamage() < 0) {
-            int heal = Math.abs(skill.getDamage());
+            int heal = Math.round(Math.abs(skill.getDamage()) * (1.0f + levelBonus * 0.12f));
             BattleFighter nextAttacker = attacker.withHpMp(Math.min(attacker.maxHp(), attacker.hp() + heal), nextMp);
             return new RoundResult(nextAttacker, defender, "恢复 " + heal + " 点体力");
         }
@@ -486,7 +559,8 @@ public class BattleService {
             return new RoundResult(nextAttacker, defender, "进入护身状态");
         }
         int shieldReduction = defender.hasBuff("SHIELD") ? 12 : 0;
-        int damage = Math.max(1, attacker.attack() + Math.max(0, skill.getDamage()) - defender.defense() - shieldReduction);
+        int skillDamage = Math.round(Math.max(0, skill.getDamage()) * (1.0f + levelBonus * 0.12f));
+        int damage = Math.max(1, attacker.attack() + skillDamage - defender.defense() - shieldReduction);
         StringBuilder prefix = new StringBuilder();
         BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp);
         if ("PLAYER".equals(attacker.type())) {
@@ -551,17 +625,6 @@ public class BattleService {
         return room.version() == null ? 0 : room.version();
     }
 
-    private int combatPower(int maxHp, int maxMp, int attack, int defense, String realm, int realmLevel) {
-        return (int) Math.round(
-                maxHp * 0.35
-                        + maxMp * 0.2
-                        + attack * 6.0
-                        + defense * 5.0
-                        + playerService.realmIndex(realm) * 180.0
-                        + Math.max(1, realmLevel) * 30.0
-        );
-    }
-
     private boolean isTurnExpired(BattleRoom room) {
         return room.turnDeadline() != null && Instant.now().isAfter(room.turnDeadline());
     }
@@ -612,18 +675,25 @@ public class BattleService {
         }
     }
 
-    private Skill requireOwnedSkill(Long playerId, Long skillId) {
+    private PlayerSkillContext requireOwnedSkill(Long playerId, Long skillId) {
         PlayerSkill playerSkill = playerSkillMapper.selectOne(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId)
-                .eq(PlayerSkill::getSkillId, skillId));
+                .eq(PlayerSkill::getSkillId, skillId)
+                .last("LIMIT 1"));
         if (playerSkill == null) {
             throw new BusinessException("未掌握该技能");
+        }
+        if (!Integer.valueOf(1).equals(playerSkill.getEquipped())) {
+            throw new BusinessException("该功法未装配");
         }
         Skill skill = skillMapper.selectById(skillId);
         if (skill == null) {
             throw new BusinessException("技能不存在");
         }
-        return skill;
+        if ("PASSIVE".equals(skill.getType())) {
+            throw new BusinessException("被动功法不能主动施展");
+        }
+        return new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel()));
     }
 
     private List<Skill> npcSkills(NpcTemplate npcTemplate) {
@@ -707,7 +777,11 @@ public class BattleService {
     }
 
     private void publish(BattleRoom room) {
-        messagingTemplate.convertAndSend("/topic/battle/" + room.roomId(), room);
+        messagingTemplate.convertAndSendToUser(
+                String.valueOf(room.playerId()),
+                "/queue/battle/" + room.roomId(),
+                room
+        );
     }
 
     private void persistRecord(BattleRoom room) {
@@ -721,6 +795,7 @@ public class BattleService {
             record.setBattleLogJson(objectMapper.writeValueAsString(room.battleLog()));
             record.setCreatedAt(LocalDateTime.now());
             battleRecordMapper.insert(record);
+            rankingService.evict("battle");
         } catch (JsonProcessingException exception) {
             throw new BusinessException("战报保存失败");
         }
@@ -739,5 +814,8 @@ public class BattleService {
     }
 
     private record RoundResult(BattleFighter attacker, BattleFighter defender, String message) {
+    }
+
+    private record PlayerSkillContext(Skill skill, int level) {
     }
 }

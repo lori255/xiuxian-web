@@ -1,0 +1,20 @@
+package com.xiuxian.game.longtask.dto;
+
+import java.time.LocalDateTime;
+
+public record PlayerLongTaskResponse(
+        Long id,
+        String templateCode,
+        String name,
+        String taskType,
+        String status,
+        String slotType,
+        String costJson,
+        String rewardJson,
+        LocalDateTime startedAt,
+        LocalDateTime finishAt,
+        LocalDateTime claimedAt,
+        LocalDateTime canceledAt,
+        long remainingSeconds
+) {
+}

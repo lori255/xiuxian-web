@@ -13,12 +13,15 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.entity.RewardRecord;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.ranking.service.RankingService;
+import java.math.BigDecimal;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +45,7 @@ class RewardServiceTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         rewardRecordMapper = mock(RewardRecordMapper.class);
-        rewardService = new RewardService(playerService, playerMapper, itemTemplateMapper, playerItemMapper, rewardRecordMapper, new ObjectMapper());
+        rewardService = new RewardService(playerService, playerMapper, itemTemplateMapper, playerItemMapper, rewardRecordMapper, new ObjectMapper(), mock(RankingService.class));
     }
 
     @Test
@@ -96,6 +99,20 @@ class RewardServiceTest {
 
         verify(playerMapper).addRewardStats(42L, 80L, 20L);
         verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void grantAppliesRewardMultiplierToStatsAndRecord() {
+        when(playerService.requirePlayer(42L)).thenReturn(player(42L));
+        when(playerMapper.addRewardStats(42L, 90L, 23L)).thenReturn(1);
+
+        rewardService.grant(42L, "{\"exp\":80,\"spiritStone\":20}", "EXPLORE", "event", BigDecimal.valueOf(1.125));
+
+        verify(playerMapper).addRewardStats(42L, 90L, 23L);
+        verify(rewardRecordMapper).insert(org.mockito.ArgumentMatchers.<RewardRecord>argThat(record ->
+                record.getRewardJson().contains("\"exp\":90")
+                        && record.getRewardJson().contains("\"spiritStone\":23")
+        ));
     }
 
     private static Stream<Arguments> invalidRewards() {

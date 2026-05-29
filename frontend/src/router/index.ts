@@ -7,6 +7,14 @@ import BattleView from '../views/BattleView.vue'
 import InventoryView from '../views/InventoryView.vue'
 import ExploreView from '../views/ExploreView.vue'
 import RecordsView from '../views/RecordsView.vue'
+import RankingsView from '../views/RankingsView.vue'
+import ChronicleView from '../views/ChronicleView.vue'
+import SectView from '../views/SectView.vue'
+import SkillsView from '../views/SkillsView.vue'
+import AchievementsView from '../views/AchievementsView.vue'
+import LongTasksView from '../views/LongTasksView.vue'
+import FacilitiesView from '../views/FacilitiesView.vue'
+import MarketView from '../views/MarketView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -15,7 +23,7 @@ const router = createRouter({
       path: '/',
       name: 'dashboard',
       component: DashboardView,
-      meta: { title: '数据看板', requiresAuth: true }
+      meta: { title: '数据看板', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/login',
@@ -48,10 +56,58 @@ const router = createRouter({
       meta: { title: '背包', requiresAuth: true }
     },
     {
+      path: '/skills',
+      name: 'skills',
+      component: SkillsView,
+      meta: { title: '功法', requiresAuth: true, updatesProfile: true }
+    },
+    {
+      path: '/achievements',
+      name: 'achievements',
+      component: AchievementsView,
+      meta: { title: '成就称号', requiresAuth: true, updatesProfile: true }
+    },
+    {
       path: '/records',
       name: 'records',
       component: RecordsView,
       meta: { title: '修行记录', requiresAuth: true }
+    },
+    {
+      path: '/chronicle',
+      name: 'chronicle',
+      component: ChronicleView,
+      meta: { title: '世界纪事', requiresAuth: true }
+    },
+    {
+      path: '/rankings',
+      name: 'rankings',
+      component: RankingsView,
+      meta: { title: '排行榜', requiresAuth: true }
+    },
+    {
+      path: '/sect',
+      name: 'sect',
+      component: SectView,
+      meta: { title: '宗门', requiresAuth: true }
+    },
+    {
+      path: '/long-tasks',
+      name: 'long-tasks',
+      component: LongTasksView,
+      meta: { title: '长期派遣', requiresAuth: true, updatesProfile: true }
+    },
+    {
+      path: '/facilities',
+      name: 'facilities',
+      component: FacilitiesView,
+      meta: { title: '个人设施', requiresAuth: true, updatesProfile: true }
+    },
+    {
+      path: '/market',
+      name: 'market',
+      component: MarketView,
+      meta: { title: '坊市', requiresAuth: true }
     }
   ]
 })

@@ -1,15 +1,18 @@
 package com.xiuxian.game.exploration.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.dto.ExploreChoiceResponse;
 import com.xiuxian.game.exploration.dto.ExploreEventResponse;
+import com.xiuxian.game.exploration.dto.ExploreIntelResponse;
 import com.xiuxian.game.exploration.dto.ExploreResolveResponse;
 import com.xiuxian.game.exploration.dto.ExploreStatusResponse;
+import com.xiuxian.game.exploration.dto.ExplorationHistoryResponse;
 import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
 import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
@@ -22,8 +25,13 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.world.entity.MapRegion;
+import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.mapper.MapRegionMapper;
+import com.xiuxian.game.world.service.WorldService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -37,6 +45,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class ExplorationService {
     private static final int DAILY_EXPLORE_LIMIT = 5;
     private static final int EXPLORE_COOLDOWN_SECONDS = 60;
+    private static final int INTEL_COST_SPIRIT_STONE = 18;
+    private static final int INTEL_RISK_REDUCTION = 12;
 
     private final ExplorationEventTemplateMapper eventTemplateMapper;
     private final PlayerExplorationSessionMapper sessionMapper;
@@ -46,6 +56,8 @@ public class ExplorationService {
     private final PlayerMapper playerMapper;
     private final RewardService rewardService;
     private final GoalService goalService;
+    private final RankingService rankingService;
+    private final WorldService worldService;
     private final ExploreChoiceParser choiceParser;
     private final ObjectMapper objectMapper;
 
@@ -58,6 +70,8 @@ public class ExplorationService {
             PlayerMapper playerMapper,
             RewardService rewardService,
             GoalService goalService,
+            RankingService rankingService,
+            WorldService worldService,
             ExploreChoiceParser choiceParser,
             ObjectMapper objectMapper
     ) {
@@ -69,6 +83,8 @@ public class ExplorationService {
         this.playerMapper = playerMapper;
         this.rewardService = rewardService;
         this.goalService = goalService;
+        this.rankingService = rankingService;
+        this.worldService = worldService;
         this.choiceParser = choiceParser;
         this.objectMapper = objectMapper;
     }
@@ -78,6 +94,66 @@ public class ExplorationService {
         PlayerExplorationState state = ensureTodayState(playerId);
         boolean hasActiveSession = hasActiveSession(playerId);
         return toStatusResponse(state, hasActiveSession);
+    }
+
+    public List<ExplorationHistoryResponse> history(Long playerId) {
+        playerService.requirePlayer(playerId);
+        return sessionMapper.selectPage(Page.of(1, 50), new LambdaQueryWrapper<PlayerExplorationSession>()
+                        .eq(PlayerExplorationSession::getPlayerId, playerId)
+                        .orderByDesc(PlayerExplorationSession::getCreatedAt))
+                .getRecords()
+                .stream()
+                .map(session -> new ExplorationHistoryResponse(
+                        session.getId(),
+                        session.getRegionId(),
+                        session.getEventTemplateId(),
+                        session.getStatus(),
+                        session.getSelectedChoice(),
+                        session.getResultJson(),
+                        session.getCreatedAt(),
+                        session.getResolvedAt()
+                ))
+                .toList();
+    }
+
+    @Transactional
+    public ExploreIntelResponse buyIntel(Long playerId, Long regionId) {
+        Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
+        Long targetRegionId = regionId == null ? 2002L : regionId;
+        MapRegion region = mapRegionMapper.selectById(targetRegionId);
+        if (region == null) {
+            throw new BusinessException("探索区域不存在");
+        }
+        if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(region.getMinRealm())) {
+            throw new BusinessException("境界不足，暂不能打听该区域情报");
+        }
+        int spent = playerMapper.spendSpiritStone(playerId, INTEL_COST_SPIRIT_STONE);
+        if (spent != 1) {
+            throw new BusinessException("灵石不足，无法打听情报");
+        }
+        PlayerExplorationState state = ensureTodayState(playerId);
+        String rewardHint = buildRewardHint(targetRegionId);
+        LocalDateTime expiresAt = LocalDate.now().plusDays(1).atStartOfDay();
+        int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
+                .eq("player_id", playerId)
+                .set("intel_region_id", targetRegionId)
+                .set("intel_risk_reduction", INTEL_RISK_REDUCTION)
+                .set("intel_reward_hint", rewardHint)
+                .set("intel_expires_at", expiresAt));
+        if (updated != 1) {
+            throw new BusinessException("探索情报保存失败");
+        }
+        PlayerExplorationState refreshed = ensureTodayState(playerId);
+        return new ExploreIntelResponse(
+                targetRegionId,
+                region.getName(),
+                INTEL_COST_SPIRIT_STONE,
+                INTEL_RISK_REDUCTION,
+                rewardHint,
+                expiresAt,
+                toStatusResponse(refreshed, hasActiveSession(playerId))
+        );
     }
 
     @Transactional
@@ -110,7 +186,7 @@ public class ExplorationService {
         session.setExpiresAt(LocalDateTime.now().plusMinutes(10));
         sessionMapper.insert(session);
         consumeExploreAttempt(state);
-        return toResponse(session.getId(), event);
+        return toResponse(session.getId(), event, state);
     }
 
     @Transactional
@@ -156,11 +232,19 @@ public class ExplorationService {
             }
         }
 
-        int risk = choice.risk();
+        PlayerExplorationState state = ensureTodayState(playerId);
+        int risk = adjustedRisk(choice.risk(), worldService.today(), state, session.getRegionId());
+        int intelReduction = activeIntelReduction(state, session.getRegionId());
+        if (intelReduction > 0) {
+            clearIntel(playerId);
+        }
         boolean success = ThreadLocalRandom.current().nextInt(100) >= risk;
         List<String> messages = new ArrayList<>();
         if (costSpiritStone > 0) {
             messages.add("消耗灵石 " + costSpiritStone);
+        }
+        if (intelReduction > 0) {
+            messages.add("情报生效，风险降低 " + intelReduction + "%");
         }
         if (success) {
             messages.add("探索成功：" + label);
@@ -175,7 +259,13 @@ public class ExplorationService {
 
         RewardSummary reward = new RewardSummary(0, 0, List.of(), List.of());
         if (success && choice.hasReward()) {
-            reward = rewardService.grant(playerId, choice.rewardJson(), "EXPLORE", event.getCode() + ":" + choiceCode);
+            reward = rewardService.grant(
+                    playerId,
+                    choice.rewardJson(),
+                    "EXPLORE",
+                    event.getCode() + ":" + choiceCode,
+                    worldService.today().explorationRewardMultiplier()
+            );
             messages.addAll(reward.messages());
         }
         List<String> narrative = buildNarrative(player, event, label, success, costSpiritStone, risk, reward);
@@ -195,8 +285,68 @@ public class ExplorationService {
         if (updated != 1) {
             throw new BusinessException("探索事件已结算");
         }
-        goalService.recordAction(playerId, "EXPLORE", 1, "{\"event\":\"" + event.getCode() + "\",\"choice\":\"" + choiceCode + "\"}");
+        goalService.recordAction(playerId, "EXPLORE", 1, explorationActionDetail(event, choice, choiceCode, success));
+        rankingService.evict("explore");
+        recordExploreChronicle(player, event, label, success, risk, reward);
         return new ExploreResolveResponse(event.getName(), label, success, narrative, messages, reward, playerService.profile(playerId));
+    }
+
+    private String explorationActionDetail(ExplorationEventTemplate event, ExploreChoiceSpec choice, String choiceCode, boolean success) {
+        try {
+            String rewardItem = firstRewardItemCode(choice.rewardJson());
+            return objectMapper.writeValueAsString(new ExploreActionDetail(
+                    event.getCode(),
+                    event.getEventType(),
+                    String.valueOf(event.getRegionId()),
+                    choiceCode,
+                    String.valueOf(success),
+                    rewardItem
+            ));
+        } catch (Exception exception) {
+            throw new BusinessException("探索行为记录保存失败");
+        }
+    }
+
+    private String firstRewardItemCode(String rewardJson) {
+        try {
+            JsonNode root = objectMapper.readTree(rewardJson == null || rewardJson.isBlank() ? "{}" : rewardJson);
+            JsonNode items = root.path("items");
+            if (!items.isArray() || items.isEmpty()) {
+                return "";
+            }
+            JsonNode code = items.get(0).path("code");
+            return code.isTextual() ? code.asText("") : "";
+        } catch (Exception exception) {
+            return "";
+        }
+    }
+
+    private void recordExploreChronicle(Player player, ExplorationEventTemplate event, String choiceLabel, boolean success, int risk, RewardSummary reward) {
+        String title = success
+                ? player.getNickname() + "完成" + event.getName()
+                : player.getNickname() + "在" + event.getName() + "受阻";
+        String content = success
+                ? player.getNickname() + "选择“" + choiceLabel + "”，顺利化解" + event.getName() + "中的变数。"
+                : player.getNickname() + "选择“" + choiceLabel + "”时遭遇反噬，只能暂且退走。";
+        try {
+            worldService.recordChronicle(
+                    player.getId(),
+                    success ? "EXPLORE_SUCCESS" : "EXPLORE_FAILED",
+                    title,
+                    content,
+                    objectMapper.writeValueAsString(java.util.Map.of(
+                            "eventCode", event.getCode(),
+                            "eventType", event.getEventType(),
+                            "regionId", event.getRegionId(),
+                            "choice", choiceLabel,
+                            "risk", risk,
+                            "success", success,
+                            "rewardMessages", reward.messages()
+                    ))
+            );
+        } catch (Exception exception) {
+            throw new BusinessException("世界纪事保存失败");
+        }
     }
 
     private List<String> buildNarrative(Player player, ExplorationEventTemplate event, String choiceLabel, boolean success, long costSpiritStone, int risk, RewardSummary reward) {
@@ -249,15 +399,19 @@ public class ExplorationService {
     }
 
     private ExplorationEventTemplate weightedPick(List<ExplorationEventTemplate> events) {
-        int totalWeight = events.stream().mapToInt(event -> Math.max(1, event.getWeight())).sum();
+        int totalWeight = events.stream().mapToInt(this::eventWeight).sum();
         int cursor = ThreadLocalRandom.current().nextInt(totalWeight);
         for (ExplorationEventTemplate event : events) {
-            cursor -= Math.max(1, event.getWeight());
+            cursor -= eventWeight(event);
             if (cursor < 0) {
                 return event;
             }
         }
         return events.get(0);
+    }
+
+    private int eventWeight(ExplorationEventTemplate event) {
+        return Math.max(1, event.getWeight() == null ? 1 : event.getWeight());
     }
 
     private PlayerExplorationState ensureTodayState(Long playerId) {
@@ -277,6 +431,10 @@ public class ExplorationService {
             state.setDailyLimit(DAILY_EXPLORE_LIMIT);
             state.setUsedCount(0);
             state.setNextAvailableAt(null);
+            state.setIntelRegionId(null);
+            state.setIntelRiskReduction(0);
+            state.setIntelRewardHint("");
+            state.setIntelExpiresAt(null);
             stateMapper.updateById(state);
         }
         return state;
@@ -297,12 +455,12 @@ public class ExplorationService {
     }
 
     private void consumeExploreAttempt(PlayerExplorationState state) {
-        int updated = stateMapper.update(null, new LambdaUpdateWrapper<PlayerExplorationState>()
-                .eq(PlayerExplorationState::getPlayerId, state.getPlayerId())
-                .eq(PlayerExplorationState::getStateDate, state.getStateDate())
-                .eq(PlayerExplorationState::getUsedCount, state.getUsedCount())
-                .set(PlayerExplorationState::getUsedCount, state.getUsedCount() + 1)
-                .set(PlayerExplorationState::getNextAvailableAt, LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS)));
+        int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
+                .eq("player_id", state.getPlayerId())
+                .eq("state_date", state.getStateDate())
+                .eq("used_count", state.getUsedCount())
+                .set("used_count", state.getUsedCount() + 1)
+                .set("next_available_at", LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS)));
         if (updated != 1) {
             throw new BusinessException("探索状态已变化，请重试");
         }
@@ -326,11 +484,15 @@ public class ExplorationService {
                 Math.max(0, state.getDailyLimit() - state.getUsedCount()),
                 state.getNextAvailableAt(),
                 Math.max(0, cooldownSeconds),
-                hasActiveSession
+                hasActiveSession,
+                activeIntelRegionId(state),
+                activeIntelReduction(state, state.getIntelRegionId()),
+                activeIntelRewardHint(state),
+                activeIntelExpiresAt(state)
         );
     }
 
-    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event) {
+    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event, PlayerExplorationState state) {
         return new ExploreEventResponse(
                 sessionId,
                 event.getId(),
@@ -339,22 +501,100 @@ public class ExplorationService {
                 event.getName(),
                 event.getEventType(),
                 event.getDescription(),
-                parseChoices(event.getChoicesJson())
+                parseChoices(event.getChoicesJson(), state, event.getRegionId())
         );
     }
 
-    private List<ExploreChoiceResponse> parseChoices(String choicesJson) {
+    private List<ExploreChoiceResponse> parseChoices(String choicesJson, PlayerExplorationState explorationState, Long regionId) {
+        WorldStateResponse state = worldService.today();
         return choiceParser.parse(choicesJson).stream()
                 .map(choice -> new ExploreChoiceResponse(
                         choice.code(),
                         choice.label(),
-                        choice.risk(),
+                        adjustedRisk(choice.risk(), state, explorationState, regionId),
                         choice.costSpiritStone(),
                         choice.rewardJson()
                 ))
                 .toList();
     }
 
+    private int adjustedRisk(int baseRisk) {
+        return adjustedRisk(baseRisk, worldService.today());
+    }
+
+    private int adjustedRisk(int baseRisk, WorldStateResponse state) {
+        return adjustedRisk(baseRisk, state, null, null);
+    }
+
+    private int adjustedRisk(int baseRisk, WorldStateResponse state, PlayerExplorationState explorationState, Long regionId) {
+        BigDecimal multiplier = state == null || state.explorationRiskMultiplier() == null
+                ? BigDecimal.ONE
+                : state.explorationRiskMultiplier();
+        int reducedRisk = Math.max(0, Math.min(100, baseRisk) - activeIntelReduction(explorationState, regionId));
+        return BigDecimal.valueOf(reducedRisk)
+                .multiply(multiplier)
+                .setScale(0, RoundingMode.HALF_UP)
+                .max(BigDecimal.ZERO)
+                .min(BigDecimal.valueOf(100))
+                .intValue();
+    }
+
+    private int activeIntelReduction(PlayerExplorationState state, Long regionId) {
+        if (state == null || regionId == null || state.getIntelRegionId() == null || !state.getIntelRegionId().equals(regionId)) {
+            return 0;
+        }
+        if (state.getIntelExpiresAt() == null || !state.getIntelExpiresAt().isAfter(LocalDateTime.now())) {
+            return 0;
+        }
+        return Math.max(0, state.getIntelRiskReduction() == null ? 0 : state.getIntelRiskReduction());
+    }
+
+    private Long activeIntelRegionId(PlayerExplorationState state) {
+        return activeIntelReduction(state, state.getIntelRegionId()) > 0 ? state.getIntelRegionId() : null;
+    }
+
+    private String activeIntelRewardHint(PlayerExplorationState state) {
+        return activeIntelReduction(state, state.getIntelRegionId()) > 0 ? state.getIntelRewardHint() : "";
+    }
+
+    private LocalDateTime activeIntelExpiresAt(PlayerExplorationState state) {
+        return activeIntelReduction(state, state.getIntelRegionId()) > 0 ? state.getIntelExpiresAt() : null;
+    }
+
+    private void clearIntel(Long playerId) {
+        stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
+                .eq("player_id", playerId)
+                .set("intel_region_id", null)
+                .set("intel_risk_reduction", 0)
+                .set("intel_reward_hint", "")
+                .set("intel_expires_at", null));
+    }
+
+    private String buildRewardHint(Long regionId) {
+        List<ExplorationEventTemplate> events = eventTemplateMapper.selectList(new LambdaQueryWrapper<ExplorationEventTemplate>()
+                .eq(ExplorationEventTemplate::getRegionId, regionId)
+                .eq(ExplorationEventTemplate::getEnabled, 1));
+        List<String> hints = new ArrayList<>();
+        for (ExplorationEventTemplate event : events) {
+            for (ExploreChoiceSpec choice : choiceParser.parse(event.getChoicesJson())) {
+                String rewardJson = choice.rewardJson();
+                if (rewardJson.contains("\"exp\"") || rewardJson.contains("exp")) {
+                    hints.add("修为");
+                }
+                if (rewardJson.contains("\"spiritStone\"") || rewardJson.contains("spiritStone")) {
+                    hints.add("灵石");
+                }
+                if (rewardJson.contains("\"items\"") || rewardJson.contains("items")) {
+                    hints.add("物品");
+                }
+            }
+        }
+        return hints.stream().distinct().limit(3).reduce((left, right) -> left + " / " + right).orElse("暂无明确收益");
+    }
+
     private record ExploreSessionResult(boolean success, List<String> messages, List<String> narrative) {
+    }
+
+    private record ExploreActionDetail(String event, String eventType, String regionId, String choice, String success, String rewardItem) {
     }
 }

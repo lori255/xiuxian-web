@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 class PasswordHashServiceTest {
 
-    private final PasswordHashService passwordHashService = new PasswordHashService();
+    private final PasswordHashService passwordHashService = new PasswordHashService(10);
 
     @Test
     void hashesNewPasswordsWithBcrypt() {

@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
+import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.dto.UseItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -18,11 +19,18 @@ import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.PlayerEquipment;
+import com.xiuxian.game.player.dto.PlayerProfileResponse;
+import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
+import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.EquipmentEffect;
+import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -41,9 +49,12 @@ public class InventoryService {
     private final ItemTemplateMapper itemTemplateMapper;
     private final RewardRecordMapper rewardRecordMapper;
     private final PlayerStatusEffectMapper statusEffectMapper;
+    private final PlayerEquipmentMapper playerEquipmentMapper;
     private final ObjectMapper objectMapper;
     private final ItemEffectParser itemEffectParser;
+    private final EquipmentEffectParser equipmentEffectParser;
     private final GoalService goalService;
+    private final RankingService rankingService;
 
     public InventoryService(
             PlayerService playerService,
@@ -53,9 +64,12 @@ public class InventoryService {
             ItemTemplateMapper itemTemplateMapper,
             RewardRecordMapper rewardRecordMapper,
             PlayerStatusEffectMapper statusEffectMapper,
+            PlayerEquipmentMapper playerEquipmentMapper,
             ObjectMapper objectMapper,
             ItemEffectParser itemEffectParser,
-            @Lazy GoalService goalService
+            EquipmentEffectParser equipmentEffectParser,
+            @Lazy GoalService goalService,
+            RankingService rankingService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -64,9 +78,12 @@ public class InventoryService {
         this.itemTemplateMapper = itemTemplateMapper;
         this.rewardRecordMapper = rewardRecordMapper;
         this.statusEffectMapper = statusEffectMapper;
+        this.playerEquipmentMapper = playerEquipmentMapper;
         this.objectMapper = objectMapper;
         this.itemEffectParser = itemEffectParser;
+        this.equipmentEffectParser = equipmentEffectParser;
         this.goalService = goalService;
+        this.rankingService = rankingService;
     }
 
     public List<InventoryItemResponse> list(Long playerId) {
@@ -114,6 +131,7 @@ public class InventoryService {
         }
         logItemUse(playerId, template, useQuantity, messages);
         goalService.recordAction(playerId, "USE_PILL", useQuantity, "{\"itemCode\":\"" + template.getCode() + "\"}");
+        rankingService.evictAll();
 
         return new UseItemResponse(playerService.toProfile(playerService.requirePlayer(playerId)), list(playerId), messages);
     }
@@ -131,8 +149,262 @@ public class InventoryService {
                 .toList();
     }
 
+    public List<RewardRecordResponse> rewardHistory(Long playerId) {
+        playerService.requirePlayer(playerId);
+        Page<RewardRecord> page = rewardRecordMapper.selectPage(
+                Page.of(1, 50),
+                new LambdaQueryWrapper<RewardRecord>()
+                        .eq(RewardRecord::getPlayerId, playerId)
+                        .orderByDesc(RewardRecord::getCreatedAt)
+        );
+        return page.getRecords().stream()
+                .map(record -> new RewardRecordResponse(record.getId(), record.getSourceType(), record.getSourceId(), record.getRewardJson(), record.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional
+    public PlayerProfileResponse equipItem(Long playerId, Long itemTemplateId) {
+        playerService.requireNotInCultivation(playerId);
+        Player player = playerService.requirePlayer(playerId);
+        ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
+        if (template == null || !"EQUIPMENT".equals(template.getItemType()) || !Integer.valueOf(1).equals(template.getEnabled())) {
+            throw new BusinessException("该物品不能穿戴");
+        }
+        if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
+            throw new BusinessException("境界不足，暂不能穿戴该装备");
+        }
+        EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+        PlayerItem owned = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .eq(PlayerItem::getItemTemplateId, template.getId())
+                .gt(PlayerItem::getQuantity, 0)
+                .last("LIMIT 1"));
+        if (owned == null) {
+            throw new BusinessException("背包中没有该装备");
+        }
+
+        PlayerEquipment previous = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getPlayerId, playerId)
+                .eq(PlayerEquipment::getSlot, effect.slot())
+                .last("LIMIT 1"));
+        if (previous != null && previous.getItemTemplateId().equals(template.getId())) {
+            throw new BusinessException("该装备已穿戴");
+        }
+
+        int decremented = playerItemMapper.decrementQuantity(owned.getId(), playerId, 1);
+        if (decremented != 1) {
+            throw new BusinessException("背包装备数量不足");
+        }
+        if (previous != null) {
+            playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, previous.getItemTemplateId(), 1, "BOUND");
+            playerEquipmentMapper.deleteById(previous.getId());
+        }
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(IdWorker.getId());
+        equipment.setPlayerId(playerId);
+        equipment.setSlot(effect.slot());
+        equipment.setItemTemplateId(template.getId());
+        equipment.setLevel(1);
+        equipment.setAffixJson(initialAffixJson(effect));
+        equipment.setDurability(100);
+        equipment.setMaxDurability(100);
+        equipment.setEquippedAt(LocalDateTime.now());
+        playerEquipmentMapper.insert(equipment);
+        goalService.recordAction(playerId, "EQUIP_ITEM", 1, "{\"itemCode\":\"" + template.getCode() + "\"}");
+        rankingService.evict("power");
+        return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse upgradeEquipment(Long playerId, UpgradeEquipmentRequest request) {
+        playerService.requireNotInCultivation(playerId);
+        Player player = playerService.requirePlayer(playerId);
+        Long equipmentId = request == null ? null : request.equipmentId();
+        if (equipmentId == null) {
+            throw new BusinessException("缺少装备实例");
+        }
+        PlayerEquipment equipment = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getId, equipmentId)
+                .eq(PlayerEquipment::getPlayerId, playerId)
+                .last("LIMIT 1"));
+        if (equipment == null) {
+            throw new BusinessException("未找到已穿戴装备");
+        }
+        int level = Math.max(1, equipment.getLevel() == null ? 1 : equipment.getLevel());
+        if (level >= PlayerService.MAX_EQUIPMENT_LEVEL) {
+            throw new BusinessException("装备已强化至当前上限");
+        }
+        long stoneCost = playerService.equipmentUpgradeSpiritStoneCost(level);
+        int spent = playerMapper.spendSpiritStone(playerId, stoneCost);
+        if (spent != 1) {
+            throw new BusinessException("灵石不足，无法强化装备");
+        }
+        int upgraded = playerEquipmentMapper.upgrade(equipmentId, playerId, level, PlayerService.MAX_EQUIPMENT_LEVEL);
+        if (upgraded != 1) {
+            throw new BusinessException("装备状态已变化，请重试");
+        }
+        var stats = playerService.effectiveStats(player);
+        playerMapper.capVitals(playerId, stats.maxHp(), stats.maxMp());
+        goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1, "{\"equipmentId\":\"" + equipmentId + "\"}");
+        rankingService.evict("power");
+        rankingService.evict("wealth");
+        return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse repairEquipment(Long playerId, Long equipmentId) {
+        playerService.requireNotInCultivation(playerId);
+        playerService.requirePlayer(playerId);
+        PlayerEquipment equipment = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getId, equipmentId)
+                .eq(PlayerEquipment::getPlayerId, playerId)
+                .last("LIMIT 1"));
+        if (equipment == null) {
+            throw new BusinessException("未找到已穿戴装备");
+        }
+        int maxDurability = Math.max(1, equipment.getMaxDurability() == null ? 100 : equipment.getMaxDurability());
+        int durability = Math.max(0, equipment.getDurability() == null ? maxDurability : equipment.getDurability());
+        if (durability >= maxDurability) {
+            throw new BusinessException("装备耐久已满");
+        }
+        long cost = (long) (maxDurability - durability) * 3L;
+        int spent = playerMapper.spendSpiritStone(playerId, cost);
+        if (spent != 1) {
+            throw new BusinessException("灵石不足，无法修理装备");
+        }
+        int repaired = playerEquipmentMapper.repair(equipmentId, playerId);
+        if (repaired != 1) {
+            throw new BusinessException("装备状态已变化，请重试");
+        }
+        rankingService.evict("power");
+        rankingService.evict("wealth");
+        return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse unequipItem(Long playerId, Long itemTemplateId) {
+        playerService.requireNotInCultivation(playerId);
+        playerService.requirePlayer(playerId);
+        PlayerEquipment equipment = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getPlayerId, playerId)
+                .eq(PlayerEquipment::getItemTemplateId, itemTemplateId)
+                .last("LIMIT 1"));
+        if (equipment == null) {
+            throw new BusinessException("未穿戴该装备");
+        }
+        playerEquipmentMapper.deleteById(equipment.getId());
+        playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, equipment.getItemTemplateId(), 1, "BOUND");
+        Player refreshed = playerService.requirePlayer(playerId);
+        var stats = playerService.effectiveStats(refreshed);
+        playerMapper.capVitals(playerId, stats.maxHp(), stats.maxMp());
+        rankingService.evict("power");
+        return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    @Transactional
+    public PlayerProfileResponse autoEquip(Long playerId) {
+        playerService.requireNotInCultivation(playerId);
+        Player player = playerService.requirePlayer(playerId);
+        List<PlayerItem> equipmentItems = playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .gt(PlayerItem::getQuantity, 0));
+        int equippedCount = 0;
+        for (PlayerItem item : equipmentItems) {
+            ItemTemplate template = itemTemplateMapper.selectById(item.getItemTemplateId());
+            if (template == null || !"EQUIPMENT".equals(template.getItemType()) || !Integer.valueOf(1).equals(template.getEnabled())) {
+                continue;
+            }
+            if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
+                continue;
+            }
+            EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+            PlayerEquipment current = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
+                    .eq(PlayerEquipment::getPlayerId, playerId)
+                    .eq(PlayerEquipment::getSlot, effect.slot())
+                    .last("LIMIT 1"));
+            if (current != null) {
+                ItemTemplate currentTemplate = itemTemplateMapper.selectById(current.getItemTemplateId());
+                if (currentTemplate != null && equipmentScore(equipmentEffectParser.parse(currentTemplate.getEffectJson())) >= equipmentScore(effect)) {
+                    continue;
+                }
+            }
+            equipItem(playerId, template.getId());
+            equippedCount++;
+        }
+        if (equippedCount == 0) {
+            throw new BusinessException("没有可替换的更强装备");
+        }
+        return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    @Transactional
+    public SellItemResponse sellItem(Long playerId, Long itemTemplateId, int quantity) {
+        int sellQuantity = Math.max(1, quantity);
+        playerService.requireNotInCultivation(playerId);
+        playerService.requirePlayer(playerId);
+        ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
+        if (template == null || !"EQUIPMENT".equals(template.getItemType())) {
+            throw new BusinessException("只能出售未穿戴装备");
+        }
+        PlayerItem owned = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .eq(PlayerItem::getItemTemplateId, itemTemplateId)
+                .gt(PlayerItem::getQuantity, 0)
+                .last("LIMIT 1"));
+        if (owned == null || owned.getQuantity() < sellQuantity) {
+            throw new BusinessException("背包装备数量不足");
+        }
+        int decremented = playerItemMapper.decrementQuantity(owned.getId(), playerId, sellQuantity);
+        if (decremented != 1) {
+            throw new BusinessException("背包装备数量不足");
+        }
+        long price = equipmentSellPrice(template) * sellQuantity;
+        int updated = playerMapper.addRewardStats(playerId, 0, price);
+        if (updated != 1) {
+            throw new BusinessException("装备出售失败");
+        }
+        PlayerProfileResponse profile = playerService.toProfile(playerService.requirePlayer(playerId));
+        rankingService.evict("wealth");
+        return new SellItemResponse(profile, list(playerId), price, List.of("出售 " + template.getName() + " x" + sellQuantity + "，获得灵石 " + price));
+    }
+
     public boolean hasUsablePill(Long playerId) {
         return list(playerId).stream().anyMatch(item -> "PILL".equals(item.itemType()) && item.quantity() > 0);
+    }
+
+    private int equipmentScore(EquipmentEffect effect) {
+        return effect.attackBonus() * 8 + effect.defenseBonus() * 6 + effect.hpBonus() * 2 + effect.mpBonus() * 2;
+    }
+
+    private String initialAffixJson(EquipmentEffect effect) {
+        try {
+            int score = equipmentScore(effect);
+            if (score < 60) {
+                return "{}";
+            }
+            String primaryField = effect.attackBonus() >= effect.defenseBonus()
+                    && effect.attackBonus() >= effect.hpBonus()
+                    && effect.attackBonus() >= effect.mpBonus() ? "attack"
+                    : effect.defenseBonus() >= effect.hpBonus() && effect.defenseBonus() >= effect.mpBonus() ? "defense"
+                    : effect.hpBonus() >= effect.mpBonus() ? "hp" : "mp";
+            int bonus = Math.max(1, Math.round(score / 80.0f));
+            return objectMapper.writeValueAsString(java.util.Map.of(primaryField, bonus));
+        } catch (Exception exception) {
+            throw new BusinessException("装备词缀生成失败");
+        }
+    }
+
+    private long equipmentSellPrice(ItemTemplate template) {
+        EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+        long base = Math.max(10, equipmentScore(effect) * 2L);
+        String rarity = template.getRarity() == null ? "COMMON" : template.getRarity();
+        long rarityMultiplier = switch (rarity) {
+            case "RARE" -> 2L;
+            case "EPIC" -> 4L;
+            case "LEGENDARY" -> 8L;
+            default -> 1L;
+        };
+        return base * rarityMultiplier;
     }
 
     private List<String> applyEffects(Player player, ItemTemplate template, List<ItemEffectSpec> effects, int quantity) {

@@ -12,7 +12,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import java.util.Comparator;
 import java.util.List;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -21,10 +21,10 @@ public class NpcService {
 
     private final NpcTemplateMapper npcTemplateMapper;
     private final NpcSpawnMapper npcSpawnMapper;
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private final PlayerService playerService;
 
-    public NpcService(NpcTemplateMapper npcTemplateMapper, NpcSpawnMapper npcSpawnMapper, RedisTemplate<String, Object> redisTemplate, PlayerService playerService) {
+    public NpcService(NpcTemplateMapper npcTemplateMapper, NpcSpawnMapper npcSpawnMapper, StringRedisTemplate redisTemplate, PlayerService playerService) {
         this.npcTemplateMapper = npcTemplateMapper;
         this.npcSpawnMapper = npcSpawnMapper;
         this.redisTemplate = redisTemplate;
@@ -45,7 +45,7 @@ public class NpcService {
 
     public List<NpcChallengeResponse> listChallenges(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
-        int playerPower = playerPower(player);
+        int playerPower = playerService.effectiveStats(player).powerScore();
         return npcTemplateMapper.selectList(null)
                 .stream()
                 .map(template -> toChallengeResponse(template, playerPower))
@@ -62,7 +62,7 @@ public class NpcService {
     public List<NpcSpawnResponse> refreshSpawns() {
         List<NpcSpawn> spawns = npcSpawnMapper.selectList(new LambdaQueryWrapper<NpcSpawn>().orderByAsc(NpcSpawn::getRegionId));
         for (NpcSpawn spawn : spawns) {
-            redisTemplate.opsForValue().set(spawnKey(spawn.getId()), spawn.getMaxCount());
+            redisTemplate.opsForValue().set(spawnKey(spawn.getId()), String.valueOf(spawn.getMaxCount()));
         }
         return spawns.stream().map(this::toSpawnResponse).toList();
     }
@@ -74,10 +74,7 @@ public class NpcService {
 
     private NpcSpawnResponse toSpawnResponse(NpcSpawn spawn) {
         NpcTemplate template = npcTemplateMapper.selectById(spawn.getTemplateId());
-        Integer aliveCount = (Integer) redisTemplate.opsForValue().get(spawnKey(spawn.getId()));
-        if (aliveCount == null) {
-            aliveCount = spawn.getMaxCount();
-        }
+        int aliveCount = parseAliveCount(redisTemplate.opsForValue().get(spawnKey(spawn.getId())), spawn.getMaxCount());
         return new NpcSpawnResponse(
                 spawn.getId(),
                 spawn.getTemplateId(),
@@ -90,6 +87,17 @@ public class NpcService {
                 spawn.getMaxCount(),
                 spawn.getRespawnSeconds()
         );
+    }
+
+    private int parseAliveCount(String rawValue, int fallback) {
+        if (rawValue == null || rawValue.isBlank()) {
+            return fallback;
+        }
+        try {
+            return Integer.parseInt(rawValue);
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
     }
 
     private NpcChallengeResponse toChallengeResponse(NpcTemplate template, int playerPower) {
@@ -123,29 +131,22 @@ public class NpcService {
                 npcPower,
                 playerPower,
                 level,
-                recommendation
-        );
-    }
-
-    private int playerPower(Player player) {
-        return (int) Math.round(
-                player.getMaxHp() * 0.35
-                        + player.getMaxMp() * 0.2
-                        + player.getAttack() * 6.0
-                        + player.getDefense() * 5.0
-                        + playerService.realmIndex(player.getRealm()) * 180.0
-                        + Math.max(1, player.getRealmLevel()) * 30.0
+                recommendation,
+                template.getProfileText(),
+                template.getOpeningLine(),
+                template.getDefeatLine(),
+                template.getVictoryLine()
         );
     }
 
     private int npcPower(NpcTemplate template) {
-        return (int) Math.round(
-                template.getMaxHp() * 0.35
-                        + template.getMaxMp() * 0.2
-                        + template.getAttack() * 6.0
-                        + template.getDefense() * 5.0
-                        + playerService.realmIndex(template.getRealm()) * 180.0
-                        + Math.max(1, template.getRealmLevel()) * 30.0
+        return playerService.combatPower(
+                template.getMaxHp(),
+                template.getMaxMp(),
+                template.getAttack(),
+                template.getDefense(),
+                template.getRealm(),
+                template.getRealmLevel()
         );
     }
 

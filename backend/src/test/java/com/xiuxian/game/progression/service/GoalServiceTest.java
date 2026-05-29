@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.xiuxian.game.achievement.service.AchievementService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.InventoryService;
@@ -24,7 +25,11 @@ import com.xiuxian.game.progression.entity.PlayerDailyTask;
 import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
+import com.xiuxian.game.world.dto.WorldStateResponse;
+import com.xiuxian.game.world.service.WorldService;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +44,7 @@ class GoalServiceTest {
     private PlayerDailyTaskMapper playerDailyTaskMapper;
     private PlayerActionLogMapper actionLogMapper;
     private RewardService rewardService;
+    private WorldService worldService;
     private GoalService goalService;
 
     @BeforeEach
@@ -47,14 +53,29 @@ class GoalServiceTest {
         playerDailyTaskMapper = mock(PlayerDailyTaskMapper.class);
         actionLogMapper = mock(PlayerActionLogMapper.class);
         rewardService = mock(RewardService.class);
+        worldService = mock(WorldService.class);
         goalService = new GoalService(
                 mock(PlayerService.class),
                 taskTemplateMapper,
                 playerDailyTaskMapper,
                 actionLogMapper,
                 rewardService,
-                mock(InventoryService.class)
+                mock(InventoryService.class),
+                worldService,
+                mock(AchievementService.class)
         );
+        when(worldService.today()).thenReturn(new WorldStateResponse(
+                LocalDate.now(),
+                "AURA_TIDE",
+                "灵气潮汐",
+                "天地灵气顺行，闭关收益提升。",
+                BigDecimal.valueOf(1.12),
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                LocalDateTime.now()
+        ));
     }
 
     @Test

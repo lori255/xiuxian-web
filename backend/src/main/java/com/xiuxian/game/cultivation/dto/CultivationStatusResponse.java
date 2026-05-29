@@ -10,6 +10,7 @@ public record CultivationStatusResponse(
         double ratePerHour,
         double baseRatePerHour,
         int toxicityPenaltyPercent,
+        List<BreakthroughMaterialResponse> breakthroughMaterials,
         String eventType,
         List<String> narrative,
         boolean settled,

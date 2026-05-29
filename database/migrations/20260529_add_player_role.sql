@@ -1,0 +1,2 @@
+ALTER TABLE player
+    ADD COLUMN role VARCHAR(24) NOT NULL DEFAULT 'PLAYER' AFTER password_hash;

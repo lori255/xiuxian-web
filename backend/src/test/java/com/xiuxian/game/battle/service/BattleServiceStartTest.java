@@ -21,10 +21,14 @@ import com.xiuxian.game.npc.service.NpcDecisionService;
 import com.xiuxian.game.npc.service.NpcService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.world.service.WorldService;
 import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.List;
@@ -60,12 +64,14 @@ class BattleServiceStartTest {
 
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(120, 120, 80, 80, 18, 8, 236));
         when(npcService.requireTemplate(NPC_ID)).thenReturn(npc());
 
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
         battleService = new BattleService(
                 playerService,
                 playerMapper,
+                mock(PlayerEquipmentMapper.class),
                 mock(PlayerSkillMapper.class),
                 mock(SkillMapper.class),
                 npcService,
@@ -73,6 +79,8 @@ class BattleServiceStartTest {
                 mock(BattleRecordMapper.class),
                 mock(BattleRewardResolver.class),
                 mock(GoalService.class),
+                mock(RankingService.class),
+                mock(WorldService.class),
                 redisTemplate,
                 messagingTemplate,
                 objectMapper,
@@ -91,7 +99,11 @@ class BattleServiceStartTest {
         assertThat(room.status()).isEqualTo("ACTIVE");
         verify(valueOperations).set(eq("battle:" + room.roomId()), contains(room.roomId()), any(Duration.class));
         verify(valueOperations).setIfAbsent(eq("battle:active:" + PLAYER_ID), eq(room.roomId()), any(Duration.class));
-        verify(messagingTemplate).convertAndSend("/topic/battle/" + room.roomId(), room);
+        verify(messagingTemplate).convertAndSendToUser(
+                String.valueOf(PLAYER_ID),
+                "/queue/battle/" + room.roomId(),
+                room
+        );
     }
 
     @Test
@@ -108,7 +120,7 @@ class BattleServiceStartTest {
         assertThat(deletedKey.getValue())
                 .startsWith("battle:")
                 .isNotEqualTo("battle:active:" + PLAYER_ID);
-        verify(messagingTemplate, never()).convertAndSend(any(String.class), any(Object.class));
+        verify(messagingTemplate, never()).convertAndSendToUser(any(String.class), any(String.class), any(Object.class));
     }
 
     @Test

@@ -13,11 +13,15 @@ public class Skill {
     private String code;
     private String name;
     private String type;
+    private String pathType;
     private String element;
     private Integer damage;
     private Integer mpCost;
     private Integer cooldown;
     private String realmRequired;
+    private String passiveEffectJson;
+    private String upgradeCostJson;
+    private Integer enabled;
     private String description;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

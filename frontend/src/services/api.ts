@@ -9,18 +9,28 @@ export interface Skill {
   code: string
   name: string
   type: string
+  pathType: string
   element: string
+  realmRequired: string
   damage: number
   mpCost: number
   cooldown: number
   description: string
+  passiveEffectJson: string
+  upgradeCostJson: string
+  passiveSummary: string
+  nextLevelSummary: string
   level: number
   equipped: boolean
+  learned: boolean
+  upgradeExpCost: number
+  upgradeSpiritStoneCost: number
 }
 
 export interface PlayerProfile {
   id: number
   username: string
+  role: 'PLAYER' | 'ADMIN' | string
   nickname: string
   spiritRoot: string
   realm: string
@@ -33,12 +43,35 @@ export interface PlayerProfile {
   maxMp: number
   attack: number
   defense: number
+  powerScore: number
   spiritStone: number
   currentRegionId: number
   cultivationStatus: string
   cultivationStartedAt: string | null
   skills: Skill[]
   statusEffects: StatusEffect[]
+  equipment: Equipment[]
+}
+
+export interface Equipment {
+  id: number
+  slot: string
+  itemTemplateId: number
+  code: string
+  name: string
+  rarity: string
+  realmRequired: string
+  level: number
+  durability: number
+  maxDurability: number
+  hpBonus: number
+  mpBonus: number
+  attackBonus: number
+  defenseBonus: number
+  upgradeSpiritStoneCost: number
+  description: string
+  affixJson: string
+  effectJson: string
 }
 
 export interface StatusEffect {
@@ -48,6 +81,29 @@ export interface StatusEffect {
   stackCount: number
   effectValue: number
   expiresAt: string | null
+}
+
+export interface Title {
+  code: string
+  name: string
+  rarity: string
+  attrJson: string
+  sourceText: string
+  acquired: boolean
+  equipped: boolean
+  acquiredAt: string | null
+}
+
+export interface Achievement {
+  code: string
+  name: string
+  achievementType: string
+  progress: number
+  targetCount: number
+  completed: boolean
+  rewardJson: string
+  title: Title | null
+  completedAt: string | null
 }
 
 export interface AuthResponse {
@@ -62,11 +118,23 @@ export interface CultivationStatus {
   ratePerHour: number
   baseRatePerHour: number
   toxicityPenaltyPercent: number
+  breakthroughMaterials: BreakthroughMaterial[]
   eventType: string
   narrative: string[]
   settled: boolean
   inCultivation: boolean
   cultivationStartedAt: string | null
+}
+
+export interface BreakthroughMaterial {
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  requiredQuantity: number
+  ownedQuantity: number
+  sufficient: boolean
+  sourceText: string
 }
 
 export interface MapRegion {
@@ -95,6 +163,10 @@ export interface NpcTemplate {
   playerPowerScore: number
   recommendationLevel: string
   recommendation: string
+  profileText: string
+  openingLine: string
+  defeatLine: string
+  victoryLine: string
 }
 
 export interface BattleFighter {
@@ -196,6 +268,36 @@ export interface InventoryItem {
   quantity: number
 }
 
+export interface MarketListing {
+  id: number
+  sellerPlayerId: number
+  sellerName: string
+  buyerPlayerId: number | null
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  quantity: number
+  unitPrice: number
+  totalPrice: number
+  estimateUnitPrice: number
+  maxUnitPrice: number
+  taxRatePercent: number
+  taxAmount: number
+  status: string
+  listedAt: string
+  soldAt: string | null
+  canceledAt: string | null
+}
+
+export interface MarketAction {
+  listing: MarketListing
+  player: PlayerProfile
+  inventory: InventoryItem[]
+  messages: string[]
+}
+
 export interface ExploreChoice {
   code: string
   label: string
@@ -222,6 +324,10 @@ export interface ExploreStatus {
   nextAvailableAt: string | null
   cooldownSeconds: number
   hasActiveSession: boolean
+  intelRegionId: number | null
+  intelRiskReduction: number
+  intelRewardHint: string
+  intelExpiresAt: string | null
 }
 
 export interface ExploreResolve {
@@ -234,6 +340,76 @@ export interface ExploreResolve {
   player: PlayerProfile
 }
 
+export interface ExploreIntel {
+  regionId: number
+  regionName: string
+  costSpiritStone: number
+  riskReduction: number
+  rewardHint: string
+  expiresAt: string
+  status: ExploreStatus
+}
+
+export interface Sect {
+  id: string
+  name: string
+  level: number
+  fund: number
+  notice: string
+  ownerPlayerId: string
+  memberCount: number
+  joined: boolean
+}
+
+export interface SectMember {
+  playerId: number
+  nickname: string
+  role: string
+  contribution: number
+  joinedAt: string
+}
+
+export interface SectOverview {
+  sect: Sect | null
+  me: SectMember | null
+  members: SectMember[]
+}
+
+export interface SectTask {
+  code: string
+  name: string
+  taskType: string
+  costJson: string
+  rewardJson: string
+  contribution: number
+}
+
+export interface SectTaskComplete {
+  task: SectTask
+  reward: RewardSummary
+  member: SectMember
+  sect: Sect
+}
+
+export interface SectShopItem {
+  id: number
+  itemTemplateId: number
+  code: string
+  name: string
+  rarity: string
+  realmRequired: string
+  costContribution: number
+  weeklyLimit: number
+  available: boolean
+}
+
+export interface SectShopBuy {
+  item: SectShopItem
+  member: SectMember
+  sect: Sect
+  messages: string[]
+}
+
 export interface TimelineRecord {
   id: string
   type: string
@@ -243,7 +419,158 @@ export interface TimelineRecord {
   createdAt: string
 }
 
+export interface BattleHistory {
+  id: number
+  battleType: string
+  defenderNpcTemplateId: number
+  winnerId: number | null
+  result: string
+  battleLogJson: string
+  createdAt: string
+}
+
+export interface ExplorationHistory {
+  id: number
+  regionId: number
+  eventTemplateId: number
+  status: string
+  selectedChoice: string | null
+  resultJson: string | null
+  createdAt: string
+  resolvedAt: string | null
+}
+
+export interface RewardRecord {
+  id: number
+  sourceType: string
+  sourceId: string
+  rewardJson: string
+  createdAt: string
+}
+
+export interface RankingEntry {
+  rank: number
+  playerId: number
+  nickname: string
+  realm: string
+  realmLevel: number
+  exp: number
+  spiritStone: number
+  powerScore: number
+  metricValue: number | null
+  metricLabel: string
+  updatedAt: string | null
+}
+
+export interface Ranking {
+  type: string
+  title: string
+  entries: RankingEntry[]
+  updatedAt: string
+}
+
+export interface WorldChronicle {
+  id: number
+  eventType: string
+  playerId: number | null
+  title: string
+  content: string
+  payloadJson: string
+  createdAt: string
+}
+
+export interface WorldState {
+  stateDate: string
+  code: string
+  name: string
+  summary: string
+  cultivationRateMultiplier: number
+  battleRewardMultiplier: number
+  explorationRewardMultiplier: number
+  explorationRiskMultiplier: number
+  rareDropChanceMultiplier: number
+  generatedAt: string
+}
+
+export interface LongTaskTemplate {
+  code: string
+  name: string
+  taskType: string
+  durationMinutes: number
+  costJson: string
+  rewardJson: string
+  slotType: string
+  available: boolean
+  lockedReason: string
+}
+
+export interface PlayerLongTask {
+  id: number
+  templateCode: string
+  name: string
+  taskType: string
+  status: 'RUNNING' | 'READY' | 'CLAIMED' | 'CANCELED' | string
+  slotType: string
+  costJson: string
+  rewardJson: string
+  startedAt: string
+  finishAt: string
+  claimedAt: string | null
+  canceledAt: string | null
+  remainingSeconds: number
+}
+
+export interface LongTaskList {
+  templates: LongTaskTemplate[]
+  tasks: PlayerLongTask[]
+}
+
+export interface LongTaskAction {
+  task: PlayerLongTask
+  reward: RewardSummary | null
+  player: PlayerProfile
+  messages: string[]
+}
+
+export interface Facility {
+  code: string
+  name: string
+  facilityType: string
+  level: number
+  maxLevel: number
+  slotCount: number
+  unlocked: boolean
+  upgradeCostJson: string
+  effectJson: string
+  description: string
+  unlockedTaskCodes: string[]
+  unlockedAt: string | null
+}
+
+export interface FacilityOverview {
+  facilities: Facility[]
+  cultivationBonusPercent: number
+  player: PlayerProfile
+}
+
+export interface FacilityAction {
+  facility: Facility
+  player: PlayerProfile
+  messages: string[]
+}
+
 const tokenKey = 'xiuxian-token'
+const authExpiredMessages = new Set(['缺少登录令牌', '登录已失效'])
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
 
 export const authStore = {
   get token() {
@@ -264,9 +591,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set('Authorization', `Bearer ${authStore.token}`)
   }
   const response = await fetch(path, { ...options, headers })
-  const payload = (await response.json()) as ApiResponse<T>
+  const payload = (await response.json().catch(() => ({
+    success: false,
+    data: null,
+    message: response.status >= 500 ? '服务器内部错误，请稍后再试' : '请求失败'
+  }))) as ApiResponse<T>
   if (!response.ok || !payload.success) {
-    throw new Error(payload.message || '请求失败')
+    const message = payload.message || '请求失败'
+    if (response.status === 401 || authExpiredMessages.has(message)) {
+      authStore.clear()
+      window.dispatchEvent(new CustomEvent('xiuxian:auth-expired', { detail: { message } }))
+    } else {
+      window.dispatchEvent(new CustomEvent('xiuxian:api-error', { detail: { message } }))
+    }
+    throw new ApiError(message, response.status)
   }
   return payload.data
 }
@@ -289,6 +627,23 @@ export const api = {
     return result
   },
   me: () => request<PlayerProfile>('/api/player/me'),
+  skillCatalog: () => request<Skill[]>('/api/skills'),
+  learnSkill: (skillId: number) => request<PlayerProfile>('/api/skills/learn', {
+    method: 'POST',
+    body: JSON.stringify({ skillId })
+  }),
+  equipSkill: (skillId: number) => request<PlayerProfile>('/api/skills/equip', {
+    method: 'POST',
+    body: JSON.stringify({ skillId })
+  }),
+  unequipSkill: (skillId: number) => request<PlayerProfile>('/api/skills/unequip', {
+    method: 'POST',
+    body: JSON.stringify({ skillId })
+  }),
+  upgradeSkill: (skillId: number) => request<PlayerProfile>('/api/skills/upgrade', {
+    method: 'POST',
+    body: JSON.stringify({ skillId })
+  }),
   cultivationStatus: () => request<CultivationStatus>('/api/cultivation/status'),
   startCultivation: () => request<CultivationStatus>('/api/cultivation/start', { method: 'POST' }),
   settleCultivation: () => request<CultivationStatus>('/api/cultivation/settle', { method: 'POST' }),
@@ -300,9 +655,86 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ itemId, quantity })
   }),
+  equipItem: (itemId: number) => request<PlayerProfile>('/api/inventory/equip', {
+    method: 'POST',
+    body: JSON.stringify({ itemId })
+  }),
+  unequipItem: (itemId: number) => request<PlayerProfile>('/api/inventory/unequip', {
+    method: 'POST',
+    body: JSON.stringify({ itemId })
+  }),
+  autoEquip: () => request<PlayerProfile>('/api/inventory/auto-equip', { method: 'POST' }),
+  upgradeEquipment: (equipmentId: number) => request<PlayerProfile>('/api/equipment/upgrade', {
+    method: 'POST',
+    body: JSON.stringify({ equipmentId })
+  }),
+  repairEquipment: (equipmentId: number) => request<PlayerProfile>('/api/equipment/repair', {
+    method: 'POST',
+    body: JSON.stringify({ equipmentId })
+  }),
+  sellItem: (itemId: number, quantity = 1) => request<{ player: PlayerProfile; items: InventoryItem[]; gainedSpiritStone: number; messages: string[] }>('/api/inventory/sell', {
+    method: 'POST',
+    body: JSON.stringify({ itemId, quantity })
+  }),
+  marketListings: () => request<MarketListing[]>('/api/market/listings'),
+  myMarketListings: () => request<MarketListing[]>('/api/market/mine'),
+  createMarketListing: (itemTemplateId: number, quantity: number, unitPrice: number) => request<MarketAction>('/api/market/listings', {
+    method: 'POST',
+    body: JSON.stringify({ itemTemplateId, quantity, unitPrice })
+  }),
+  buyMarketListing: (listingId: number) => request<MarketAction>(`/api/market/${listingId}/buy`, { method: 'POST' }),
+  cancelMarketListing: (listingId: number) => request<MarketAction>(`/api/market/${listingId}/cancel`, { method: 'POST' }),
   recentRewards: () => request<Array<{ id: number; sourceType: string; sourceId: string; rewardJson: string; createdAt: string }>>('/api/rewards/recent'),
+  achievements: () => request<Achievement[]>('/api/achievements'),
+  titles: () => request<Title[]>('/api/titles'),
+  equipTitle: (titleCode: string) => request<PlayerProfile>('/api/titles/equip', {
+    method: 'POST',
+    body: JSON.stringify({ titleCode })
+  }),
+  sects: () => request<Sect[]>('/api/sects'),
+  mySect: () => request<SectOverview>('/api/sects/me'),
+  createSect: (name: string, notice: string) => request<SectOverview>('/api/sects', {
+    method: 'POST',
+    body: JSON.stringify({ name, notice })
+  }),
+  joinSect: (sectId: string) => request<SectOverview>(`/api/sects/${sectId}/join`, { method: 'POST' }),
+  leaveSect: () => request<SectOverview>('/api/sects/leave', { method: 'POST' }),
+  sectTasks: () => request<SectTask[]>('/api/sects/tasks'),
+  completeSectTask: (taskCode: string) => request<SectTaskComplete>(`/api/sects/tasks/${taskCode}/complete`, { method: 'POST' }),
+  sectShop: () => request<SectShopItem[]>('/api/sects/shop'),
+  buySectShopItem: (shopItemId: number) => request<SectShopBuy>('/api/sects/shop/buy', {
+    method: 'POST',
+    body: JSON.stringify({ shopItemId })
+  }),
   timelineRecords: () => request<TimelineRecord[]>('/api/records/timeline'),
+  battleHistory: () => request<BattleHistory[]>('/api/battle/history'),
+  explorationHistory: () => request<ExplorationHistory[]>('/api/exploration/history'),
+  rewardHistory: () => request<RewardRecord[]>('/api/rewards/history'),
+  ranking: (type: string) => request<Ranking>(`/api/rankings/${type}`),
+  worldToday: () => request<WorldState>('/api/world/today'),
+  refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
+  worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
+  longTasks: () => request<LongTaskList>('/api/long-tasks'),
+  startLongTask: (templateCode: string) => request<LongTaskAction>('/api/long-tasks/start', {
+    method: 'POST',
+    body: JSON.stringify({ templateCode })
+  }),
+  claimLongTask: (taskId: number) => request<LongTaskAction>(`/api/long-tasks/${taskId}/claim`, { method: 'POST' }),
+  cancelLongTask: (taskId: number) => request<LongTaskAction>(`/api/long-tasks/${taskId}/cancel`, { method: 'POST' }),
+  facilities: () => request<FacilityOverview>('/api/facilities'),
+  unlockFacility: (facilityCode: string) => request<FacilityAction>('/api/facilities/unlock', {
+    method: 'POST',
+    body: JSON.stringify({ facilityCode })
+  }),
+  upgradeFacility: (facilityCode: string) => request<FacilityAction>('/api/facilities/upgrade', {
+    method: 'POST',
+    body: JSON.stringify({ facilityCode })
+  }),
   exploreStatus: () => request<ExploreStatus>('/api/explore/status'),
+  buyExploreIntel: (regionId: number) => request<ExploreIntel>('/api/explore/intel', {
+    method: 'POST',
+    body: JSON.stringify({ regionId })
+  }),
   startExplore: (regionId: number) => request<ExploreEvent>('/api/explore/start', {
     method: 'POST',
     body: JSON.stringify({ regionId })

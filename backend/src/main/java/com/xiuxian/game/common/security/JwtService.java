@@ -50,7 +50,13 @@ public class JwtService {
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
             throw new BusinessException("缺少登录令牌");
         }
-        String token = authorizationHeader.substring("Bearer ".length());
+        return requirePlayerIdFromToken(authorizationHeader.substring("Bearer ".length()));
+    }
+
+    public Long requirePlayerIdFromToken(String token) {
+        if (token == null || token.isBlank()) {
+            throw new BusinessException("缺少登录令牌");
+        }
         try {
             Claims claims = Jwts.parserBuilder()
                     .requireIssuer(issuer)

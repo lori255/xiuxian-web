@@ -13,6 +13,9 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.ranking.service.RankingService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -30,6 +33,7 @@ public class RewardService {
     private final PlayerItemMapper playerItemMapper;
     private final RewardRecordMapper rewardRecordMapper;
     private final ObjectMapper objectMapper;
+    private final RankingService rankingService;
 
     public RewardService(
             PlayerService playerService,
@@ -37,7 +41,8 @@ public class RewardService {
             ItemTemplateMapper itemTemplateMapper,
             PlayerItemMapper playerItemMapper,
             RewardRecordMapper rewardRecordMapper,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RankingService rankingService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -45,11 +50,17 @@ public class RewardService {
         this.playerItemMapper = playerItemMapper;
         this.rewardRecordMapper = rewardRecordMapper;
         this.objectMapper = objectMapper;
+        this.rankingService = rankingService;
     }
 
     @Transactional
     public RewardSummary grant(Long playerId, String rewardJson, String sourceType, String sourceId) {
-        RewardSpec reward = parseRewardSpec(rewardJson);
+        return grant(playerId, rewardJson, sourceType, sourceId, BigDecimal.ONE);
+    }
+
+    @Transactional
+    public RewardSummary grant(Long playerId, String rewardJson, String sourceType, String sourceId, BigDecimal rewardMultiplier) {
+        RewardSpec reward = applyMultiplier(parseRewardSpec(rewardJson), rewardMultiplier);
         playerService.requirePlayer(playerId);
         List<String> itemMessages = new ArrayList<>();
         List<String> messages = new ArrayList<>();
@@ -83,8 +94,29 @@ public class RewardService {
         record.setRewardJson(toRewardJson(reward));
         record.setCreatedAt(LocalDateTime.now());
         rewardRecordMapper.insert(record);
+        rankingService.evictAll();
 
         return new RewardSummary(reward.exp(), reward.spiritStone(), itemMessages, messages);
+    }
+
+    private RewardSpec applyMultiplier(RewardSpec reward, BigDecimal rewardMultiplier) {
+        BigDecimal multiplier = rewardMultiplier == null ? BigDecimal.ONE : rewardMultiplier;
+        if (multiplier.compareTo(BigDecimal.ZERO) <= 0 || multiplier.compareTo(BigDecimal.valueOf(3)) > 0) {
+            throw new BusinessException("奖励倍率超出范围");
+        }
+        long exp = scaleReward(reward.exp(), multiplier);
+        long spiritStone = scaleReward(reward.spiritStone(), multiplier);
+        return new RewardSpec(exp, spiritStone, reward.items());
+    }
+
+    private long scaleReward(long value, BigDecimal multiplier) {
+        if (value == 0) {
+            return 0;
+        }
+        return BigDecimal.valueOf(value)
+                .multiply(multiplier)
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
     }
 
     public void addItem(Long playerId, ItemTemplate template, int quantity) {
@@ -95,6 +127,7 @@ public class RewardService {
         if (updated < 1) {
             throw new BusinessException("奖励物品发放失败");
         }
+        rankingService.evict("power");
     }
 
     public JsonNode parseReward(String rewardJson) {
