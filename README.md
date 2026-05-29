@@ -7,6 +7,7 @@
 - `backend/` Spring Boot 3.2 模块化单体骨架
 - `frontend/` Vite + Vue 3 前端项目
 - `database/` 数据库 schema 与初始数据脚本
+- `database/migrations/` 已有数据库的增量迁移脚本
 - `artifacts/` 需求、架构和 UI 原型资料
 
 ## 本地启动

@@ -41,8 +41,8 @@ public class BattleController {
     }
 
     @GetMapping("/{roomId}")
-    public ApiResponse<BattleRoom> room(@PathVariable String roomId) {
-        return ApiResponse.ok(battleService.getRoom(roomId));
+    public ApiResponse<BattleRoom> room(@CurrentPlayerId Long playerId, @PathVariable String roomId) {
+        return ApiResponse.ok(battleService.getRoom(playerId, roomId));
     }
 
     @PostMapping("/{roomId}/action")

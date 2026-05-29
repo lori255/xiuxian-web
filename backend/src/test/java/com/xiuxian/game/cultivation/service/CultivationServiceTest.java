@@ -64,13 +64,16 @@ class CultivationServiceTest {
 
     @Test
     void settleUsesConditionalAtomicUpdate() {
-        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(2).withNano(0);
-        Player player = player(lastOnlineAt);
+        LocalDateTime startedAt = LocalDateTime.now().minusHours(2).withNano(0);
+        Player player = player(startedAt);
+        player.setCultivationStatus("CULTIVATING");
+        player.setCultivationStartedAt(startedAt);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player, player);
-        when(playerMapper.settleOfflineCultivation(
+        when(playerService.isInCultivation(player)).thenReturn(true);
+        when(playerMapper.settleCultivation(
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
-                eq(lastOnlineAt),
+                eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
 
@@ -78,10 +81,10 @@ class CultivationServiceTest {
 
         assertThat(response.settled()).isTrue();
         assertThat(response.gainedExp()).isPositive();
-        verify(playerMapper).settleOfflineCultivation(
+        verify(playerMapper).settleCultivation(
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
-                eq(lastOnlineAt),
+                eq(startedAt),
                 any(LocalDateTime.class)
         );
         verify(playerMapper, never()).updateById(any(Player.class));
@@ -89,13 +92,16 @@ class CultivationServiceTest {
 
     @Test
     void settleFailsWhenConditionalUpdateLosesRace() {
-        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(2).withNano(0);
-        Player player = player(lastOnlineAt);
+        LocalDateTime startedAt = LocalDateTime.now().minusHours(2).withNano(0);
+        Player player = player(startedAt);
+        player.setCultivationStatus("CULTIVATING");
+        player.setCultivationStartedAt(startedAt);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
-        when(playerMapper.settleOfflineCultivation(
+        when(playerService.isInCultivation(player)).thenReturn(true);
+        when(playerMapper.settleCultivation(
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
-                eq(lastOnlineAt),
+                eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(0);
 

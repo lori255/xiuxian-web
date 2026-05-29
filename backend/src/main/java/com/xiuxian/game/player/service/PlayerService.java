@@ -73,6 +73,8 @@ public class PlayerService {
         player.setSpiritStone(100L);
         player.setCurrentRegionId(2001L);
         player.setLastOnlineAt(LocalDateTime.now());
+        player.setCultivationStatus("IDLE");
+        player.setCultivationStartedAt(null);
         player.setDeleted(0);
         playerMapper.insert(player);
         equipInitialSkill(player.getId(), 1001L, true);
@@ -140,9 +142,26 @@ public class PlayerService {
                 player.getDefense(),
                 player.getSpiritStone(),
                 player.getCurrentRegionId(),
+                cultivationStatus(player),
+                player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString(),
                 skills,
                 statusEffects
         );
+    }
+
+    public void requireNotInCultivation(Long playerId) {
+        Player player = requirePlayer(playerId);
+        if (isInCultivation(player)) {
+            throw new BusinessException("正在闭关中，请先出关");
+        }
+    }
+
+    public boolean isInCultivation(Player player) {
+        return "CULTIVATING".equals(cultivationStatus(player)) && player.getCultivationStartedAt() != null;
+    }
+
+    private String cultivationStatus(Player player) {
+        return player.getCultivationStatus() == null ? "IDLE" : player.getCultivationStatus();
     }
 
     public long nextBreakthroughExp(Player player) {

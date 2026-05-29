@@ -53,30 +53,54 @@ public class CultivationService {
 
     public CultivationStatusResponse status(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
-        long offlineSeconds = offlineSeconds(player);
+        long offlineSeconds = cultivationSeconds(player);
         long gain = calculateGain(player, offlineSeconds);
         return toStatusResponse(player, offlineSeconds, gain, false);
     }
 
     @Transactional
+    public CultivationStatusResponse start(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        if (playerService.isInCultivation(player)) {
+            return toStatusResponse(player, cultivationSeconds(player), calculateGain(player, cultivationSeconds(player)), false);
+        }
+        LocalDateTime startedAt = LocalDateTime.now();
+        int updated = playerMapper.startCultivation(playerId, startedAt);
+        if (updated != 1) {
+            throw new BusinessException("闭关状态已变化，请重试");
+        }
+        player.setCultivationStatus("CULTIVATING");
+        player.setCultivationStartedAt(startedAt);
+        return toStatusResponse(player, 0, 0, false);
+    }
+
+    @Transactional
     public CultivationStatusResponse settle(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
-        long offlineSeconds = offlineSeconds(player);
+        if (!playerService.isInCultivation(player)) {
+            throw new BusinessException("尚未闭关，无需出关");
+        }
+        long offlineSeconds = cultivationSeconds(player);
         long gain = calculateGain(player, offlineSeconds);
-        LocalDateTime previousLastOnlineAt = player.getLastOnlineAt();
+        LocalDateTime startedAt = player.getCultivationStartedAt();
         LocalDateTime settledAt = LocalDateTime.now();
-        int updated = playerMapper.settleOfflineCultivation(playerId, gain, previousLastOnlineAt, settledAt);
+        int updated = playerMapper.settleCultivation(playerId, gain, startedAt, settledAt);
         if (updated != 1) {
             throw new BusinessException("修炼状态已变化，请重试");
         }
         player.setExp(player.getExp() + gain);
         player.setLastOnlineAt(settledAt);
+        player.setCultivationStatus("IDLE");
+        player.setCultivationStartedAt(null);
         return toStatusResponse(player, offlineSeconds, gain, true);
     }
 
     @Transactional
     public BreakthroughResponse breakthrough(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
+        if (playerService.isInCultivation(player)) {
+            throw new BusinessException("正在闭关中，请先出关");
+        }
         long requiredExp = playerService.nextBreakthroughExp(player);
         long requiredStone = 50L * Math.max(1, player.getRealmLevel()) * (playerService.realmIndex(player.getRealm()) + 1);
         String beforeRealm = player.getRealm();
@@ -217,8 +241,11 @@ public class CultivationService {
                 .orElse(1);
     }
 
-    private long offlineSeconds(Player player) {
-        long seconds = Duration.between(player.getLastOnlineAt(), LocalDateTime.now()).toSeconds();
+    private long cultivationSeconds(Player player) {
+        if (!playerService.isInCultivation(player)) {
+            return 0;
+        }
+        long seconds = Duration.between(player.getCultivationStartedAt(), LocalDateTime.now()).toSeconds();
         return Math.max(0, Math.min(seconds, maxOfflineHours * 3600));
     }
 
@@ -237,7 +264,9 @@ public class CultivationService {
                 toxicityPenaltyPercent(player),
                 eventType,
                 buildCultivationNarrative(player, offlineSeconds, gain, eventType, settled),
-                settled
+                settled,
+                playerService.isInCultivation(player),
+                player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString()
         );
     }
 
@@ -260,6 +289,11 @@ public class CultivationService {
 
     private List<String> buildCultivationNarrative(Player player, long offlineSeconds, long gain, String eventType, boolean settled) {
         List<String> narrative = new ArrayList<>();
+        if (!playerService.isInCultivation(player) && !settled) {
+            narrative.add("你尚未开始闭关。点击闭关后，修为会从入定时刻开始累积。");
+            narrative.add("闭关期间只能查看状态，探索、战斗、服丹、突破等行动会暂时锁定。");
+            return narrative;
+        }
         narrative.add("你在洞府中闭关 " + formatDuration(offlineSeconds) + "，外界尘声渐远，只余灵气沿经脉周天流转。");
         narrative.add("当前修炼速率为每时辰 " + ratePerHour(player) + " 点修为，本次可" + (settled ? "获得" : "预期获得") + "修为 " + gain + " 点。");
         narrative.add(switch (eventType) {
@@ -269,7 +303,7 @@ public class CultivationService {
             case "IDLE" -> "闭关时间尚短，灵气还未形成完整周天，收获有限。";
             default -> "这次闭关平稳无波，胜在气息绵长，修为一寸寸向前推进。";
         });
-        narrative.add(settled ? "你收功起身，将这次闭关所得尽数归入丹田。" : "若此时结算，闭关所得会立即归入当前修为。");
+        narrative.add(settled ? "你收功起身，将这次闭关所得尽数归入丹田。" : "出关后，闭关所得会立即归入当前修为。");
         return narrative;
     }
 

@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { api } from '../services/api'
+import { api, type PlayerProfile } from '../services/api'
 
 const router = useRouter()
+const emit = defineEmits<{
+  authenticated: [player: PlayerProfile]
+}>()
 const mode = ref<'login' | 'register'>('login')
 const username = ref('test_player')
 const password = ref('123456')
@@ -14,12 +17,18 @@ const error = ref('')
 const submit = async () => {
   error.value = ''
   try {
+    const result = mode.value === 'login'
+      ? await api.login(username.value, password.value)
+      : await api.register(username.value, password.value, nickname.value, spiritRoot.value)
+    emit('authenticated', result.player)
+    const redirect = typeof router.currentRoute.value.query.redirect === 'string'
+      ? router.currentRoute.value.query.redirect
+      : '/'
     if (mode.value === 'login') {
-      await api.login(username.value, password.value)
+      await router.push(redirect)
     } else {
-      await api.register(username.value, password.value, nickname.value, spiritRoot.value)
+      await router.push('/')
     }
-    await router.push('/')
   } catch (err) {
     error.value = err instanceof Error ? err.message : '操作失败'
   }

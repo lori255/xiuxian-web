@@ -17,6 +17,7 @@ const simulatingNpcId = ref<number | null>(null)
 const simulation = ref<TrainingSimulation | null>(null)
 let unsubscribe: (() => void) | null = null
 let timer: number | undefined
+let timeoutRefreshing = false
 
 const stances = [
   { key: 'BALANCED', label: '平', title: '平衡', desc: '无额外修正' },
@@ -33,6 +34,7 @@ const recommendationClass = (level: string) => ({
 })
 
 const usableSkills = computed<Skill[]>(() => player.value?.skills ?? [])
+const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const secondsLeft = computed(() => {
   if (!room.value) {
     return 0
@@ -48,6 +50,9 @@ const skillDisabledReason = (skill: Skill) => {
   }
   if (actingSkillId.value === skill.id) {
     return '施法中'
+  }
+  if (inCultivation.value) {
+    return '闭关中不能出招'
   }
   if (room.value.status !== 'ACTIVE') {
     return '战斗已结束'
@@ -142,9 +147,24 @@ const useSkill = async (skillId: number) => {
   }
 }
 
+const refreshExpiredRoom = async () => {
+  if (!room.value || room.value.status !== 'ACTIVE' || secondsLeft.value > 0 || timeoutRefreshing) {
+    return
+  }
+  timeoutRefreshing = true
+  try {
+    room.value = await api.battleRoom(room.value.roomId)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '战斗状态刷新失败'
+  } finally {
+    timeoutRefreshing = false
+  }
+}
+
 onMounted(() => {
   timer = window.setInterval(() => {
     now.value = Date.now()
+    refreshExpiredRoom()
   }, 1000)
   load()
 })
@@ -232,7 +252,7 @@ onBeforeUnmount(() => {
             type="button"
             :class="{ active: selectedStance === stance.key }"
             :title="stance.desc"
-            :disabled="room.status !== 'ACTIVE'"
+            :disabled="room.status !== 'ACTIVE' || inCultivation"
             @click="selectedStance = stance.key"
           >
             <strong>{{ stance.label }}</strong>
@@ -279,10 +299,10 @@ onBeforeUnmount(() => {
             <em class="npc-recommendation" :class="recommendationClass(npc.recommendationLevel)">{{ npc.recommendation }}</em>
           </div>
           <div class="inline-actions npc-actions">
-            <button type="button" :disabled="simulatingNpcId === npc.id" @click="simulateNpc(npc.id)">
+            <button type="button" :disabled="simulatingNpcId === npc.id || inCultivation" :title="inCultivation ? '闭关中不能推演' : ''" @click="simulateNpc(npc.id)">
               {{ simulatingNpcId === npc.id ? '推演中' : '推演' }}
             </button>
-            <button type="button" :disabled="startingNpcId === npc.id" @click="startBattle(npc.id)">
+            <button type="button" :disabled="startingNpcId === npc.id || inCultivation" :title="inCultivation ? '闭关中不能开战' : ''" @click="startBattle(npc.id)">
               {{ startingNpcId === npc.id ? '开战中' : '开战' }}
             </button>
           </div>

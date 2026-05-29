@@ -35,6 +35,8 @@ export interface PlayerProfile {
   defense: number
   spiritStone: number
   currentRegionId: number
+  cultivationStatus: string
+  cultivationStartedAt: string | null
   skills: Skill[]
   statusEffects: StatusEffect[]
 }
@@ -63,6 +65,8 @@ export interface CultivationStatus {
   eventType: string
   narrative: string[]
   settled: boolean
+  inCultivation: boolean
+  cultivationStartedAt: string | null
 }
 
 export interface MapRegion {
@@ -286,6 +290,7 @@ export const api = {
   },
   me: () => request<PlayerProfile>('/api/player/me'),
   cultivationStatus: () => request<CultivationStatus>('/api/cultivation/status'),
+  startCultivation: () => request<CultivationStatus>('/api/cultivation/start', { method: 'POST' }),
   settleCultivation: () => request<CultivationStatus>('/api/cultivation/settle', { method: 'POST' }),
   breakthrough: () => request<{ success: boolean; event: string; narrative: string[]; player: PlayerProfile }>('/api/cultivation/breakthrough', { method: 'POST' }),
   todayGoals: () => request<TodayGoals>('/api/goals/today'),
@@ -317,6 +322,7 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ npcTemplateId })
   }),
+  battleRoom: (roomId: string) => request<BattleRoom>(`/api/battle/${roomId}`),
   useSkill: (roomId: string, skillId: number, stance = 'BALANCED') => request<BattleRoom>(`/api/battle/${roomId}/action`, {
     method: 'POST',
     body: JSON.stringify({ skillId, stance })

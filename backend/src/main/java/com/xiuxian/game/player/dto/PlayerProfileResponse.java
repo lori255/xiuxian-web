@@ -19,6 +19,8 @@ public record PlayerProfileResponse(
         Integer defense,
         Long spiritStone,
         Long currentRegionId,
+        String cultivationStatus,
+        String cultivationStartedAt,
         List<SkillResponse> skills,
         List<StatusEffectResponse> statusEffects
 ) {

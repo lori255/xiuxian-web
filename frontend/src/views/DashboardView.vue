@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { api, authStore, type CultivationStatus, type MapRegion, type PlayerProfile, type TimelineRecord, type TodayGoals } from '../services/api'
 
 const router = useRouter()
+const emit = defineEmits<{
+  'profile-updated': [player: PlayerProfile]
+}>()
 const player = ref<PlayerProfile | null>(null)
 const cultivation = ref<CultivationStatus | null>(null)
 const regions = ref<MapRegion[]>([])
@@ -40,6 +43,7 @@ const stats = computed(() => {
 })
 
 const recentRecords = computed(() => records.value.slice(0, 5))
+const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
 
 const recordTypeLabel = (type: string) => {
   const labels: Record<string, string> = {
@@ -105,13 +109,16 @@ const load = async () => {
     records.value = timeline
     messages.value = [
       todayGoals.worldSummary,
-      `离线可结算修为 ${cultivationStatus.gainedExp} 点。`,
+      cultivationStatus.inCultivation
+        ? `正在闭关，当前预计可得修为 ${cultivationStatus.gainedExp} 点。`
+        : '当前未闭关，点击闭关后开始累积收益。',
       cultivationStatus.toxicityPenaltyPercent > 0
         ? `丹毒压制 ${cultivationStatus.toxicityPenaltyPercent}%，修炼速率 ${cultivationStatus.baseRatePerHour} -> ${cultivationStatus.ratePerHour} / 时辰。`
         : `当前区域修炼速率 ${cultivationStatus.ratePerHour} / 时辰。`,
       `世界地图已加载 ${regionList.length} 个区域。`
     ]
-    showOfflinePreview.value = cultivationStatus.gainedExp > 0
+    emit('profile-updated', profile)
+    showOfflinePreview.value = false
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
   }
@@ -121,6 +128,7 @@ const claimGoal = async (taskCode: string) => {
   try {
     const result = await api.claimGoal(taskCode)
     player.value = result.player
+    emit('profile-updated', result.player)
     goals.value = await api.todayGoals()
     messages.value.unshift(...result.reward.messages)
   } catch (err) {
@@ -128,18 +136,36 @@ const claimGoal = async (taskCode: string) => {
   }
 }
 
-const settle = async () => {
-  const result = await api.settleCultivation()
-  cultivation.value = result
-  player.value = result.player
-  showOfflinePreview.value = false
-  messages.value.unshift(`修炼结算完成，获得 ${result.gainedExp} 点修为。`)
+const startCultivation = async () => {
+  try {
+    const result = await api.startCultivation()
+    cultivation.value = result
+    player.value = result.player
+    emit('profile-updated', result.player)
+    messages.value.unshift('已入定闭关。闭关期间只能查看状态，出关后结算收益。')
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '闭关失败')
+  }
+}
+
+const exitCultivation = async () => {
+  try {
+    const result = await api.settleCultivation()
+    cultivation.value = result
+    player.value = result.player
+    emit('profile-updated', result.player)
+    showOfflinePreview.value = false
+    messages.value.unshift(`出关完成，获得 ${result.gainedExp} 点修为。`)
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '出关失败')
+  }
 }
 
 const breakthrough = async () => {
   try {
     const result = await api.breakthrough()
     player.value = result.player
+    emit('profile-updated', result.player)
     cultivation.value = await api.cultivationStatus()
     breakthroughResult.value = {
       success: result.success,
@@ -166,7 +192,7 @@ onMounted(load)
       <article class="profile-panel">
         <div class="panel-title">
           <h2>个人信息</h2>
-          <span class="status-tag">在线</span>
+          <span class="status-tag">{{ inCultivation ? '闭关中' : '在线' }}</span>
         </div>
         <div class="profile-body">
           <div class="avatar">{{ player.nickname.slice(0, 1) }}</div>
@@ -206,8 +232,9 @@ onMounted(load)
           <strong>{{ goals?.recommendation.title || '完成一次区域探索' }}</strong>
           <p>{{ goals?.recommendation.description || '当前角色适合从低风险区域开始，积累修为和基础材料后再挑战精英 NPC。' }}</p>
           <div class="inline-actions">
-            <button type="button" @click="settle">结算收益</button>
-            <button type="button" @click="router.push(goals?.recommendation.route || '/explore')">前往处理</button>
+            <button v-if="!inCultivation" type="button" @click="startCultivation">闭关</button>
+            <button v-else type="button" @click="exitCultivation">出关</button>
+            <button type="button" :disabled="inCultivation" :title="inCultivation ? '闭关中不能行动' : ''" @click="router.push(goals?.recommendation.route || '/explore')">前往处理</button>
           </div>
         </div>
       </article>
@@ -226,7 +253,7 @@ onMounted(load)
             <div class="mini-progress">
               <span :style="{ width: `${Math.min(100, Math.round(task.progress / task.targetCount * 100))}%` }" />
             </div>
-            <button v-if="task.completed && !task.claimed" type="button" class="small-button" @click="claimGoal(task.code)">领取</button>
+            <button v-if="task.completed && !task.claimed" type="button" class="small-button" :disabled="inCultivation" :title="inCultivation ? '闭关中不能领取' : ''" @click="claimGoal(task.code)">领取</button>
             <span v-else-if="task.claimed" class="status-tag">已领</span>
           </div>
         </div>
@@ -245,8 +272,9 @@ onMounted(load)
           </div>
         </div>
         <div class="inline-actions">
-          <button type="button" @click="settle">结算</button>
-          <button type="button" @click="breakthrough">突破</button>
+          <button v-if="!inCultivation" type="button" @click="startCultivation">闭关</button>
+          <button v-else type="button" @click="exitCultivation">出关</button>
+          <button type="button" :disabled="inCultivation" :title="inCultivation ? '闭关中不能突破' : ''" @click="breakthrough">突破</button>
           <button type="button" @click="router.push('/records')">全部记录</button>
         </div>
         <ol class="message-list">
@@ -274,7 +302,7 @@ onMounted(load)
         </ol>
         <div class="inline-actions modal-actions">
           <button type="button" @click="showOfflinePreview = false">稍后</button>
-          <button type="button" @click="settle">结算收益</button>
+          <button type="button" @click="exitCultivation">出关结算</button>
         </div>
       </article>
     </div>

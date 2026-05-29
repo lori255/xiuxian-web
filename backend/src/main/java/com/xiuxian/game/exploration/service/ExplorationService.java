@@ -83,6 +83,7 @@ public class ExplorationService {
     @Transactional
     public ExploreEventResponse start(Long playerId, Long regionId) {
         Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
         PlayerExplorationState state = ensureTodayState(playerId);
         validateStartAvailability(playerId, state);
         Long targetRegionId = regionId == null ? 2002L : regionId;
@@ -115,6 +116,7 @@ public class ExplorationService {
     @Transactional
     public ExploreResolveResponse resolve(Long playerId, Long sessionId, String choiceCode) {
         Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
         PlayerExplorationSession session = sessionMapper.selectById(sessionId);
         if (session == null || !session.getPlayerId().equals(playerId)) {
             throw new BusinessException("探索会话不存在");

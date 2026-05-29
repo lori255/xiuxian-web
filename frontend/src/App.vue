@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { RouterView } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
+import { api, authStore, type PlayerProfile } from './services/api'
 
 type ThemeName = 'work' | 'game'
 
 const theme = ref<ThemeName>('work')
+const route = useRoute()
+const player = ref<PlayerProfile | null>(null)
+const isLoginRoute = computed(() => route.name === 'login')
 
 const applyTheme = (nextTheme: ThemeName) => {
   theme.value = nextTheme
@@ -14,6 +18,11 @@ const applyTheme = (nextTheme: ThemeName) => {
 
 const toggleTheme = () => {
   applyTheme(theme.value === 'work' ? 'game' : 'work')
+}
+
+const logout = () => {
+  authStore.clear()
+  player.value = null
 }
 
 const handleShortcut = (event: KeyboardEvent) => {
@@ -26,6 +35,14 @@ const handleShortcut = (event: KeyboardEvent) => {
 onMounted(() => {
   applyTheme('work')
   window.addEventListener('keydown', handleShortcut)
+  if (authStore.token) {
+    api.me().then((profile) => {
+      player.value = profile
+    }).catch(() => {
+      authStore.clear()
+      player.value = null
+    })
+  }
 })
 
 onBeforeUnmount(() => {
@@ -34,7 +51,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MainLayout :theme="theme" @toggle-theme="toggleTheme">
-    <RouterView />
+  <RouterView v-if="isLoginRoute" @authenticated="player = $event" />
+  <MainLayout v-else :theme="theme" :player="player" @toggle-theme="toggleTheme" @logout="logout">
+    <RouterView @profile-updated="player = $event" />
   </MainLayout>
 </template>

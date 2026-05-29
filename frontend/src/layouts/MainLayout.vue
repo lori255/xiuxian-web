@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Backpack, Bell, History, IdCard, LayoutDashboard, LogIn, Map, MoonStar, RefreshCcw, ShieldCheck, Sparkles, Swords } from '@lucide/vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { Backpack, Bell, History, IdCard, LayoutDashboard, LogOut, Map, MoonStar, RefreshCcw, ShieldCheck, Sparkles, Swords } from '@lucide/vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import type { PlayerProfile } from '../services/api'
 
 const props = defineProps<{
   theme: 'work' | 'game'
+  player: PlayerProfile | null
 }>()
 
 const emit = defineEmits<{
   'toggle-theme': []
+  logout: []
 }>()
 
 const route = useRoute()
+const router = useRouter()
 const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : '数据看板'))
+
+const logout = async () => {
+  emit('logout')
+  await router.push('/login')
+}
 </script>
 
 <template>
@@ -27,10 +36,6 @@ const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.
         <RouterLink class="nav-item" to="/">
           <LayoutDashboard :size="18" />
           <span>洞府</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/login">
-          <LogIn :size="18" />
-          <span>账号登录</span>
         </RouterLink>
         <RouterLink class="nav-item" to="/character">
           <IdCard :size="18" />
@@ -56,7 +61,13 @@ const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.
 
       <div class="sidebar-footer">
         <ShieldCheck :size="16" />
-        <span>单服运行</span>
+        <div class="login-state">
+          <strong>{{ props.player?.nickname || '未登录' }}</strong>
+          <span>{{ props.player ? `${props.player.realm} ${props.player.realmLevel} 层` : '请先登录' }}</span>
+        </div>
+        <button v-if="props.player" class="icon-button" type="button" title="退出登录" @click="logout">
+          <LogOut :size="16" />
+        </button>
       </div>
     </aside>
 

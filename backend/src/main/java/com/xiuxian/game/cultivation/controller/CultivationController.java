@@ -25,6 +25,11 @@ public class CultivationController {
         return ApiResponse.ok(cultivationService.status(playerId));
     }
 
+    @PostMapping("/start")
+    public ApiResponse<CultivationStatusResponse> start(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(cultivationService.start(playerId));
+    }
+
     @PostMapping("/settle")
     public ApiResponse<CultivationStatusResponse> settle(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(cultivationService.settle(playerId));

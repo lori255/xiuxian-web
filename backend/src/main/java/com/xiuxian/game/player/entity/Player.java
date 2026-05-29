@@ -26,6 +26,8 @@ public class Player {
     private Long spiritStone;
     private Long currentRegionId;
     private LocalDateTime lastOnlineAt;
+    private String cultivationStatus;
+    private LocalDateTime cultivationStartedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Integer deleted;

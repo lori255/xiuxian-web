@@ -26,6 +26,7 @@ const filteredItems = computed(() => {
   }
   return items.value.filter((item) => item.itemType === activeType.value)
 })
+const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 
 const realmLabel = (realm: string) => {
   const labels: Record<string, string> = {
@@ -109,7 +110,7 @@ const load = async () => {
 
 const useItem = async (item: InventoryItem) => {
   try {
-    const result = await api.useItem(item.itemId, 1)
+    const result = await api.useItem(item.templateId, 1)
     player.value = result.player
     items.value = result.items
     messages.value.unshift(...result.messages)
@@ -175,7 +176,7 @@ onMounted(load)
               <dd>{{ item.sourceText }}</dd>
             </div>
           </dl>
-          <button type="button" :disabled="item.itemType !== 'PILL'" @click="useItem(item)">
+          <button type="button" :disabled="item.itemType !== 'PILL' || inCultivation" :title="inCultivation ? '闭关中不能使用物品' : ''" @click="useItem(item)">
             使用
           </button>
         </article>

@@ -83,8 +83,13 @@ public class InventoryService {
     @Transactional
     public UseItemResponse useItem(Long playerId, Long itemId, int quantity) {
         int useQuantity = Math.max(1, quantity);
-        PlayerItem playerItem = playerItemMapper.selectById(itemId);
-        if (playerItem == null || !playerItem.getPlayerId().equals(playerId) || playerItem.getQuantity() < useQuantity) {
+        playerService.requireNotInCultivation(playerId);
+        PlayerItem playerItem = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .eq(PlayerItem::getItemTemplateId, itemId)
+                .gt(PlayerItem::getQuantity, 0)
+                .last("LIMIT 1"));
+        if (playerItem == null || playerItem.getQuantity() < useQuantity) {
             throw new BusinessException("物品数量不足");
         }
         ItemTemplate template = itemTemplateMapper.selectById(playerItem.getItemTemplateId());
@@ -96,7 +101,7 @@ public class InventoryService {
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
             throw new BusinessException("境界不足，暂不能服用该丹药");
         }
-        int decremented = playerItemMapper.decrementQuantity(itemId, playerId, useQuantity);
+        int decremented = playerItemMapper.decrementQuantity(playerItem.getId(), playerId, useQuantity);
         if (decremented != 1) {
             throw new BusinessException("物品数量不足");
         }

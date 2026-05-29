@@ -145,6 +145,24 @@ h3 {
   font-size: 13px;
 }
 
+.login-state {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  flex: 1;
+}
+
+.login-state strong,
+.login-state span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-state strong {
+  color: var(--color-text);
+}
+
 .main-column {
   min-width: 0;
 }

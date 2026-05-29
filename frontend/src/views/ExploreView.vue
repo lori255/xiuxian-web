@@ -16,6 +16,7 @@ const revealing = ref(false)
 const error = ref('')
 
 const selectedRegion = computed(() => regions.value.find((region) => region.id === selectedRegionId.value))
+const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const cooldownText = computed(() => {
   if (!status.value || status.value.cooldownSeconds <= 0) {
     return ''
@@ -25,6 +26,9 @@ const cooldownText = computed(() => {
 const startDisabledReason = computed(() => {
   if (loading.value) {
     return '探索中'
+  }
+  if (inCultivation.value) {
+    return '闭关中不能探索'
   }
   if (event.value || status.value?.hasActiveSession) {
     return '请先结算当前探索'
@@ -174,7 +178,7 @@ onMounted(load)
           <strong>{{ event.description }}</strong>
           <p v-if="revealing">灵识正在回拢，结果即将揭晓。</p>
           <div class="choice-grid">
-            <button v-for="choice in event.choices" :key="choice.code" type="button" :disabled="loading" @click="choose(choice.code)">
+            <button v-for="choice in event.choices" :key="choice.code" type="button" :disabled="loading || inCultivation" :title="inCultivation ? '闭关中不能结算探索' : ''" @click="choose(choice.code)">
               <strong>{{ choice.label }}</strong>
               <span>{{ riskLabel(choice.risk) }} · 风险 {{ choice.risk }}%<template v-if="choice.costSpiritStone"> · 消耗 {{ choice.costSpiritStone }} 灵石</template></span>
               <small class="choice-preview">

@@ -70,13 +70,14 @@ class InventoryServiceTest {
 
     @Test
     void useItemDoesNotApplyEffectsWhenConditionalDecrementFails() {
-        when(playerItemMapper.selectById(PLAYER_ITEM_ID)).thenReturn(playerItem(1));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
         when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(0);
 
-        assertThatThrownBy(() -> inventoryService.useItem(PLAYER_ID, PLAYER_ITEM_ID, 1))
+        assertThatThrownBy(() -> inventoryService.useItem(PLAYER_ID, 6001L, 1))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("物品数量不足");
 
@@ -88,9 +89,10 @@ class InventoryServiceTest {
 
     @Test
     void useItemAppliesPlayerStatsWithAtomicUpdate() {
-        when(playerItemMapper.selectById(PLAYER_ITEM_ID)).thenReturn(playerItem(1, 6002L));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6002L));
         when(itemTemplateMapper.selectById(6002L)).thenReturn(qiPill());
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
         when(itemEffectParser.parse(anyString())).thenReturn(List.of(
@@ -112,7 +114,7 @@ class InventoryServiceTest {
         )).thenReturn(1);
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
-        inventoryService.useItem(PLAYER_ID, PLAYER_ITEM_ID, 1);
+        inventoryService.useItem(PLAYER_ID, 6002L, 1);
 
         verify(playerMapper).applyItemEffectStats(PLAYER_ID, 0, 35, 40L);
         verify(playerMapper, never()).updateById(any(Player.class));
@@ -120,9 +122,10 @@ class InventoryServiceTest {
 
     @Test
     void useItemAddsPillToxinWithAtomicUpsert() {
-        when(playerItemMapper.selectById(PLAYER_ITEM_ID)).thenReturn(playerItem(1));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
         when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
         when(itemEffectParser.parse(anyString())).thenReturn(List.of());
@@ -140,7 +143,7 @@ class InventoryServiceTest {
         )).thenReturn(1);
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
-        inventoryService.useItem(PLAYER_ID, PLAYER_ITEM_ID, 1);
+        inventoryService.useItem(PLAYER_ID, 6001L, 1);
 
         verify(statusEffectMapper).upsertStatusEffect(
                 anyLong(),

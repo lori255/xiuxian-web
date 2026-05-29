@@ -12,6 +12,8 @@ public record CultivationStatusResponse(
         int toxicityPenaltyPercent,
         String eventType,
         List<String> narrative,
-        boolean settled
+        boolean settled,
+        boolean inCultivation,
+        String cultivationStartedAt
 ) {
 }

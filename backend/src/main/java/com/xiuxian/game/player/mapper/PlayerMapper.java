@@ -58,6 +58,39 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
+            SET cultivation_status = 'CULTIVATING',
+                cultivation_started_at = #{startedAt},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+            """)
+    int startCultivation(
+            @Param("playerId") Long playerId,
+            @Param("startedAt") LocalDateTime startedAt
+    );
+
+    @Update("""
+            UPDATE player
+            SET exp = exp + #{exp},
+                last_online_at = #{settledAt},
+                cultivation_status = 'IDLE',
+                cultivation_started_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND cultivation_status = 'CULTIVATING'
+              AND cultivation_started_at = #{startedAt}
+            """)
+    int settleCultivation(
+            @Param("playerId") Long playerId,
+            @Param("exp") long exp,
+            @Param("startedAt") LocalDateTime startedAt,
+            @Param("settledAt") LocalDateTime settledAt
+    );
+
+    @Update("""
+            UPDATE player
             SET spirit_stone = spirit_stone - #{amount},
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}
@@ -116,6 +149,7 @@ public interface PlayerMapper extends BaseMapper<Player> {
               AND realm = #{previousRealm}
               AND realm_level = #{previousRealmLevel}
               AND last_online_at = #{previousLastOnlineAt}
+              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
             """)
     int applyBreakthroughResult(
             @Param("playerId") Long playerId,

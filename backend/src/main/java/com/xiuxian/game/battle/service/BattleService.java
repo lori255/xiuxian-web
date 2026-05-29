@@ -107,6 +107,7 @@ public class BattleService {
 
     public BattleRoom startNpcBattle(Long playerId, StartNpcBattleRequest request) {
         Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
         NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
         String roomId = UUID.randomUUID().toString();
         BattleRoom room = new BattleRoom(
@@ -165,6 +166,22 @@ public class BattleService {
     }
 
     public BattleRoom getRoom(String roomId) {
+        return readRoom(roomId);
+    }
+
+    @Transactional
+    public BattleRoom getRoom(Long playerId, String roomId) {
+        BattleRoom room = readRoom(roomId);
+        if (!room.playerId().equals(playerId)) {
+            throw new BusinessException("无权查看该战斗");
+        }
+        if (!"ACTIVE".equals(room.status()) || !isTurnExpired(room)) {
+            return room;
+        }
+        return resolveExpiredTurn(room);
+    }
+
+    private BattleRoom readRoom(String roomId) {
         Object raw = redisTemplate.opsForValue().get(roomKey(roomId));
         if (raw == null) {
             throw new BusinessException("战斗房间不存在或已过期");
@@ -178,6 +195,7 @@ public class BattleService {
 
     public TrainingSimulationResponse simulateTraining(Long playerId, StartNpcBattleRequest request) {
         Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
         NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
         int playerPower = combatPower(player.getMaxHp(), player.getMaxMp(), player.getAttack(), player.getDefense(), player.getRealm(), player.getRealmLevel());
         int npcPower = combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
@@ -213,13 +231,14 @@ public class BattleService {
 
     @Transactional
     public BattleRoom useSkill(Long playerId, String roomId, BattleActionRequest request) {
+        playerService.requireNotInCultivation(playerId);
         String lockKey = battleLockKey(roomId);
         Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(5));
         if (!Boolean.TRUE.equals(locked)) {
             throw new BusinessException("战斗处理中，请稍后");
         }
         try {
-            BattleRoom room = getRoom(roomId);
+            BattleRoom room = readRoom(roomId);
             if (!room.playerId().equals(playerId)) {
                 throw new BusinessException("无权操作该战斗");
             }
@@ -228,9 +247,7 @@ public class BattleService {
             }
             NpcTemplate npcTemplate = npcService.requireTemplate(room.npcTemplateId());
             if (isTurnExpired(room)) {
-                BattleRoom nextRoom = resolveRound(playerId, room, npcTemplate, null, "BALANCED", true);
-                saveResolvedRoom(room, nextRoom);
-                BattleRoom responseRoom = applyFinishedBattleEffects(playerId, nextRoom, npcTemplate);
+                BattleRoom responseRoom = resolveExpiredTurnLocked(room, npcTemplate);
                 publish(responseRoom);
                 return responseRoom;
             }
@@ -245,6 +262,32 @@ public class BattleService {
         } finally {
             redisTemplate.delete(lockKey);
         }
+    }
+
+    private BattleRoom resolveExpiredTurn(BattleRoom currentRoom) {
+        String lockKey = battleLockKey(currentRoom.roomId());
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(5));
+        if (!Boolean.TRUE.equals(locked)) {
+            return readRoom(currentRoom.roomId());
+        }
+        try {
+            BattleRoom room = readRoom(currentRoom.roomId());
+            if (!"ACTIVE".equals(room.status()) || !isTurnExpired(room)) {
+                return room;
+            }
+            NpcTemplate npcTemplate = npcService.requireTemplate(room.npcTemplateId());
+            BattleRoom responseRoom = resolveExpiredTurnLocked(room, npcTemplate);
+            publish(responseRoom);
+            return responseRoom;
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
+    }
+
+    private BattleRoom resolveExpiredTurnLocked(BattleRoom room, NpcTemplate npcTemplate) {
+        BattleRoom nextRoom = resolveRound(room.playerId(), room, npcTemplate, null, "BALANCED", true);
+        saveResolvedRoom(room, nextRoom);
+        return applyFinishedBattleEffects(room.playerId(), nextRoom, npcTemplate);
     }
 
     private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, Skill playerSkill, String stance, boolean playerTimeout) {
@@ -652,7 +695,7 @@ public class BattleService {
         }
         BattleRoom room;
         try {
-            room = getRoom(String.valueOf(activeRoomId));
+            room = readRoom(String.valueOf(activeRoomId));
         } catch (BusinessException exception) {
             redisTemplate.delete(activeBattleKey(playerId));
             return;

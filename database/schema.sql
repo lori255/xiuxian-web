@@ -16,11 +16,14 @@ CREATE TABLE IF NOT EXISTS player (
     spirit_stone BIGINT NOT NULL DEFAULT 100,
     current_region_id BIGINT NULL,
     last_online_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cultivation_status VARCHAR(24) NOT NULL DEFAULT 'IDLE',
+    cultivation_started_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted TINYINT NOT NULL DEFAULT 0,
     INDEX idx_player_realm (realm, realm_level),
-    INDEX idx_player_region (current_region_id)
+    INDEX idx_player_region (current_region_id),
+    INDEX idx_player_cultivation_status (cultivation_status, cultivation_started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS skill (
