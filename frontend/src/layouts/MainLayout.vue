@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Award, Backpack, Bell, BookOpenText, Clock3, History, Home, IdCard, LayoutDashboard, LogOut, Map, MoonStar, Newspaper, RefreshCcw, ShieldCheck, Sparkles, Store, Swords, Trophy, UsersRound, Menu } from '@lucide/vue'
+import { Award, Backpack, Bell, BookOpenText, CheckCircle2, Clock3, History, Home, IdCard, LayoutDashboard, LogOut, Map, MoonStar, Newspaper, RefreshCcw, ShieldCheck, Sparkles, Store, Swords, Trophy, UsersRound, Menu, X } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import type { PlayerProfile } from '../services/api'
-import { formatRealmWithLevel } from '../utils/format'
+import type { PlayerLongTask, PlayerProfile } from '../services/api'
+import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatTaskType } from '../utils/format'
 
 const props = defineProps<{
   theme: 'work' | 'game'
   player: PlayerProfile | null
-  readyLongTaskCount: number
+  readyLongTasks: PlayerLongTask[]
 }>()
 
 const emit = defineEmits<{
@@ -19,21 +19,51 @@ const emit = defineEmits<{
 const route = useRoute()
 const router = useRouter()
 const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : '数据看板'))
+const readyLongTaskCount = computed(() => props.readyLongTasks.length)
 
 const isCollapsed = ref(false)
+const notificationsOpen = ref(false)
 
 const toggleSidebar = () => {
   isCollapsed.value = !isCollapsed.value
 }
 
 const logout = async () => {
+  notificationsOpen.value = false
   emit('logout')
   await router.push('/login')
 }
 
-const openNotifications = async () => {
-  if (props.readyLongTaskCount > 0) {
-    await router.push('/long-tasks')
+const toggleNotifications = () => {
+  notificationsOpen.value = !notificationsOpen.value
+}
+
+const closeNotifications = () => {
+  notificationsOpen.value = false
+}
+
+const openLongTasks = async () => {
+  closeNotifications()
+  await router.push('/long-tasks')
+}
+
+const formatTime = (value: string | null) => {
+  if (!value) return '时间未知'
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+const rewardText = (task: PlayerLongTask) => {
+  return formatRewardJson(task.rewardJson, '等待领取')
+}
+
+const taskMeta = (task: PlayerLongTask) => {
+  const parts = [formatTaskType(task.taskType), formatSlotType(task.slotType)].filter(Boolean)
+  return parts.join(' / ')
+}
+
+const handleOverlayClick = (event: MouseEvent) => {
+  if (event.target === event.currentTarget) {
+    closeNotifications()
   }
 }
 
@@ -138,9 +168,9 @@ const refreshPage = () => {
           <button class="icon-button" type="button" title="刷新" @click="refreshPage">
             <RefreshCcw :size="18" />
           </button>
-          <button class="icon-button" type="button" :title="props.readyLongTaskCount > 0 ? `${props.readyLongTaskCount} 个派遣可领取` : '暂无通知'" @click="openNotifications">
+          <button class="icon-button" type="button" :title="readyLongTaskCount > 0 ? `${readyLongTaskCount} 个派遣可领取` : '暂无通知'" :aria-expanded="notificationsOpen" aria-controls="notification-drawer" @click="toggleNotifications">
             <Bell :size="18" />
-            <span v-if="props.readyLongTaskCount > 0" class="notification-badge">{{ props.readyLongTaskCount }}</span>
+            <span v-if="readyLongTaskCount > 0" class="notification-badge">{{ readyLongTaskCount }}</span>
           </button>
           <button class="theme-toggle" type="button" title="切换主题" @click="emit('toggle-theme')">
             <MoonStar :size="17" />
@@ -155,6 +185,43 @@ const refreshPage = () => {
       <main class="content">
         <slot />
       </main>
+    </div>
+
+    <div v-if="notificationsOpen" class="notification-layer" @click="handleOverlayClick">
+      <section id="notification-drawer" class="notification-drawer" aria-label="通知明细">
+        <header class="notification-drawer__header">
+          <div>
+            <span class="text-label">通知</span>
+            <h2>{{ readyLongTaskCount > 0 ? `${readyLongTaskCount} 个事项待处理` : '暂无待处理事项' }}</h2>
+          </div>
+          <button class="icon-button" type="button" title="关闭通知" @click="closeNotifications">
+            <X :size="18" />
+          </button>
+        </header>
+
+        <div class="notification-drawer__body">
+          <div v-if="readyLongTaskCount === 0" class="notification-empty">
+            <Bell :size="22" />
+            <strong>暂无通知</strong>
+            <span>有派遣完成时会在这里显示。</span>
+          </div>
+
+          <button v-for="task in props.readyLongTasks" :key="task.id" class="notification-item" type="button" @click="openLongTasks">
+            <span class="notification-item__icon">
+              <CheckCircle2 :size="17" />
+            </span>
+            <span class="notification-item__content">
+              <strong>{{ task.name }}</strong>
+              <span>{{ taskMeta(task) }} · {{ rewardText(task) }}</span>
+              <small>完成于 {{ formatTime(task.finishAt) }}</small>
+            </span>
+          </button>
+        </div>
+
+        <footer class="notification-drawer__footer">
+          <button class="btn btn-primary" type="button" :disabled="readyLongTaskCount === 0" @click="openLongTasks">前往领取</button>
+        </footer>
+      </section>
     </div>
   </div>
 </template>

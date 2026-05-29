@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
-import { api, authStore, type PlayerProfile } from './services/api'
+import { api, authStore, type PlayerLongTask, type PlayerProfile } from './services/api'
 import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
 import { usePlayerStore } from './stores/player'
 import { setRuntimeCodeLabels } from './utils/format'
@@ -15,7 +15,8 @@ const router = useRouter()
 const playerStore = usePlayerStore()
 const player = playerStore.player
 const globalMessage = ref('')
-const readyLongTaskCount = ref(0)
+const readyLongTasks = ref<PlayerLongTask[]>([])
+const readyLongTaskCount = computed(() => readyLongTasks.value.length)
 const isLoginRoute = computed(() => route.name === 'login')
 const routedViewUpdatesProfile = computed(() => route.meta.updatesProfile === true)
 let messageTimer: number | undefined
@@ -38,7 +39,7 @@ const toggleTheme = () => {
 const logout = () => {
   authStore.clear()
   playerStore.clearPlayer()
-  readyLongTaskCount.value = 0
+  readyLongTasks.value = []
   setRuntimeCodeLabels({})
   disconnectRealtime()
 }
@@ -75,18 +76,18 @@ const showGlobalMessage = (message: string) => {
 
 const refreshLongTaskReminder = async (notify = false) => {
   if (!authStore.token || isLoginRoute.value) {
-    readyLongTaskCount.value = 0
+    readyLongTasks.value = []
     return
   }
   try {
     const result = await api.longTasks()
-    const count = result.tasks.filter((task) => task.status === 'READY').length
-    if (notify && readyLongTaskCount.value === 0 && count > 0) {
-      showGlobalMessage(`有 ${count} 个派遣任务可领取`)
+    const tasks = result.tasks.filter((task) => task.status === 'READY')
+    if (notify && readyLongTasks.value.length === 0 && tasks.length > 0) {
+      showGlobalMessage(`有 ${tasks.length} 个派遣任务可领取`)
     }
-    readyLongTaskCount.value = count
+    readyLongTasks.value = tasks
   } catch {
-    readyLongTaskCount.value = 0
+    readyLongTasks.value = []
   }
 }
 
@@ -106,7 +107,7 @@ const handleAuthExpired = async (event: Event) => {
   const message = (event as CustomEvent<{ message?: string }>).detail?.message || '登录已失效'
   authStore.clear()
   playerStore.clearPlayer()
-  readyLongTaskCount.value = 0
+  readyLongTasks.value = []
   setRuntimeCodeLabels({})
   showGlobalMessage(message)
   if (route.name !== 'login') {
@@ -185,7 +186,7 @@ onMounted(() => {
     playerStore.refreshPlayer().catch(() => {
       authStore.clear()
       playerStore.clearPlayer()
-      readyLongTaskCount.value = 0
+      readyLongTasks.value = []
       disconnectRealtime()
     })
     refreshLongTaskReminder(false)
@@ -213,7 +214,7 @@ onBeforeUnmount(() => {
 <template>
   <div v-if="globalMessage" class="global-toast" role="status">{{ globalMessage }}</div>
   <RouterView v-if="isLoginRoute" @authenticated="updatePlayer" />
-  <MainLayout v-else :theme="theme" :player="player" :ready-long-task-count="readyLongTaskCount" @toggle-theme="toggleTheme" @logout="logout">
+  <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" @toggle-theme="toggleTheme" @logout="logout">
     <RouterView v-if="routedViewUpdatesProfile" @profile-updated="updatePlayer" />
     <RouterView v-else />
   </MainLayout>

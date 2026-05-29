@@ -21,7 +21,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public WebSocketConfig(
             WebSocketAuthChannelInterceptor authChannelInterceptor,
             WebSocketAuthHandshakeInterceptor authHandshakeInterceptor,
-            @Value("${game.websocket.allowed-origin-patterns:http://localhost:5173,http://localhost:8080}") String allowedOriginPatterns
+            @Value("${game.websocket.allowed-origin-patterns:*}") String allowedOriginPatterns
     ) {
         this.authChannelInterceptor = authChannelInterceptor;
         this.authHandshakeInterceptor = authHandshakeInterceptor;

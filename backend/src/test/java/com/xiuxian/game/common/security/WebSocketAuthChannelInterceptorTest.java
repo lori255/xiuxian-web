@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -40,6 +41,22 @@ class WebSocketAuthChannelInterceptorTest {
     void connectBindsPlayerPrincipalFromBearerToken() {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
         accessor.setNativeHeader("Authorization", "Bearer " + jwtService.issueToken(PLAYER_ID, "tester"));
+        accessor.setLeaveMutable(true);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        Message<?> result = interceptor.preSend(message, null);
+        StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
+
+        assertThat(resultAccessor.getUser())
+                .isInstanceOf(WebSocketPlayerPrincipal.class)
+                .extracting(user -> ((WebSocketPlayerPrincipal) user).playerId())
+                .isEqualTo(PLAYER_ID);
+    }
+
+    @Test
+    void connectBindsPlayerPrincipalFromHandshakeSession() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setSessionAttributes(Map.of("playerId", PLAYER_ID));
         accessor.setLeaveMutable(true);
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 

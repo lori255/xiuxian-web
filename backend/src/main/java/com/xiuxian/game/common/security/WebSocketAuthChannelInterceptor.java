@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import java.security.Principal;
+import java.util.Map;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -53,9 +54,27 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         if (authorization != null && authorization.startsWith("Bearer ")) {
             playerId = jwtService.requirePlayerId(authorization);
         } else {
-            playerId = jwtService.requirePlayerIdFromToken(firstHeader(accessor, "access_token"));
+            playerId = playerIdFromSession(accessor);
+            if (playerId == null) {
+                playerId = jwtService.requirePlayerIdFromToken(firstHeader(accessor, "access_token"));
+            }
         }
         accessor.setUser(new WebSocketPlayerPrincipal(playerId));
+    }
+
+    private Long playerIdFromSession(StompHeaderAccessor accessor) {
+        Map<String, Object> sessionAttributes = accessor.getSessionAttributes();
+        if (sessionAttributes == null) {
+            return null;
+        }
+        Object playerId = sessionAttributes.get("playerId");
+        if (playerId instanceof Long value) {
+            return value;
+        }
+        if (playerId instanceof Number value) {
+            return value.longValue();
+        }
+        return null;
     }
 
     private void authorizeSubscription(StompHeaderAccessor accessor) {

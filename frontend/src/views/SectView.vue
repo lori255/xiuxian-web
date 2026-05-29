@@ -303,6 +303,8 @@ onUnmounted(() => {
         </template>
       </SplitLayout>
 
+    </template>
+
     <!-- 弹窗：创建宗门 -->
     <Modal v-if="showCreateSect" :show="true" @update:show="showCreateSect = false" title="创立宗门">
       <div class="flex-col gap-3">
@@ -334,8 +336,6 @@ onUnmounted(() => {
         <button class="btn btn-danger" :disabled="loading" @click="leaveSect">{{ loading ? '处理中' : '确认退出' }}</button>
       </template>
     </Modal>
-    </template>
-
   </div>
 </template>
 

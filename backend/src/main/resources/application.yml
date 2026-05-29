@@ -50,7 +50,7 @@ mybatis-plus:
 game:
   websocket:
     endpoint: /ws
-    allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:http://localhost:5173,http://localhost:8080}
+    allowed-origin-patterns: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:*}
   battle:
     round-seconds: 10
     room-ttl-minutes: 30
