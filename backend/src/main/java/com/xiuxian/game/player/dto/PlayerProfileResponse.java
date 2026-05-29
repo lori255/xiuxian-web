@@ -1,0 +1,25 @@
+package com.xiuxian.game.player.dto;
+
+import java.util.List;
+
+public record PlayerProfileResponse(
+        Long id,
+        String username,
+        String nickname,
+        String spiritRoot,
+        String realm,
+        Integer realmLevel,
+        Long exp,
+        Long nextBreakthroughExp,
+        Integer hp,
+        Integer maxHp,
+        Integer mp,
+        Integer maxMp,
+        Integer attack,
+        Integer defense,
+        Long spiritStone,
+        Long currentRegionId,
+        List<SkillResponse> skills,
+        List<StatusEffectResponse> statusEffects
+) {
+}

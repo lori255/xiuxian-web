@@ -1,0 +1,306 @@
+package com.xiuxian.game.cultivation.service;
+
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cultivation.dto.BreakthroughResponse;
+import com.xiuxian.game.cultivation.dto.CultivationStatusResponse;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.PlayerStatusEffect;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.PlayerSkillMapper;
+import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.service.WorldService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class CultivationService {
+
+    private final PlayerService playerService;
+    private final PlayerMapper playerMapper;
+    private final PlayerSkillMapper playerSkillMapper;
+    private final PlayerStatusEffectMapper statusEffectMapper;
+    private final WorldService worldService;
+    private final GoalService goalService;
+    private final long maxOfflineHours;
+
+    public CultivationService(
+            PlayerService playerService,
+            PlayerMapper playerMapper,
+            PlayerSkillMapper playerSkillMapper,
+            PlayerStatusEffectMapper statusEffectMapper,
+            WorldService worldService,
+            GoalService goalService,
+            @Value("${game.cultivation.offline-settlement-max-hours}") long maxOfflineHours
+    ) {
+        this.playerService = playerService;
+        this.playerMapper = playerMapper;
+        this.playerSkillMapper = playerSkillMapper;
+        this.statusEffectMapper = statusEffectMapper;
+        this.worldService = worldService;
+        this.goalService = goalService;
+        this.maxOfflineHours = maxOfflineHours;
+    }
+
+    public CultivationStatusResponse status(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        long offlineSeconds = offlineSeconds(player);
+        long gain = calculateGain(player, offlineSeconds);
+        return toStatusResponse(player, offlineSeconds, gain, false);
+    }
+
+    @Transactional
+    public CultivationStatusResponse settle(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        long offlineSeconds = offlineSeconds(player);
+        long gain = calculateGain(player, offlineSeconds);
+        LocalDateTime previousLastOnlineAt = player.getLastOnlineAt();
+        LocalDateTime settledAt = LocalDateTime.now();
+        int updated = playerMapper.settleOfflineCultivation(playerId, gain, previousLastOnlineAt, settledAt);
+        if (updated != 1) {
+            throw new BusinessException("修炼状态已变化，请重试");
+        }
+        player.setExp(player.getExp() + gain);
+        player.setLastOnlineAt(settledAt);
+        return toStatusResponse(player, offlineSeconds, gain, true);
+    }
+
+    @Transactional
+    public BreakthroughResponse breakthrough(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        long requiredExp = playerService.nextBreakthroughExp(player);
+        long requiredStone = 50L * Math.max(1, player.getRealmLevel()) * (playerService.realmIndex(player.getRealm()) + 1);
+        String beforeRealm = player.getRealm();
+        Integer beforeLevel = player.getRealmLevel();
+        LocalDateTime previousLastOnlineAt = player.getLastOnlineAt();
+        if (player.getExp() < requiredExp) {
+            throw new BusinessException("修为不足，无法突破");
+        }
+        if (player.getSpiritStone() < requiredStone) {
+            throw new BusinessException("灵石不足，无法突破");
+        }
+
+        player.setSpiritStone(player.getSpiritStone() - requiredStone);
+        player.setExp(player.getExp() - requiredExp);
+        double successRate = Math.min(0.9, 0.72 + player.getRealmLevel() * 0.02);
+        boolean success = ThreadLocalRandom.current().nextDouble() < successRate;
+        String event;
+        if (success) {
+            advanceRealm(player);
+            event = "天劫已过，境界提升";
+        } else {
+            player.setHp(Math.max(1, player.getMaxHp() / 2));
+            event = "天劫失败，气血受损";
+        }
+        LocalDateTime settledAt = LocalDateTime.now();
+        player.setLastOnlineAt(settledAt);
+        int updated = playerMapper.applyBreakthroughResult(
+                playerId,
+                requiredExp,
+                requiredStone,
+                beforeRealm,
+                beforeLevel,
+                previousLastOnlineAt,
+                settledAt,
+                player.getRealm(),
+                player.getRealmLevel(),
+                player.getHp(),
+                player.getMaxHp(),
+                player.getMp(),
+                player.getMaxMp(),
+                player.getAttack(),
+                player.getDefense()
+        );
+        if (updated != 1) {
+            throw new BusinessException("突破状态已变化，请重试");
+        }
+        goalService.recordAction(playerId, "BREAKTHROUGH", 1, "{\"success\":" + success + "}");
+        List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate);
+        return new BreakthroughResponse(success, event, narrative, playerService.toProfile(player));
+    }
+
+    private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate) {
+        List<String> narrative = new ArrayList<>();
+        String before = realmName(beforeRealm) + " " + beforeLevel + " 层";
+        String after = realmName(player.getRealm()) + " " + player.getRealmLevel() + " 层";
+        narrative.add("你封闭洞府门户，收束杂念，将" + before + "的修为压入丹田深处。");
+        narrative.add(requiredStone + " 枚灵石依次嵌入阵眼，灵气沿经脉回涌，突破成功率约为 " + Math.round(successRate * 100) + "%。");
+        if (success) {
+            narrative.add(successBreakthroughText(beforeRealm, player.getSpiritRoot()));
+            narrative.add("气海重新归位，境界稳固在" + after + "。你能感觉到肉身与灵力上限都被推开了一线。");
+            return narrative;
+        }
+        narrative.add(failedBreakthroughText(beforeRealm, player.getSpiritRoot()));
+        narrative.add("冲关失败后，你强行压住翻涌气血，当前气血跌至 " + player.getHp() + " / " + player.getMaxHp() + "。瓶颈仍在，但这次经验不会白费。");
+        return narrative;
+    }
+
+    private String successBreakthroughText(String realm, String spiritRoot) {
+        return switch (realm) {
+            case "FOUNDATION" -> "道基深处传来清响，" + spiritRoot + "灵根牵引天地灵机，金丹雏形在气海中一闪而过。";
+            case "GOLDEN_CORE" -> "金丹悬照识海，心魔刚起便被灵压镇下，你抓住那一瞬明悟向前踏出半步。";
+            default -> spiritRoot + "灵根微微发烫，周身窍穴同时洞开，练气瓶颈如薄冰般裂开。";
+        };
+    }
+
+    private String failedBreakthroughText(String realm, String spiritRoot) {
+        return switch (realm) {
+            case "FOUNDATION" -> "道基震颤，" + spiritRoot + "灵根一时难以镇住反噬，凝聚的金丹灵机散回四肢百骸。";
+            case "GOLDEN_CORE" -> "识海中杂念骤起，金丹光华被心魔遮蔽，你不得不提前中断冲关。";
+            default -> "灵力冲到瓶颈前忽然散乱，" + spiritRoot + "灵根护住心脉，却没能撑开最后一线关口。";
+        };
+    }
+
+    private String realmName(String realm) {
+        return switch (realm) {
+            case "FOUNDATION" -> "筑基";
+            case "GOLDEN_CORE" -> "金丹";
+            case "NASCHANT_SOUL" -> "元婴";
+            default -> "练气";
+        };
+    }
+
+    public double ratePerHour(Player player) {
+        BigDecimal penaltyRate = BigDecimal.valueOf(1.0 - toxicityPenaltyPercent(player) / 100.0);
+        return BigDecimal.valueOf(baseRatePerHour(player))
+                .multiply(penaltyRate)
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
+    }
+
+    public double baseRatePerHour(Player player) {
+        BigDecimal regionRate = worldService.cultivationRate(player.getCurrentRegionId());
+        BigDecimal realmRate = BigDecimal.valueOf(1.0 + playerService.realmIndex(player.getRealm()) * 0.65);
+        BigDecimal levelRate = BigDecimal.valueOf(1.0 + Math.max(0, player.getRealmLevel() - 1) * 0.08);
+        BigDecimal skillRate = BigDecimal.valueOf(1.0 + equippedSkillLevel(player.getId()) * 0.06);
+        BigDecimal buffRate = player.getMp() >= player.getMaxMp() * 0.8 ? BigDecimal.valueOf(1.05) : BigDecimal.ONE;
+        return BigDecimal.valueOf(240)
+                .multiply(regionRate)
+                .multiply(realmRate)
+                .multiply(levelRate)
+                .multiply(skillRate)
+                .multiply(buffRate)
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
+    }
+
+    private int toxicityPenaltyPercent(Player player) {
+        PlayerStatusEffect toxin = statusEffectMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<PlayerStatusEffect>()
+                .eq(PlayerStatusEffect::getPlayerId, player.getId())
+                .eq(PlayerStatusEffect::getEffectCode, "PILL_TOXIN")
+                .and(wrapper -> wrapper.isNull(PlayerStatusEffect::getExpiresAt)
+                        .or()
+                        .gt(PlayerStatusEffect::getExpiresAt, LocalDateTime.now())));
+        if (toxin == null || toxin.getStackCount() == null) {
+            return 0;
+        }
+        return Math.min(45, Math.max(0, toxin.getStackCount()) * 3);
+    }
+
+    private int equippedSkillLevel(Long playerId) {
+        return playerSkillMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.xiuxian.game.player.entity.PlayerSkill>()
+                        .eq(com.xiuxian.game.player.entity.PlayerSkill::getPlayerId, playerId)
+                        .eq(com.xiuxian.game.player.entity.PlayerSkill::getEquipped, 1))
+                .stream()
+                .map(com.xiuxian.game.player.entity.PlayerSkill::getLevel)
+                .filter(level -> level != null && level > 0)
+                .findFirst()
+                .orElse(1);
+    }
+
+    private long offlineSeconds(Player player) {
+        long seconds = Duration.between(player.getLastOnlineAt(), LocalDateTime.now()).toSeconds();
+        return Math.max(0, Math.min(seconds, maxOfflineHours * 3600));
+    }
+
+    private long calculateGain(Player player, long seconds) {
+        return Math.max(0, Math.round(ratePerHour(player) * seconds / 3600.0));
+    }
+
+    private CultivationStatusResponse toStatusResponse(Player player, long offlineSeconds, long gain, boolean settled) {
+        String eventType = cultivationEventType(player, offlineSeconds, gain);
+        return new CultivationStatusResponse(
+                playerService.toProfile(playerService.requirePlayer(player.getId())),
+                offlineSeconds,
+                gain,
+                ratePerHour(player),
+                baseRatePerHour(player),
+                toxicityPenaltyPercent(player),
+                eventType,
+                buildCultivationNarrative(player, offlineSeconds, gain, eventType, settled),
+                settled
+        );
+    }
+
+    private String cultivationEventType(Player player, long offlineSeconds, long gain) {
+        if (offlineSeconds < 60 || gain <= 0) {
+            return "IDLE";
+        }
+        if (toxicityPenaltyPercent(player) > 0) {
+            return "TOXIN";
+        }
+        long roll = Math.floorMod(player.getId() + offlineSeconds + gain, 100);
+        if (roll >= 94) {
+            return "INSIGHT";
+        }
+        if (roll >= 84) {
+            return "AURA_TIDE";
+        }
+        return "NORMAL";
+    }
+
+    private List<String> buildCultivationNarrative(Player player, long offlineSeconds, long gain, String eventType, boolean settled) {
+        List<String> narrative = new ArrayList<>();
+        narrative.add("你在洞府中闭关 " + formatDuration(offlineSeconds) + "，外界尘声渐远，只余灵气沿经脉周天流转。");
+        narrative.add("当前修炼速率为每时辰 " + ratePerHour(player) + " 点修为，本次可" + (settled ? "获得" : "预期获得") + "修为 " + gain + " 点。");
+        narrative.add(switch (eventType) {
+            case "INSIGHT" -> "静坐至深处时，一缕明悟从识海浮现。你没有急着破境，而是将这份感悟沉入道基。";
+            case "AURA_TIDE" -> "夜半灵气潮汐掠过洞府，阵纹短暂亮起，吐纳效率比平日更顺。";
+            case "TOXIN" -> "丹毒仍在经脉间滞留，部分灵气被迫绕行，修炼收益受到压制。";
+            case "IDLE" -> "闭关时间尚短，灵气还未形成完整周天，收获有限。";
+            default -> "这次闭关平稳无波，胜在气息绵长，修为一寸寸向前推进。";
+        });
+        narrative.add(settled ? "你收功起身，将这次闭关所得尽数归入丹田。" : "若此时结算，闭关所得会立即归入当前修为。");
+        return narrative;
+    }
+
+    private String formatDuration(long seconds) {
+        long hours = seconds / 3600;
+        long minutes = (seconds % 3600) / 60;
+        if (hours > 0) {
+            return hours + " 小时 " + minutes + " 分钟";
+        }
+        if (minutes > 0) {
+            return minutes + " 分钟";
+        }
+        return seconds + " 秒";
+    }
+
+    private void advanceRealm(Player player) {
+        if (player.getRealmLevel() < 9) {
+            player.setRealmLevel(player.getRealmLevel() + 1);
+            return;
+        }
+        switch (player.getRealm()) {
+            case "QI_REFINING" -> player.setRealm("FOUNDATION");
+            case "FOUNDATION" -> player.setRealm("GOLDEN_CORE");
+            default -> player.setRealm(player.getRealm());
+        }
+        player.setRealmLevel(1);
+        player.setMaxHp(player.getMaxHp() + 40);
+        player.setMaxMp(player.getMaxMp() + 30);
+        player.setAttack(player.getAttack() + 8);
+        player.setDefense(player.getDefense() + 5);
+        player.setHp(player.getMaxHp());
+        player.setMp(player.getMaxMp());
+    }
+}

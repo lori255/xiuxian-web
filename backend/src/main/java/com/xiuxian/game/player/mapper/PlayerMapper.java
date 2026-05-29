@@ -1,0 +1,137 @@
+package com.xiuxian.game.player.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.xiuxian.game.player.entity.Player;
+import java.time.LocalDateTime;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Update;
+
+@Mapper
+public interface PlayerMapper extends BaseMapper<Player> {
+
+    @Update("""
+            UPDATE player
+            SET exp = exp + #{exp},
+                spirit_stone = spirit_stone + #{spiritStone},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+            """)
+    int addRewardStats(
+            @Param("playerId") Long playerId,
+            @Param("exp") long exp,
+            @Param("spiritStone") long spiritStone
+    );
+
+    @Update("""
+            UPDATE player
+            SET hp = LEAST(max_hp, hp + #{healHp}),
+                mp = LEAST(max_mp, mp + #{restoreMp}),
+                exp = exp + #{exp},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+            """)
+    int applyItemEffectStats(
+            @Param("playerId") Long playerId,
+            @Param("healHp") int healHp,
+            @Param("restoreMp") int restoreMp,
+            @Param("exp") long exp
+    );
+
+    @Update("""
+            UPDATE player
+            SET exp = exp + #{exp},
+                last_online_at = #{settledAt},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND last_online_at = #{previousLastOnlineAt}
+            """)
+    int settleOfflineCultivation(
+            @Param("playerId") Long playerId,
+            @Param("exp") long exp,
+            @Param("previousLastOnlineAt") LocalDateTime previousLastOnlineAt,
+            @Param("settledAt") LocalDateTime settledAt
+    );
+
+    @Update("""
+            UPDATE player
+            SET spirit_stone = spirit_stone - #{amount},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND spirit_stone >= #{amount}
+            """)
+    int spendSpiritStone(
+            @Param("playerId") Long playerId,
+            @Param("amount") long amount
+    );
+
+    @Update("""
+            UPDATE player
+            SET hp = GREATEST(1, hp - #{damage}),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+            """)
+    int damageHpFloorOne(
+            @Param("playerId") Long playerId,
+            @Param("damage") int damage
+    );
+
+    @Update("""
+            UPDATE player
+            SET hp = GREATEST(1, #{hp}),
+                mp = GREATEST(0, #{mp}),
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+            """)
+    int updateBattleVitals(
+            @Param("playerId") Long playerId,
+            @Param("hp") int hp,
+            @Param("mp") int mp
+    );
+
+    @Update("""
+            UPDATE player
+            SET exp = exp - #{requiredExp},
+                spirit_stone = spirit_stone - #{requiredStone},
+                realm = #{realm},
+                realm_level = #{realmLevel},
+                hp = #{hp},
+                max_hp = #{maxHp},
+                mp = #{mp},
+                max_mp = #{maxMp},
+                attack = #{attack},
+                defense = #{defense},
+                last_online_at = #{settledAt},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND exp >= #{requiredExp}
+              AND spirit_stone >= #{requiredStone}
+              AND realm = #{previousRealm}
+              AND realm_level = #{previousRealmLevel}
+              AND last_online_at = #{previousLastOnlineAt}
+            """)
+    int applyBreakthroughResult(
+            @Param("playerId") Long playerId,
+            @Param("requiredExp") long requiredExp,
+            @Param("requiredStone") long requiredStone,
+            @Param("previousRealm") String previousRealm,
+            @Param("previousRealmLevel") int previousRealmLevel,
+            @Param("previousLastOnlineAt") LocalDateTime previousLastOnlineAt,
+            @Param("settledAt") LocalDateTime settledAt,
+            @Param("realm") String realm,
+            @Param("realmLevel") int realmLevel,
+            @Param("hp") int hp,
+            @Param("maxHp") int maxHp,
+            @Param("mp") int mp,
+            @Param("maxMp") int maxMp,
+            @Param("attack") int attack,
+            @Param("defense") int defense
+    );
+}

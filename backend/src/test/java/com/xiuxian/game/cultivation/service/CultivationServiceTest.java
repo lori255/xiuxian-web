@@ -1,0 +1,210 @@
+package com.xiuxian.game.cultivation.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.longThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cultivation.dto.CultivationStatusResponse;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.PlayerSkillMapper;
+import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.service.WorldService;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CultivationServiceTest {
+
+    private static final long PLAYER_ID = 1L;
+    private static final long REGION_ID = 2001L;
+
+    private PlayerService playerService;
+    private PlayerMapper playerMapper;
+    private PlayerSkillMapper playerSkillMapper;
+    private PlayerStatusEffectMapper statusEffectMapper;
+    private WorldService worldService;
+    private GoalService goalService;
+    private CultivationService cultivationService;
+
+    @BeforeEach
+    void setUp() {
+        playerService = mock(PlayerService.class);
+        playerMapper = mock(PlayerMapper.class);
+        playerSkillMapper = mock(PlayerSkillMapper.class);
+        statusEffectMapper = mock(PlayerStatusEffectMapper.class);
+        worldService = mock(WorldService.class);
+        goalService = mock(GoalService.class);
+        cultivationService = new CultivationService(
+                playerService,
+                playerMapper,
+                playerSkillMapper,
+                statusEffectMapper,
+                worldService,
+                goalService,
+                8
+        );
+        when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
+        when(worldService.cultivationRate(REGION_ID)).thenReturn(BigDecimal.ONE);
+        when(playerSkillMapper.selectList(any())).thenReturn(List.of());
+    }
+
+    @Test
+    void settleUsesConditionalAtomicUpdate() {
+        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(2).withNano(0);
+        Player player = player(lastOnlineAt);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player, player);
+        when(playerMapper.settleOfflineCultivation(
+                eq(PLAYER_ID),
+                longThat(gain -> gain > 0),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
+
+        CultivationStatusResponse response = cultivationService.settle(PLAYER_ID);
+
+        assertThat(response.settled()).isTrue();
+        assertThat(response.gainedExp()).isPositive();
+        verify(playerMapper).settleOfflineCultivation(
+                eq(PLAYER_ID),
+                longThat(gain -> gain > 0),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class)
+        );
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void settleFailsWhenConditionalUpdateLosesRace() {
+        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(2).withNano(0);
+        Player player = player(lastOnlineAt);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerMapper.settleOfflineCultivation(
+                eq(PLAYER_ID),
+                longThat(gain -> gain > 0),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class)
+        )).thenReturn(0);
+
+        assertThatThrownBy(() -> cultivationService.settle(PLAYER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("修炼状态已变化，请重试");
+
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void breakthroughUsesConditionalAtomicUpdate() {
+        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(1).withNano(0);
+        Player player = player(lastOnlineAt);
+        player.setExp(1300L);
+        player.setSpiritStone(500L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1200L);
+        when(playerMapper.applyBreakthroughResult(
+                eq(PLAYER_ID),
+                eq(1200L),
+                eq(50L),
+                eq("QI_REFINING"),
+                eq(1),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class),
+                anyString(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt()
+        )).thenReturn(1);
+
+        cultivationService.breakthrough(PLAYER_ID);
+
+        verify(playerMapper).applyBreakthroughResult(
+                eq(PLAYER_ID),
+                eq(1200L),
+                eq(50L),
+                eq("QI_REFINING"),
+                eq(1),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class),
+                anyString(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt()
+        );
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("BREAKTHROUGH"), eq(1), anyString());
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void breakthroughFailsWhenConditionalUpdateLosesRace() {
+        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(1).withNano(0);
+        Player player = player(lastOnlineAt);
+        player.setExp(1300L);
+        player.setSpiritStone(500L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1200L);
+        when(playerMapper.applyBreakthroughResult(
+                eq(PLAYER_ID),
+                eq(1200L),
+                eq(50L),
+                eq("QI_REFINING"),
+                eq(1),
+                eq(lastOnlineAt),
+                any(LocalDateTime.class),
+                anyString(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt(),
+                anyInt()
+        )).thenReturn(0);
+
+        assertThatThrownBy(() -> cultivationService.breakthrough(PLAYER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("突破状态已变化，请重试");
+
+        verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("BREAKTHROUGH"), eq(1), anyString());
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    private Player player(LocalDateTime lastOnlineAt) {
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setRealm("QI_REFINING");
+        player.setRealmLevel(1);
+        player.setSpiritRoot("WOOD");
+        player.setExp(0L);
+        player.setSpiritStone(100L);
+        player.setHp(120);
+        player.setMaxHp(120);
+        player.setMp(10);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+        player.setCurrentRegionId(REGION_ID);
+        player.setLastOnlineAt(lastOnlineAt);
+        return player;
+    }
+}

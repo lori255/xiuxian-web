@@ -1,0 +1,19 @@
+package com.xiuxian.game.npc.dto;
+
+public record NpcChallengeResponse(
+        Long id,
+        String code,
+        String name,
+        String npcType,
+        String realm,
+        Integer realmLevel,
+        Integer maxHp,
+        Integer maxMp,
+        Integer attack,
+        Integer defense,
+        Integer powerScore,
+        Integer playerPowerScore,
+        String recommendationLevel,
+        String recommendation
+) {
+}
