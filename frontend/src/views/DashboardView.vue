@@ -637,14 +637,6 @@ onUnmounted(() => {
           </InfoRow>
         </div>
 
-        <div class="dashboard-aside-exit">
-          <span class="text-label">当前出口</span>
-          <strong>{{ commandActionText }}</strong>
-          <small>{{ commandMeta }} · {{ nextLoopTitle }}</small>
-          <button class="btn btn-primary" type="button" @click="handlePrimaryCommand">
-            {{ commandActionText }}
-          </button>
-        </div>
     </template>
 
     <template #default>
@@ -669,50 +661,6 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="dashboard-command-side">
-            <button class="dashboard-bottleneck" type="button" :disabled="Boolean(actingLongTaskId)" @click="handleBottleneckAction">
-              <span class="text-label">当前瓶颈</span>
-              <strong>{{ bottleneckTitle }}</strong>
-              <small>{{ bottleneckDescription }}</small>
-              <em>{{ actingLongTaskId ? '处理中' : bottleneckActionText }}</em>
-            </button>
-
-            <button class="dashboard-next-loop" type="button" :disabled="Boolean(actingLongTaskId)" @click="handleNextLoop">
-              <span class="text-label">下一轮回流</span>
-              <strong>{{ nextLoopTitle }}</strong>
-              <small>{{ nextLoopDescription }}</small>
-              <em>{{ actingLongTaskId ? '处理中' : nextLoopActionText }}</em>
-            </button>
-          </div>
-        </section>
-
-        <section class="dashboard-loop-panel" aria-label="当前主线循环">
-          <header class="dashboard-loop-panel__head">
-            <div>
-              <span class="text-label">玩法主线</span>
-              <strong>{{ nextLoopTitle }}</strong>
-              <small>{{ nextLoopDescription }}</small>
-            </div>
-            <button class="btn btn-small btn-primary" type="button" :disabled="Boolean(actingLongTaskId)" @click="handleNextLoop">
-              {{ actingLongTaskId ? '处理中' : nextLoopActionText }}
-            </button>
-          </header>
-
-          <div class="dashboard-loop-inline">
-            <button
-              v-for="card in mainLoopCards"
-              :key="card.key"
-              class="dashboard-loop-step"
-              :class="[`tone-${card.tone || 'default'}`, { recommended: card.recommended }]"
-              type="button"
-              :disabled="card.disabled"
-              @click="handleMainLoopCard(card)">
-              <span>{{ card.stage }}</span>
-              <strong>{{ card.title }}</strong>
-              <small>{{ card.description }}</small>
-              <em>{{ card.recommended ? `推荐：${card.action}` : card.action }}</em>
-            </button>
-          </div>
         </section>
 
         <details class="homekeeping-details compact-details" :open="readyLongTasks.length > 0">

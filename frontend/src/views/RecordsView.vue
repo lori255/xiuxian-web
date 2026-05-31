@@ -6,7 +6,6 @@ import { api, type BattleHistory, type ExplorationHistory, type GameResultCard, 
 import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
 import { resultActionRoute } from '../utils/resultRoute'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
-import ResultFlowCard from '../components/ResultFlowCard.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
 const records = ref<TimelineRecord[]>([])

@@ -265,26 +265,7 @@ const refreshPage = () => {
         </div>
       </header>
 
-      <nav v-if="props.player" class="loop-rail" aria-label="主循环">
-        <RouterLink class="loop-rail__label" :to="nextLoopStep.to" :title="`前往${nextLoopStep.label}`">
-          <span>主循环</span>
-          <strong>{{ currentLoopStep.label }} -> {{ nextLoopStep.label }}</strong>
-        </RouterLink>
-        <RouterLink
-          v-for="step in loopSteps"
-          :key="step.key"
-          class="loop-rail__step"
-          :class="{ active: isLoopStepActive(step), next: isLoopStepNext(step) }"
-          :to="step.to"
-          :title="`${step.label}：${step.caption}`">
-          <span class="loop-rail__marker">{{ step.marker }}</span>
-          <span>
-            <strong>{{ step.label }}</strong>
-            <small>{{ step.caption }}</small>
-          </span>
-          <em v-if="step.badge && step.badge() > 0">{{ step.badge() }}</em>
-        </RouterLink>
-      </nav>
+
 
       <main class="content">
         <slot />

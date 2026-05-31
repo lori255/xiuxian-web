@@ -30,14 +30,6 @@ const labelFor = (route: string) => props.labels[route] || props.labels[resultRo
 </script>
 
 <template>
-  <div class="mainline-quick-links" :class="{ small }">
-    <RouterLink
-      v-for="route in visibleRoutes"
-      :key="route"
-      class="btn"
-      :class="[small ? 'btn-small' : '', resultRouteBase(route) === resultRouteBase(primaryRoute) ? 'btn-primary' : 'btn-ghost']"
-      :to="route">
-      {{ labelFor(route) }}
-    </RouterLink>
-  </div>
+  <!-- Mainline quick links removed to reduce hand-holding UI -->
 </template>
+

@@ -5,7 +5,6 @@ import { api, type Sect, type SectOverview, type SectResourcePoint, type SectSho
 import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'

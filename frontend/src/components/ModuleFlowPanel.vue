@@ -72,22 +72,6 @@ const emit = defineEmits<{
       </div>
     </div>
 
-    <div v-if="flows.length" class="module-flow-panel__grid">
-      <button
-        v-for="flow in props.flows"
-        :key="flow.key"
-        class="module-flow-panel__step"
-        :class="{ active: flow.active }"
-        type="button"
-        :disabled="flowDisabled || busy || flow.disabled"
-        @click="emit('flow', flow)">
-        <span>{{ flow.label }}</span>
-        <strong>{{ flow.title }}</strong>
-        <small>{{ flow.description }}</small>
-        <em>{{ busy ? '处理中' : flow.action }}</em>
-      </button>
-    </div>
-
     <slot name="after" />
   </section>
 </template>
