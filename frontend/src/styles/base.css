@@ -3979,20 +3979,25 @@ hr, .divider {
   align-items: center;
   gap: 8px;
   min-height: 42px;
-  padding: 8px;
-  border-radius: 6px;
-  background: var(--color-surface-muted);
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary-soft);
+  transition: all var(--motion-fast);
 }
 
 .dashboard-brief-row--button {
+  cursor: pointer;
   width: 100%;
-  border: 0;
   color: var(--color-text);
   text-align: left;
 }
 
 .dashboard-brief-row--button:hover {
-  background: var(--color-surface);
+  background: var(--color-surface-hover);
+  border-left-color: var(--color-primary);
+  transform: translateX(2px);
 }
 
 .dashboard-brief-row strong {

@@ -648,6 +648,7 @@ onUnmounted(() => {
     </template>
 
     <template #default>
+      <div class="scroll-area flex-col" style="gap: 16px;">
         <section class="dashboard-playflow">
           <div class="dashboard-command-main">
             <span class="text-label has-tooltip" v-tooltip="worldBuffsTooltip">天象：{{ worldState?.name || '平稳' }}</span>
@@ -860,6 +861,7 @@ onUnmounted(() => {
             </article>
           </div>
         </details>
+      </div>
     </template>
   </SplitLayout>
 
