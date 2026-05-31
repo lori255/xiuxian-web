@@ -2,6 +2,7 @@ package com.xiuxian.game.battle.controller;
 
 import com.xiuxian.game.battle.dto.BattleActionRequest;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
+import com.xiuxian.game.battle.dto.BattlePrepareResponse;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.dto.TrainingSimulationResponse;
 import com.xiuxian.game.battle.model.BattleRoom;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -32,6 +34,16 @@ public class BattleController {
             @RequestBody StartNpcBattleRequest request
     ) {
         return ApiResponse.ok(battleService.startNpcBattle(playerId, request));
+    }
+
+    @GetMapping("/npc/{npcTemplateId}/prepare")
+    public ApiResponse<BattlePrepareResponse> prepareNpcBattle(
+            @CurrentPlayerId Long playerId,
+            @PathVariable Long npcTemplateId,
+            @RequestParam(required = false) String sourceType,
+            @RequestParam(required = false) String sourceName
+    ) {
+        return ApiResponse.ok(battleService.prepareNpcBattle(playerId, npcTemplateId, sourceType, sourceName));
     }
 
     @PostMapping("/training/simulate")

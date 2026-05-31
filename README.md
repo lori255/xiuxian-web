@@ -13,7 +13,7 @@
 ## 本地启动
 
 后端需要 Java 17、Maven、MySQL 8、Redis。
-后端所需的 Java 和 Maven 工具在 .tools下
+(JDK 与 Maven 已在当前用户的全局环境变量中配置就绪)
 
 ```bash
 cd backend

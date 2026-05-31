@@ -17,8 +17,10 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.ClaimTaskResponse;
+import com.xiuxian.game.progression.dto.RecommendationResponse;
 import com.xiuxian.game.progression.entity.DailyTaskTemplate;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.entity.PlayerDailyTask;
@@ -45,6 +47,7 @@ class GoalServiceTest {
     private PlayerActionLogMapper actionLogMapper;
     private RewardService rewardService;
     private WorldService worldService;
+    private PlayerService playerService;
     private GoalService goalService;
 
     @BeforeEach
@@ -54,8 +57,9 @@ class GoalServiceTest {
         actionLogMapper = mock(PlayerActionLogMapper.class);
         rewardService = mock(RewardService.class);
         worldService = mock(WorldService.class);
+        playerService = mock(PlayerService.class);
         goalService = new GoalService(
-                mock(PlayerService.class),
+                playerService,
                 taskTemplateMapper,
                 playerDailyTaskMapper,
                 actionLogMapper,
@@ -150,6 +154,25 @@ class GoalServiceTest {
 
         verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
         verify(playerDailyTaskMapper, never()).updateById(any(PlayerDailyTask.class));
+    }
+
+    @Test
+    void exploreRecommendationPointsToWorldMap() {
+        DailyTaskTemplate template = template();
+        PlayerDailyTask task = task(0, 0);
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setExp(0L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(100L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.route()).isEqualTo("/world");
+        assertThat(response.title()).isEqualTo("前往当前地块");
     }
 
     private DailyTaskTemplate template() {

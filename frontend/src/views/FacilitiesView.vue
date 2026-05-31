@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Hammer, Home, Leaf, RefreshCcw, Sparkles, Wrench } from '@lucide/vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { api, type Facility, type FacilityOverview, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatCode, formatFacilityType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
+import CompactLog from '../components/CompactLog.vue'
 import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
+import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
+import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
 
 const emit = defineEmits<{
   'profile-updated': [player: PlayerProfile]
 }>()
 
+const router = useRouter()
 const playerStore = usePlayerStore()
 const overview = ref<FacilityOverview | null>(null)
 const messages = ref<string[]>([])
@@ -19,7 +24,21 @@ const loading = ref(false)
 const actingCode = ref('')
 const error = ref('')
 
+type FacilityFlow = {
+  key: 'build' | 'dispatch' | 'cultivation' | 'return'
+  label: string
+  title: string
+  description: string
+  route: string
+  action: string
+  command: 'act' | 'route'
+  active?: boolean
+}
+
 const facilities = computed(() => overview.value?.facilities || [])
+const unlockedFacilities = computed(() => facilities.value.filter((facility) => facility.unlocked))
+const nextFacility = computed(() => facilities.value.find((facility) => !facility.unlocked) || facilities.value.find((facility) => facility.unlocked && facility.level < facility.maxLevel) || null)
+const taskUnlockCount = computed(() => unlockedFacilities.value.reduce((sum, facility) => sum + facility.unlockedTaskCodes.length, 0))
 
 const readJson = (json: string) => {
   try { return JSON.parse(json || '{}') } catch { return {} }
@@ -67,6 +86,107 @@ const effectText = (facility: Facility) => {
   if (repairDiscount > 0) parts.push(`修理消耗 -${repairDiscount}%`)
   return parts.length > 0 ? parts.join(' / ') : '解锁对应派遣任务'
 }
+
+const hasEffect = (facility: Facility, effectKey: string) => effectText(facility).includes(effectKey)
+const cultivationFacilities = computed(() => facilities.value.filter((facility) => hasEffect(facility, '闭关收益')))
+const taskFacilities = computed(() => facilities.value.filter((facility) => hasEffect(facility, '派遣产出') || facility.unlockedTaskCodes.length > 0))
+const repairFacilities = computed(() => facilities.value.filter((facility) => hasEffect(facility, '修理消耗')))
+const facilityFlows = computed<FacilityFlow[]>(() => [
+  {
+    key: 'build',
+    label: '营造升级',
+    title: nextFacility.value ? nextFacility.value.name : '设施已跟上',
+    description: nextFacility.value ? `${effectText(nextFacility.value)} · 消耗 ${costText(nextFacility.value)}` : '当前设施没有明显短板，可以转入派遣、闭关或世界主线。',
+    route: '/facilities',
+    action: nextFacility.value ? '营造/升级' : '看设施',
+    command: nextFacility.value ? 'act' : 'route',
+    active: Boolean(nextFacility.value)
+  },
+  {
+    key: 'cultivation',
+    label: '闭关收益',
+    title: `灵气加成 +${overview.value?.cultivationBonusPercent || 0}%`,
+    description: cultivationFacilities.value[0] ? `${cultivationFacilities.value[0].name}：${effectText(cultivationFacilities.value[0])}` : '营造灵田、洞府类设施后会提高闭关收益。',
+    route: '/',
+    action: '回洞府',
+    command: 'route',
+    active: !nextFacility.value && taskUnlockCount.value === 0
+  },
+  {
+    key: 'dispatch',
+    label: '解锁派遣',
+    title: taskUnlockCount.value ? `已解锁 ${taskUnlockCount.value} 个派遣` : '派遣尚待解锁',
+    description: taskFacilities.value[0] ? `${taskFacilities.value[0].name}：${taskText(taskFacilities.value[0])}` : '设施会开放长期派遣，把离线时间转成材料和灵石。',
+    route: '/long-tasks',
+    action: taskUnlockCount.value ? '去派遣' : '先营造',
+    command: taskUnlockCount.value ? 'route' : 'act',
+    active: !nextFacility.value && taskUnlockCount.value > 0
+  },
+  {
+    key: 'return',
+    label: '回流内务',
+    title: taskUnlockCount.value ? '派遣接收设施产出' : repairFacilities.value.length ? '回背包处理装备' : '回到洞府主线',
+    description: taskUnlockCount.value ? '设施解锁后进入派遣，把离线收益送回背包和副业。' : '设施处理完后回洞府、背包或世界继续推进。',
+    route: taskUnlockCount.value ? '/long-tasks' : repairFacilities.value.length ? '/inventory' : '/',
+    action: taskUnlockCount.value ? '去派遣' : repairFacilities.value.length ? '整理背包' : '回洞府',
+    command: 'route',
+    active: !nextFacility.value && taskUnlockCount.value === 0 && repairFacilities.value.length > 0
+  }
+])
+const facilityFlowChips = computed(() => [
+  primaryFacilityAction.value.label,
+  `设施 ${unlockedFacilities.value.length}/${facilities.value.length}`,
+  `派遣 ${taskUnlockCount.value}`,
+  `闭关 +${overview.value?.cultivationBonusPercent || 0}%`
+])
+const facilityFlowStates = computed(() => [
+  {
+    label: '下一设施',
+    title: nextFacility.value?.name || '设施已跟上',
+    description: nextFacility.value ? costText(nextFacility.value) : '无需立即营造'
+  },
+  {
+    label: '收益方向',
+    title: taskUnlockCount.value ? '派遣与闭关' : '等待设施解锁',
+    description: taskUnlockCount.value ? `${taskUnlockCount.value} 个派遣目标已开放` : '营造后开放内务产出'
+  },
+  {
+    label: '回流出口',
+    title: '洞府 / 派遣 / 背包 / 世界',
+    description: '设施决定内务收益，再送回派遣和整备链路。'
+  }
+])
+
+const primaryFacilityAction = computed(() => {
+  if (nextFacility.value) {
+    return {
+      label: nextFacility.value.unlocked ? '设施升级' : '设施解锁',
+      title: `${nextFacility.value.unlocked ? '升级' : '营造'} ${nextFacility.value.name}`,
+      description: `${effectText(nextFacility.value)} · 消耗 ${costText(nextFacility.value)}`,
+      action: nextFacility.value.unlocked ? '升级设施' : '营造设施',
+      command: 'act',
+      route: '/facilities'
+    }
+  }
+  if (taskUnlockCount.value > 0) {
+    return {
+      label: '派遣已开放',
+      title: `已解锁 ${taskUnlockCount.value} 个派遣目标`,
+      description: '设施已经给内务提供产出入口，下一步把离线时间投入派遣。',
+      action: '去派遣',
+      command: 'route',
+      route: '/long-tasks'
+    }
+  }
+  return {
+    label: '设施已安定',
+    title: '回洞府推进主循环',
+    description: '当前设施没有明确处理项，可以回洞府继续修炼、整备或游历。',
+    action: '回洞府',
+    command: 'route',
+    route: '/'
+  }
+})
 
 const taskText = (facility: Facility) => {
   if (facility.unlockedTaskCodes.length === 0) return facility.unlocked ? '暂无已解锁派遣' : '解锁后开放派遣'
@@ -118,6 +238,28 @@ const upgrade = async (facility: Facility) => {
   }
 }
 
+const actFacility = async (facility: Facility) => {
+  if (facility.unlocked) await upgrade(facility)
+  else await unlock(facility)
+}
+
+const applyFacilityFlow = async (flow: FacilityFlow) => {
+  if (flow.command === 'act' && nextFacility.value) {
+    await actFacility(nextFacility.value)
+    return
+  }
+  await router.push(flow.route)
+}
+
+const applyPrimaryFacilityAction = async () => {
+  const action = primaryFacilityAction.value
+  if (action.command === 'act' && nextFacility.value) {
+    await actFacility(nextFacility.value)
+    return
+  }
+  await router.push(action.route)
+}
+
 const handleFacilityUpdated = () => {
   void load()
 }
@@ -140,17 +282,31 @@ onUnmounted(() => {
         <InfoRow label="总建筑数" :value="`${facilities.filter(f => f.unlocked).length} / ${facilities.length}`" />
       </div>
 
-      <h3 class="text-label" style="margin-top: 16px;">营造日志</h3>
-        <div class="scroll-area text-flow">
-          <div v-for="(msg, index) in messages" :key="index" class="text-row" style="font-size: 13px; opacity: 0.8;">
-            <span class="text-label">·</span>
-            <span>{{ msg }}</span>
-          </div>
-          <div v-if="messages.length === 0" class="text-label" style="font-size: 12px;">暂无营造记录。</div>
-        </div>
+      <CompactLog class="facility-log-compact" title="营造日志" :messages="messages" empty-text="暂无营造记录。" :limit="2" />
     </template>
 
     <template #default>
+        <ModuleFlowPanel
+          eyebrow="设施分流"
+          :title="primaryFacilityAction.title"
+          :description="primaryFacilityAction.description"
+          :chips="facilityFlowChips"
+          :states="facilityFlowStates"
+          :flows="facilityFlows"
+          :primary-action="primaryFacilityAction.action"
+          :busy="Boolean(actingCode)"
+          :disabled="loading"
+          @primary="applyPrimaryFacilityAction"
+          @flow="applyFacilityFlow">
+          <template #actions>
+            <MainlineQuickLinks
+              small
+              :primary-route="primaryFacilityAction.route"
+              :routes="[primaryFacilityAction.route, '/long-tasks', '/inventory', '/world', '/']"
+              :labels="{ '/long-tasks': '去派遣', '/inventory': '整理背包', '/world': '回世界', '/': '回洞府' }" />
+          </template>
+        </ModuleFlowPanel>
+
         <div class="flex-row items-center justify-between" style="margin-bottom: 16px;">
           <h2>设施列表</h2>
           <button class="btn btn-ghost btn-small" :disabled="loading" @click="load">

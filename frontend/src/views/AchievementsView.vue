@@ -1,19 +1,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, type Achievement, type PlayerProfile, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatAchievementType, formatRarity, formatRewardJson } from '../utils/format'
+import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
 const emit = defineEmits<{
   'profile-updated': [PlayerProfile]
 }>()
 
 const route = useRoute()
+const router = useRouter()
 const playerStore = usePlayerStore()
 const achievements = ref<Achievement[]>([])
 const titles = ref<Title[]>([])
-const activeType = ref('ALL')
+const activeView = ref('ACTIVE')
 const error = ref('')
 const loading = ref(false)
 const actingTitleCode = ref('')
@@ -23,16 +26,138 @@ let refreshQueued = false
 const completedAchievementCount = computed(() => achievements.value.filter((a) => a.completed).length)
 const acquiredTitleCount = computed(() => titles.value.filter((t) => t.acquired).length)
 const equippedTitle = computed(() => titles.value.find((t) => t.equipped) ?? null)
+const nextAchievement = computed(() => [...achievements.value]
+  .filter((achievement) => !achievement.completed)
+  .sort((a, b) => progressPercent(b) - progressPercent(a))[0] || null)
+const unclaimedTitleCount = computed(() => titles.value.filter((title) => title.acquired && !title.equipped).length)
+const primaryAchievementAction = computed(() => {
+  if (unclaimedTitleCount.value > 0) {
+    return {
+      label: '称号可整备',
+      title: `${unclaimedTitleCount.value} 个称号可装配`,
+      description: '称号会直接影响修士属性，先把已获得名望转成构筑收益，再回主线推进。',
+      action: '查看称号',
+      view: 'TITLE'
+    }
+  }
 
-const tabs = computed(() => {
-  const types = [...new Set(achievements.value.map((a) => a.achievementType))]
-  return [{ key: 'ALL', label: '全部' }, ...types.map((type) => ({ key: type, label: formatAchievementType(type) }))]
+  const next = nextAchievement.value
+  if (next) {
+    return {
+      label: '下一名望',
+      title: next.name,
+      description: `${formatAchievementType(next.achievementType)} · ${next.progress}/${next.targetCount}。从这里跳回对应玩法，成就只做路线提示。`,
+      action: actionForAchievementType(next.achievementType),
+      route: routeForAchievementType(next.achievementType)
+    }
+  }
+
+  return {
+    label: '回到主线',
+    title: '名望目标已清，继续产生新记录',
+    description: '回世界、洞府或斗法推进下一轮结果，新的成就会从主循环自然沉淀。',
+    action: '去世界',
+    route: '/world'
+  }
 })
+
+const routeForAchievementType = (type: string) => {
+  if (type.includes('BATTLE')) return '/battle'
+  if (type.includes('EXPLORE')) return '/explore'
+  if (type.includes('REALM') || type.includes('CULTIVATION') || type.includes('BREAKTHROUGH')) return '/'
+  if (type.includes('SECT')) return '/sect'
+  if (type.includes('WEALTH') || type.includes('MARKET')) return '/market'
+  if (type.includes('SKILL') || type.includes('POWER')) return '/character'
+  return '/world'
+}
+
+const actionForAchievementType = (type: string) => {
+  if (type.includes('BATTLE')) return '去斗法'
+  if (type.includes('EXPLORE')) return '去探索'
+  if (type.includes('REALM') || type.includes('CULTIVATION') || type.includes('BREAKTHROUGH')) return '回洞府'
+  if (type.includes('SECT')) return '回宗门'
+  if (type.includes('WEALTH') || type.includes('MARKET')) return '看坊市'
+  if (type.includes('SKILL') || type.includes('POWER')) return '调构筑'
+  return '去世界'
+}
+
+const achievementFlows = computed(() => {
+  const next = nextAchievement.value
+  const targetRoute = next ? routeForAchievementType(next.achievementType) : '/world'
+  return [
+    {
+      key: 'target',
+      label: '下一目标',
+      title: next ? next.name : '成就已清',
+      description: next ? `${formatAchievementType(next.achievementType)} · 进度 ${next.progress}/${next.targetCount}` : '继续主循环会沉淀新的名望目标。',
+      route: targetRoute,
+      action: next ? actionForAchievementType(next.achievementType) : '去世界'
+    },
+    {
+      key: 'title',
+      label: '称号收益',
+      title: equippedTitle.value ? equippedTitle.value.name : '未装配称号',
+      description: equippedTitle.value ? titleAttrText(equippedTitle.value) : unclaimedTitleCount.value ? `${unclaimedTitleCount.value} 个称号可考虑装配。` : '完成成就后可获得称号属性。',
+      route: '/character',
+      action: '回修士'
+    },
+    {
+      key: 'loop',
+      label: '名望回流',
+      title: `${completedAchievementCount.value}/${achievements.value.length} 已达成`,
+      description: '名望不是单独刷表，来自修炼、游历、斗法、宗门和经营的长期结果。',
+      route: '/records',
+      action: '看记录'
+    },
+    {
+      key: 'mainline',
+      label: '回到主线',
+      title: '继续产生新的名望来源',
+      description: '成就只做目标提示，下一步仍回世界、洞府或斗法推进主循环。',
+      route: targetRoute,
+      action: next ? actionForAchievementType(next.achievementType) : '去世界'
+    }
+  ]
+})
+const achievementFlowChips = computed(() => [
+  primaryAchievementAction.value.label,
+  `成就 ${completedAchievementCount.value} / ${achievements.value.length}`,
+  `称号 ${acquiredTitleCount.value} / ${titles.value.length}`,
+  `待装配 ${unclaimedTitleCount.value}`
+])
+const achievementFlowStates = computed(() => [
+  {
+    label: '当前装配',
+    title: equippedTitle.value?.name || '未装配称号',
+    description: titleAttrText(equippedTitle.value)
+  },
+  {
+    label: '下一目标',
+    title: nextAchievement.value?.name || '暂无未完成目标',
+    description: nextAchievement.value ? `${formatAchievementType(nextAchievement.value.achievementType)} · ${nextAchievement.value.progress}/${nextAchievement.value.targetCount}` : '继续主循环沉淀名望'
+  },
+  {
+    label: '回流出口',
+    title: '记录 / 构筑 / 世界 / 洞府',
+    description: '名望只负责指路，收益最后回到属性、复盘和下一轮行动。'
+  }
+])
+
+const achievementViewModes = [
+  { key: 'ACTIVE', label: '推进中', description: '优先处理接近完成的目标。' },
+  { key: 'DONE', label: '已达成', description: '查看已沉淀的名望来源。' },
+  { key: 'TITLE', label: '有称号', description: '只看会影响称号和属性的目标。' },
+  { key: 'ALL', label: '完整清单', description: '完整成就清单。' }
+]
 
 const filteredAchievements = computed(() => {
-  if (activeType.value === 'ALL') return achievements.value
-  return achievements.value.filter((a) => a.achievementType === activeType.value)
+  if (activeView.value === 'ACTIVE') return achievements.value.filter((a) => !a.completed).sort((a, b) => progressPercent(b) - progressPercent(a))
+  if (activeView.value === 'DONE') return achievements.value.filter((a) => a.completed)
+  if (activeView.value === 'TITLE') return achievements.value.filter((a) => Boolean(a.title))
+  return achievements.value
 })
+
+const activeAchievementMode = computed(() => achievementViewModes.find((mode) => mode.key === activeView.value) || achievementViewModes[0])
 
 const rarityLabel = (rarity: string) => formatRarity(rarity)
 
@@ -99,6 +224,19 @@ const equipTitle = async (titleCode: string) => {
   }
 }
 
+const applyAchievementFlow = async (routeTarget: string) => {
+  await router.push(routeTarget)
+}
+
+const applyPrimaryAchievementAction = async () => {
+  const action = primaryAchievementAction.value
+  if ('view' in action && action.view) {
+    activeView.value = action.view
+    return
+  }
+  if ('route' in action && action.route) await router.push(action.route)
+}
+
 onMounted(() => {
   load()
   window.addEventListener('xiuxian:achievements-updated', queueRefresh)
@@ -116,15 +254,36 @@ onUnmounted(() => {
     <div class="split-view">
       <!-- 左侧：成就列表 -->
       <main class="split-pane">
-        <div class="flex-row items-center justify-between" style="margin-bottom: 12px; flex-shrink: 0;">
-          <div class="tabs" style="margin-bottom: 0; border: none;">
-            <div v-for="tab in tabs" :key="tab.key"
-                 class="tab" :class="{ active: activeType === tab.key }"
-                 @click="activeType = tab.key">
-              {{ tab.label }}
-            </div>
+        <ModuleFlowPanel
+          eyebrow="名望主行动"
+          :title="primaryAchievementAction.title"
+          :description="primaryAchievementAction.description"
+          :chips="achievementFlowChips"
+          :states="achievementFlowStates"
+          :flows="achievementFlows"
+          :primary-action="primaryAchievementAction.action"
+          :busy="loading"
+          @primary="applyPrimaryAchievementAction"
+          @flow="(flow) => applyAchievementFlow(flow.route)">
+          <template #actions>
+            <button class="btn btn-ghost" type="button" @click="activeView = 'ACTIVE'">看推进中</button>
+            <button class="btn btn-ghost" type="button" @click="activeView = 'TITLE'">看称号</button>
+            <MainlineQuickLinks :routes="['/records', '/world']" />
+          </template>
+        </ModuleFlowPanel>
+
+        <div class="achievement-view-control">
+          <div>
+            <span class="text-label">名望视角</span>
+            <strong>{{ activeAchievementMode.label }} · {{ filteredAchievements.length }} 项</strong>
+            <small>{{ activeAchievementMode.description }}</small>
           </div>
-          <span class="text-label">{{ completedAchievementCount }} / {{ achievements.length }} 已完成</span>
+          <label class="achievement-mode-select">
+            <span class="text-label">切换</span>
+            <select v-model="activeView" aria-label="切换成就名望视角">
+              <option v-for="mode in achievementViewModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
+            </select>
+          </label>
         </div>
         <hr style="margin-top: 0;" />
 
@@ -184,8 +343,12 @@ onUnmounted(() => {
           <span class="text-label" style="font-size: 13px;">属性加持: {{ titleAttrText(equippedTitle) }}</span>
         </div>
 
-        <h3 class="text-label" style="margin-top: 8px;">称号名录</h3>
-        <div class="scroll-area flex-col gap-2">
+        <details class="title-catalog compact-details">
+          <summary class="title-catalog__head">
+            <span class="text-label">称号名录</span>
+            <span class="tag">{{ acquiredTitleCount }} / {{ titles.length }}</span>
+          </summary>
+        <div class="scroll-area flex-col gap-2 title-catalog__list">
           <div v-for="title in titles" :key="title.code" class="list-item">
             <div class="flex-col gap-1" style="flex: 1;">
               <div class="flex-row items-center gap-2">
@@ -205,6 +368,7 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
+        </details>
       </aside>
     </div>
   </div>

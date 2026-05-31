@@ -1,4 +1,6 @@
 package com.xiuxian.game.exploration.dto;
 
-public record ExploreRequest(Long regionId) {
+import java.util.List;
+
+public record ExploreRequest(Long regionId, List<String> supplyCodes) {
 }

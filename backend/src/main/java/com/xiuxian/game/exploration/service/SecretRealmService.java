@@ -1,0 +1,417 @@
+package com.xiuxian.game.exploration.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.exploration.dto.SecretRealmResponse;
+import com.xiuxian.game.exploration.entity.PlayerSecretRun;
+import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
+import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
+import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.mapper.WorldTileMapper;
+import com.xiuxian.game.world.service.WorldService;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SecretRealmService {
+    private final SecretRealmTemplateMapper templateMapper;
+    private final PlayerSecretRunMapper runMapper;
+    private final PlayerService playerService;
+    private final PlayerMapper playerMapper;
+    private final PlayerPositionMapper playerPositionMapper;
+    private final WorldTileMapper worldTileMapper;
+    private final RewardService rewardService;
+    private final GoalService goalService;
+    private final WorldService worldService;
+    private final ObjectMapper objectMapper;
+
+    public SecretRealmService(
+            SecretRealmTemplateMapper templateMapper,
+            PlayerSecretRunMapper runMapper,
+            PlayerService playerService,
+            PlayerMapper playerMapper,
+            PlayerPositionMapper playerPositionMapper,
+            WorldTileMapper worldTileMapper,
+            RewardService rewardService,
+            GoalService goalService,
+            WorldService worldService,
+            ObjectMapper objectMapper
+    ) {
+        this.templateMapper = templateMapper;
+        this.runMapper = runMapper;
+        this.playerService = playerService;
+        this.playerMapper = playerMapper;
+        this.playerPositionMapper = playerPositionMapper;
+        this.worldTileMapper = worldTileMapper;
+        this.rewardService = rewardService;
+        this.goalService = goalService;
+        this.worldService = worldService;
+        this.objectMapper = objectMapper;
+    }
+
+    public SecretRealmResponse active(Long playerId) {
+        playerService.requirePlayer(playerId);
+        expireOldRuns(playerId);
+        PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "READY_TO_CLAIM"))
+                .and(wrapper -> wrapper.eq(PlayerSecretRun::getStatus, "READY_TO_CLAIM")
+                        .or()
+                        .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now()))
+                .orderByDesc(PlayerSecretRun::getCreatedAt)
+                .last("LIMIT 1"));
+        return run == null ? null : toResponse(run, List.of());
+    }
+
+    @Transactional
+    public SecretRealmResponse start(Long playerId, String requestedCode) {
+        Player player = playerService.requirePlayer(playerId);
+        playerService.requireNotInCultivation(playerId);
+        ensureNoActiveRun(playerId);
+        WorldTile tile = requireCurrentTile(playerId);
+        SecretRealmTemplate template = requestedCode == null || requestedCode.isBlank()
+                ? matchTemplate(tile, player)
+                : requireTemplate(requestedCode);
+        if (!entranceMatches(template, tile)) {
+            throw new BusinessException("当前地块暂无该秘境入口");
+        }
+        if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
+            throw new BusinessException("境界不足，暂不能进入该秘境");
+        }
+        long spiritStoneCost = entrySpiritStoneCost(template);
+        if (spiritStoneCost > 0 && playerMapper.spendSpiritStone(playerId, spiritStoneCost) != 1) {
+            throw new BusinessException("灵石不足，无法进入秘境");
+        }
+        PlayerSecretRun run = new PlayerSecretRun();
+        run.setId(IdWorker.getId());
+        run.setPlayerId(playerId);
+        run.setRealmCode(template.getCode());
+        run.setTileId(tile.getId());
+        run.setCurrentStep(0);
+        run.setStatus("ACTIVE");
+        run.setRewardsJson("[]");
+        run.setExpiresAt(LocalDateTime.now().plusHours(2));
+        runMapper.insert(run);
+        List<String> messages = new ArrayList<>();
+        if (spiritStoneCost > 0) {
+            messages.add("消耗灵石 " + spiritStoneCost);
+        }
+        messages.add("从" + entranceText(tile) + "进入秘境：" + template.getName());
+        return toResponse(run, messages);
+    }
+
+    @Transactional
+    public SecretRealmResponse advance(Long playerId) {
+        PlayerSecretRun run = requireActiveRun(playerId);
+        SecretRealmTemplate template = requireTemplate(run.getRealmCode());
+        int nextStep = run.getCurrentStep() + 1;
+        if (nextStep > template.getStepCount()) {
+            throw new BusinessException("秘境已抵达尽头，请结算");
+        }
+        JsonNode step = stepSpec(template, nextStep);
+        List<String> rewards = parseRewards(run.getRewardsJson());
+        List<String> messages = new ArrayList<>();
+        JsonNode rewardNode = step.path("reward");
+        if (rewardNode.isObject()) {
+            RewardSummary reward = rewardService.grant(playerId, rewardNode.toString(), "SECRET_REALM_STEP", template.getCode() + ":" + nextStep);
+            rewards.addAll(reward.messages());
+            messages.addAll(reward.messages());
+        }
+        boolean finished = nextStep >= template.getStepCount();
+        int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                .eq("id", run.getId())
+                .eq("player_id", playerId)
+                .eq("status", "ACTIVE")
+                .set("current_step", nextStep)
+                .set("rewards_json", writeRewards(rewards))
+                .set("status", finished ? "READY_TO_CLAIM" : "ACTIVE")
+                .set("completed_at", finished ? LocalDateTime.now() : null));
+        if (updated != 1) {
+            throw new BusinessException("秘境状态已变化，请重试");
+        }
+        run.setCurrentStep(nextStep);
+        run.setRewardsJson(writeRewards(rewards));
+        if (finished) {
+            run.setStatus("READY_TO_CLAIM");
+            run.setCompletedAt(LocalDateTime.now());
+            messages.add("秘境已贯通，可结算首通与最终奖励");
+        } else {
+            messages.add("推进至第 " + nextStep + " 层：" + step.path("title").asText("未知层"));
+        }
+        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "ADVANCE"));
+        return toResponse(run, messages);
+    }
+
+    @Transactional
+    public SecretRealmResponse retreat(Long playerId) {
+        PlayerSecretRun run = requireActiveRun(playerId);
+        SecretRealmTemplate template = requireTemplate(run.getRealmCode());
+        runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                .eq("id", run.getId())
+                .eq("player_id", playerId)
+                .eq("status", "ACTIVE")
+                .set("status", "RETIRED")
+                .set("completed_at", LocalDateTime.now()));
+        run.setStatus("RETIRED");
+        run.setCompletedAt(LocalDateTime.now());
+        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "RETREAT"));
+        return toResponse(run, List.of("撤出秘境：" + template.getName()));
+    }
+
+    @Transactional
+    public SecretRealmResponse claim(Long playerId) {
+        PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .eq(PlayerSecretRun::getStatus, "READY_TO_CLAIM")
+                .orderByDesc(PlayerSecretRun::getCompletedAt)
+                .last("LIMIT 1"));
+        if (run == null) {
+            throw new BusinessException("暂无可结算秘境");
+        }
+        SecretRealmTemplate template = requireTemplate(run.getRealmCode());
+        boolean firstClear = !hasCompletedBefore(playerId, template.getCode(), run.getId());
+        List<String> rewards = parseRewards(run.getRewardsJson());
+        List<String> messages = new ArrayList<>();
+        if (firstClear && template.getFirstClearRewardJson() != null && !template.getFirstClearRewardJson().isBlank()) {
+            RewardSummary reward = rewardService.grant(playerId, template.getFirstClearRewardJson(), "SECRET_REALM_FIRST_CLEAR", template.getCode());
+            rewards.addAll(reward.messages());
+            messages.addAll(reward.messages());
+        }
+        int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                .eq("id", run.getId())
+                .eq("player_id", playerId)
+                .eq("status", "READY_TO_CLAIM")
+                .set("status", "CLAIMED")
+                .set("rewards_json", writeRewards(rewards)));
+        if (updated != 1) {
+            throw new BusinessException("秘境奖励已结算");
+        }
+        run.setStatus("CLAIMED");
+        run.setRewardsJson(writeRewards(rewards));
+        messages.add("秘境结算完成：" + template.getName());
+        worldService.recordChronicle(playerId, "SECRET_REALM_CLEAR", "通关" + template.getName(), "有修士贯通了" + template.getName() + "。", actionDetail(run, template, "CLAIM"));
+        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "CLAIM"));
+        return toResponse(run, messages);
+    }
+
+    private void expireOldRuns(Long playerId) {
+        runMapper.selectList(new LambdaQueryWrapper<PlayerSecretRun>()
+                        .eq(PlayerSecretRun::getPlayerId, playerId)
+                        .eq(PlayerSecretRun::getStatus, "ACTIVE")
+                        .le(PlayerSecretRun::getExpiresAt, LocalDateTime.now()))
+                .forEach(run -> {
+                    run.setStatus("EXPIRED");
+                    runMapper.updateById(run);
+                });
+    }
+
+    private void ensureNoActiveRun(Long playerId) {
+        Long count = runMapper.selectCount(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "READY_TO_CLAIM"))
+                .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now()));
+        if (count != null && count > 0) {
+            throw new BusinessException("已有进行中的秘境");
+        }
+    }
+
+    private PlayerSecretRun requireActiveRun(Long playerId) {
+        PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .eq(PlayerSecretRun::getStatus, "ACTIVE")
+                .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now())
+                .last("LIMIT 1"));
+        if (run == null) {
+            throw new BusinessException("暂无进行中的秘境");
+        }
+        return run;
+    }
+
+    private SecretRealmTemplate matchTemplate(WorldTile tile, Player player) {
+        List<SecretRealmTemplate> templates = templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
+                .eq(SecretRealmTemplate::getEnabled, 1)
+                .orderByAsc(SecretRealmTemplate::getId));
+        for (SecretRealmTemplate template : templates) {
+            if (playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()) && entranceMatches(template, tile)) {
+                return template;
+            }
+        }
+        throw new BusinessException("当前地块暂无可进入秘境");
+    }
+
+    private SecretRealmTemplate requireTemplate(String code) {
+        SecretRealmTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<SecretRealmTemplate>()
+                .eq(SecretRealmTemplate::getCode, code)
+                .eq(SecretRealmTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (template == null) {
+            throw new BusinessException("秘境模板不存在");
+        }
+        return template;
+    }
+
+    private JsonNode stepSpec(SecretRealmTemplate template, int step) {
+        try {
+            JsonNode nodes = objectMapper.readTree(template.getDropTableJson());
+            for (JsonNode node : nodes) {
+                if (node.path("step").asInt() == step) {
+                    return node;
+                }
+            }
+        } catch (Exception exception) {
+            throw new BusinessException("秘境掉落配置错误");
+        }
+        throw new BusinessException("秘境层数配置不存在");
+    }
+
+    private SecretRealmResponse toResponse(PlayerSecretRun run, List<String> messages) {
+        SecretRealmTemplate template = requireTemplate(run.getRealmCode());
+        WorldTile tile = run.getTileId() == null ? null : worldTileMapper.selectById(run.getTileId());
+        JsonNode current = run.getCurrentStep() <= 0 || run.getCurrentStep() > template.getStepCount()
+                ? objectMapper.createObjectNode()
+                : stepSpec(template, run.getCurrentStep());
+        return new SecretRealmResponse(
+                run.getId(),
+                template.getCode(),
+                template.getName(),
+                run.getTileId(),
+                tile == null ? "未知入口" : entranceText(tile),
+                run.getCurrentStep(),
+                template.getStepCount(),
+                run.getStatus(),
+                current.path("title").asText(run.getCurrentStep() <= 0 ? "入口" : "秘境尽头"),
+                current.path("type").asText(run.getCurrentStep() <= 0 ? "ENTRY" : ""),
+                run.getRewardsJson(),
+                !"CLAIMED".equals(run.getStatus()) && !hasCompletedBefore(run.getPlayerId(), template.getCode(), run.getId()),
+                "ACTIVE".equals(run.getStatus()),
+                "ACTIVE".equals(run.getStatus()),
+                "READY_TO_CLAIM".equals(run.getStatus()),
+                run.getExpiresAt(),
+                messages
+        );
+    }
+
+    private boolean hasCompletedBefore(Long playerId, String realmCode, Long currentRunId) {
+        Long count = runMapper.selectCount(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .eq(PlayerSecretRun::getRealmCode, realmCode)
+                .in(PlayerSecretRun::getStatus, List.of("CLAIMED", "READY_TO_CLAIM"))
+                .ne(currentRunId != null, PlayerSecretRun::getId, currentRunId));
+        return count != null && count > 0;
+    }
+
+    private long entrySpiritStoneCost(SecretRealmTemplate template) {
+        try {
+            return objectMapper.readTree(template.getEntryCostJson()).path("spiritStone").asLong(0);
+        } catch (Exception exception) {
+            return 0;
+        }
+    }
+
+    private WorldTile requireCurrentTile(Long playerId) {
+        PlayerPosition position = playerPositionMapper.selectById(playerId);
+        if (position == null || position.getTileId() == null) {
+            throw new BusinessException("尚未定位世界地块，请先进入世界地图");
+        }
+        WorldTile tile = worldTileMapper.selectById(position.getTileId());
+        if (tile == null) {
+            throw new BusinessException("当前世界地块不存在");
+        }
+        return tile;
+    }
+
+    private boolean entranceMatches(SecretRealmTemplate template, WorldTile tile) {
+        try {
+            JsonNode rule = objectMapper.readTree(template.getEntranceTileRuleJson());
+            String terrain = rule.path("terrain").asText("");
+            if (!terrain.isBlank() && !terrain.equals(tile.getTerrainType())) {
+                return false;
+            }
+            String specialLocation = rule.path("specialLocation").asText("");
+            return specialLocation.isBlank() || specialLocation.equals(tile.getSpecialLocationType());
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private String entranceText(WorldTile tile) {
+        String terrain = terrainName(tile.getTerrainType());
+        String location = specialLocationName(tile.getSpecialLocationType());
+        if (!location.isBlank()) {
+            return terrain + "·" + location;
+        }
+        return terrain + "地块";
+    }
+
+    private String terrainName(String terrainType) {
+        if ("forest".equals(terrainType)) return "灵木林";
+        if ("ruins".equals(terrainType)) return "古遗迹";
+        if ("mountain".equals(terrainType)) return "山岭";
+        if ("water".equals(terrainType)) return "水泽";
+        if ("town".equals(terrainType)) return "城镇";
+        if ("plain".equals(terrainType)) return "平原";
+        return "未知地形";
+    }
+
+    private String specialLocationName(String specialLocationType) {
+        if ("HERB_FIELD".equals(specialLocationType)) return "灵草圃";
+        if ("RUINS".equals(specialLocationType)) return "断碑遗迹";
+        if ("CAVE".equals(specialLocationType)) return "洞穴";
+        if ("MARKET_TOWN".equals(specialLocationType)) return "坊市据点";
+        return "";
+    }
+
+    private List<String> parseRewards(String rewardsJson) {
+        if (rewardsJson == null || rewardsJson.isBlank()) {
+            return new ArrayList<>();
+        }
+        try {
+            List<String> rewards = new ArrayList<>();
+            objectMapper.readTree(rewardsJson).forEach(node -> rewards.add(node.asText()));
+            return rewards;
+        } catch (Exception exception) {
+            return new ArrayList<>();
+        }
+    }
+
+    private String writeRewards(List<String> rewards) {
+        try {
+            return objectMapper.writeValueAsString(rewards);
+        } catch (Exception exception) {
+            throw new BusinessException("秘境奖励记录失败");
+        }
+    }
+
+    private String actionDetail(PlayerSecretRun run, SecretRealmTemplate template, String action) {
+        try {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("realmCode", template.getCode());
+            detail.put("realmName", template.getName());
+            detail.put("runId", run.getId());
+            detail.put("step", run.getCurrentStep());
+            detail.put("status", run.getStatus());
+            detail.put("action", action);
+            return objectMapper.writeValueAsString(detail);
+        } catch (Exception exception) {
+            return "{}";
+        }
+    }
+}

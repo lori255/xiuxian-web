@@ -12,12 +12,15 @@ public class MapRegion {
     @TableId
     private Long id;
     private String code;
+    private Long parentId;
     private String name;
+    private String hierarchyType;
     private String regionType;
     private String minRealm;
     private BigDecimal cultivationRate;
     private Integer riskLevel;
     private String description;
+    private Integer sortOrder;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

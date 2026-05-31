@@ -23,20 +23,24 @@ ON DUPLICATE KEY UPDATE
     enabled = VALUES(enabled),
     description = VALUES(description);
 
-INSERT INTO map_region (id, code, name, region_type, min_realm, cultivation_rate, risk_level, description)
+INSERT INTO map_region (id, code, parent_id, name, hierarchy_type, region_type, min_realm, cultivation_rate, risk_level, description, sort_order)
 VALUES
-    (2001, 'OUTER_SECT_HILL', '外门山坡', 'SAFE', 'QI_REFINING', 1.00, 1, '外门弟子的日常修炼地，灵气稀薄但安全。'),
-    (2002, 'SPIRIT_FIELD', '灵田', 'RESOURCE', 'QI_REFINING', 1.20, 2, '宗门灵田，偶有低阶妖兽骚扰。'),
-    (2003, 'MIST_FOREST', '迷雾林', 'WILD', 'QI_REFINING', 1.45, 4, '雾气常年不散，适合采药，也容易遭遇妖兽。'),
-    (2004, 'CAVE_ABODE', '临时洞府', 'CULTIVATION', 'FOUNDATION', 1.85, 3, '筑基修士租用的静修洞府。'),
-    (2005, 'ANCIENT_RUINS', '上古遗迹', 'DUNGEON', 'FOUNDATION', 2.20, 7, '传闻藏有残缺功法，危险与机缘并存。')
+    (1001, 'EASTERN_WILDERNESS', NULL, '东荒', 'CONTINENT', 'CONTINENT', 'QI_REFINING', 1.00, 1, '新入道者最常活动的大洲，宗门、坊市和外围险地交错。', 10),
+    (2001, 'OUTER_SECT_HILL', 1001, '青云平原', 'ZONE', 'SAFE', 'QI_REFINING', 1.00, 1, '青云宗外缘平原，外门弟子、散修坊市和基础修行线索集中于此。', 20),
+    (2002, 'SPIRIT_FIELD', 1001, '百草灵田', 'ZONE', 'RESOURCE', 'QI_REFINING', 1.20, 2, '宗门灵田，偶有低阶妖兽骚扰。', 30),
+    (2003, 'MIST_FOREST', 1001, '迷雾林', 'ZONE', 'WILD', 'QI_REFINING', 1.45, 4, '雾气常年不散，适合采药，也容易遭遇妖兽。', 40),
+    (2004, 'CAVE_ABODE', 1001, '临时洞府', 'ZONE', 'CULTIVATION', 'FOUNDATION', 1.85, 3, '筑基修士租用的静修洞府。', 50),
+    (2005, 'ANCIENT_RUINS', 1001, '落日山脉', 'ZONE', 'DUNGEON', 'FOUNDATION', 2.20, 7, '断碑遗迹所在山脉，危险与机缘并存。', 60)
 ON DUPLICATE KEY UPDATE
+    parent_id = VALUES(parent_id),
     name = VALUES(name),
+    hierarchy_type = VALUES(hierarchy_type),
     region_type = VALUES(region_type),
     min_realm = VALUES(min_realm),
     cultivation_rate = VALUES(cultivation_rate),
     risk_level = VALUES(risk_level),
-    description = VALUES(description);
+    description = VALUES(description),
+    sort_order = VALUES(sort_order);
 
 INSERT INTO world_state_template (id, code, name, summary, modifier_json, weight, enabled)
 VALUES

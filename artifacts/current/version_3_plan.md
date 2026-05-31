@@ -431,7 +431,7 @@ player_skill(
 - 升级功法后效果增强。`通过第一版：响应返回 current / next effect summary，升级后等级与效果重算`
 - 学习或升级功法能推进今日目标。`通过第一版：LEARN_SKILL 行为和 DAILY_SKILL_1 种子已接入`
 - `已验证`：`npm run build` 通过。
-- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，108 个后端测试成功。
+- `已验证`：`mvn test` 通过，108 个后端测试成功。
 
 ---
 
@@ -891,7 +891,7 @@ sect_shop_item(
 - 排行榜显示昵称、境界、战力和更新时间。`通过第一版：指标榜额外展示胜场/探索/贡献`
 - 重大资源变动可主动失效。`通过第一版：关键服务路径调用 RankingService.evict / evictAll`
 - `已验证`：`npm run build` 通过。
-- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，108 个后端测试成功。
+- `已验证`：`mvn test` 通过，108 个后端测试成功。
 
 ---
 

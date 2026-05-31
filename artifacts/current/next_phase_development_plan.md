@@ -519,7 +519,7 @@ backend/src/main/resources/db/migration/
 - `完成第一版`：新增 `backend/src/main/resources/db/migration/V1__init_schema.sql`，以当前主 schema 作为新环境初始结构。
 - `完成第一版`：新增 `backend/src/main/resources/db/migration/V2__seed_data.sql`，以当前 seed data 初始化技能、地图、天象、NPC、日常、物品、探索事件、称号、成就、宗门任务和商店。
 - `完成第一版`：`application.yml` 启用 `spring.flyway`，迁移目录为 `classpath:db/migration`，并开启 `baseline-on-migrate` 兼容既有手工建库环境。
-- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，108 个后端测试成功。
+- `已验证`：`mvn test` 通过，108 个后端测试成功。
 
 ---
 
@@ -607,7 +607,7 @@ WHERE id = ?
 - `完成第一版`：RedisTemplate 改为 `RedisTemplate<String, String>` 并统一使用 `StringRedisSerializer`。
 - `完成第一版`：NPC 刷新缓存从对象 RedisTemplate 改为 `StringRedisTemplate`，存活数以字符串存储并显式解析。
 - `已验证`：`rg` 确认代码中不再存在 `activateDefaultTyping` / `GenericJackson2JsonRedisSerializer` / `RedisTemplate<String, Object>`。
-- `已验证`：`JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，102 个后端测试成功。
+- `已验证`：`mvn test` 通过，102 个后端测试成功。
 
 ---
 
@@ -1279,7 +1279,7 @@ Dashboard、Explore、Inventory、Battle 各自请求 `api.me()`。
 
 已验证：
 
-- `JAVA_HOME=../.tools/jdk ../.tools/maven/bin/mvn test` 通过，当前 146 个后端测试成功。
+- `mvn test` 通过，当前 146 个后端测试成功。
 - `npm run build` 通过。
 - 已执行 `package -DskipTests` 并重启本地后端，当前 `localhost:8080` 跑的是新打包 jar，`/api/health` 返回 `UP`。
 - 真实接口验证：

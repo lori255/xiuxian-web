@@ -60,17 +60,62 @@ CREATE TABLE IF NOT EXISTS player_skill (
     CONSTRAINT fk_player_skill_skill FOREIGN KEY (skill_id) REFERENCES skill(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS path_template (
+    code VARCHAR(32) PRIMARY KEY,
+    name VARCHAR(32) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    bonus_json JSON NOT NULL,
+    exploration_bonus_json JSON NOT NULL,
+    combat_style_json JSON NOT NULL,
+    unlock_json JSON NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_path_template_enabled (enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_path (
+    player_id BIGINT PRIMARY KEY,
+    path_code VARCHAR(32) NOT NULL,
+    level INT NOT NULL DEFAULT 1,
+    exp BIGINT NOT NULL DEFAULT 0,
+    selected_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_player_path_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_path_template FOREIGN KEY (path_code) REFERENCES path_template(code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO path_template (code, name, description, bonus_json, exploration_bonus_json, combat_style_json, unlock_json, enabled)
+VALUES
+    ('SWORD', '剑修', '以剑意和爆发压制对手，适合挑战强敌和处理遗迹残影。', JSON_OBJECT('attackPercent', 6), JSON_OBJECT('tags', JSON_ARRAY('遗迹', '剑痕')), JSON_OBJECT('style', '爆发', 'recommendedSkillPaths', JSON_ARRAY('COMBAT')), JSON_OBJECT('realm', 'QI_REFINING', 'realmLevel', 3), 1),
+    ('BODY', '体修', '以气血和筋骨承受风险，适合高危地块、秘境容错和持久战。', JSON_OBJECT('hpPercent', 8, 'defensePercent', 4), JSON_OBJECT('tags', JSON_ARRAY('高风险', '荒原')), JSON_OBJECT('style', '承伤', 'recommendedSkillPaths', JSON_ARRAY('BODY', 'DEFENSE')), JSON_OBJECT('realm', 'QI_REFINING', 'realmLevel', 3), 1),
+    ('ALCHEMY', '丹修', '擅长辨药、控丹毒和补给循环，适合灵草、毒瘴和坊市供给。', JSON_OBJECT('mpPercent', 4), JSON_OBJECT('tags', JSON_ARRAY('灵草', '丹药')), JSON_OBJECT('style', '续航', 'recommendedSkillPaths', JSON_ARRAY('HEAL', 'TUNA')), JSON_OBJECT('realm', 'QI_REFINING', 'realmLevel', 3), 1),
+    ('SPELL', '法修', '重视灵力调度和五行术法，适合阵法、元素地形和控制战斗。', JSON_OBJECT('mpPercent', 8), JSON_OBJECT('tags', JSON_ARRAY('阵法', '五行')), JSON_OBJECT('style', '控场', 'recommendedSkillPaths', JSON_ARRAY('COMBAT', 'CONTROL', 'DEFENSE')), JSON_OBJECT('realm', 'QI_REFINING', 'realmLevel', 3), 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    description = VALUES(description),
+    bonus_json = VALUES(bonus_json),
+    exploration_bonus_json = VALUES(exploration_bonus_json),
+    combat_style_json = VALUES(combat_style_json),
+    unlock_json = VALUES(unlock_json),
+    enabled = VALUES(enabled);
+
 CREATE TABLE IF NOT EXISTS map_region (
     id BIGINT PRIMARY KEY,
     code VARCHAR(64) NOT NULL UNIQUE,
+    parent_id BIGINT NULL,
     name VARCHAR(64) NOT NULL,
+    hierarchy_type VARCHAR(32) NOT NULL DEFAULT 'ZONE',
     region_type VARCHAR(32) NOT NULL,
     min_realm VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
     cultivation_rate DECIMAL(8,2) NOT NULL DEFAULT 1.00,
     risk_level TINYINT NOT NULL DEFAULT 1,
     description VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_map_region_parent (parent_id, hierarchy_type, sort_order),
+    CONSTRAINT fk_map_region_parent FOREIGN KEY (parent_id) REFERENCES map_region(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS world_state_template (
@@ -239,6 +284,103 @@ CREATE TABLE IF NOT EXISTS player_item (
     CONSTRAINT fk_player_item_template FOREIGN KEY (item_template_id) REFERENCES item_template(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS profession_template (
+    id BIGINT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(64) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_profession (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    profession_code VARCHAR(64) NOT NULL,
+    level INT NOT NULL DEFAULT 1,
+    exp BIGINT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_player_profession (player_id, profession_code),
+    INDEX idx_player_profession_player (player_id),
+    CONSTRAINT fk_player_profession_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS recipe_template (
+    id BIGINT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    profession_code VARCHAR(64) NOT NULL,
+    name VARCHAR(64) NOT NULL,
+    min_level INT NOT NULL DEFAULT 1,
+    input_json JSON NOT NULL,
+    output_json JSON NOT NULL,
+    usage_tags_json JSON NOT NULL,
+    success_rate_json JSON NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_recipe_profession (profession_code, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS craft_session (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    recipe_code VARCHAR(64) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'SUCCESS',
+    input_snapshot_json JSON NOT NULL,
+    result_json JSON NOT NULL,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at DATETIME NULL,
+    INDEX idx_craft_session_player (player_id, finished_at),
+    CONSTRAINT fk_craft_session_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO profession_template (id, code, name, description, enabled)
+VALUES
+    (12001, 'ALCHEMY', '炼丹', '以灵草、灵露和妖兽材料炼制修炼、探索与战斗补给。', 1),
+    (12002, 'ARTIFACT', '炼器', '以矿石和战斗掉落修补、强化或打造装备。', 1),
+    (12003, 'TALISMAN', '制符', '以符纸、灵墨和残页制作探索与战斗一次性符箓。', 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    description = VALUES(description),
+    enabled = VALUES(enabled);
+
+INSERT INTO recipe_template (id, code, profession_code, name, min_level, input_json, output_json, usage_tags_json, success_rate_json, enabled)
+VALUES
+    (12101, 'LOW_HEAL_PILL_RECIPE', 'ALCHEMY', '炼制小还丹', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 2)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'LOW_HEAL_PILL', 'quantity', 1)), 'professionExp', 12),
+        JSON_ARRAY('探索补给', '战斗恢复', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12102, 'LOW_QI_PILL_RECIPE', 'ALCHEMY', '炼制凝气丹', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 3)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'LOW_QI_PILL', 'quantity', 1)), 'professionExp', 16),
+        JSON_ARRAY('战斗补给', '突破准备', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12103, 'BONE_TEMPERING_POWDER_RECIPE', 'ALCHEMY', '炼制淬骨散', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'WOLF_FANG', 'quantity', 1), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'BONE_TEMPERING_POWDER', 'quantity', 1)), 'professionExp', 18),
+        JSON_ARRAY('战斗掉落', '体魄温养', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12104, 'SHADOW_RETREAT_TALISMAN_RECIPE', 'TALISMAN', '绘制遁影符', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'SHADOW_RETREAT_TALISMAN', 'quantity', 1)), 'professionExp', 18),
+        JSON_ARRAY('战斗补给', '撤退保护', '一次性符箓'),
+        JSON_OBJECT('base', 100),
+        1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    min_level = VALUES(min_level),
+    input_json = VALUES(input_json),
+    output_json = VALUES(output_json),
+    usage_tags_json = VALUES(usage_tags_json),
+    success_rate_json = VALUES(success_rate_json),
+    enabled = VALUES(enabled);
+
 CREATE TABLE IF NOT EXISTS market_listing (
     id BIGINT PRIMARY KEY,
     seller_player_id BIGINT NOT NULL,
@@ -283,6 +425,55 @@ CREATE TABLE IF NOT EXISTS market_trade_record (
     CONSTRAINT fk_market_trade_seller FOREIGN KEY (seller_player_id) REFERENCES player(id),
     CONSTRAINT fk_market_trade_buyer FOREIGN KEY (buyer_player_id) REFERENCES player(id),
     CONSTRAINT fk_market_trade_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS market_buy_order (
+    id BIGINT PRIMARY KEY,
+    buyer_player_id BIGINT NOT NULL,
+    seller_player_id BIGINT NULL,
+    item_template_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    unit_price BIGINT NOT NULL,
+    estimate_unit_price BIGINT NOT NULL,
+    tax_rate_percent INT NOT NULL DEFAULT 8,
+    tax_amount BIGINT NOT NULL DEFAULT 0,
+    escrow_amount BIGINT NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'OPEN',
+    intent_type VARCHAR(32) NOT NULL DEFAULT 'GENERAL',
+    intent_text VARCHAR(128) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    filled_at DATETIME NULL,
+    canceled_at DATETIME NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_market_buy_order_status (status, unit_price, created_at),
+    INDEX idx_market_buy_order_buyer (buyer_player_id, created_at),
+    INDEX idx_market_buy_order_seller (seller_player_id, filled_at),
+    INDEX idx_market_buy_order_item (item_template_id, status),
+    CONSTRAINT fk_market_buy_order_buyer FOREIGN KEY (buyer_player_id) REFERENCES player(id),
+    CONSTRAINT fk_market_buy_order_seller FOREIGN KEY (seller_player_id) REFERENCES player(id),
+    CONSTRAINT fk_market_buy_order_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS market_buy_order_trade_record (
+    id BIGINT PRIMARY KEY,
+    buy_order_id BIGINT NOT NULL,
+    buyer_player_id BIGINT NOT NULL,
+    seller_player_id BIGINT NOT NULL,
+    item_template_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    unit_price BIGINT NOT NULL,
+    total_price BIGINT NOT NULL,
+    tax_rate_percent INT NOT NULL,
+    tax_amount BIGINT NOT NULL,
+    seller_income BIGINT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_buy_order_trade_seller (seller_player_id, created_at),
+    INDEX idx_buy_order_trade_buyer (buyer_player_id, created_at),
+    INDEX idx_buy_order_trade_item (item_template_id, created_at),
+    CONSTRAINT fk_buy_order_trade_order FOREIGN KEY (buy_order_id) REFERENCES market_buy_order(id),
+    CONSTRAINT fk_buy_order_trade_buyer FOREIGN KEY (buyer_player_id) REFERENCES player(id),
+    CONSTRAINT fk_buy_order_trade_seller FOREIGN KEY (seller_player_id) REFERENCES player(id),
+    CONSTRAINT fk_buy_order_trade_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS player_equipment (
@@ -461,6 +652,27 @@ CREATE TABLE IF NOT EXISTS player_sect_task (
     CONSTRAINT fk_player_sect_task_template FOREIGN KEY (task_code) REFERENCES sect_task_template(code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS sect_resource_point (
+    id BIGINT PRIMARY KEY,
+    sect_id BIGINT NOT NULL,
+    tile_id BIGINT NOT NULL,
+    resource_type VARCHAR(32) NOT NULL,
+    resource_name VARCHAR(64) NOT NULL,
+    risk_level INT NOT NULL DEFAULT 0,
+    terrain_type VARCHAR(32) NOT NULL,
+    discovered_by_player_id BIGINT NOT NULL,
+    discovered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_reported_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    report_count INT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_sect_resource_tile_name (sect_id, tile_id, resource_name),
+    INDEX idx_sect_resource_list (sect_id, last_reported_at),
+    CONSTRAINT fk_sect_resource_point_sect FOREIGN KEY (sect_id) REFERENCES sect(id),
+    CONSTRAINT fk_sect_resource_point_tile FOREIGN KEY (tile_id) REFERENCES world_tile(id),
+    CONSTRAINT fk_sect_resource_point_player FOREIGN KEY (discovered_by_player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS sect_shop_item (
     id BIGINT PRIMARY KEY,
     sect_level_required INT NOT NULL DEFAULT 1,
@@ -606,6 +818,10 @@ CREATE TABLE IF NOT EXISTS player_exploration_session (
     id BIGINT PRIMARY KEY,
     player_id BIGINT NOT NULL,
     region_id BIGINT NOT NULL,
+    tile_id BIGINT NULL,
+    terrain_type VARCHAR(32) NOT NULL DEFAULT '',
+    tile_context_json JSON NULL,
+    supply_snapshot_json JSON NULL,
     event_template_id BIGINT NOT NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
     selected_choice VARCHAR(64) NULL,
@@ -616,6 +832,7 @@ CREATE TABLE IF NOT EXISTS player_exploration_session (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_explore_session_player_status (player_id, status, expires_at),
     INDEX idx_explore_session_event (event_template_id),
+    INDEX idx_explore_session_tile (tile_id),
     CONSTRAINT fk_explore_session_player FOREIGN KEY (player_id) REFERENCES player(id),
     CONSTRAINT fk_explore_session_region FOREIGN KEY (region_id) REFERENCES map_region(id),
     CONSTRAINT fk_explore_session_event FOREIGN KEY (event_template_id) REFERENCES exploration_event_template(id)
@@ -635,4 +852,334 @@ CREATE TABLE IF NOT EXISTS player_exploration_state (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_explore_state_intel (player_id, intel_region_id, intel_expires_at),
     CONSTRAINT fk_explore_state_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS event_chain_template (
+    id BIGINT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(64) NOT NULL,
+    region_tag VARCHAR(64) NOT NULL DEFAULT '',
+    terrain_tag VARCHAR(32) NOT NULL DEFAULT '',
+    route_tags_json JSON NOT NULL,
+    min_realm VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
+    max_steps INT NOT NULL DEFAULT 1,
+    trigger_json JSON NOT NULL,
+    linked_systems_json JSON NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_event_chain_trigger (terrain_tag, enabled),
+    INDEX idx_event_chain_realm (min_realm, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS event_step_template (
+    id BIGINT PRIMARY KEY,
+    chain_code VARCHAR(64) NOT NULL,
+    step_index INT NOT NULL,
+    title VARCHAR(96) NOT NULL,
+    content VARCHAR(512) NOT NULL,
+    choices_json JSON NOT NULL,
+    outcome_json JSON NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_event_step (chain_code, step_index),
+    CONSTRAINT fk_event_step_chain FOREIGN KEY (chain_code) REFERENCES event_chain_template(code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_event_chain (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    tile_id BIGINT NULL,
+    chain_code VARCHAR(64) NOT NULL,
+    current_step INT NOT NULL DEFAULT 1,
+    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+    state_json JSON NOT NULL,
+    discovered_clues_json JSON NOT NULL,
+    expires_at DATETIME NOT NULL,
+    completed_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_player_event_chain_active (player_id, status, expires_at),
+    INDEX idx_player_event_chain_tile (tile_id, status),
+    CONSTRAINT fk_player_event_chain_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_event_chain_chain FOREIGN KEY (chain_code) REFERENCES event_chain_template(code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO event_chain_template (id, code, name, region_tag, terrain_tag, route_tags_json, min_realm, max_steps, trigger_json, linked_systems_json, enabled)
+VALUES
+    (9101, 'HERB_FIELD_CLUE', '灵草圃线索', 'RESOURCE', 'forest', JSON_ARRAY('丹修', '采集'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'HERB_FIELD', 'resourceTag', '灵草'), JSON_ARRAY('exploration', 'crafting', 'market'), 1),
+    (9102, 'RUINS_SWORD_ECHO_CHAIN', '遗迹剑鸣', 'RUINS', 'ruins', JSON_ARRAY('剑修', '战斗'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'RUINS', 'encounterTag', '遗迹残影'), JSON_ARRAY('exploration', 'battle', 'chronicle'), 1),
+    (9103, 'MINE_VEIN_DISPUTE', '矿脉归属', 'RESOURCE', 'mountain', JSON_ARRAY('炼器', '宗门'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'MINE', 'resourceTag', '矿石'), JSON_ARRAY('exploration', 'sect', 'market'), 1),
+    (9104, 'WATER_MARKET_RUMOR', '水泽行商', 'MARKET', 'water', JSON_ARRAY('交涉', '坊市'), 'QI_REFINING', 3, JSON_OBJECT('resourceTag', '水系材料'), JSON_ARRAY('exploration', 'market', 'social'), 1),
+    (9105, 'WASTELAND_BEAST_HUNT', '荒原兽踪', 'BATTLE', 'wasteland', JSON_ARRAY('体修', '战斗'), 'QI_REFINING', 3, JSON_OBJECT('encounterTag', '荒原凶兽'), JSON_ARRAY('exploration', 'battle', 'sect'), 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    region_tag = VALUES(region_tag),
+    terrain_tag = VALUES(terrain_tag),
+    route_tags_json = VALUES(route_tags_json),
+    min_realm = VALUES(min_realm),
+    max_steps = VALUES(max_steps),
+    trigger_json = VALUES(trigger_json),
+    linked_systems_json = VALUES(linked_systems_json),
+    enabled = VALUES(enabled);
+
+INSERT INTO event_step_template (id, chain_code, step_index, title, content, choices_json, outcome_json)
+VALUES
+    (9201, 'HERB_FIELD_CLUE', 1, '辨认草脉', '灵草圃边缘有新鲜折痕，像是有人刚采走一批嫩芽。', JSON_ARRAY(
+        JSON_OBJECT('code', 'TRACE_SCENT', 'label', '循着草木清气追踪', 'risk', 8, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'MARK_FIELD', 'label', '标记可采集位置', 'risk', 3, 'effect', 'RESOURCE')
+    ), JSON_OBJECT('clue', '草木清气指向更深处', 'linked', JSON_ARRAY('crafting', 'market'))),
+    (9202, 'HERB_FIELD_CLUE', 2, '采集分流', '你找到了灵草生长更旺的支脉，可选择稳妥采集或记录行情。', JSON_ARRAY(
+        JSON_OBJECT('code', 'GATHER_BATCH', 'label', '采一批可用灵草', 'risk', 12, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 40, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)))),
+        JSON_OBJECT('code', 'PRICE_NOTE', 'label', '记录坊市行情线索', 'risk', 0, 'effect', 'CLUE', 'reward', JSON_OBJECT('spiritStone', 12))
+    ), JSON_OBJECT('clue', '灵草行情线索已记录', 'linked', JSON_ARRAY('market'))),
+    (9205, 'HERB_FIELD_CLUE', 3, '归档草价', '你将灵草产地、品质和坊市需求整理成一份可流通的行情札记。', JSON_ARRAY(
+        JSON_OBJECT('code', 'MARKET_NOTE', 'label', '带着行情札记回坊市', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('spiritStone', 18)),
+        JSON_OBJECT('code', 'CRAFTING_SAMPLE', 'label', '留样供炼丹试验', 'risk', 6, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 60, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '灵草产地和行情已归档', 'linked', JSON_ARRAY('crafting', 'market'))),
+    (9203, 'RUINS_SWORD_ECHO_CHAIN', 1, '回廊剑音', '断壁间传来细碎剑鸣，越靠近越能感到锋锐残意。', JSON_ARRAY(
+        JSON_OBJECT('code', 'LISTEN_EDGE', 'label', '辨认剑鸣节奏', 'risk', 10, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'DRAW_WEAPON', 'label', '拔剑试探残影', 'risk', 18, 'effect', 'BATTLE')
+    ), JSON_OBJECT('clue', '剑鸣来自坍塌殿廊之后', 'linked', JSON_ARRAY('battle', 'chronicle'))),
+    (9204, 'RUINS_SWORD_ECHO_CHAIN', 2, '残影露锋', '一缕剑影贴着断碑浮现，像是在等待真正的对手。', JSON_ARRAY(
+        JSON_OBJECT('code', 'CHALLENGE_SHADE', 'label', '挑战遗迹剑影', 'risk', 28, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'RUBBING_MARK', 'label', '拓印剑痕后撤', 'risk', 8, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 70, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '遗迹剑痕已拓印', 'linked', JSON_ARRAY('battle', 'chronicle'))),
+    (9206, 'RUINS_SWORD_ECHO_CHAIN', 3, '剑影邀战', '拓印完成后，断碑后的残影彻底凝实，向你递出最后一剑。', JSON_ARRAY(
+        JSON_OBJECT('code', 'BATTLE_READY', 'label', '进入斗法准备', 'risk', 28, 'effect', 'BATTLE', 'routeTarget', '/battle?npc=3005&sourceType=EVENT_CHAIN&sourceName=遗迹剑鸣'),
+        JSON_OBJECT('code', 'KEEP_FRAGMENT', 'label', '收好剑痕残片离开', 'risk', 5, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 90, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '遗迹残影已显形', 'linked', JSON_ARRAY('battle', 'chronicle'))),
+    (9207, 'MINE_VEIN_DISPUTE', 1, '辨认矿脉', '山壁裂隙里有灵矿微光，但旁边也留着别宗修士的旧标记。', JSON_ARRAY(
+        JSON_OBJECT('code', 'TRACE_VEIN', 'label', '沿矿脉走势勘探', 'risk', 10, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'REPORT_SECT', 'label', '先回宗门备案', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect')
+    ), JSON_OBJECT('clue', '矿脉支线通向山腹', 'linked', JSON_ARRAY('sect', 'market'))),
+    (9208, 'MINE_VEIN_DISPUTE', 2, '山腹界碑', '半埋的界碑记录着旧日采矿权，擦去尘土后仍能看到灵纹。', JSON_ARRAY(
+        JSON_OBJECT('code', 'COPY_STELE', 'label', '拓印界碑纹路', 'risk', 6, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 55)),
+        JSON_OBJECT('code', 'GATHER_ORE', 'label', '采下一袋矿石样本', 'risk', 18, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 65, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SMALL_SPIRIT_STONE_POUCH', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '界碑纹路可作为宗门资源凭据', 'linked', JSON_ARRAY('sect'))),
+    (9209, 'MINE_VEIN_DISPUTE', 3, '归宗定脉', '矿石样本和界碑拓片足以提交宗门，也能带去坊市试探行情。', JSON_ARRAY(
+        JSON_OBJECT('code', 'SECT_RESOURCE', 'label', '提交宗门资源点', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect', 'reward', JSON_OBJECT('spiritStone', 20)),
+        JSON_OBJECT('code', 'MARKET_ORE', 'label', '查看矿石行情', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('spiritStone', 24))
+    ), JSON_OBJECT('clue', '矿脉归属和行情已记录', 'linked', JSON_ARRAY('sect', 'market'))),
+    (9210, 'WATER_MARKET_RUMOR', 1, '渡口传价', '水泽边的行商正在压价收购灵贝，言语间提到坊市有人高价求水系材料。', JSON_ARRAY(
+        JSON_OBJECT('code', 'ASK_PRICE', 'label', '打听真实收购价', 'risk', 4, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'GATHER_SHELL', 'label', '先采一批灵贝', 'risk', 12, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 45, 'spiritStone', 10))
+    ), JSON_OBJECT('clue', '水系材料在坊市有短期需求', 'linked', JSON_ARRAY('market', 'social'))),
+    (9211, 'WATER_MARKET_RUMOR', 2, '压价试探', '行商愿意透露买家线索，但要求你证明这批材料确有灵性。', JSON_ARRAY(
+        JSON_OBJECT('code', 'SHOW_SAMPLE', 'label', '展示灵贝样本', 'risk', 5, 'effect', 'MARKET', 'routeTarget', '/market'),
+        JSON_OBJECT('code', 'SHARE_RUMOR', 'label', '整理成宗门情报', 'risk', 0, 'effect', 'CLUE', 'routeTarget', '/social')
+    ), JSON_OBJECT('clue', '买家偏好新鲜水系材料', 'linked', JSON_ARRAY('market', 'social'))),
+    (9212, 'WATER_MARKET_RUMOR', 3, '行情成卡', '你把渡口价格、买家偏好和采集地点整理成一张可分享的行情卡。', JSON_ARRAY(
+        JSON_OBJECT('code', 'GO_MARKET', 'label', '前往坊市看行情', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('spiritStone', 18)),
+        JSON_OBJECT('code', 'GO_SOCIAL', 'label', '分享到社交频道', 'risk', 0, 'effect', 'CLUE', 'routeTarget', '/social', 'reward', JSON_OBJECT('exp', 50))
+    ), JSON_OBJECT('clue', '水泽行情卡已生成', 'linked', JSON_ARRAY('market', 'social'))),
+    (9213, 'WASTELAND_BEAST_HUNT', 1, '骨沙足印', '炎荒地的骨沙被踩出深坑，足印里还残留着灼热灵息。', JSON_ARRAY(
+        JSON_OBJECT('code', 'TRACK_BEAST', 'label', '追踪荒原凶兽', 'risk', 18, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'SET_MARKER', 'label', '标记危险地带', 'risk', 4, 'effect', 'SECT', 'routeTarget', '/sect')
+    ), JSON_OBJECT('clue', '凶兽向干涸河床移动', 'linked', JSON_ARRAY('battle', 'sect'))),
+    (9214, 'WASTELAND_BEAST_HUNT', 2, '干涸河床', '河床裂隙中散着兽骨和焦痕，适合布置简易伏击。', JSON_ARRAY(
+        JSON_OBJECT('code', 'SET_AMBUSH', 'label', '布置伏击点', 'risk', 12, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 55)),
+        JSON_OBJECT('code', 'RETREAT_REPORT', 'label', '回宗门请求清剿', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect')
+    ), JSON_OBJECT('clue', '伏击点已就绪', 'linked', JSON_ARRAY('battle', 'sect'))),
+    (9215, 'WASTELAND_BEAST_HUNT', 3, '兽影入伏', '荒原凶兽踏入伏击圈，若准备不足也可以先把清剿线索交给宗门。', JSON_ARRAY(
+        JSON_OBJECT('code', 'BATTLE_BEAST', 'label', '进入斗法准备', 'risk', 28, 'effect', 'BATTLE', 'routeTarget', '/battle?npc=3004&sourceType=EVENT_CHAIN&sourceName=荒原兽踪'),
+        JSON_OBJECT('code', 'SECT_HUNT', 'label', '发布宗门清剿线索', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect', 'reward', JSON_OBJECT('spiritStone', 16))
+    ), JSON_OBJECT('clue', '荒原清剿线索已成形', 'linked', JSON_ARRAY('battle', 'sect')))
+ON DUPLICATE KEY UPDATE
+    title = VALUES(title),
+    content = VALUES(content),
+    choices_json = VALUES(choices_json),
+    outcome_json = VALUES(outcome_json);
+
+CREATE TABLE IF NOT EXISTS secret_realm_template (
+    id BIGINT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(64) NOT NULL,
+    min_realm VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
+    entrance_tile_rule_json JSON NOT NULL,
+    entry_cost_json JSON NOT NULL,
+    step_count INT NOT NULL DEFAULT 3,
+    drop_table_json JSON NOT NULL,
+    first_clear_reward_json JSON NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_secret_realm_enabled (enabled, min_realm)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_secret_run (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    realm_code VARCHAR(64) NOT NULL,
+    tile_id BIGINT NULL,
+    current_step INT NOT NULL DEFAULT 0,
+    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+    rewards_json JSON NOT NULL,
+    expires_at DATETIME NOT NULL,
+    completed_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_player_secret_run_active (player_id, status, expires_at),
+    INDEX idx_player_secret_run_realm (player_id, realm_code, status),
+    INDEX idx_player_secret_run_tile (tile_id, status),
+    CONSTRAINT fk_secret_run_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_secret_run_template FOREIGN KEY (realm_code) REFERENCES secret_realm_template(code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO secret_realm_template (id, code, name, min_realm, entrance_tile_rule_json, entry_cost_json, step_count, drop_table_json, first_clear_reward_json, enabled)
+VALUES
+    (9301, 'HERB_GARDEN_REALM', '灵圃小境', 'QI_REFINING', JSON_OBJECT('specialLocation', 'HERB_FIELD', 'terrain', 'forest'), JSON_OBJECT('spiritStone', 12), 3, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '辨草入径', 'reward', JSON_OBJECT('exp', 35, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)))),
+        JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '灵露分流', 'reward', JSON_OBJECT('exp', 45, 'spiritStone', 8)),
+        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '药圃灵傀', 'reward', JSON_OBJECT('exp', 80, 'items', JSON_ARRAY(JSON_OBJECT('code', 'LOW_QI_PILL', 'quantity', 1))))
+    ), JSON_OBJECT('exp', 120, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CLEAR_TOXIN_PILL', 'quantity', 1))), 1),
+    (9302, 'RUIN_SWORD_REALM', '断碑剑境', 'QI_REFINING', JSON_OBJECT('specialLocation', 'RUINS', 'terrain', 'ruins'), JSON_OBJECT('spiritStone', 25), 3, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'EVENT', 'title', '听碑辨锋', 'reward', JSON_OBJECT('exp', 55)),
+        JSON_OBJECT('step', 2, 'type', 'BATTLE', 'title', '残影试剑', 'reward', JSON_OBJECT('exp', 70, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1)))),
+        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '断碑剑痕', 'reward', JSON_OBJECT('exp', 110, 'spiritStone', 35))
+    ), JSON_OBJECT('exp', 150, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1))), 1),
+    (9303, 'MINE_HEART_REALM', '灵矿心窟', 'QI_REFINING', JSON_OBJECT('specialLocation', 'MINE', 'terrain', 'mountain'), JSON_OBJECT('spiritStone', 18), 3, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '听矿辨脉', 'reward', JSON_OBJECT('exp', 45, 'spiritStone', 8)),
+        JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开塌方', 'reward', JSON_OBJECT('exp', 55, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SMALL_SPIRIT_STONE_POUCH', 'quantity', 1)))),
+        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '矿心灵傀', 'reward', JSON_OBJECT('exp', 95, 'spiritStone', 30))
+    ), JSON_OBJECT('exp', 140, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BONE_TEMPERING_POWDER', 'quantity', 1))), 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    min_realm = VALUES(min_realm),
+    entrance_tile_rule_json = VALUES(entrance_tile_rule_json),
+    entry_cost_json = VALUES(entry_cost_json),
+    step_count = VALUES(step_count),
+    drop_table_json = VALUES(drop_table_json),
+    first_clear_reward_json = VALUES(first_clear_reward_json),
+    enabled = VALUES(enabled);
+
+CREATE TABLE IF NOT EXISTS player_intel (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    intel_type VARCHAR(32) NOT NULL,
+    source_type VARCHAR(48) NOT NULL,
+    source_id VARCHAR(96) NOT NULL DEFAULT '',
+    title VARCHAR(128) NOT NULL,
+    content_json JSON NOT NULL,
+    visibility VARCHAR(24) NOT NULL DEFAULT 'PRIVATE',
+    route_target VARCHAR(255) NOT NULL DEFAULT '',
+    expires_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_player_intel_source (player_id, source_type, source_id, intel_type),
+    INDEX idx_player_intel_list (player_id, visibility, expires_at, created_at),
+    CONSTRAINT fk_player_intel_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS world_tile (
+    id BIGINT PRIMARY KEY,
+    x INT NOT NULL,
+    y INT NOT NULL,
+    region_id BIGINT NOT NULL,
+    terrain_type VARCHAR(32) NOT NULL,
+    spirit_density INT NOT NULL DEFAULT 50,
+    risk_level INT NOT NULL DEFAULT 1,
+    controlling_sect_id BIGINT NULL,
+    discovered_by_player_id BIGINT NULL,
+    special_location_type VARCHAR(64) NOT NULL DEFAULT '',
+    special_location_code VARCHAR(96) NOT NULL DEFAULT '',
+    resource_tags_json JSON NOT NULL,
+    encounter_tags_json JSON NOT NULL,
+    generated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_world_tile_xy (x, y),
+    INDEX idx_world_tile_region (region_id),
+    INDEX idx_world_tile_terrain (terrain_type),
+    INDEX idx_world_tile_special (special_location_type),
+    CONSTRAINT fk_world_tile_region FOREIGN KEY (region_id) REFERENCES map_region(id),
+    CONSTRAINT fk_world_tile_controlling_sect FOREIGN KEY (controlling_sect_id) REFERENCES sect(id),
+    CONSTRAINT fk_world_tile_discovered_player FOREIGN KEY (discovered_by_player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_world_tile (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    tile_id BIGINT NOT NULL,
+    fog_level VARCHAR(24) NOT NULL DEFAULT 'UNKNOWN',
+    first_discovered_at DATETIME NULL,
+    fully_explored_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_player_world_tile (player_id, tile_id),
+    INDEX idx_player_world_tile_player (player_id, fog_level),
+    CONSTRAINT fk_player_world_tile_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_world_tile_tile FOREIGN KEY (tile_id) REFERENCES world_tile(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_position (
+    player_id BIGINT PRIMARY KEY,
+    tile_id BIGINT NOT NULL,
+    current_node_id BIGINT NULL,
+    last_moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_player_position_node (current_node_id),
+    CONSTRAINT fk_player_position_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_position_tile FOREIGN KEY (tile_id) REFERENCES world_tile(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS map_node (
+    id BIGINT PRIMARY KEY,
+    code VARCHAR(64) NOT NULL UNIQUE,
+    region_id BIGINT NOT NULL,
+    anchor_tile_id BIGINT NULL,
+    name VARCHAR(64) NOT NULL,
+    node_type VARCHAR(32) NOT NULL,
+    parent_code VARCHAR(64) NOT NULL DEFAULT '',
+    continent_name VARCHAR(64) NOT NULL,
+    zone_name VARCHAR(64) NOT NULL,
+    danger_level INT NOT NULL DEFAULT 0,
+    spirit_density INT NOT NULL DEFAULT 0,
+    resource_tags_json JSON NOT NULL,
+    encounter_tags_json JSON NOT NULL,
+    unlock_rule_json JSON NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_map_node_region (region_id, enabled),
+    INDEX idx_map_node_zone (continent_name, zone_name, enabled),
+    INDEX idx_map_node_anchor_tile (anchor_tile_id),
+    CONSTRAINT fk_map_node_region FOREIGN KEY (region_id) REFERENCES map_region(id),
+    CONSTRAINT fk_map_node_anchor_tile FOREIGN KEY (anchor_tile_id) REFERENCES world_tile(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS map_route (
+    id BIGINT PRIMARY KEY,
+    from_node_id BIGINT NOT NULL,
+    to_node_id BIGINT NOT NULL,
+    route_type VARCHAR(32) NOT NULL DEFAULT 'FLYING',
+    travel_seconds INT NOT NULL DEFAULT 0,
+    spirit_stone_cost INT NOT NULL DEFAULT 0,
+    min_realm VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
+    unlock_rule_json JSON NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_map_route_pair (from_node_id, to_node_id),
+    INDEX idx_map_route_to_node (to_node_id, enabled),
+    CONSTRAINT fk_map_route_from_node FOREIGN KEY (from_node_id) REFERENCES map_node(id),
+    CONSTRAINT fk_map_route_to_node FOREIGN KEY (to_node_id) REFERENCES map_node(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS player_node_discovery (
+    player_id BIGINT NOT NULL,
+    node_id BIGINT NOT NULL,
+    discovery_level VARCHAR(24) NOT NULL DEFAULT 'DISCOVERED',
+    explore_depth INT NOT NULL DEFAULT 0,
+    unlock_source VARCHAR(64) NOT NULL DEFAULT 'SYSTEM',
+    discovered_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_visited_at DATETIME NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (player_id, node_id),
+    INDEX idx_player_node_discovery_node (node_id, discovery_level),
+    CONSTRAINT fk_player_node_discovery_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_node_discovery_node FOREIGN KEY (node_id) REFERENCES map_node(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -1,0 +1,429 @@
+package com.xiuxian.game.world.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.exploration.service.PlayerIntelService;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.CultivationPathService;
+import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.sect.service.SectResourcePointService;
+import com.xiuxian.game.world.dto.WorldMapResponse;
+import com.xiuxian.game.world.dto.NodeWorldMapResponse;
+import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.entity.MapRegion;
+import com.xiuxian.game.world.entity.MapRoute;
+import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
+import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.entity.PlayerWorldTile;
+import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapRegionMapper;
+import com.xiuxian.game.world.mapper.MapRouteMapper;
+import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
+import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.mapper.PlayerWorldTileMapper;
+import com.xiuxian.game.world.mapper.WorldTileMapper;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class WorldMapServiceTest {
+
+    private static final long PLAYER_ID = 1L;
+    private static final long CURRENT_TILE_ID = 100L;
+    private static final long EAST_TILE_ID = 101L;
+    private static final long REGION_ID = 2002L;
+
+    private WorldTileMapper worldTileMapper;
+    private MapNodeMapper mapNodeMapper;
+    private MapRouteMapper mapRouteMapper;
+    private PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
+    private PlayerWorldTileMapper playerWorldTileMapper;
+    private PlayerPositionMapper playerPositionMapper;
+    private MapRegionMapper mapRegionMapper;
+    private PlayerMapper playerMapper;
+    private GoalService goalService;
+    private RewardService rewardService;
+    private PlayerActionLogMapper playerActionLogMapper;
+    private PlayerIntelService playerIntelService;
+    private SectResourcePointService sectResourcePointService;
+    private CultivationPathService cultivationPathService;
+    private WorldMapService service;
+
+    @BeforeEach
+    void setUp() {
+        worldTileMapper = mock(WorldTileMapper.class);
+        mapNodeMapper = mock(MapNodeMapper.class);
+        mapRouteMapper = mock(MapRouteMapper.class);
+        playerNodeDiscoveryMapper = mock(PlayerNodeDiscoveryMapper.class);
+        playerWorldTileMapper = mock(PlayerWorldTileMapper.class);
+        playerPositionMapper = mock(PlayerPositionMapper.class);
+        mapRegionMapper = mock(MapRegionMapper.class);
+        playerMapper = mock(PlayerMapper.class);
+        goalService = mock(GoalService.class);
+        rewardService = mock(RewardService.class);
+        playerActionLogMapper = mock(PlayerActionLogMapper.class);
+        playerIntelService = mock(PlayerIntelService.class);
+        sectResourcePointService = mock(SectResourcePointService.class);
+        cultivationPathService = mock(CultivationPathService.class);
+        service = new WorldMapService(
+                worldTileMapper,
+                mapNodeMapper,
+                mapRouteMapper,
+                playerNodeDiscoveryMapper,
+                playerWorldTileMapper,
+                playerPositionMapper,
+                mapRegionMapper,
+                playerMapper,
+                mock(WorldService.class),
+                goalService,
+                rewardService,
+                playerActionLogMapper,
+                playerIntelService,
+                sectResourcePointService,
+                cultivationPathService,
+                new ObjectMapper()
+        );
+
+        when(worldTileMapper.selectCount(null)).thenReturn(2L);
+        when(worldTileMapper.selectById(CURRENT_TILE_ID)).thenReturn(currentTile());
+        when(worldTileMapper.selectById(EAST_TILE_ID)).thenReturn(eastTile());
+        when(worldTileMapper.selectList(null)).thenReturn(List.of(currentTile(), eastTile()));
+        when(worldTileMapper.selectList(any())).thenReturn(List.of(currentTile(), eastTile()));
+        when(mapNodeMapper.selectById(15001L)).thenReturn(marketNode());
+        when(mapNodeMapper.selectById(15002L)).thenReturn(fieldNode());
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(marketNode(), fieldNode()));
+        when(mapRouteMapper.selectList(any())).thenReturn(List.of(routeToField()));
+        when(mapRouteMapper.selectOne(any())).thenReturn(routeToField());
+        when(playerNodeDiscoveryMapper.selectList(any())).thenReturn(List.of(nodeDiscovery(15001L)));
+        when(mapRegionMapper.selectList(null)).thenReturn(List.of(region()));
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(CURRENT_TILE_ID));
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player());
+        when(playerActionLogMapper.selectCount(any())).thenReturn(0L);
+        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(14, 6, List.of(), List.of("获得修为 14", "获得灵石 6")));
+        when(sectResourcePointService.registerFromWorldAction(any(), any(), any(), any())).thenReturn(List.of());
+        when(cultivationPathService.current(PLAYER_ID)).thenReturn(Optional.empty());
+        when(cultivationPathService.worldActionHints(any(), any())).thenReturn(List.of());
+    }
+
+    @Test
+    void mapReturnsCurrentTileActionsAndKnownFog() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.map(PLAYER_ID);
+
+        assertThat(response.currentTile().id()).isEqualTo(CURRENT_TILE_ID);
+        assertThat(response.currentTile().fogLevel()).isEqualTo("EXPLORED");
+        assertThat(response.currentTile().actions()).extracting("code")
+                .contains("SCOUT", "GATHER", "SEARCH", "TRACK", "BREAK_ARRAY", "IDENTIFY_HERB", "CHALLENGE", "CAMP", "REGISTER");
+        assertThat(response.currentTile().actions())
+                .filteredOn(action -> "CHALLENGE".equals(action.code()))
+                .first()
+                .satisfies(action -> {
+                    assertThat(action.preparationHints()).contains("检查气血、灵力、丹药和装备耐久");
+                    assertThat(action.linkedSystems()).contains("斗法", "战利品", "记录");
+                    assertThat(action.failureRisks()).contains("失败可能产生伤势和耐久损耗");
+                    assertThat(action.followUpRoutes()).contains("/inventory", "/battle?npc=3001");
+                });
+        assertThat(response.currentTile().resourceTags()).contains("灵草");
+        assertThat(response.tiles()).hasSize(2);
+    }
+
+    @Test
+    void moveUpdatesPositionPlayerRegionAndReturnsMessage() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "EXPLORED")));
+        when(worldTileMapper.selectOne(any())).thenReturn(eastTile());
+
+        WorldMapResponse response = service.move(PLAYER_ID, "EAST");
+
+        assertThat(response.messages()).hasSize(1);
+        assertThat(response.messages().get(0)).contains("抵达");
+        verify(playerPositionMapper).updateById(any(PlayerPosition.class));
+        verify(playerMapper).updateById(any(Player.class));
+    }
+
+    @Test
+    void actGatherGrantsRewardAndRecordsExploreProgress() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.act(PLAYER_ID, "GATHER");
+
+        assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("采得"));
+        assertThat(response.messages()).contains("获得修为 14", "获得灵石 6");
+        verify(rewardService).grant(PLAYER_ID, "{\"exp\":14,\"spiritStone\":6}", "WORLD_TILE_ACTION", CURRENT_TILE_ID + ":GATHER");
+        verify(playerIntelService).record(any(), any(), any(), any(), any(), any(java.util.Map.class), any(), any());
+        verify(sectResourcePointService).registerFromWorldAction(eq(PLAYER_ID), any(WorldTile.class), eq("GATHER"), eq(List.of("灵草", "木系材料")));
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"GATHER\",\"actionName\":\"采集\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"\",\"messages\":[\"你在青木林采得灵草线索，材料已折算为可流通资源。\",\"获得修为 14\",\"获得灵石 6\"]}");
+    }
+
+    @Test
+    void repeatedActionDoesNotGrantRewardAgain() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+        when(playerActionLogMapper.selectCount(any())).thenReturn(1L);
+
+        WorldMapResponse response = service.act(PLAYER_ID, "GATHER");
+
+        assertThat(response.messages()).containsExactly("今日已在此地执行过采集，地点日志保留结果，明日可再次获取收益。");
+        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(goalService, never()).recordAction(any(), any(), any(Integer.class), any());
+    }
+
+    @Test
+    void challengeActionRoutesToNpcBattleWithoutGrantingWorldReward() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.act(PLAYER_ID, "CHALLENGE");
+
+        assertThat(response.messages()).contains("你锁定了山林妖兽的活动范围。", "已为你标记战斗目标，进入斗法页后会直接遭遇对应敌人。");
+        assertThat(response.currentTile().actions())
+                .filteredOn(action -> "CHALLENGE".equals(action.code()))
+                .extracting("routeTarget")
+                .containsExactly("/battle?npc=3001");
+        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(goalService).recordAction(PLAYER_ID, "BATTLE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"CHALLENGE\",\"actionName\":\"挑战\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"/battle?npc=3001\",\"messages\":[\"你锁定了山林妖兽的活动范围。\",\"已为你标记战斗目标，进入斗法页后会直接遭遇对应敌人。\"]}");
+    }
+
+    @Test
+    void trackActionCreatesBattlePreparationResultWithoutWorldReward() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.act(PLAYER_ID, "TRACK");
+
+        assertThat(response.messages()).contains("你沿着山林妖兽留下的痕迹追踪，确认了可备战的遭遇位置。");
+        assertThat(response.resultCard()).isNotNull();
+        assertThat(response.resultCard().resultType()).isEqualTo("ENCOUNTER");
+        assertThat(response.resultCard().nextActions()).extracting("routeTarget").contains("/battle?npc=3001");
+        assertThat(response.resultCard().effects()).containsEntry("actionCode", "TRACK");
+        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(playerIntelService).record(any(), eq("ENCOUNTER"), eq("WORLD_TILE"), eq(CURRENT_TILE_ID + ":TRACK"), eq("发现敌踪：山林妖兽"), any(java.util.Map.class), eq("/battle?npc=3001"), any());
+    }
+
+    @Test
+    void registerActionFeedsSectAndSocialFollowUpLoop() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+        when(sectResourcePointService.registerFromWorldAction(eq(PLAYER_ID), any(WorldTile.class), eq("REGISTER"), eq(List.of("灵草", "木系材料"))))
+                .thenReturn(List.of("宗门资源点：灵草已登记，贡献 +3"));
+
+        WorldMapResponse response = service.act(PLAYER_ID, "REGISTER");
+
+        assertThat(response.messages()).contains("宗门资源点：灵草已登记，贡献 +3");
+        assertThat(response.resultCard()).isNotNull();
+        assertThat(response.resultCard().resultType()).isEqualTo("SECT_PROGRESS");
+        assertThat(response.resultCard().nextActions()).extracting("routeTarget").contains("/sect", "/social");
+        verify(sectResourcePointService).registerFromWorldAction(eq(PLAYER_ID), any(WorldTile.class), eq("REGISTER"), eq(List.of("灵草", "木系材料")));
+        verify(playerIntelService).record(any(), eq("RESOURCE"), eq("WORLD_TILE"), eq(CURRENT_TILE_ID + ":REGISTER"), eq("发现资源：灵草"), any(java.util.Map.class), eq("/world"), any());
+    }
+
+    @Test
+    void nodeMapReturnsCurrentNodeAndReachableLandmarks() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(CURRENT_TILE_ID, "EXPLORED"));
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(marketNode(), fieldNode(), hiddenRuinsNode()));
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        assertThat(response.currentNode().code()).isEqualTo("QINGYUN_MARKET");
+        assertThat(response.nodes()).extracting("name").contains("青云坊", "百草灵田");
+        assertThat(response.nodes()).extracting("name").doesNotContain("断碑遗迹");
+        assertThat(response.nodes()).filteredOn(node -> node.id().equals(15002L)).first().satisfies(node -> {
+            assertThat(node.reachable()).isTrue();
+            assertThat(node.travelSeconds()).isEqualTo(15);
+        });
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(PLAYER_ID, 15001L, "EXPLORED", 1, "POSITION");
+    }
+
+    @Test
+    void nodeMapDoesNotLeakUndiscoveredLandmarks() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(CURRENT_TILE_ID, "EXPLORED"));
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(marketNode(), fieldNode(), hiddenRuinsNode()));
+        when(playerNodeDiscoveryMapper.selectList(any())).thenReturn(List.of(nodeDiscovery(15001L)));
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        assertThat(response.nodes()).extracting("code")
+                .contains("QINGYUN_MARKET", "SPIRIT_FIELD_NODE")
+                .doesNotContain("HIDDEN_RUINS_NODE");
+    }
+
+    @Test
+    void travelToNodeUpdatesNodeAndTilePosition() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(EAST_TILE_ID, "EXPLORED"));
+
+        NodeWorldMapResponse response = service.travel(PLAYER_ID, 15002L);
+
+        assertThat(response.currentNode().code()).isEqualTo("SPIRIT_FIELD_NODE");
+        assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("抵达百草灵田"));
+        verify(playerPositionMapper).updateById(any(PlayerPosition.class));
+        verify(playerMapper).updateById(any(Player.class));
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(PLAYER_ID, 15002L, "EXPLORED", 1, "TRAVEL");
+    }
+
+    private WorldTile currentTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(CURRENT_TILE_ID);
+        tile.setX(10);
+        tile.setY(10);
+        tile.setRegionId(REGION_ID);
+        tile.setTerrainType("forest");
+        tile.setSpiritDensity(68);
+        tile.setRiskLevel(3);
+        tile.setResourceTagsJson("[\"灵草\",\"木系材料\"]");
+        tile.setEncounterTagsJson("[\"山林妖兽\"]");
+        tile.setSpecialLocationType("HERB_FIELD");
+        tile.setSpecialLocationCode("HERB_FIELD_10_10");
+        return tile;
+    }
+
+    private WorldTile eastTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(EAST_TILE_ID);
+        tile.setX(11);
+        tile.setY(10);
+        tile.setRegionId(REGION_ID);
+        tile.setTerrainType("plain");
+        tile.setSpiritDensity(50);
+        tile.setRiskLevel(1);
+        tile.setResourceTagsJson("[\"杂项材料\"]");
+        tile.setEncounterTagsJson("[]");
+        tile.setSpecialLocationType("");
+        tile.setSpecialLocationCode("");
+        return tile;
+    }
+
+    private PlayerPosition position(long tileId) {
+        PlayerPosition position = new PlayerPosition();
+        position.setPlayerId(PLAYER_ID);
+        position.setTileId(tileId);
+        return position;
+    }
+
+    private MapNode marketNode() {
+        MapNode node = new MapNode();
+        node.setId(15001L);
+        node.setCode("QINGYUN_MARKET");
+        node.setRegionId(REGION_ID);
+        node.setAnchorTileId(CURRENT_TILE_ID);
+        node.setName("青云坊");
+        node.setNodeType("MARKET");
+        node.setContinentName("东荒");
+        node.setZoneName("青云平原");
+        node.setDangerLevel(1);
+        node.setSpiritDensity(45);
+        node.setResourceTagsJson("[\"交易\"]");
+        node.setEncounterTagsJson("[]");
+        node.setDescription("测试坊市");
+        node.setSortOrder(10);
+        node.setEnabled(1);
+        return node;
+    }
+
+    private MapNode fieldNode() {
+        MapNode node = new MapNode();
+        node.setId(15002L);
+        node.setCode("SPIRIT_FIELD_NODE");
+        node.setRegionId(REGION_ID);
+        node.setAnchorTileId(EAST_TILE_ID);
+        node.setName("百草灵田");
+        node.setNodeType("HERB_FIELD");
+        node.setContinentName("东荒");
+        node.setZoneName("青云平原");
+        node.setDangerLevel(2);
+        node.setSpiritDensity(72);
+        node.setResourceTagsJson("[\"灵草\"]");
+        node.setEncounterTagsJson("[\"灵田守卫\"]");
+        node.setDescription("测试灵田");
+        node.setSortOrder(20);
+        node.setEnabled(1);
+        return node;
+    }
+
+    private MapNode hiddenRuinsNode() {
+        MapNode node = new MapNode();
+        node.setId(15003L);
+        node.setCode("ANCIENT_RUINS_NODE");
+        node.setRegionId(REGION_ID);
+        node.setAnchorTileId(EAST_TILE_ID);
+        node.setName("断碑遗迹");
+        node.setNodeType("RUINS");
+        node.setContinentName("东荒");
+        node.setZoneName("落日山脉");
+        node.setDangerLevel(5);
+        node.setSpiritDensity(58);
+        node.setResourceTagsJson("[\"遗迹残片\"]");
+        node.setEncounterTagsJson("[\"遗迹剑影\"]");
+        node.setDescription("测试遗迹");
+        node.setSortOrder(30);
+        node.setEnabled(1);
+        return node;
+    }
+
+    private MapRoute routeToField() {
+        MapRoute route = new MapRoute();
+        route.setId(15101L);
+        route.setFromNodeId(15001L);
+        route.setToNodeId(15002L);
+        route.setRouteType("FLYING");
+        route.setTravelSeconds(15);
+        route.setSpiritStoneCost(0);
+        route.setEnabled(1);
+        return route;
+    }
+
+    private PlayerNodeDiscovery nodeDiscovery(long nodeId) {
+        PlayerNodeDiscovery discovery = new PlayerNodeDiscovery();
+        discovery.setPlayerId(PLAYER_ID);
+        discovery.setNodeId(nodeId);
+        discovery.setDiscoveryLevel("EXPLORED");
+        discovery.setExploreDepth(1);
+        return discovery;
+    }
+
+    private PlayerWorldTile fog(long tileId, String fogLevel) {
+        PlayerWorldTile fog = new PlayerWorldTile();
+        fog.setPlayerId(PLAYER_ID);
+        fog.setTileId(tileId);
+        fog.setFogLevel(fogLevel);
+        return fog;
+    }
+
+    private MapRegion region() {
+        MapRegion region = new MapRegion();
+        region.setId(REGION_ID);
+        region.setCode("SPIRIT_FIELD");
+        region.setName("灵田");
+        region.setRegionType("RESOURCE");
+        region.setMinRealm("QI_REFINING");
+        region.setCultivationRate(BigDecimal.ONE);
+        region.setRiskLevel(2);
+        region.setDescription("测试区域");
+        return region;
+    }
+
+    private Player player() {
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setCurrentRegionId(REGION_ID);
+        return player;
+    }
+}

@@ -213,9 +213,23 @@ onBeforeUnmount(() => {
 
 <template>
   <div v-if="globalMessage" class="global-toast" role="status">{{ globalMessage }}</div>
-  <RouterView v-if="isLoginRoute" @authenticated="updatePlayer" />
+  <RouterView v-if="isLoginRoute" v-slot="{ Component }">
+    <Suspense>
+      <component :is="Component" @authenticated="updatePlayer" />
+      <template #fallback>
+        <div class="route-loading" role="status">载入中...</div>
+      </template>
+    </Suspense>
+  </RouterView>
   <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" @toggle-theme="toggleTheme" @logout="logout">
-    <RouterView v-if="routedViewUpdatesProfile" @profile-updated="updatePlayer" />
-    <RouterView v-else />
+    <RouterView v-slot="{ Component }">
+      <Suspense>
+        <component v-if="routedViewUpdatesProfile" :is="Component" @profile-updated="updatePlayer" />
+        <component v-else :is="Component" />
+        <template #fallback>
+          <div class="route-loading route-loading--panel" role="status">载入中...</div>
+        </template>
+      </Suspense>
+    </RouterView>
   </MainLayout>
 </template>

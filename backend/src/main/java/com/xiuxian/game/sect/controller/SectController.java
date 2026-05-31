@@ -5,11 +5,13 @@ import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.sect.dto.BuySectShopItemRequest;
 import com.xiuxian.game.sect.dto.CreateSectRequest;
 import com.xiuxian.game.sect.dto.SectOverviewResponse;
+import com.xiuxian.game.sect.dto.SectResourcePointResponse;
 import com.xiuxian.game.sect.dto.SectResponse;
 import com.xiuxian.game.sect.dto.SectShopBuyResponse;
 import com.xiuxian.game.sect.dto.SectShopItemResponse;
 import com.xiuxian.game.sect.dto.SectTaskCompleteResponse;
 import com.xiuxian.game.sect.dto.SectTaskResponse;
+import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.sect.service.SectService;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,9 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class SectController {
 
     private final SectService sectService;
+    private final SectResourcePointService resourcePointService;
 
-    public SectController(SectService sectService) {
+    public SectController(SectService sectService, SectResourcePointService resourcePointService) {
         this.sectService = sectService;
+        this.resourcePointService = resourcePointService;
     }
 
     @GetMapping
@@ -57,6 +61,11 @@ public class SectController {
     @GetMapping("/tasks")
     public ApiResponse<List<SectTaskResponse>> tasks(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(sectService.tasks(playerId));
+    }
+
+    @GetMapping("/resource-points")
+    public ApiResponse<List<SectResourcePointResponse>> resourcePoints(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(resourcePointService.list(playerId));
     }
 
     @PostMapping("/tasks/{taskCode}/complete")

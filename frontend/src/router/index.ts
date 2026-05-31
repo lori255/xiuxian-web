@@ -1,21 +1,26 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { authStore } from '../services/api'
-import AuthView from '../views/AuthView.vue'
-import CharacterView from '../views/CharacterView.vue'
-import DashboardView from '../views/DashboardView.vue'
-import BattleView from '../views/BattleView.vue'
-import InventoryView from '../views/InventoryView.vue'
-import ExploreView from '../views/ExploreView.vue'
-import RecordsView from '../views/RecordsView.vue'
-import RankingsView from '../views/RankingsView.vue'
-import ChronicleView from '../views/ChronicleView.vue'
-import SectView from '../views/SectView.vue'
-import SkillsView from '../views/SkillsView.vue'
-import AchievementsView from '../views/AchievementsView.vue'
-import LongTasksView from '../views/LongTasksView.vue'
-import FacilitiesView from '../views/FacilitiesView.vue'
-import MarketView from '../views/MarketView.vue'
-import AdminResourcesView from '../views/AdminResourcesView.vue'
+
+const AuthView = () => import('../views/AuthView.vue')
+const DashboardView = () => import('../views/DashboardView.vue')
+const CharacterView = () => import('../views/CharacterView.vue')
+const WorldView = () => import('../views/WorldView.vue')
+const ExploreView = () => import('../views/ExploreView.vue')
+const BattleView = () => import('../views/BattleView.vue')
+const SecretRealmView = () => import('../views/SecretRealmView.vue')
+const InventoryView = () => import('../views/InventoryView.vue')
+const MarketView = () => import('../views/MarketView.vue')
+const ProfessionsView = () => import('../views/ProfessionsView.vue')
+const SkillsView = () => import('../views/SkillsView.vue')
+const SectView = () => import('../views/SectView.vue')
+const SocialView = () => import('../views/SocialView.vue')
+const AchievementsView = () => import('../views/AchievementsView.vue')
+const RecordsView = () => import('../views/RecordsView.vue')
+const ChronicleView = () => import('../views/ChronicleView.vue')
+const RankingsView = () => import('../views/RankingsView.vue')
+const LongTasksView = () => import('../views/LongTasksView.vue')
+const FacilitiesView = () => import('../views/FacilitiesView.vue')
+const AdminResourcesView = () => import('../views/AdminResourcesView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
@@ -24,7 +29,7 @@ const router = createRouter({
       path: '/',
       name: 'dashboard',
       component: DashboardView,
-      meta: { title: '数据看板', requiresAuth: true, updatesProfile: true }
+      meta: { title: '洞府', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/login',
@@ -36,43 +41,55 @@ const router = createRouter({
       path: '/character',
       name: 'character',
       component: CharacterView,
-      meta: { title: '个人信息', requiresAuth: true }
+      meta: { title: '修士整备', requiresAuth: true }
     },
     {
       path: '/battle',
       name: 'battle',
       component: BattleView,
-      meta: { title: '战斗', requiresAuth: true }
+      meta: { title: '斗法', requiresAuth: true }
     },
     {
       path: '/explore',
       name: 'explore',
       component: ExploreView,
-      meta: { title: '探索', requiresAuth: true }
+      meta: { title: '游历探索', requiresAuth: true }
+    },
+    {
+      path: '/world',
+      name: 'world',
+      component: WorldView,
+      meta: { title: '世界地标', requiresAuth: true }
     },
     {
       path: '/inventory',
       name: 'inventory',
       component: InventoryView,
-      meta: { title: '背包', requiresAuth: true }
+      meta: { title: '收获整备', requiresAuth: true }
+    },
+    {
+      path: '/professions',
+      name: 'professions',
+      component: ProfessionsView,
+      meta: { title: '副业', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/skills',
       name: 'skills',
       component: SkillsView,
-      meta: { title: '功法', requiresAuth: true, updatesProfile: true }
+      meta: { title: '功法构筑', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/achievements',
       name: 'achievements',
       component: AchievementsView,
-      meta: { title: '成就称号', requiresAuth: true, updatesProfile: true }
+      meta: { title: '名望称号', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/records',
       name: 'records',
       component: RecordsView,
-      meta: { title: '修行记录', requiresAuth: true }
+      meta: { title: '修行复盘', requiresAuth: true }
     },
     {
       path: '/chronicle',
@@ -84,31 +101,43 @@ const router = createRouter({
       path: '/rankings',
       name: 'rankings',
       component: RankingsView,
-      meta: { title: '排行榜', requiresAuth: true }
+      meta: { title: '追榜参照', requiresAuth: true }
     },
     {
       path: '/sect',
       name: 'sect',
       component: SectView,
-      meta: { title: '宗门', requiresAuth: true }
+      meta: { title: '宗门事务', requiresAuth: true }
     },
     {
       path: '/long-tasks',
       name: 'long-tasks',
       component: LongTasksView,
-      meta: { title: '长期派遣', requiresAuth: true, updatesProfile: true }
+      meta: { title: '派遣回收', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/facilities',
       name: 'facilities',
       component: FacilitiesView,
-      meta: { title: '个人设施', requiresAuth: true, updatesProfile: true }
+      meta: { title: '洞府设施', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/market',
       name: 'market',
       component: MarketView,
-      meta: { title: '坊市', requiresAuth: true }
+      meta: { title: '坊市流转', requiresAuth: true }
+    },
+    {
+      path: '/social',
+      name: 'social',
+      component: SocialView,
+      meta: { title: '传闻互助', requiresAuth: true }
+    },
+    {
+      path: '/secret-realm',
+      name: 'secret-realm',
+      component: SecretRealmView,
+      meta: { title: '秘境深入', requiresAuth: true }
     },
     {
       path: '/admin/resources',

@@ -15,10 +15,15 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.market.dto.CreateMarketBuyOrderRequest;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
 import com.xiuxian.game.market.dto.MarketEventResponse;
+import com.xiuxian.game.market.entity.MarketBuyOrder;
+import com.xiuxian.game.market.entity.MarketBuyOrderTradeRecord;
 import com.xiuxian.game.market.entity.MarketListing;
 import com.xiuxian.game.market.entity.MarketTradeRecord;
+import com.xiuxian.game.market.mapper.MarketBuyOrderMapper;
+import com.xiuxian.game.market.mapper.MarketBuyOrderTradeRecordMapper;
 import com.xiuxian.game.market.mapper.MarketListingMapper;
 import com.xiuxian.game.market.mapper.MarketTradeRecordMapper;
 import com.xiuxian.game.player.entity.Player;
@@ -41,6 +46,8 @@ class MarketServiceTest {
 
     private MarketListingMapper listingMapper;
     private MarketTradeRecordMapper tradeRecordMapper;
+    private MarketBuyOrderMapper buyOrderMapper;
+    private MarketBuyOrderTradeRecordMapper buyOrderTradeRecordMapper;
     private PlayerItemMapper playerItemMapper;
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerMapper playerMapper;
@@ -54,6 +61,8 @@ class MarketServiceTest {
     void setUp() {
         listingMapper = mock(MarketListingMapper.class);
         tradeRecordMapper = mock(MarketTradeRecordMapper.class);
+        buyOrderMapper = mock(MarketBuyOrderMapper.class);
+        buyOrderTradeRecordMapper = mock(MarketBuyOrderTradeRecordMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerMapper = mock(PlayerMapper.class);
@@ -64,6 +73,8 @@ class MarketServiceTest {
         marketService = new MarketService(
                 listingMapper,
                 tradeRecordMapper,
+                buyOrderMapper,
+                buyOrderTradeRecordMapper,
                 playerItemMapper,
                 itemTemplateMapper,
                 playerMapper,
@@ -137,6 +148,97 @@ class MarketServiceTest {
         verify(messagingTemplate).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
     }
 
+    @Test
+    void createBuyOrderEscrowsSpiritStonesAndRecordsIntent() {
+        when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerMapper.spendSpiritStone(BUYER_ID, 60L)).thenReturn(1);
+        when(inventoryService.list(BUYER_ID)).thenReturn(List.of());
+
+        var response = marketService.createBuyOrder(BUYER_ID, new CreateMarketBuyOrderRequest(ITEM_TEMPLATE_ID, 3, 20L, "ALCHEMY", "炼丹缺药材"));
+
+        verify(playerMapper).spendSpiritStone(BUYER_ID, 60L);
+        ArgumentCaptor<MarketBuyOrder> captor = ArgumentCaptor.forClass(MarketBuyOrder.class);
+        verify(buyOrderMapper).insert(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo("OPEN");
+        assertThat(captor.getValue().getEscrowAmount()).isEqualTo(60L);
+        assertThat(captor.getValue().getIntentType()).isEqualTo("ALCHEMY");
+        assertThat(response.order().intentText()).isEqualTo("炼丹缺药材");
+        verify(messagingTemplate).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
+    }
+
+    @Test
+    void fulfillBuyOrderTransfersItemAndPaysSellerAfterTax() {
+        MarketBuyOrder order = buyOrder();
+        MarketBuyOrder filled = buyOrder();
+        filled.setStatus("FILLED");
+        filled.setSellerPlayerId(SELLER_ID);
+        filled.setTaxAmount(5L);
+        when(buyOrderMapper.selectById(77L)).thenReturn(order, filled);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerService.requirePlayer(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2)).thenReturn(1);
+        when(buyOrderMapper.markFilled(eq(77L), eq(SELLER_ID), eq(8), eq(4L), any(LocalDateTime.class))).thenReturn(1);
+        when(playerMapper.addRewardStats(SELLER_ID, 0, 46L)).thenReturn(1);
+        when(inventoryService.list(SELLER_ID)).thenReturn(List.of());
+
+        marketService.fulfillBuyOrder(SELLER_ID, 77L);
+
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2);
+        verify(playerItemMapper).upsertQuantity(any(), eq(BUYER_ID), eq(ITEM_TEMPLATE_ID), eq(2), eq("BOUND"));
+        verify(playerMapper).addRewardStats(SELLER_ID, 0, 46L);
+        ArgumentCaptor<MarketBuyOrderTradeRecord> captor = ArgumentCaptor.forClass(MarketBuyOrderTradeRecord.class);
+        verify(buyOrderTradeRecordMapper).insert(captor.capture());
+        assertThat(captor.getValue().getTaxAmount()).isEqualTo(4L);
+        assertThat(captor.getValue().getSellerIncome()).isEqualTo(46L);
+        verify(rankingService).evict("wealth");
+    }
+
+    @Test
+    void cancelBuyOrderRefundsEscrow() {
+        MarketBuyOrder order = buyOrder();
+        MarketBuyOrder canceled = buyOrder();
+        canceled.setStatus("CANCELED");
+        when(buyOrderMapper.selectById(77L)).thenReturn(order, canceled);
+        when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(buyOrderMapper.markCanceled(eq(77L), eq(BUYER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(inventoryService.list(BUYER_ID)).thenReturn(List.of());
+
+        marketService.cancelBuyOrder(BUYER_ID, 77L);
+
+        verify(buyOrderMapper).markCanceled(eq(77L), eq(BUYER_ID), any(LocalDateTime.class));
+        verify(playerMapper).addRewardStats(BUYER_ID, 0, 50L);
+    }
+
+    @Test
+    void priceSignalsMergeOpenListingsBuyOrdersAndLatestTrade() {
+        LocalDateTime older = LocalDateTime.now().minusHours(2);
+        LocalDateTime newer = LocalDateTime.now().minusMinutes(20);
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(material()));
+        when(listingMapper.selectList(any())).thenReturn(List.of(listing()));
+        when(buyOrderMapper.selectList(any())).thenReturn(List.of(buyOrder()));
+        when(tradeRecordMapper.selectList(any())).thenReturn(List.of(listingTradeRecord(older)));
+        when(buyOrderTradeRecordMapper.selectList(any())).thenReturn(List.of(buyOrderTradeRecord(newer)));
+
+        var signals = marketService.priceSignals();
+
+        assertThat(signals).hasSize(1);
+        var signal = signals.get(0);
+        assertThat(signal.itemTemplateId()).isEqualTo(ITEM_TEMPLATE_ID);
+        assertThat(signal.minListingUnitPrice()).isEqualTo(25L);
+        assertThat(signal.maxBuyOrderUnitPrice()).isEqualTo(25L);
+        assertThat(signal.latestTradeType()).isEqualTo("BUY_ORDER");
+        assertThat(signal.latestTradeUnitPrice()).isEqualTo(28L);
+        assertThat(signal.latestTradeTotalPrice()).isEqualTo(56L);
+        assertThat(signal.listedQuantity()).isEqualTo(2L);
+        assertThat(signal.demandedQuantity()).isEqualTo(2L);
+        assertThat(signal.signalText()).isEqualTo("高价求购");
+    }
+
     private ItemTemplate material() {
         ItemTemplate item = new ItemTemplate();
         item.setId(ITEM_TEMPLATE_ID);
@@ -172,6 +274,58 @@ class MarketServiceTest {
         listing.setStatus("LISTED");
         listing.setListedAt(LocalDateTime.now());
         return listing;
+    }
+
+    private MarketBuyOrder buyOrder() {
+        MarketBuyOrder order = new MarketBuyOrder();
+        order.setId(77L);
+        order.setBuyerPlayerId(BUYER_ID);
+        order.setItemTemplateId(ITEM_TEMPLATE_ID);
+        order.setQuantity(2);
+        order.setUnitPrice(25L);
+        order.setEstimateUnitPrice(18L);
+        order.setTaxRatePercent(8);
+        order.setTaxAmount(0L);
+        order.setEscrowAmount(50L);
+        order.setStatus("OPEN");
+        order.setIntentType("ALCHEMY");
+        order.setIntentText("炼丹缺药材");
+        order.setCreatedAt(LocalDateTime.now());
+        return order;
+    }
+
+    private MarketTradeRecord listingTradeRecord(LocalDateTime createdAt) {
+        MarketTradeRecord record = new MarketTradeRecord();
+        record.setId(199L);
+        record.setListingId(99L);
+        record.setSellerPlayerId(SELLER_ID);
+        record.setBuyerPlayerId(BUYER_ID);
+        record.setItemTemplateId(ITEM_TEMPLATE_ID);
+        record.setQuantity(2);
+        record.setUnitPrice(22L);
+        record.setTotalPrice(44L);
+        record.setTaxRatePercent(8);
+        record.setTaxAmount(4L);
+        record.setSellerIncome(40L);
+        record.setCreatedAt(createdAt);
+        return record;
+    }
+
+    private MarketBuyOrderTradeRecord buyOrderTradeRecord(LocalDateTime createdAt) {
+        MarketBuyOrderTradeRecord record = new MarketBuyOrderTradeRecord();
+        record.setId(299L);
+        record.setBuyOrderId(77L);
+        record.setBuyerPlayerId(BUYER_ID);
+        record.setSellerPlayerId(SELLER_ID);
+        record.setItemTemplateId(ITEM_TEMPLATE_ID);
+        record.setQuantity(2);
+        record.setUnitPrice(28L);
+        record.setTotalPrice(56L);
+        record.setTaxRatePercent(8);
+        record.setTaxAmount(4L);
+        record.setSellerIncome(52L);
+        record.setCreatedAt(createdAt);
+        return record;
     }
 
     private Player player(Long id, String realm) {

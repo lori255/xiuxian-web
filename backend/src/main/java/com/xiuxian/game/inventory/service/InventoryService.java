@@ -44,6 +44,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InventoryService {
 
+    private static final String REPAIR_MATERIAL_CODE = "SPIRIT_HERB";
+    private static final int REPAIR_DURABILITY_PER_MATERIAL = 20;
+    private static final String UPGRADE_MATERIAL_CODE = "WOLF_FANG";
+
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
     private final PlayerItemMapper playerItemMapper;
@@ -256,7 +260,12 @@ public class InventoryService {
         if (level >= PlayerService.MAX_EQUIPMENT_LEVEL) {
             throw new BusinessException("装备已强化至当前上限");
         }
+        UpgradeMaterial upgradeMaterial = requireUpgradeMaterial(playerId, level);
         long stoneCost = playerService.equipmentUpgradeSpiritStoneCost(level);
+        int materialDecremented = playerItemMapper.decrementQuantity(upgradeMaterial.ownedItem().getId(), playerId, upgradeMaterial.quantity());
+        if (materialDecremented != 1) {
+            throw new BusinessException(upgradeMaterial.template().getName() + "数量不足");
+        }
         int spent = playerMapper.spendSpiritStone(playerId, stoneCost);
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法强化装备");
@@ -272,6 +281,31 @@ public class InventoryService {
         rankingService.evict("wealth");
         notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    private UpgradeMaterial requireUpgradeMaterial(Long playerId, int currentLevel) {
+        ItemTemplate material = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getCode, UPGRADE_MATERIAL_CODE)
+                .eq(ItemTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (material == null) {
+            throw new BusinessException("强化材料未开放");
+        }
+        int quantity = upgradeMaterialCost(currentLevel);
+        PlayerItem owned = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .eq(PlayerItem::getItemTemplateId, material.getId())
+                .gt(PlayerItem::getQuantity, 0)
+                .last("LIMIT 1"));
+        int ownedQuantity = owned == null || owned.getQuantity() == null ? 0 : owned.getQuantity();
+        if (ownedQuantity < quantity) {
+            throw new BusinessException(material.getName() + "不足，强化需要 " + quantity);
+        }
+        return new UpgradeMaterial(material, owned, quantity);
+    }
+
+    private int upgradeMaterialCost(int currentLevel) {
+        return Math.max(1, currentLevel);
     }
 
     @Transactional
@@ -290,10 +324,32 @@ public class InventoryService {
         if (durability >= maxDurability) {
             throw new BusinessException("装备耐久已满");
         }
-        long cost = (long) (maxDurability - durability) * 3L;
+        int missingDurability = maxDurability - durability;
+        int materialCost = repairMaterialCost(missingDurability);
+        ItemTemplate repairMaterial = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getCode, REPAIR_MATERIAL_CODE)
+                .eq(ItemTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (repairMaterial == null) {
+            throw new BusinessException("修理材料未开放");
+        }
+        PlayerItem ownedMaterial = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .eq(PlayerItem::getItemTemplateId, repairMaterial.getId())
+                .gt(PlayerItem::getQuantity, 0)
+                .last("LIMIT 1"));
+        int ownedQuantity = ownedMaterial == null || ownedMaterial.getQuantity() == null ? 0 : ownedMaterial.getQuantity();
+        if (ownedQuantity < materialCost) {
+            throw new BusinessException(repairMaterial.getName() + "不足，修理需要 " + materialCost);
+        }
+        long cost = (long) missingDurability * 3L;
         int spent = playerMapper.spendSpiritStone(playerId, cost);
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法修理装备");
+        }
+        int decremented = playerItemMapper.decrementQuantity(ownedMaterial.getId(), playerId, materialCost);
+        if (decremented != 1) {
+            throw new BusinessException(repairMaterial.getName() + "数量不足");
         }
         int repaired = playerEquipmentMapper.repair(equipmentId, playerId);
         if (repaired != 1) {
@@ -303,6 +359,10 @@ public class InventoryService {
         rankingService.evict("wealth");
         notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
+    }
+
+    private int repairMaterialCost(int missingDurability) {
+        return Math.max(1, (int) Math.ceil(missingDurability / (double) REPAIR_DURABILITY_PER_MATERIAL));
     }
 
     @Transactional
@@ -573,5 +633,8 @@ public class InventoryService {
                 template.getEffectJson(),
                 playerItem.getQuantity()
         );
+    }
+
+    private record UpgradeMaterial(ItemTemplate template, PlayerItem ownedItem, int quantity) {
     }
 }

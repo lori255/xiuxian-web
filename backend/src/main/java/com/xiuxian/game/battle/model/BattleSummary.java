@@ -8,6 +8,7 @@ public record BattleSummary(
         Integer totalHealing,
         Integer totalMpCost,
         Integer keyRound,
-        List<String> narrative
+        List<String> narrative,
+        List<BattleFollowUpAction> followUpActions
 ) {
 }

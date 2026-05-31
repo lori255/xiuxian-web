@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Award, Backpack, Bell, BookOpenText, CheckCircle2, Clock3, Database, History, Home, IdCard, LayoutDashboard, LogOut, Map, MoonStar, Newspaper, RefreshCcw, ShieldCheck, Sparkles, Store, Swords, Trophy, UsersRound, Menu, X } from '@lucide/vue'
+import { Bell, CheckCircle2, ChevronDown, Compass, Database, History, LayoutDashboard, LogOut, MapPinned, MoonStar, PackageCheck, RefreshCcw, ShieldCheck, Sparkles, Menu, X, type LucideIcon } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { PlayerLongTask, PlayerProfile } from '../services/api'
 import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatTaskType } from '../utils/format'
@@ -18,12 +18,127 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
-const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : '数据看板'))
+const title = computed(() => (typeof route.meta.title === 'string' ? route.meta.title : '洞府'))
 const readyLongTaskCount = computed(() => props.readyLongTasks.length)
 const isAdmin = computed(() => props.player?.role === 'ADMIN')
 
+type NavChild = {
+  label: string
+  to: string
+}
+
+type NavGroup = {
+  key: string
+  label: string
+  to: string
+  icon: LucideIcon
+  children?: NavChild[]
+  adminOnly?: boolean
+}
+
+type LoopStep = {
+  key: string
+  label: string
+  caption: string
+  marker: string
+  to: string
+  icon: LucideIcon
+  paths: string[]
+  badge?: () => number
+}
+
+const navGroups: NavGroup[] = [
+  {
+    key: 'cultivation',
+    label: '修炼',
+    to: '/',
+    icon: LayoutDashboard
+  },
+  {
+    key: 'world',
+    label: '世界',
+    to: '/world',
+    icon: MapPinned
+  },
+  {
+    key: 'action',
+    label: '行动',
+    to: '/explore',
+    icon: Compass,
+    children: [
+      { label: '探索', to: '/explore' },
+      { label: '斗法', to: '/battle' },
+      { label: '秘境', to: '/secret-realm' }
+    ]
+  },
+  {
+    key: 'return',
+    label: '回流',
+    to: '/inventory',
+    icon: PackageCheck,
+    children: [
+      { label: '构筑总检', to: '/character' },
+      { label: '背包', to: '/inventory' },
+      { label: '坊市', to: '/market' },
+      { label: '副业', to: '/professions' },
+      { label: '构筑', to: '/skills' },
+      { label: '宗门', to: '/sect' }
+    ]
+  },
+  {
+    key: 'homekeeping',
+    label: '内务',
+    to: '/facilities',
+    icon: ShieldCheck,
+    children: [
+      { label: '洞府设施', to: '/facilities' },
+      { label: '派遣回收', to: '/long-tasks' },
+      { label: '传闻互助', to: '/social' }
+    ]
+  },
+  {
+    key: 'records',
+    label: '复盘',
+    to: '/records',
+    icon: History,
+    children: [
+      { label: '修行复盘', to: '/records' },
+      { label: '纪事', to: '/chronicle' },
+      { label: '追榜', to: '/rankings' },
+      { label: '名望', to: '/achievements' }
+    ]
+  },
+  { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, adminOnly: true }
+]
+
+const loopSteps: LoopStep[] = [
+  { key: 'cultivation', label: '修炼', caption: '闭关/破境', marker: '01', to: '/', icon: LayoutDashboard, paths: ['/'] },
+  { key: 'world', label: '世界', caption: '选地标', marker: '02', to: '/world', icon: MapPinned, paths: ['/world'] },
+  { key: 'explore', label: '行动', caption: '探索/斗法/秘境', marker: '03', to: '/explore', icon: Compass, paths: ['/explore', '/battle', '/secret-realm'] },
+  { key: 'return', label: '回流', caption: '背包/构筑/宗门', marker: '04', to: '/inventory', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social', '/achievements', '/records', '/chronicle', '/rankings'] },
+  { key: 'homekeeping', label: '内务', caption: '设施/派遣', marker: '05', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value }
+]
+
 const isCollapsed = ref(false)
 const notificationsOpen = ref(false)
+const expandedGroups = ref<Set<string>>(new Set())
+
+const visibleNavGroups = computed(() => navGroups.filter((group) => !group.adminOnly || isAdmin.value))
+
+const isGroupActive = (group: NavGroup) => route.path === group.to || Boolean(group.children?.some((child) => route.path === child.to))
+
+const isLoopStepActive = (step: LoopStep) => step.paths.some((path) => route.path === path || (path !== '/' && route.path.startsWith(`${path}/`)))
+const activeLoopIndex = computed(() => Math.max(0, loopSteps.findIndex((step) => isLoopStepActive(step))))
+const currentLoopStep = computed(() => loopSteps[activeLoopIndex.value] || loopSteps[0])
+const nextLoopStep = computed(() => loopSteps[(activeLoopIndex.value + 1) % loopSteps.length] || loopSteps[0])
+const isLoopStepNext = (step: LoopStep) => step.key === nextLoopStep.value.key && step.key !== currentLoopStep.value.key
+
+const isGroupExpanded = (group: NavGroup) => isGroupActive(group) || expandedGroups.value.has(group.key)
+
+const toggleGroup = (group: NavGroup) => {
+  if (!group.children?.length) return
+  expandedGroups.value = expandedGroups.value.has(group.key) ? new Set() : new Set([group.key])
+}
 
 const toggleSidebar = () => {
   isCollapsed.value = !isCollapsed.value
@@ -87,66 +202,29 @@ const refreshPage = () => {
       </div>
 
       <nav class="nav-list" aria-label="主导航">
-        <RouterLink class="nav-item" to="/" title="洞府">
-          <LayoutDashboard :size="18" />
-          <span>洞府</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/character" title="角色">
-          <IdCard :size="18" />
-          <span>角色</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/explore" title="探索">
-          <Map :size="18" />
-          <span>探索</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/inventory" title="背包">
-          <Backpack :size="18" />
-          <span>背包</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/skills" title="功法">
-          <BookOpenText :size="18" />
-          <span>功法</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/battle" title="战斗">
-          <Swords :size="18" />
-          <span>战斗</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/records" title="记录">
-          <History :size="18" />
-          <span>记录</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/achievements" title="成就">
-          <Award :size="18" />
-          <span>成就</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/chronicle" title="纪事">
-          <Newspaper :size="18" />
-          <span>纪事</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/rankings" title="排行">
-          <Trophy :size="18" />
-          <span>排行</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/sect" title="宗门">
-          <UsersRound :size="18" />
-          <span>宗门</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/long-tasks" title="派遣">
-          <Clock3 :size="18" />
-          <span>派遣</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/facilities" title="设施">
-          <Home :size="18" />
-          <span>设施</span>
-        </RouterLink>
-        <RouterLink class="nav-item" to="/market" title="坊市">
-          <Store :size="18" />
-          <span>坊市</span>
-        </RouterLink>
-        <RouterLink v-if="isAdmin" class="nav-item" to="/admin/resources" title="资源目录">
-          <Database :size="18" />
-          <span>资源</span>
-        </RouterLink>
+        <span v-if="!isCollapsed" class="nav-section-label">主线</span>
+        <div v-for="group in visibleNavGroups" :key="group.key" class="nav-group" :class="{ active: isGroupActive(group), expanded: isGroupExpanded(group) }">
+          <div class="nav-group-row">
+            <RouterLink class="nav-item nav-item-main" :to="group.to" :title="group.label">
+              <component :is="group.icon" :size="18" />
+              <span>{{ group.label }}</span>
+            </RouterLink>
+            <button
+              v-if="group.children?.length && !isCollapsed"
+              class="nav-expand"
+              type="button"
+              :title="isGroupExpanded(group) ? `收起${group.label}` : `展开${group.label}`"
+              :aria-expanded="isGroupExpanded(group)"
+              @click="toggleGroup(group)">
+              <ChevronDown :size="15" />
+            </button>
+          </div>
+          <div v-if="group.children?.length && !isCollapsed && isGroupExpanded(group)" class="nav-sublist">
+            <RouterLink v-for="child in group.children" :key="child.to" class="nav-subitem" :to="child.to">
+              {{ child.label }}
+            </RouterLink>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
@@ -186,6 +264,27 @@ const refreshPage = () => {
           </button>
         </div>
       </header>
+
+      <nav v-if="props.player" class="loop-rail" aria-label="主循环">
+        <RouterLink class="loop-rail__label" :to="nextLoopStep.to" :title="`前往${nextLoopStep.label}`">
+          <span>主循环</span>
+          <strong>{{ currentLoopStep.label }} -> {{ nextLoopStep.label }}</strong>
+        </RouterLink>
+        <RouterLink
+          v-for="step in loopSteps"
+          :key="step.key"
+          class="loop-rail__step"
+          :class="{ active: isLoopStepActive(step), next: isLoopStepNext(step) }"
+          :to="step.to"
+          :title="`${step.label}：${step.caption}`">
+          <span class="loop-rail__marker">{{ step.marker }}</span>
+          <span>
+            <strong>{{ step.label }}</strong>
+            <small>{{ step.caption }}</small>
+          </span>
+          <em v-if="step.badge && step.badge() > 0">{{ step.badge() }}</em>
+        </RouterLink>
+      </nav>
 
       <main class="content">
         <slot />

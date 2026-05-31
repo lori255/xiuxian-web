@@ -5,6 +5,8 @@ export interface ApiResponse<T> {
   code?: string
 }
 
+export type ApiId = string
+
 export interface Skill {
   id: number
   code: string
@@ -46,7 +48,7 @@ export interface PlayerProfile {
   defense: number
   powerScore: number
   spiritStone: number
-  currentRegionId: number
+  currentRegionId: ApiId
   cultivationStatus: string
   cultivationStartedAt: string | null
   skills: Skill[]
@@ -95,6 +97,22 @@ export interface Title {
   acquiredAt: string | null
 }
 
+export interface CultivationPath {
+  pathCode: string
+  pathName: string
+  description: string
+  level: number
+  exp: number
+  selected: boolean
+  selectable: boolean
+  lockedReason: string
+  bonuses: string[]
+  explorationBonuses: string[]
+  recommendedSkillPaths: string[]
+  nextNode: string
+  selectedAt: string | null
+}
+
 export interface Achievement {
   code: string
   name: string
@@ -139,14 +157,17 @@ export interface BreakthroughMaterial {
 }
 
 export interface MapRegion {
-  id: number
+  id: ApiId
   code: string
+  parentId: ApiId | null
   name: string
+  hierarchyType: string
   regionType: string
   minRealm: string
   cultivationRate: number
   riskLevel: number
   description: string
+  sortOrder: number
 }
 
 export interface NpcTemplate {
@@ -162,7 +183,7 @@ export interface NpcTemplate {
   defense: number
   powerScore: number
   playerPowerScore: number
-  regionId: number | null
+  regionId: ApiId | null
   regionName: string
   regionMinRealm: string
   regionRiskLevel: number | null
@@ -195,16 +216,29 @@ export interface BattleRoom {
   version: number
   playerId: number
   npcTemplateId: number
+  sourceType: string
+  sourceId: string | null
+  sourceName: string
   status: 'ACTIVE' | 'FINISHED'
   roundNumber: number
   turnDeadline: string
   player: BattleFighter
   npc: BattleFighter
+  supplies: BattleSupply[]
   playerCooldowns: Record<string, number>
   npcCooldowns: Record<string, number>
   winnerId: number | null
   summary: BattleSummary | null
   battleLog: string[]
+}
+
+export interface BattleSupply {
+  itemTemplateId: number
+  code: string
+  name: string
+  supplyType: string
+  quantity: number
+  consumed: boolean
 }
 
 export interface BattleSummary {
@@ -214,6 +248,15 @@ export interface BattleSummary {
   totalMpCost: number
   keyRound: number
   narrative: string[]
+  followUpActions: BattleFollowUpAction[]
+}
+
+export interface BattleFollowUpAction {
+  actionType: string
+  label: string
+  description: string
+  routeTarget: string
+  sourceType: string
 }
 
 export interface TrainingSimulation {
@@ -226,6 +269,78 @@ export interface TrainingSimulation {
   recommendationLevel: string
   recommendation: string
   narrative: string[]
+}
+
+export interface BattlePrepare {
+  npcTemplateId: number
+  npcName: string
+  realmText: string
+  playerPowerScore: number
+  npcPowerScore: number
+  estimatedWinRate: number
+  recommendationLevel: string
+  recommendation: string
+  sourceType: string
+  sourceName: string
+  preparationHints: string[]
+  failureBranches: string[]
+  retreatCosts: string[]
+  linkedSystems: string[]
+}
+
+export interface PlayerIntel {
+  id: number
+  intelType: string
+  intelTypeName: string
+  sourceType: string
+  sourceTypeName: string
+  sourceId: string
+  sourceName: string
+  title: string
+  summary: string
+  routeTarget: string
+  visibility: string
+  expiresAt: string | null
+  createdAt: string
+}
+
+export interface SocialCard {
+  id: string
+  channelType: string
+  cardType: string
+  cardTypeName: string
+  title: string
+  summary: string
+  sourceType: string
+  sourceId: string
+  sourceName: string
+  routeTarget: string
+  tags: string[]
+  actions: string[]
+  createdAt: string
+}
+
+export interface GameResultCard {
+  resultType: string
+  resultTypeName: string
+  title: string
+  summary: string
+  severity: 'INFO' | 'RISK' | 'IMPORTANT' | string
+  sourceType: string
+  sourceId: string
+  sourceName: string
+  routeTarget: string
+  highlights: string[]
+  linkedSystems: string[]
+  nextRoutes: string[]
+  effects: Record<string, unknown>
+  nextActions: Array<{
+    actionType: string
+    label: string
+    routeTarget: string
+    confirmRequired: boolean
+  }>
+  idempotencyKey: string
 }
 
 export interface DailyTask {
@@ -244,6 +359,20 @@ export interface Recommendation {
   title: string
   description: string
   route: string
+}
+
+export interface GameObjective {
+  objectiveType: string
+  objectiveTypeName: string
+  sourceType: string
+  sourceId: string
+  sourceName: string
+  title: string
+  description: string
+  reason: string
+  riskText: string
+  routeTarget: string
+  priority: number
 }
 
 export interface TodayGoals {
@@ -271,6 +400,61 @@ export interface InventoryItem {
   description: string
   effectJson: string
   quantity: number
+}
+
+export interface Profession {
+  code: string
+  name: string
+  description: string
+  level: number
+  exp: number
+  enabled: boolean
+}
+
+export interface RecipeMaterial {
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  requiredQuantity: number
+  ownedQuantity: number
+  sufficient: boolean
+  sourceText: string
+}
+
+export interface RecipeOutput {
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  quantity: number
+  description: string
+}
+
+export interface Recipe {
+  code: string
+  professionCode: string
+  professionName: string
+  name: string
+  minLevel: number
+  unlocked: boolean
+  canCraft: boolean
+  disabledReason: string
+  requirements: RecipeMaterial[]
+  outputs: RecipeOutput[]
+  usageTags: string[]
+  successRatePercent: number
+}
+
+export interface ProfessionOverview {
+  professions: Profession[]
+  recipes: Recipe[]
+}
+
+export interface CraftResult {
+  overview: ProfessionOverview
+  inventory: InventoryItem[]
+  messages: string[]
 }
 
 export interface MarketListing {
@@ -303,6 +487,71 @@ export interface MarketAction {
   messages: string[]
 }
 
+export interface MarketBuyOrder {
+  id: string
+  buyerPlayerId: number
+  buyerName: string
+  sellerPlayerId: number | null
+  sellerName: string
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  quantity: number
+  unitPrice: number
+  totalPrice: number
+  estimateUnitPrice: number
+  maxUnitPrice: number
+  taxRatePercent: number
+  taxAmount: number
+  escrowAmount: number
+  status: string
+  intentType: string
+  intentText: string
+  createdAt: string
+  filledAt: string | null
+  canceledAt: string | null
+}
+
+export interface MarketBuyOrderAction {
+  order: MarketBuyOrder
+  player: PlayerProfile
+  inventory: InventoryItem[]
+  messages: string[]
+}
+
+export interface MarketCatalogItem {
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  realmRequired: string
+  sourceText: string
+  description: string
+  estimateUnitPrice: number
+  maxUnitPrice: number
+}
+
+export interface MarketPriceSignal {
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  estimateUnitPrice: number
+  minListingUnitPrice: number | null
+  maxBuyOrderUnitPrice: number | null
+  latestTradeUnitPrice: number | null
+  latestTradeTotalPrice: number | null
+  latestTradeType: string | null
+  latestTradeAt: string | null
+  listedQuantity: number
+  demandedQuantity: number
+  signalText: string
+}
+
 export interface ExploreChoice {
   code: string
   label: string
@@ -312,14 +561,31 @@ export interface ExploreChoice {
 }
 
 export interface ExploreEvent {
-  sessionId: number
-  eventId: number
+  sessionId: ApiId
+  eventId: ApiId
   code: string
-  regionId: number
+  regionId: ApiId
+  tileId: ApiId | null
+  terrainType: string
+  terrainName: string
+  tileRiskLevel: number | null
+  tileSpiritDensity: number | null
+  tileSpecialLocationName: string
   name: string
   eventType: string
   description: string
+  supplies: ExploreSupply[]
   choices: ExploreChoice[]
+}
+
+export interface ExploreSupply {
+  itemTemplateId: number
+  code: string
+  name: string
+  supplyType: string
+  quantity: number
+  riskReduction: number
+  effectText: string
 }
 
 export interface ExploreStatus {
@@ -329,7 +595,20 @@ export interface ExploreStatus {
   nextAvailableAt: string | null
   cooldownSeconds: number
   hasActiveSession: boolean
-  intelRegionId: number | null
+  currentTileId: ApiId | null
+  currentTerrainType: string
+  currentTerrainName: string
+  currentTileRiskLevel: number | null
+  currentTileSpiritDensity: number | null
+  currentTileSpecialLocationName: string
+  currentNodeId: ApiId | null
+  currentNodeName: string
+  currentNodeType: string
+  currentNodeTypeName: string
+  currentContinentName: string
+  currentZoneName: string
+  currentNodeDescription: string
+  intelRegionId: ApiId | null
   intelRiskReduction: number
   intelRewardHint: string
   intelExpiresAt: string | null
@@ -343,16 +622,64 @@ export interface ExploreResolve {
   messages: string[]
   reward: RewardSummary
   player: PlayerProfile
+  resultCard: GameResultCard | null
 }
 
 export interface ExploreIntel {
-  regionId: number
+  regionId: ApiId
   regionName: string
   costSpiritStone: number
   riskReduction: number
   rewardHint: string
   expiresAt: string
   status: ExploreStatus
+}
+
+export interface EventChainChoice {
+  code: string
+  label: string
+  risk: number
+  effect: string
+  routeTarget: string
+  rewardJson: string
+}
+
+export interface EventChain {
+  id: ApiId
+  chainCode: string
+  chainName: string
+  tileId: ApiId | null
+  currentStep: number
+  maxSteps: number
+  status: string
+  title: string
+  content: string
+  linkedSystems: string[]
+  discoveredClues: string[]
+  choices: EventChainChoice[]
+  expiresAt: string
+  messages: string[]
+  resultCard: GameResultCard | null
+}
+
+export interface SecretRealm {
+  runId: ApiId
+  realmCode: string
+  realmName: string
+  tileId: ApiId | null
+  entranceText: string
+  currentStep: number
+  stepCount: number
+  status: string
+  currentTitle: string
+  currentType: string
+  rewardsJson: string
+  firstClearAvailable: boolean
+  canContinue: boolean
+  canRetreat: boolean
+  canClaim: boolean
+  expiresAt: string
+  messages: string[]
 }
 
 export interface Sect {
@@ -378,6 +705,21 @@ export interface SectOverview {
   sect: Sect | null
   me: SectMember | null
   members: SectMember[]
+}
+
+export interface SectResourcePoint {
+  id: number
+  tileId: ApiId
+  resourceType: string
+  resourceName: string
+  terrainType: string
+  terrainName: string
+  riskLevel: number
+  discoveredByName: string
+  discoveredAt: string
+  lastReportedAt: string
+  reportCount: number
+  routeTarget: string
 }
 
 export interface SectTask {
@@ -425,6 +767,7 @@ export interface TimelineRecord {
   summary: string
   detailJson: string | null
   createdAt: string
+  resultCard: GameResultCard | null
 }
 
 export interface BattleHistory {
@@ -520,6 +863,89 @@ export interface WorldState {
   explorationRiskMultiplier: number
   rareDropChanceMultiplier: number
   generatedAt: string
+}
+
+export interface TileAction {
+  code: string
+  name: string
+  description: string
+  riskLabel: string
+  riskLevel: number
+  costText: string
+  rewardHint: string
+  routeHint: string
+  routeTarget: string
+  enabled: boolean
+  disabledReason: string
+  preparationHints: string[]
+  linkedSystems: string[]
+  failureRisks: string[]
+  followUpRoutes: string[]
+}
+
+export interface WorldTile {
+  id: ApiId
+  x: number
+  y: number
+  regionId: ApiId | null
+  regionName: string
+  terrainType: string
+  terrainName: string
+  spiritDensity: number
+  riskLevel: number
+  fogLevel: 'UNKNOWN' | 'OBSERVED' | 'EXPLORED' | string
+  current: boolean
+  controllingSectId: ApiId | null
+  discoveredByPlayerId: ApiId | null
+  specialLocationType: string
+  specialLocationName: string
+  resourceTags: string[]
+  encounterTags: string[]
+  actions: TileAction[]
+}
+
+export interface WorldMap {
+  width: number
+  height: number
+  currentTile: WorldTile
+  tiles: WorldTile[]
+  messages: string[]
+  resultCard: GameResultCard | null
+}
+
+export interface MapNode {
+  id: ApiId
+  code: string
+  regionId: ApiId
+  anchorTileId: ApiId | null
+  name: string
+  nodeType: string
+  nodeTypeName: string
+  continentName: string
+  zoneName: string
+  dangerLevel: number
+  spiritDensity: number
+  description: string
+  resourceTags: string[]
+  encounterTags: string[]
+  discoveryLevel: string
+  exploreDepth: number
+  current: boolean
+  reachable: boolean
+  disabledReason: string
+  travelSeconds: number
+  spiritStoneCost: number
+  actions: TileAction[]
+}
+
+export interface NodeWorldMap {
+  currentNode: MapNode
+  currentTile: WorldTile
+  nodes: MapNode[]
+  continents: string[]
+  zones: string[]
+  messages: string[]
+  resultCard: GameResultCard | null
 }
 
 export interface LongTaskTemplate {
@@ -689,11 +1115,17 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ skillId })
   }),
+  cultivationPaths: () => request<CultivationPath[]>('/api/paths'),
+  selectCultivationPath: (pathCode: string) => request<CultivationPath[]>('/api/paths/select', {
+    method: 'POST',
+    body: JSON.stringify({ pathCode })
+  }),
   cultivationStatus: () => request<CultivationStatus>('/api/cultivation/status'),
   startCultivation: () => request<CultivationStatus>('/api/cultivation/start', { method: 'POST' }),
   settleCultivation: () => request<CultivationStatus>('/api/cultivation/settle', { method: 'POST' }),
   breakthrough: () => request<{ success: boolean; event: string; narrative: string[]; player: PlayerProfile }>('/api/cultivation/breakthrough', { method: 'POST' }),
   todayGoals: () => request<TodayGoals>('/api/goals/today'),
+  gameObjectives: () => request<GameObjective[]>('/api/goals/objectives'),
   claimGoal: (taskCode: string) => request<{ task: DailyTask; reward: RewardSummary; player: PlayerProfile }>(`/api/goals/${taskCode}/claim`, { method: 'POST' }),
   inventory: () => request<InventoryItem[]>('/api/inventory'),
   useItem: (itemId: number, quantity = 1) => request<{ player: PlayerProfile; items: InventoryItem[]; messages: string[] }>('/api/inventory/use', {
@@ -721,14 +1153,29 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ itemId, quantity })
   }),
+  professions: () => request<ProfessionOverview>('/api/professions'),
+  craftRecipe: (recipeCode: string) => request<CraftResult>('/api/professions/craft', {
+    method: 'POST',
+    body: JSON.stringify({ recipeCode })
+  }),
   marketListings: () => request<MarketListing[]>('/api/market/listings'),
   myMarketListings: () => request<MarketListing[]>('/api/market/mine'),
+  marketCatalog: () => request<MarketCatalogItem[]>('/api/market/catalog'),
+  marketPriceSignals: () => request<MarketPriceSignal[]>('/api/market/price-signals'),
+  marketBuyOrders: () => request<MarketBuyOrder[]>('/api/market/buy-orders'),
+  myMarketBuyOrders: () => request<MarketBuyOrder[]>('/api/market/buy-orders/mine'),
   createMarketListing: (itemTemplateId: number, quantity: number, unitPrice: number) => request<MarketAction>('/api/market/listings', {
     method: 'POST',
     body: JSON.stringify({ itemTemplateId, quantity, unitPrice })
   }),
   buyMarketListing: (listingId: string) => request<MarketAction>(`/api/market/${listingId}/buy`, { method: 'POST' }),
   cancelMarketListing: (listingId: string) => request<MarketAction>(`/api/market/${listingId}/cancel`, { method: 'POST' }),
+  createMarketBuyOrder: (itemTemplateId: number, quantity: number, unitPrice: number, intentType: string, intentText: string) => request<MarketBuyOrderAction>('/api/market/buy-orders', {
+    method: 'POST',
+    body: JSON.stringify({ itemTemplateId, quantity, unitPrice, intentType, intentText })
+  }),
+  fulfillMarketBuyOrder: (orderId: string) => request<MarketBuyOrderAction>(`/api/market/buy-orders/${orderId}/fulfill`, { method: 'POST' }),
+  cancelMarketBuyOrder: (orderId: string) => request<MarketBuyOrderAction>(`/api/market/buy-orders/${orderId}/cancel`, { method: 'POST' }),
   recentRewards: () => request<RewardRecord[]>('/api/rewards/recent'),
   achievements: () => request<Achievement[]>('/api/achievements'),
   titles: () => request<Title[]>('/api/titles'),
@@ -745,6 +1192,8 @@ export const api = {
   joinSect: (sectId: string) => request<SectOverview>(`/api/sects/${sectId}/join`, { method: 'POST' }),
   leaveSect: () => request<SectOverview>('/api/sects/leave', { method: 'POST' }),
   sectTasks: () => request<SectTask[]>('/api/sects/tasks'),
+  sectResourcePoints: () => request<SectResourcePoint[]>('/api/sects/resource-points'),
+  socialCards: () => request<SocialCard[]>('/api/social/cards'),
   completeSectTask: (taskCode: string) => request<SectTaskComplete>(`/api/sects/tasks/${taskCode}/complete`, { method: 'POST' }),
   sectShop: () => request<SectShopItem[]>('/api/sects/shop'),
   buySectShopItem: (shopItemId: number) => request<SectShopBuy>('/api/sects/shop/buy', {
@@ -759,6 +1208,20 @@ export const api = {
   worldToday: () => request<WorldState>('/api/world/today'),
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
+  worldMap: () => request<WorldMap>('/api/world/map'),
+  nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map'),
+  travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
+    method: 'POST',
+    body: JSON.stringify({ nodeId: String(nodeId) })
+  }),
+  moveWorld: (direction: string) => request<WorldMap>('/api/world/move', {
+    method: 'POST',
+    body: JSON.stringify({ direction })
+  }),
+  actWorldTile: (actionCode: string) => request<WorldMap>('/api/world/action', {
+    method: 'POST',
+    body: JSON.stringify({ actionCode })
+  }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',
@@ -776,24 +1239,43 @@ export const api = {
     body: JSON.stringify({ facilityCode })
   }),
   exploreStatus: () => request<ExploreStatus>('/api/explore/status'),
-  buyExploreIntel: (regionId: number) => request<ExploreIntel>('/api/explore/intel', {
+  buyExploreIntel: (regionId: ApiId | number) => request<ExploreIntel>('/api/explore/intel', {
     method: 'POST',
-    body: JSON.stringify({ regionId })
+    body: JSON.stringify({ regionId: String(regionId) })
   }),
-  startExplore: (regionId: number) => request<ExploreEvent>('/api/explore/start', {
+  intelRecords: (limit = 8) => request<PlayerIntel[]>(`/api/explore/intel-records?limit=${limit}`),
+  startExplore: (regionId: ApiId | number, supplyCodes: string[] = []) => request<ExploreEvent>('/api/explore/start', {
     method: 'POST',
-    body: JSON.stringify({ regionId })
+    body: JSON.stringify({ regionId: String(regionId), supplyCodes })
   }),
-  resolveExplore: (sessionId: number, choiceCode: string) => request<ExploreResolve>('/api/explore/resolve', {
+  resolveExplore: (sessionId: ApiId | number, choiceCode: string) => request<ExploreResolve>('/api/explore/resolve', {
     method: 'POST',
-    body: JSON.stringify({ sessionId, choiceCode })
+    body: JSON.stringify({ sessionId: String(sessionId), choiceCode })
   }),
+  eventChains: () => request<EventChain[]>('/api/explore/chains'),
+  startEventChain: (tileId?: ApiId | number | null, chainCode?: string) => request<EventChain>('/api/explore/chains/start', {
+    method: 'POST',
+    body: JSON.stringify({ tileId: tileId == null ? null : String(tileId), chainCode })
+  }),
+  chooseEventChain: (chainId: ApiId | number, choiceCode: string, expectedStep?: number | null) => request<EventChain>('/api/explore/chains/choose', {
+    method: 'POST',
+    body: JSON.stringify({ chainId: String(chainId), choiceCode, expectedStep })
+  }),
+  secretRealm: () => request<SecretRealm | null>('/api/explore/secret-realm'),
+  startSecretRealm: (realmCode?: string | null) => request<SecretRealm>('/api/explore/secret-realm/start', {
+    method: 'POST',
+    body: JSON.stringify({ realmCode })
+  }),
+  advanceSecretRealm: () => request<SecretRealm>('/api/explore/secret-realm/advance', { method: 'POST' }),
+  retreatSecretRealm: () => request<SecretRealm>('/api/explore/secret-realm/retreat', { method: 'POST' }),
+  claimSecretRealm: () => request<SecretRealm>('/api/explore/secret-realm/claim', { method: 'POST' }),
   regions: () => request<MapRegion[]>('/api/world/regions'),
   npcs: () => request<NpcTemplate[]>('/api/npc/challenges'),
   refreshNpc: () => request<unknown[]>('/api/npc/refresh', { method: 'POST' }),
-  startNpcBattle: (npcTemplateId: number) => request<BattleRoom>('/api/battle/npc/start', {
+  battlePrepare: (npcTemplateId: number, sourceType?: string | null, sourceName?: string | null) => request<BattlePrepare>(`/api/battle/npc/${npcTemplateId}/prepare${sourceType || sourceName ? `?${new URLSearchParams({ ...(sourceType ? { sourceType } : {}), ...(sourceName ? { sourceName } : {}) }).toString()}` : ''}`),
+  startNpcBattle: (npcTemplateId: number, sourceType?: string | null, sourceId?: string | null, sourceName?: string | null, supplyCodes: string[] = []) => request<BattleRoom>('/api/battle/npc/start', {
     method: 'POST',
-    body: JSON.stringify({ npcTemplateId })
+    body: JSON.stringify({ npcTemplateId, sourceType, sourceId, sourceName, supplyCodes })
   }),
   simulateTraining: (npcTemplateId: number) => request<TrainingSimulation>('/api/battle/training/simulate', {
     method: 'POST',

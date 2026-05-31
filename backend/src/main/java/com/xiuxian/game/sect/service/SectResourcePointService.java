@@ -1,0 +1,151 @@
+package com.xiuxian.game.sect.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.sect.dto.SectResourcePointResponse;
+import com.xiuxian.game.sect.entity.SectMember;
+import com.xiuxian.game.sect.entity.SectResourcePoint;
+import com.xiuxian.game.sect.mapper.SectMapper;
+import com.xiuxian.game.sect.mapper.SectMemberMapper;
+import com.xiuxian.game.sect.mapper.SectResourcePointMapper;
+import com.xiuxian.game.world.entity.WorldTile;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SectResourcePointService {
+
+    private static final int DISCOVERY_CONTRIBUTION = 3;
+    private static final int REPORT_CONTRIBUTION = 1;
+
+    private final SectResourcePointMapper resourcePointMapper;
+    private final SectMemberMapper sectMemberMapper;
+    private final SectMapper sectMapper;
+    private final PlayerMapper playerMapper;
+    private final GoalService goalService;
+    private final RankingService rankingService;
+    private final RealtimeEventService realtimeEventService;
+
+    public SectResourcePointService(
+            SectResourcePointMapper resourcePointMapper,
+            SectMemberMapper sectMemberMapper,
+            SectMapper sectMapper,
+            PlayerMapper playerMapper,
+            GoalService goalService,
+            RankingService rankingService,
+            RealtimeEventService realtimeEventService
+    ) {
+        this.resourcePointMapper = resourcePointMapper;
+        this.sectMemberMapper = sectMemberMapper;
+        this.sectMapper = sectMapper;
+        this.playerMapper = playerMapper;
+        this.goalService = goalService;
+        this.rankingService = rankingService;
+        this.realtimeEventService = realtimeEventService;
+    }
+
+    @Transactional
+    public List<String> registerFromWorldAction(Long playerId, WorldTile tile, String actionCode, List<String> resourceTags) {
+        SectMember member = currentMember(playerId);
+        if (member == null || tile == null || resourceTags == null || resourceTags.isEmpty()) {
+            return List.of();
+        }
+        if (!"GATHER".equals(actionCode) && !"SCOUT".equals(actionCode) && !"SEARCH".equals(actionCode) && !"REGISTER".equals(actionCode)) {
+            return List.of();
+        }
+        String resourceName = resourceTags.get(0);
+        LocalDateTime now = LocalDateTime.now();
+        SectResourcePoint existing = resourcePointMapper.selectOne(new LambdaQueryWrapper<SectResourcePoint>()
+                .eq(SectResourcePoint::getSectId, member.getSectId())
+                .eq(SectResourcePoint::getTileId, tile.getId())
+                .eq(SectResourcePoint::getResourceName, resourceName)
+                .last("LIMIT 1"));
+        int contribution = existing == null ? DISCOVERY_CONTRIBUTION : REPORT_CONTRIBUTION;
+        if (existing == null) {
+            SectResourcePoint point = new SectResourcePoint();
+            point.setId(IdWorker.getId());
+            point.setSectId(member.getSectId());
+            point.setTileId(tile.getId());
+            point.setResourceType(actionCode);
+            point.setResourceName(resourceName);
+            point.setRiskLevel(tile.getRiskLevel());
+            point.setTerrainType(tile.getTerrainType());
+            point.setDiscoveredByPlayerId(playerId);
+            point.setDiscoveredAt(now);
+            point.setLastReportedAt(now);
+            point.setReportCount(1);
+            resourcePointMapper.insert(point);
+        } else {
+            resourcePointMapper.markReported(existing.getId(), now);
+        }
+        sectMemberMapper.addContribution(member.getId(), contribution);
+        sectMapper.addFund(member.getSectId(), contribution);
+        goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution, "{\"source\":\"SECT_RESOURCE_POINT\",\"tileId\":\"" + tile.getId() + "\",\"resourceName\":\"" + resourceName + "\"}");
+        rankingService.evict("sect");
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        return List.of("宗门资源点：" + resourceName + "已登记，贡献 +" + contribution);
+    }
+
+    public List<SectResourcePointResponse> list(Long playerId) {
+        SectMember member = requireMember(playerId);
+        return resourcePointMapper.selectList(new LambdaQueryWrapper<SectResourcePoint>()
+                        .eq(SectResourcePoint::getSectId, member.getSectId())
+                        .orderByDesc(SectResourcePoint::getLastReportedAt)
+                        .last("LIMIT 20"))
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private SectResourcePointResponse toResponse(SectResourcePoint point) {
+        Player discoverer = playerMapper.selectById(point.getDiscoveredByPlayerId());
+        return new SectResourcePointResponse(
+                point.getId(),
+                point.getTileId(),
+                point.getResourceType(),
+                point.getResourceName(),
+                point.getTerrainType(),
+                terrainName(point.getTerrainType()),
+                point.getRiskLevel(),
+                discoverer == null ? "同门" : discoverer.getNickname(),
+                point.getDiscoveredAt(),
+                point.getLastReportedAt(),
+                point.getReportCount(),
+                "/world"
+        );
+    }
+
+    private SectMember currentMember(Long playerId) {
+        return sectMemberMapper.selectOne(new LambdaQueryWrapper<SectMember>()
+                .eq(SectMember::getPlayerId, playerId)
+                .last("LIMIT 1"));
+    }
+
+    private SectMember requireMember(Long playerId) {
+        SectMember member = currentMember(playerId);
+        if (member == null) {
+            throw new com.xiuxian.game.common.web.BusinessException("尚未加入宗门");
+        }
+        return member;
+    }
+
+    private String terrainName(String terrain) {
+        return switch (terrain == null ? "" : terrain) {
+            case "forest" -> "青木林";
+            case "mountain" -> "金锋山";
+            case "water" -> "碧水泽";
+            case "wasteland" -> "炎荒地";
+            case "ruins" -> "古遗迹";
+            case "plain" -> "厚土原";
+            default -> "未知";
+        };
+    }
+}

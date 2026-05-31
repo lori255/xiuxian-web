@@ -13,6 +13,9 @@
 - [下一阶段开发计划](current/next_phase_development_plan.md)
   - 从深度玩家和系统架构师视角审视当前代码与玩法。
   - 明确下一阶段优先修复的问题、系统改造和验收标准。
+- [深度玩法总体规划](current/deep_gameplay_roadmap.md)
+  - 参考 dao、dao-vector 和 zhutianxiuxian 后形成的新长期路线图。
+  - 按整体目标、阶段计划、细化任务和验收标准拆分后续玩法深度建设。
 
 ## 设计参考
 

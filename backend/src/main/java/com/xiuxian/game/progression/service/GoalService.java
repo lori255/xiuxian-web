@@ -194,7 +194,7 @@ public class GoalService {
         }
         for (DailyTaskResponse task : tasks) {
             if ("EXPLORE".equals(task.taskType()) && !task.completed()) {
-                return new RecommendationResponse("EXPLORE", "完成一次区域探索", "探索能获得材料、修为和今日目标进度。", "/explore");
+                return new RecommendationResponse("EXPLORE", "前往当前地块", "查看脚下地块的资源、敌踪和风险，再选择采集、搜索或挑战。", "/world");
             }
         }
         return new RecommendationResponse("BATTLE", "挑战低阶 NPC", "通过战斗获取掉落并推进每日战斗目标。", "/battle");

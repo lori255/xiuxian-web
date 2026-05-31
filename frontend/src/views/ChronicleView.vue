@@ -1,28 +1,40 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import { AlertTriangle, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { api, type PlayerProfile, type WorldChronicle, type WorldState } from '../services/api'
 import { formatCode, formatDetailValue, formatEventType, formatRealmWithLevel } from '../utils/format'
+import { resultRouteLabel } from '../utils/resultRoute'
+import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
 const chronicles = ref<WorldChronicle[]>([])
 const todayState = ref<WorldState | null>(null)
 const currentPlayer = inject<Ref<PlayerProfile | null>>('currentPlayer', ref(null))
-const activeType = ref('ALL')
+const activeView = ref('TODAY')
 const error = ref('')
 const loading = ref(false)
 const refreshing = ref(false)
 const isAdmin = computed(() => currentPlayer.value?.role === 'ADMIN')
+const router = useRouter()
 
-const tabs = computed(() => {
-  const types = Array.from(new Set(chronicles.value.map((item) => item.eventType)))
-  return [{ key: 'ALL', label: '全部' }, ...types.map((type) => ({ key: type, label: typeLabel(type) }))]
-})
+const chronicleViews = [
+  { key: 'TODAY', label: '今日相关', description: '先看最近发生了什么，再决定是否继续当前主线。' },
+  { key: 'ACTION', label: '战斗探索', description: '只看会影响斗法、探索和风险判断的事件。' },
+  { key: 'GROWTH', label: '破境成就', description: '只看破境、成就和长期成长节点。' },
+  { key: 'STATE', label: '天象', description: '只看天象变化，判断今天适合做什么。' },
+  { key: 'ALL', label: '全部', description: '完整世界纪事。' }
+]
 
 const filteredChronicles = computed(() => {
-  if (activeType.value === 'ALL') return chronicles.value
-  return chronicles.value.filter((item) => item.eventType === activeType.value)
+  if (activeView.value === 'TODAY') return chronicles.value.slice(0, 20)
+  if (activeView.value === 'ACTION') return chronicles.value.filter((item) => item.eventType.includes('BATTLE') || item.eventType.includes('EXPLORE'))
+  if (activeView.value === 'GROWTH') return chronicles.value.filter((item) => item.eventType.includes('BREAKTHROUGH') || item.eventType === 'ACHIEVEMENT')
+  if (activeView.value === 'STATE') return chronicles.value.filter((item) => item.eventType === 'WORLD_STATE')
+  return chronicles.value
 })
+
+const activeChronicleView = computed(() => chronicleViews.find((view) => view.key === activeView.value) || chronicleViews[0])
 
 const typeLabel = (type: string) => {
   const labels: Record<string, string> = {
@@ -82,6 +94,106 @@ const multiplierLabel = (value: number) => {
   return percent > 0 ? `+${percent}%` : `${percent}%`
 }
 
+const multiplierScore = (value: number) => Math.round((value - 1) * 100)
+
+const bestWorldRoute = computed(() => {
+  const state = todayState.value
+  if (!state) return '/world'
+  const options = [
+    { route: '/', score: multiplierScore(state.cultivationRateMultiplier) },
+    { route: '/battle', score: multiplierScore(state.battleRewardMultiplier) },
+    { route: '/world', score: multiplierScore(state.explorationRewardMultiplier) + multiplierScore(state.rareDropChanceMultiplier) - Math.max(0, multiplierScore(state.explorationRiskMultiplier)) }
+  ]
+  return options.sort((a, b) => b.score - a.score)[0]?.route || '/world'
+})
+
+const worldStateFlows = computed(() => {
+  const state = todayState.value
+  return [
+    {
+      key: 'cultivation',
+      label: '闭关',
+      title: state ? `收益 ${multiplierLabel(state.cultivationRateMultiplier)}` : '读取天象',
+      description: state && state.cultivationRateMultiplier >= 1 ? '灵机适合沉淀修为，可回洞府闭关或破境。' : '闭关收益一般，优先处理游历、整备或支线。',
+      route: '/',
+      action: '回洞府'
+    },
+    {
+      key: 'explore',
+      label: '游历',
+      title: state ? `探索 ${multiplierLabel(state.explorationRewardMultiplier)} · 风险 ${multiplierLabel(state.explorationRiskMultiplier)}` : '选择地标',
+      description: state && state.explorationRiskMultiplier > 1 ? '今日探索风险偏高，先看地图和补给再深入。' : '探索与掉落适合时，可以从世界地图寻找资源、秘境和事件链。',
+      route: '/world',
+      action: '看世界'
+    },
+    {
+      key: 'battle',
+      label: '斗法',
+      title: state ? `战斗 ${multiplierLabel(state.battleRewardMultiplier)} · 掉落 ${multiplierLabel(state.rareDropChanceMultiplier)}` : '备战',
+      description: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '战斗或稀有掉落加成可用，适合追踪敌踪。' : '战斗加成一般时，先整理补给和装备。',
+      route: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '/battle' : '/inventory',
+      action: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '去斗法' : '先整备'
+    },
+    {
+      key: 'mainline',
+      label: '回到主线',
+      title: '按天象处理后继续回流',
+      description: '今日行动结算后回记录和背包，确认收益是否要转成坊市、副业或下一处地标。',
+      route: '/records',
+      action: '看复盘'
+    }
+  ]
+})
+
+const primaryChronicleAction = computed(() => {
+  const state = todayState.value
+  if (!state) {
+    return {
+      label: '读取天象',
+      title: '先读取今日天象',
+      description: '纪事页会根据今日状态，把闭关、探索和斗法推荐接回主循环。',
+      route: '/world',
+      action: '看世界'
+    }
+  }
+
+  const route = bestWorldRoute.value
+  const flow = worldStateFlows.value.find((item) => item.route === route)
+  return {
+    label: '今日推荐',
+    title: flow ? flow.title : state.name,
+    description: flow ? flow.description : state.summary,
+    route,
+    action: resultRouteLabel(route)
+  }
+})
+const chronicleFlowChips = computed(() => [
+  primaryChronicleAction.value.label,
+  todayState.value?.name || '读取天象',
+  todayState.value?.stateDate || '今日',
+  `纪事 ${chronicles.value.length}`
+])
+const chronicleFlowStates = computed(() => {
+  const state = todayState.value
+  return [
+    {
+      label: '今日状态',
+      title: state?.name || '暂无天象',
+      description: state?.summary || '先读取今日状态。'
+    },
+    {
+      label: '收益判断',
+      title: state ? `闭关 ${multiplierLabel(state.cultivationRateMultiplier)} · 探索 ${multiplierLabel(state.explorationRewardMultiplier)}` : '等待天象',
+      description: state ? `斗法 ${multiplierLabel(state.battleRewardMultiplier)} · 风险 ${multiplierLabel(state.explorationRiskMultiplier)}` : '读取后判断今日优先级。'
+    },
+    {
+      label: '回流出口',
+      title: '洞府 / 世界 / 斗法 / 复盘',
+      description: '天象只决定今日优先级，结果仍回到背包、记录和下一轮主线。'
+    }
+  ]
+})
+
 const load = async () => {
   loading.value = true
   error.value = ''
@@ -102,12 +214,16 @@ const refreshToday = async () => {
   try {
     todayState.value = await api.refreshWorldToday()
     chronicles.value = await api.worldChronicle()
-    activeType.value = 'ALL'
+    activeView.value = 'TODAY'
   } catch (err) {
     error.value = err instanceof Error ? err.message : '今日天象刷新失败'
   } finally {
     refreshing.value = false
   }
+}
+
+const applyWorldStateFlow = async (route: string) => {
+  await router.push(route)
 }
 
 onMounted(load)
@@ -119,36 +235,42 @@ onMounted(load)
 
     <div class="flex-col gap-4" style="height: 100%;">
 
-      <!-- 头部状态栏 -->
-      <div v-if="todayState" class="flex-row items-center justify-between" style="padding: 16px; background: var(--color-surface-muted); border-radius: 8px; flex-shrink: 0;">
-        <div class="flex-col gap-1">
-          <span class="text-value" style="font-size: 16px;">{{ todayState.name }} <span class="tag tag-primary" style="margin-left: 8px;">{{ todayState.stateDate }}</span></span>
-          <span class="text-label" style="font-size: 13px;">{{ todayState.summary }}</span>
-        </div>
-
-        <div class="flex-row gap-4" style="font-size: 13px;">
-          <span class="text-label">闭关 <span class="text-value">{{ multiplierLabel(todayState.cultivationRateMultiplier) }}</span></span>
-          <span class="text-label">战斗 <span class="text-value">{{ multiplierLabel(todayState.battleRewardMultiplier) }}</span></span>
-          <span class="text-label">探索 <span class="text-value">{{ multiplierLabel(todayState.explorationRewardMultiplier) }}</span></span>
-          <span class="text-label">风险 <span class="text-value">{{ multiplierLabel(todayState.explorationRiskMultiplier) }}</span></span>
-        </div>
-
-        <button v-if="isAdmin" class="btn btn-small btn-ghost" :disabled="loading || refreshing" @click="refreshToday">
-          <RefreshCcw :size="14" style="margin-right: 4px;" /> {{ refreshing ? '刷新中' : '刷新天象' }}
-        </button>
-      </div>
+      <ModuleFlowPanel
+        v-if="todayState"
+        eyebrow="天象主行动"
+        :title="primaryChronicleAction.title"
+        :description="primaryChronicleAction.description"
+        :chips="chronicleFlowChips"
+        :states="chronicleFlowStates"
+        :flows="worldStateFlows"
+        :primary-action="primaryChronicleAction.action"
+        :busy="loading || refreshing"
+        @primary="applyWorldStateFlow(primaryChronicleAction.route)"
+        @flow="(flow) => applyWorldStateFlow(flow.route)">
+        <template #actions>
+          <button class="btn btn-ghost" type="button" @click="activeView = 'TODAY'">看今日</button>
+          <button class="btn btn-ghost" type="button" @click="activeView = 'STATE'">看天象</button>
+          <MainlineQuickLinks :routes="['/world']" />
+          <button v-if="isAdmin" class="btn btn-ghost" type="button" :disabled="loading || refreshing" @click="refreshToday">
+            <RefreshCcw :size="14" style="margin-right: 4px;" /> {{ refreshing ? '刷新中' : '刷新天象' }}
+          </button>
+        </template>
+      </ModuleFlowPanel>
 
       <!-- 纪事列表区 -->
       <div class="flex-col" style="flex: 1; overflow: hidden;">
-        <div class="flex-row justify-between items-center" style="margin-bottom: 12px; flex-shrink: 0;">
-          <div class="tabs" style="margin-bottom: 0; border: none;">
-            <div v-for="tab in tabs" :key="tab.key"
-                 class="tab" :class="{ active: activeType === tab.key }"
-                 @click="activeType = tab.key">
-              {{ tab.label }}
-            </div>
+        <div class="chronicle-view-control">
+          <div>
+            <span class="text-label">纪事视角</span>
+            <strong>{{ activeChronicleView.label }} · {{ filteredChronicles.length }} 条</strong>
+            <small>{{ activeChronicleView.description }}</small>
           </div>
-          <span class="text-label">{{ filteredChronicles.length }} 条记录</span>
+          <label class="chronicle-mode-select">
+            <span class="text-label">切换</span>
+            <select v-model="activeView" aria-label="切换世界纪事视角">
+              <option v-for="view in chronicleViews" :key="view.key" :value="view.key">{{ view.label }}</option>
+            </select>
+          </label>
         </div>
 
         <div class="scroll-area text-flow">

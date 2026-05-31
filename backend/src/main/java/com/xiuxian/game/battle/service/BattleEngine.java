@@ -56,18 +56,41 @@ final class BattleEngine {
         if (player.hp() <= 0 || npc.hp() <= 0) {
             Long winnerId = player.hp() > 0 ? room.playerId() : null;
             logs.add(winnerId != null ? "战斗结束：" + player.name() + " 获胜" : "战斗结束：" + player.name() + " 战败");
-            return new BattleRoom(room.roomId(), roomVersion(room) + 1, room.playerId(), room.npcTemplateId(), "FINISHED", room.roundNumber(), Instant.now(), player, npc, playerCooldowns, npcCooldowns, winnerId, null, logs);
+            return new BattleRoom(
+                    room.roomId(),
+                    roomVersion(room) + 1,
+                    room.playerId(),
+                    room.npcTemplateId(),
+                    room.sourceType(),
+                    room.sourceId(),
+                    room.sourceName(),
+                    "FINISHED",
+                    room.roundNumber(),
+                    Instant.now(),
+                    player,
+                    npc,
+                    room.supplies(),
+                    playerCooldowns,
+                    npcCooldowns,
+                    winnerId,
+                    null,
+                    logs
+            );
         }
         return new BattleRoom(
                 room.roomId(),
                 roomVersion(room) + 1,
                 room.playerId(),
                 room.npcTemplateId(),
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
                 "ACTIVE",
                 room.roundNumber() + 1,
                 Instant.now().plusSeconds(roundSeconds),
                 player.tickBuffs(),
                 npc.tickBuffs(),
+                room.supplies(),
                 playerCooldowns,
                 npcCooldowns,
                 null,

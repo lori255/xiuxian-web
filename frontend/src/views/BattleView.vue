@@ -1,26 +1,36 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { api, authStore, type BattleRoom, type NpcTemplate, type PlayerProfile, type Skill, type TrainingSimulation } from '../services/api'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { api, authStore, type BattlePrepare, type BattleRoom, type GameResultCard, type InventoryItem, type NodeWorldMap, type NpcTemplate, type PlayerProfile, type Skill, type TrainingSimulation } from '../services/api'
 import { subscribeBattle } from '../services/battleSocket'
 import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealm, formatRealmWithLevel, formatStatus } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
+import ResultFlowCard from '../components/ResultFlowCard.vue'
+import NextActions from '../components/NextActions.vue'
+import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
+import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
 
 const router = useRouter()
+const route = useRoute()
 const playerStore = usePlayerStore()
 const player = playerStore.player
 const npcs = ref<NpcTemplate[]>([])
+const inventory = ref<InventoryItem[]>([])
 const room = ref<BattleRoom | null>(null)
+const prepare = ref<BattlePrepare | null>(null)
+const world = ref<NodeWorldMap | null>(null)
 const error = ref('')
 const now = ref(Date.now())
 const actingSkillId = ref<number | null>(null)
 const startingNpcId = ref<number | null>(null)
 const selectedStance = ref('BALANCED')
 const simulatingNpcId = ref<number | null>(null)
+const preparingNpcId = ref<number | null>(null)
 const simulation = ref<TrainingSimulation | null>(null)
+const selectedSupplyCodes = ref<string[]>([])
 let unsubscribe: (() => void) | null = null
 let timer: number | undefined
 let timeoutRefreshing = false
@@ -40,7 +50,24 @@ const recommendationClass = (level: string) => ({
 })
 
 const usableSkills = computed<Skill[]>(() => (player.value?.skills ?? []).filter((skill) => skill.equipped && skill.type !== 'PASSIVE'))
+const battleSupplies = computed(() => inventory.value.filter((item) => item.code === 'SHADOW_RETREAT_TALISMAN' && item.quantity > 0))
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
+const currentNode = computed(() => world.value?.currentNode || null)
+const currentNodeHasEncounters = computed(() => Boolean(currentNode.value && (currentNode.value.encounterTags.length > 0 || currentNode.value.dangerLevel >= 3)))
+const battleContextTitle = computed(() => currentNode.value ? `${currentNode.value.name} · ${currentNode.value.nodeTypeName}` : '当前位置未定位')
+const battleContextDescription = computed(() => {
+  if (!currentNode.value) return '从世界地图抵达地标后，斗法目标会按当前位置敌踪和风险理解。'
+  const traces = currentNode.value.encounterTags.length ? `敌踪：${currentNode.value.encounterTags.join('、')}` : '暂无明确敌踪'
+  return `${currentNode.value.continentName} / ${currentNode.value.zoneName} · 风险 ${currentNode.value.dangerLevel} · ${traces}`
+})
+const battleSourceType = computed(() => routeSourceType.value || (currentNode.value ? 'WORLD_NODE' : null))
+const battleSourceName = computed(() => routeSourceName.value || currentNode.value?.name || null)
+const localNpcTargets = computed(() => {
+  if (!currentNode.value) return npcs.value
+  const regionId = currentNode.value.regionId
+  const preferred = npcs.value.filter((npc) => npc.regionId === regionId || npc.regionName === currentNode.value?.zoneName)
+  return preferred.length ? preferred : npcs.value
+})
 const secondsLeft = computed(() => {
   if (!room.value) return 0
   return Math.max(0, Math.ceil((new Date(room.value.turnDeadline).getTime() - now.value) / 1000))
@@ -73,6 +100,10 @@ const skillEffectText = (skill: Skill) => {
   return `伤害 ${skill.damage}`
 }
 
+const toggleSupply = (code: string) => {
+  selectedSupplyCodes.value = selectedSupplyCodes.value.includes(code) ? [] : [code]
+}
+
 const isSkillDisabled = (skill: Skill) => Boolean(skillDisabledReason(skill))
 
 type BattleLogKind = 'damage' | 'heal' | 'shield' | 'skip' | 'finish' | 'start' | 'normal'
@@ -84,7 +115,7 @@ const battleResultOutcome = computed(() => {
   const won = room.value.winnerId === room.value.playerId
   return {
     title: won ? '斗法获胜' : '斗法失利',
-    tone: won ? 'success' : 'danger',
+    tone: won ? 'success' as const : 'danger' as const,
     subtitle: won ? `击败 ${room.value.npc.name}` : `败退于 ${room.value.npc.name}`
   }
 })
@@ -112,6 +143,183 @@ const battleRewards = computed(() => {
 })
 
 const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
+const battleFollowUps = computed(() => room.value?.summary?.followUpActions ?? [])
+const battleNextActions = computed(() => {
+  const won = room.value?.winnerId === room.value?.playerId
+  const followUps = battleFollowUps.value.map((action) => ({
+    actionType: action.actionType,
+    label: action.label,
+    routeTarget: action.routeTarget,
+    confirmRequired: action.actionType === 'SECT_HELP'
+  }))
+  const defaults = won
+    ? [
+        { actionType: 'INVENTORY', label: '整理背包', routeTarget: '/inventory', confirmRequired: false },
+        { actionType: 'MARKET', label: '卖战利品', routeTarget: '/market', confirmRequired: false },
+        { actionType: 'PROFESSION', label: '炼制补给', routeTarget: '/professions', confirmRequired: false },
+        { actionType: 'EXPLORE', label: '继续游历', routeTarget: '/world', confirmRequired: false }
+      ]
+    : [
+        { actionType: 'INVENTORY', label: '整理背包', routeTarget: '/inventory', confirmRequired: false },
+        { actionType: 'CHARACTER', label: '构筑总检', routeTarget: '/character', confirmRequired: false },
+        { actionType: 'PROFESSION', label: '炼制补给', routeTarget: '/professions', confirmRequired: false },
+        { actionType: 'EXPLORE', label: '换地标', routeTarget: '/world', confirmRequired: false }
+      ]
+  const seen = new Set<string>()
+  return [...followUps, ...defaults].filter((action) => {
+    if (!action.routeTarget || seen.has(action.routeTarget)) return false
+    seen.add(action.routeTarget)
+    return true
+  }).slice(0, 4)
+})
+
+const battleResultCard = computed<GameResultCard | null>(() => {
+  if (!room.value?.summary || !battleResultOutcome.value) return null
+  const won = room.value.winnerId === room.value.playerId
+  return {
+    resultType: 'BATTLE',
+    resultTypeName: '斗法结果',
+    title: battleResultOutcome.value.title,
+    summary: `${battleResultOutcome.value.subtitle}。${won ? '战利品和战报已回流到背包、坊市与复盘。' : '建议先整理补给、调整构筑或更换目标。'}`,
+    severity: won ? 'IMPORTANT' : 'RISK',
+    sourceType: room.value.sourceType || 'BATTLE',
+    sourceId: room.value.sourceId || room.value.roomId,
+    sourceName: room.value.sourceName || room.value.npc.name,
+    routeTarget: '/inventory',
+    highlights: [
+      `输出 ${room.value.summary.totalDamageDealt}`,
+      `承伤 ${room.value.summary.totalDamageTaken}`,
+      `耗灵 ${room.value.summary.totalMpCost}`,
+      ...battleRewards.value.slice(0, 2)
+    ],
+    linkedSystems: ['斗法', '背包', '坊市', '复盘'],
+    nextRoutes: battleNextActions.value.map((action) => action.routeTarget),
+    effects: {
+      winnerId: room.value.winnerId,
+      npcName: room.value.npc.name,
+      rewards: battleRewards.value,
+      totalDamageDealt: room.value.summary.totalDamageDealt,
+      totalDamageTaken: room.value.summary.totalDamageTaken
+    },
+    nextActions: battleNextActions.value,
+    idempotencyKey: `BATTLE:${room.value.roomId}:${room.value.roundNumber}`
+  }
+})
+
+const targetSummary = computed(() => {
+  const danger = localNpcTargets.value.filter((npc) => npc.recommendationLevel === 'DANGER' || npc.recommendationLevel === 'AVOID').length
+  const viable = localNpcTargets.value.length - danger
+  return {
+    total: localNpcTargets.value.length,
+    viable,
+    danger
+  }
+})
+const primaryBattleTarget = computed(() => {
+  const targets = localNpcTargets.value
+  if (!targets.length) return null
+  return targets.find((npc) => npc.recommendationLevel === 'SAFE')
+    || targets.find((npc) => npc.recommendationLevel === 'EVEN')
+    || targets.find((npc) => npc.recommendationLevel === 'DANGER')
+    || targets[0]
+})
+const battleCommandTitle = computed(() => {
+  if (prepare.value) return `备战：${prepare.value.npcName}`
+  if (!currentNode.value) return '先从世界地图定位敌踪'
+  if (!primaryBattleTarget.value) return '当前位置暂无可用目标'
+  if (currentNodeHasEncounters.value) return `追踪 ${primaryBattleTarget.value.name}`
+  return `常规切磋：${primaryBattleTarget.value.name}`
+})
+const battleCommandDescription = computed(() => {
+  if (prepare.value) return `${prepare.value.recommendation} · 胜率 ${prepare.value.estimatedWinRate}% · ${prepare.value.sourceName || battleContextTitle.value}`
+  if (!currentNode.value) return '世界地图决定斗法目标池。先去风险地标，再从敌踪进入斗法。'
+  if (!primaryBattleTarget.value) return '可以换一个风险更高或有敌踪的地标。'
+  return `${battleContextDescription.value} · 推荐先推演，再进入备战。`
+})
+const battleCommandActionText = computed(() => {
+  if (prepare.value) return '确认开战'
+  if (!currentNode.value) return '去世界'
+  if (!primaryBattleTarget.value) return '换地标'
+  return '备战推荐目标'
+})
+const handleBattleCommand = async () => {
+  if (prepare.value) {
+    await startBattle(prepare.value.npcTemplateId, prepare.value.sourceType, prepare.value.sourceName)
+    return
+  }
+  if (!currentNode.value || !primaryBattleTarget.value) {
+    await router.push('/world')
+    return
+  }
+  await prepareBattle(primaryBattleTarget.value.id, battleSourceType.value, battleSourceName.value)
+}
+
+const battleFlowSteps = computed(() => [
+  {
+    key: 'source',
+    label: '找敌踪',
+    title: currentNodeHasEncounters.value ? '当前位置有敌踪' : '先定位风险地标',
+    description: currentNodeHasEncounters.value ? battleContextDescription.value : '世界地图决定斗法目标池，探索也会把事件线索引向斗法。',
+    route: currentNodeHasEncounters.value ? '/world' : '/world',
+    action: currentNodeHasEncounters.value ? '看地标' : '去世界',
+    disabled: false
+  },
+  {
+    key: 'prepare',
+    label: '备战',
+    title: battleSupplies.value.length ? `可携带 ${battleSupplies.value.length} 件符箓` : '补给不足',
+    description: battleSupplies.value.length ? '备战面板可选择符箓；功法和装备仍应先在修士页确认。' : '先去副业制符、坊市求购，或整理背包里的战斗补给。',
+    route: battleSupplies.value.length ? '/inventory' : '/professions',
+    action: battleSupplies.value.length ? '整理补给' : '炼制补给',
+    disabled: false
+  },
+  {
+    key: 'target',
+    label: '选目标',
+    title: targetSummary.value.total ? `${targetSummary.value.viable} 个可试目标` : '暂无目标',
+    description: targetSummary.value.danger ? `${targetSummary.value.danger} 个目标风险偏高，建议先推演或补强。` : '先推演再备战，避免把斗法变成盲选按钮。',
+    route: '',
+    action: prepare.value ? '已备战' : '查看目标',
+    disabled: true
+  },
+  {
+    key: 'return',
+    label: '回流',
+    title: room.value?.summary ? '结算后整理收益' : '战后回背包/坊市',
+    description: room.value?.summary ? '战利品、消耗和记录会回到背包、坊市、副业与复盘。' : '斗法不是独立玩法，战后产出要转成下一轮探索和修炼资源。',
+    route: room.value?.summary ? '/records' : '/inventory',
+    action: room.value?.summary ? '看战报' : '看背包',
+    disabled: false
+  }
+])
+
+const battleFlowChips = computed(() => [
+  currentNodeHasEncounters.value ? '地标敌踪' : '常规切磋',
+  `目标 ${targetSummary.value.total}`,
+  `可试 ${targetSummary.value.viable}`,
+  `高危 ${targetSummary.value.danger}`
+])
+
+const battleFlowStates = computed(() => [
+  {
+    label: '推荐目标',
+    title: primaryBattleTarget.value?.name || '暂无目标',
+    description: primaryBattleTarget.value ? `${formatRealmWithLevel(primaryBattleTarget.value.realm, primaryBattleTarget.value.realmLevel)} · 战力 ${primaryBattleTarget.value.powerScore}` : '去世界寻找敌踪或风险地标。'
+  },
+  {
+    label: '当前位置',
+    title: battleContextTitle.value,
+    description: battleContextDescription.value
+  }
+])
+
+const applyBattleFlow = (step: { route: string; disabled?: boolean }) => {
+  if (!step.route || step.disabled) return
+  void router.push(step.route)
+}
+
+const routeSourceType = computed(() => typeof route.query.sourceType === 'string' ? route.query.sourceType : null)
+const routeSourceName = computed(() => typeof route.query.sourceName === 'string' ? route.query.sourceName : null)
 
 const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, index) => {
   const roundMatch = log.match(/第\s*(\d+)\s*回合/)
@@ -157,6 +365,7 @@ const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, in
     detail
   }
 }))
+const recentBattleLogItems = computed(() => battleLogItems.value.slice(-6).reverse())
 
 const load = async () => {
   if (!authStore.token) {
@@ -164,20 +373,43 @@ const load = async () => {
     return
   }
   try {
-    const [profile, npcList] = await Promise.all([playerStore.refreshPlayer(), api.npcs()])
+    const [profile, npcList, bag, nodeMap] = await Promise.all([playerStore.refreshPlayer(), api.npcs(), api.inventory(), api.nodeWorldMap()])
     playerStore.setPlayer(profile)
     npcs.value = npcList
+    inventory.value = bag
+    world.value = nodeMap
+    const npcQuery = typeof route.query.npc === 'string' ? Number(route.query.npc) : 0
+    if (npcQuery > 0 && npcList.some((npc) => npc.id === npcQuery) && !room.value && !startingNpcId.value) {
+      await prepareBattle(npcQuery, battleSourceType.value, battleSourceName.value)
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
   }
 }
 
-const startBattle = async (npcTemplateId: number) => {
+const prepareBattle = async (npcTemplateId: number, sourceType: string | null = null, sourceName: string | null = null) => {
+  error.value = ''
+  preparingNpcId.value = npcTemplateId
+  try {
+    prepare.value = await api.battlePrepare(npcTemplateId, sourceType, sourceName)
+    selectedSupplyCodes.value = []
+    simulation.value = null
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '备战情报读取失败'
+  } finally {
+    preparingNpcId.value = null
+  }
+}
+
+const startBattle = async (npcTemplateId: number, sourceType: string | null = null, sourceName: string | null = null) => {
   error.value = ''
   startingNpcId.value = npcTemplateId
   try {
-    room.value = await api.startNpcBattle(npcTemplateId)
+    room.value = await api.startNpcBattle(npcTemplateId, sourceType || battleSourceType.value, null, sourceName || battleSourceName.value, selectedSupplyCodes.value)
     selectedStance.value = 'BALANCED'
+    inventory.value = await api.inventory()
+    selectedSupplyCodes.value = []
+    prepare.value = null
     unsubscribe?.()
     unsubscribe = subscribeBattle(room.value.roomId, (nextRoom) => {
       room.value = nextRoom
@@ -230,6 +462,7 @@ const refreshExpiredRoom = async () => {
 const leaveBattle = () => {
   unsubscribe?.()
   room.value = null
+  prepare.value = null
   simulation.value = null
 }
 
@@ -253,17 +486,137 @@ onBeforeUnmount(() => {
     <!-- 非战斗状态：妖兽试炼/切磋列表 -->
     <SplitLayout v-if="!room" narrow-title="论道与试炼">
       <template #aside>
-
         <div v-if="player" class="flex-col gap-2">
           <InfoRow label="你的战力" :value="player.powerScore" value-color="var(--color-warning)" />
           <InfoRow label="境界" :value="formatRealmWithLevel(player.realm, player.realmLevel)" />
         </div>
 
         <hr />
-        <span class="text-label">点击列表中的对手可以进行推演，预估胜率。</span>
+        <div class="battle-location-card">
+          <span class="text-label">当前位置</span>
+          <strong>{{ battleContextTitle }}</strong>
+          <small>{{ battleContextDescription }}</small>
+          <RouterLink class="btn btn-small btn-ghost" to="/world">更换地标</RouterLink>
+        </div>
+        <div class="battle-side-metrics">
+          <div>
+            <span class="text-label">目标</span>
+            <strong>{{ targetSummary.total }}</strong>
+          </div>
+          <div>
+            <span class="text-label">可试</span>
+            <strong>{{ targetSummary.viable }}</strong>
+          </div>
+          <div>
+            <span class="text-label">高危</span>
+            <strong>{{ targetSummary.danger }}</strong>
+          </div>
+        </div>
       </template>
 
       <template #default>
+        <ModuleFlowPanel
+          eyebrow="斗法主行动"
+          :title="battleCommandTitle"
+          :description="battleCommandDescription"
+          :chips="battleFlowChips"
+          :states="battleFlowStates"
+          :flows="battleFlowSteps"
+          :primary-action="startingNpcId || preparingNpcId ? '处理中' : battleCommandActionText"
+          :busy="Boolean(preparingNpcId) || Boolean(startingNpcId)"
+          :disabled="inCultivation"
+          @primary="handleBattleCommand"
+          @flow="applyBattleFlow">
+          <template #actions>
+            <MainlineQuickLinks
+              small
+              :primary-route="battleResultCard?.routeTarget || (currentNodeHasEncounters ? '/battle' : '/world')"
+              :routes="[battleResultCard?.routeTarget || '', '/world', '/inventory', '/market', '/professions']"
+              :labels="{ '/world': '找敌踪', '/inventory': '战前整备' }" />
+            <button v-if="primaryBattleTarget" class="btn btn-ghost" type="button" :disabled="simulatingNpcId === primaryBattleTarget.id || inCultivation" @click="simulateNpc(primaryBattleTarget.id)">
+              {{ simulatingNpcId === primaryBattleTarget.id ? '推演中' : '先推演' }}
+            </button>
+          </template>
+        </ModuleFlowPanel>
+
+        <div v-if="prepare" class="battle-prepare-panel">
+          <div class="battle-prepare-panel__head">
+            <div>
+              <span class="text-label">战斗准备 · {{ prepare.sourceName || battleContextTitle }}</span>
+              <h2>{{ prepare.npcName }} <span>{{ prepare.realmText }}</span></h2>
+            </div>
+            <span class="tag" :class="prepare.estimatedWinRate >= 50 ? 'tag-success' : 'tag-danger'">胜率 {{ prepare.estimatedWinRate }}%</span>
+          </div>
+
+          <div class="battle-prepare-location">
+            <span class="text-label">地标上下文</span>
+            <strong>{{ battleContextTitle }}</strong>
+            <small>{{ battleContextDescription }}</small>
+          </div>
+
+          <div class="battle-prepare-stats">
+            <div>
+              <span>你的战力</span>
+              <strong>{{ prepare.playerPowerScore }}</strong>
+            </div>
+            <div>
+              <span>对手战力</span>
+              <strong>{{ prepare.npcPowerScore }}</strong>
+            </div>
+            <div>
+              <span>建议</span>
+              <strong>{{ prepare.recommendation }}</strong>
+            </div>
+          </div>
+
+          <div class="battle-prepare-grid">
+            <div>
+              <span class="text-label">行前准备</span>
+              <p v-for="hint in prepare.preparationHints" :key="hint">{{ hint }}</p>
+            </div>
+            <div>
+              <span class="text-label">失败分支</span>
+              <p v-for="branch in prepare.failureBranches" :key="branch">{{ branch }}</p>
+            </div>
+            <div>
+              <span class="text-label">撤退代价</span>
+              <p v-for="cost in prepare.retreatCosts" :key="cost">{{ cost }}</p>
+            </div>
+          </div>
+
+          <div class="flex-col gap-2" style="background: var(--color-surface-muted); border: 1px solid var(--color-border); border-radius: 6px; padding: 12px; margin-bottom: 14px;">
+            <div class="flex-row items-center justify-between gap-2">
+              <span class="text-label">携带补给</span>
+              <span class="text-label" style="font-size: 12px;">最多 1 张符箓</span>
+            </div>
+            <div v-if="battleSupplies.length" class="flex-row gap-2 flex-wrap">
+              <button
+                v-for="item in battleSupplies"
+                :key="item.code"
+                type="button"
+                class="btn btn-small"
+                :class="selectedSupplyCodes.includes(item.code) ? 'btn-primary' : 'btn-ghost'"
+                :title="item.description"
+                @click="toggleSupply(item.code)">
+                {{ item.name }} x{{ item.quantity }}
+              </button>
+            </div>
+            <span v-else class="text-label" style="font-size: 12px;">暂无可携带符箓，可在副业制符后再备战。</span>
+          </div>
+
+          <div class="flex-row items-center justify-between gap-2">
+            <div class="flex-row gap-2 flex-wrap">
+              <span v-for="system in prepare.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
+            </div>
+            <div class="flex-row gap-2">
+              <button class="btn btn-ghost btn-small" type="button" @click="prepare = null">稍后再战</button>
+              <button class="btn btn-danger btn-small" type="button" :disabled="startingNpcId === prepare.npcTemplateId || inCultivation" @click="startBattle(prepare.npcTemplateId, prepare.sourceType, prepare.sourceName)">
+                {{ startingNpcId === prepare.npcTemplateId ? '开战中' : '确认开战' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- 推演结果面板 -->
         <div v-if="simulation" class="flex-col gap-2" style="background: var(--color-surface-muted); padding: 16px; border-radius: 8px; margin-bottom: 16px;">
           <div class="flex-row items-center justify-between">
@@ -279,9 +632,16 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <h3 class="text-label" style="margin-bottom: 12px;">可挑战目标 ({{ npcs.length }})</h3>
-        <div class="scroll-area text-flow">
-          <ListItem v-for="npc in npcs" :key="npc.id" style="margin-bottom: 8px; border-radius: 8px;">
+        <details class="battle-target-details compact-details">
+          <summary class="battle-target-head">
+            <div>
+              <span class="text-label">{{ currentNodeHasEncounters ? '当前位置敌踪' : '更多可挑战目标' }}</span>
+              <h3>{{ localNpcTargets.length }} 个目标</h3>
+            </div>
+            <span class="text-label">主行动会优先推荐一个目标，其余目标在这里手动挑选。</span>
+          </summary>
+          <div class="scroll-area text-flow battle-target-list">
+          <ListItem v-for="npc in localNpcTargets" :key="npc.id" style="margin-bottom: 8px; border-radius: 8px;">
             <div class="flex-col gap-1">
               <div class="flex-row items-center gap-2">
                 <span class="text-value">{{ npc.name }}</span>
@@ -303,24 +663,30 @@ onBeforeUnmount(() => {
               <button class="btn btn-small btn-ghost" :disabled="simulatingNpcId === npc.id || inCultivation" @click="simulateNpc(npc.id)">
                 {{ simulatingNpcId === npc.id ? '推演中' : '推演' }}
               </button>
-              <button class="btn btn-small btn-danger" :disabled="startingNpcId === npc.id || inCultivation" @click="startBattle(npc.id)">
-                {{ startingNpcId === npc.id ? '开战中' : '拔剑' }}
+              <button class="btn btn-small btn-danger" :disabled="preparingNpcId === npc.id || inCultivation" @click="prepareBattle(npc.id, battleSourceType, battleSourceName)">
+                {{ preparingNpcId === npc.id ? '备战中' : '备战' }}
               </button>
             </div>
           </ListItem>
-        </div>
+          </div>
+        </details>
       </template>
     </SplitLayout>
 
     <!-- 战斗状态：修仙战报流 -->
-    <div v-else class="flex-col" style="height: 100%; gap: 16px;">
+    <div v-else class="battle-room-layout">
       <!-- 战斗头部状态栏 -->
-      <div class="flex-row justify-between items-center" style="background: var(--color-surface-muted); border-radius: 8px; flex-shrink: 0;">
+      <div class="battle-room-header">
         <div class="flex-col gap-1" style="width: 30%;">
           <span class="text-value" style="color: var(--color-primary);">{{ room.player.name }} <span class="text-label">({{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }})</span></span>
           <div class="flex-row gap-2" style="font-size: 13px;">
             <span class="text-label">血</span> <span class="text-value">{{ room.player.hp }}/{{ room.player.maxHp }}</span>
             <span class="text-label">灵</span> <span class="text-value">{{ room.player.mp }}/{{ room.player.maxMp }}</span>
+          </div>
+          <div v-if="room.supplies?.length" class="flex-row gap-1" style="font-size: 12px; margin-top: 4px; flex-wrap: wrap;">
+            <span v-for="supply in room.supplies" :key="supply.code" class="tag" :class="supply.consumed ? 'tag-danger' : 'tag-primary'">
+              {{ supply.name }}{{ supply.consumed ? '已耗' : '待触发' }}
+            </span>
           </div>
         </div>
 
@@ -339,8 +705,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
+      <div class="battle-room-loop-strip">
+        <div>
+          <span class="text-label">斗法回流</span>
+          <strong>{{ room.status === 'ACTIVE' ? '出手后看战况，结算后整理收益' : '战斗已结算，选择下一步处理战利品和记录' }}</strong>
+          <small>{{ room.status === 'ACTIVE' ? '胜负、消耗、掉落会回到背包、坊市、副业和复盘。' : '优先整理背包或坊市变现，再决定继续游历还是调整构筑。' }}</small>
+        </div>
+      </div>
+
       <!-- 战斗日志区 -->
-      <div class="scroll-area flex-col gap-1" style="background: var(--color-bg-accent); padding: 16px; border-radius: 8px;">
+      <div class="scroll-area flex-col gap-1 battle-log-panel">
         <div v-if="room.summary && battleResultOutcome" class="battle-result-panel">
           <div class="battle-result-panel__header">
             <div class="flex-col gap-1">
@@ -371,33 +745,51 @@ onBeforeUnmount(() => {
           <div class="battle-result-narrative">
             <span v-for="line in battleNarrative" :key="line">{{ line }}</span>
           </div>
+
+          <ResultFlowCard
+            v-if="battleResultCard"
+            :card="battleResultCard"
+            :tone="battleResultOutcome.tone"
+            compact />
         </div>
 
-        <div v-for="item in battleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">
-          <span class="battle-log-item__tag">{{ item.tag }}</span>
-          <span class="battle-log-item__content">
-            <small v-if="item.round">第 {{ item.round }} 回合</small>
-            <strong>{{ item.detail }}</strong>
-          </span>
-          <span v-if="item.amount" class="battle-log-item__amount">{{ item.amount }}</span>
+        <div class="battle-log-panel__head">
+          <div>
+            <span class="text-label">最近战况</span>
+            <strong>{{ room.battleLog.length }} 条战报</strong>
+          </div>
+          <span class="tag">显示最近 {{ recentBattleLogItems.length }}</span>
+        </div>
+
+        <div class="battle-log-list">
+          <div v-for="item in recentBattleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">
+            <span class="battle-log-item__tag">{{ item.tag }}</span>
+            <span class="battle-log-item__content">
+              <small v-if="item.round">第 {{ item.round }} 回合</small>
+              <strong>{{ item.detail }}</strong>
+            </span>
+            <span v-if="item.amount" class="battle-log-item__amount">{{ item.amount }}</span>
+          </div>
         </div>
       </div>
 
       <!-- 战斗操作区 -->
-      <div v-if="room.status === 'ACTIVE'" class="flex-col gap-2" style="flex-shrink: 0;">
-        <div class="flex-row gap-2 items-center">
-          <span class="text-label">架势：</span>
-          <button v-for="stance in stances" :key="stance.key"
-                  class="btn btn-small"
-                  :class="selectedStance === stance.key ? 'btn-primary' : 'btn-ghost'"
-                  :title="stance.desc"
-                  :disabled="inCultivation"
-                  @click="selectedStance = stance.key">
-            {{ stance.label }}
-          </button>
+      <div v-if="room.status === 'ACTIVE'" class="battle-action-panel">
+        <div class="battle-stance-row">
+          <span class="text-label">架势</span>
+          <div class="battle-stance-options">
+            <button v-for="stance in stances" :key="stance.key"
+                    class="btn btn-small"
+                    :class="selectedStance === stance.key ? 'btn-primary' : 'btn-ghost'"
+                    :title="stance.desc"
+                    :disabled="inCultivation"
+                    @click="selectedStance = stance.key">
+              {{ stance.label }}
+            </button>
+          </div>
         </div>
 
-        <div class="flex-row gap-2 flex-wrap">
+        <div class="battle-skill-row">
           <button v-for="skill in usableSkills" :key="skill.id"
                   class="btn btn-ghost"
                   style="border: 1px solid var(--color-primary-soft);"
@@ -411,8 +803,13 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-else class="flex-row justify-between" style="flex-shrink: 0;">
-        <button class="btn btn-primary" @click="leaveBattle">收功退出</button>
+      <div v-else class="battle-action-panel battle-action-panel--finished">
+        <NextActions
+          v-if="battleResultCard"
+          :card="battleResultCard"
+          :actions="battleNextActions"
+          :max="3" />
+        <button class="btn btn-ghost" type="button" @click="leaveBattle">留在斗法</button>
       </div>
 
     </div>

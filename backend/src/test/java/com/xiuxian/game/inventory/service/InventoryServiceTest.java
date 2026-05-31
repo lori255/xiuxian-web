@@ -305,6 +305,9 @@ class InventoryServiceTest {
         equipment.setAffixJson("{}");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3, 6004L));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
         when(playerService.equipmentUpgradeSpiritStoneCost(2)).thenReturn(240L);
         when(playerMapper.spendSpiritStone(PLAYER_ID, 240L)).thenReturn(1);
         when(playerEquipmentMapper.upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL)).thenReturn(1);
@@ -312,10 +315,34 @@ class InventoryServiceTest {
 
         inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L));
 
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2);
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 240L);
         verify(playerEquipmentMapper).upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL);
         verify(playerMapper).capVitals(PLAYER_ID, 120, 80);
         verify(goalService).recordAction(eq(PLAYER_ID), eq("UPGRADE_EQUIPMENT"), eq(1), anyString());
+    }
+
+    @Test
+    void upgradeEquipmentRejectsWhenMaterialIsMissingBeforeSpendingSpiritStone() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setLevel(3);
+        equipment.setAffixJson("{}");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6004L));
+
+        assertThatThrownBy(() -> inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("狼妖牙不足，强化需要 3");
+
+        verify(playerItemMapper, never()).decrementQuantity(anyLong(), anyLong(), anyInt());
+        verify(playerMapper, never()).spendSpiritStone(anyLong(), anyLong());
+        verify(playerEquipmentMapper, never()).upgrade(anyLong(), anyLong(), anyInt(), anyInt());
     }
 
     @Test
@@ -339,7 +366,7 @@ class InventoryServiceTest {
     }
 
     @Test
-    void repairEquipmentSpendsMissingDurabilityCostAndRestoresDurability() {
+    void repairEquipmentSpendsMissingDurabilityCostMaterialsAndRestoresDurability() {
         PlayerEquipment equipment = new PlayerEquipment();
         equipment.setId(20L);
         equipment.setPlayerId(PLAYER_ID);
@@ -349,13 +376,40 @@ class InventoryServiceTest {
         equipment.setMaxDurability(100);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(itemTemplateMapper.selectOne(any())).thenReturn(spiritHerb());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(2, 6003L));
         when(playerMapper.spendSpiritStone(PLAYER_ID, 36L)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
         when(playerEquipmentMapper.repair(20L, PLAYER_ID)).thenReturn(1);
 
         inventoryService.repairEquipment(PLAYER_ID, 20L);
 
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 36L);
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1);
         verify(playerEquipmentMapper).repair(20L, PLAYER_ID);
+    }
+
+    @Test
+    void repairEquipmentRejectsWhenRepairMaterialIsMissing() {
+        PlayerEquipment equipment = new PlayerEquipment();
+        equipment.setId(20L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setDurability(40);
+        equipment.setMaxDurability(100);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(itemTemplateMapper.selectOne(any())).thenReturn(spiritHerb());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6003L));
+
+        assertThatThrownBy(() -> inventoryService.repairEquipment(PLAYER_ID, 20L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("凝露草不足，修理需要 3");
+
+        verify(playerMapper, never()).spendSpiritStone(anyLong(), anyLong());
+        verify(playerItemMapper, never()).decrementQuantity(anyLong(), anyLong(), anyInt());
+        verify(playerEquipmentMapper, never()).repair(anyLong(), anyLong());
     }
 
     private PlayerItem playerItem(int quantity) {
@@ -391,6 +445,36 @@ class InventoryServiceTest {
         item.setItemType("PILL");
         item.setRealmRequired("QI_REFINING");
         item.setEffectJson("{\"effects\":[{\"type\":\"RESTORE_MP\",\"value\":35},{\"type\":\"ADD_EXP\",\"value\":40}]}");
+        return item;
+    }
+
+    private ItemTemplate spiritHerb() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6003L);
+        item.setCode("SPIRIT_HERB");
+        item.setName("凝露草");
+        item.setItemType("MATERIAL");
+        item.setRarity("COMMON");
+        item.setRealmRequired("QI_REFINING");
+        item.setEffectJson("{\"effects\":[]}");
+        item.setSourceText("灵田、迷雾林");
+        item.setDescription("常见灵草，可作为后续炼丹材料。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate wolfFang() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6004L);
+        item.setCode("WOLF_FANG");
+        item.setName("狼妖牙");
+        item.setItemType("MATERIAL");
+        item.setRarity("COMMON");
+        item.setRealmRequired("QI_REFINING");
+        item.setEffectJson("{\"effects\":[]}");
+        item.setSourceText("灰鬃狼妖");
+        item.setDescription("低阶妖兽材料，可用于后续装备打造。");
+        item.setEnabled(1);
         return item;
     }
 

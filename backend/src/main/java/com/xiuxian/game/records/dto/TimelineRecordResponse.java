@@ -1,5 +1,6 @@
 package com.xiuxian.game.records.dto;
 
+import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import java.time.LocalDateTime;
 
 public record TimelineRecordResponse(
@@ -8,6 +9,7 @@ public record TimelineRecordResponse(
         String title,
         String summary,
         String detailJson,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        GameResultCardResponse resultCard
 ) {
 }

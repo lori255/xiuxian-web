@@ -265,6 +265,7 @@ VALUES
     (6008, 'BONE_TEMPERING_POWDER', '淬骨散', 'PILL', 'UNCOMMON', 'QI_REFINING', JSON_OBJECT('effects', JSON_ARRAY(JSON_OBJECT('type', 'HEAL_HP', 'value', 30), JSON_OBJECT('type', 'ADD_EXP', 'value', 55))), '石皮山豕、灵田守卫', '药性猛烈，能短暂温养筋骨并推动修为。', 1),
     (6009, 'RUIN_SWORD_FRAGMENT', '遗迹剑片', 'MATERIAL', 'RARE', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY()), '上古遗迹、遗迹剑影', '断裂剑器残片，仍残留一丝锋锐剑意。', 1),
     (6010, 'MINOR_MERIDIAN_PILL', '通脉丸', 'PILL', 'RARE', 'QI_REFINING', JSON_OBJECT('effects', JSON_ARRAY(JSON_OBJECT('type', 'RESTORE_MP', 'value', 60), JSON_OBJECT('type', 'ADD_EXP', 'value', 90))), '雾中行商、遗迹探索', '疏通经脉的温和丹药，适合突破前调息。', 1),
+    (6011, 'SHADOW_RETREAT_TALISMAN', '遁影符', 'TALISMAN', 'UNCOMMON', 'QI_REFINING', JSON_OBJECT('battleSupply', 'RETREAT_GUARD'), '制符、副业、散修劫客', '斗法前携带的撤退符箓，战败时自动燃尽，降低撤退损失并保留后续线索。', 1),
     (6101, 'IRONWOOD_SWORD', '铁木剑', 'EQUIPMENT', 'COMMON', 'QI_REFINING', JSON_OBJECT('slot', 'WEAPON', 'attack', 6), '灰鬃狼妖、灵田任务', '以铁木炼成的低阶法器，能稳定导出剑气。', 1),
     (6102, 'SPIRIT_VINE_ROBE', '青藤法袍', 'EQUIPMENT', 'UNCOMMON', 'QI_REFINING', JSON_OBJECT('slot', 'ARMOR', 'hp', 24, 'defense', 4), '守药灵傀、迷雾林', '藤纹中藏着温和灵力，能护住经脉与要害。', 1),
     (6103, 'MIST_JADE_CHARM', '雾玉护符', 'EQUIPMENT', 'RARE', 'FOUNDATION', JSON_OBJECT('slot', 'TALISMAN', 'mp', 30, 'defense', 3), '上古遗迹、散修劫客', '雾玉内含微弱神识回响，适合筑基后温养。', 1),

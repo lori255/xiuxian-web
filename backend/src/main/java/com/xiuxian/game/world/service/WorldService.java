@@ -50,7 +50,11 @@ public class WorldService {
     }
 
     public List<MapRegion> listRegions() {
-        return mapRegionMapper.selectList(null);
+        return mapRegionMapper.selectList(new LambdaQueryWrapper<MapRegion>()
+                .ne(MapRegion::getHierarchyType, "CONTINENT")
+                .orderByAsc(MapRegion::getSortOrder)
+                .orderByAsc(MapRegion::getRiskLevel)
+                .orderByAsc(MapRegion::getId));
     }
 
     public BigDecimal cultivationRate(Long regionId) {

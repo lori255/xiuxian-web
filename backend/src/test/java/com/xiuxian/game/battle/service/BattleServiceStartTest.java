@@ -12,10 +12,17 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.battle.dto.BattlePrepareResponse;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.battle.model.BattleFighter;
+import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.model.BattleSupply;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.entity.PlayerItem;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.service.NpcDecisionService;
 import com.xiuxian.game.npc.service.NpcService;
@@ -24,6 +31,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
@@ -47,9 +55,20 @@ class BattleServiceStartTest {
     private PlayerService playerService;
     private PlayerMapper playerMapper;
     private NpcService npcService;
+    private PlayerEquipmentMapper playerEquipmentMapper;
+    private PlayerItemMapper playerItemMapper;
+    private ItemTemplateMapper itemTemplateMapper;
+    private PlayerSkillMapper playerSkillMapper;
+    private SkillMapper skillMapper;
+    private BattleRecordMapper battleRecordMapper;
+    private BattleRewardResolver battleRewardResolver;
+    private GoalService goalService;
+    private RankingService rankingService;
+    private WorldService worldService;
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
     private SimpMessagingTemplate messagingTemplate;
+    private CultivationPathService cultivationPathService;
     private BattleService battleService;
 
     @SuppressWarnings("unchecked")
@@ -58,29 +77,46 @@ class BattleServiceStartTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         npcService = mock(NpcService.class);
+        playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
+        playerItemMapper = mock(PlayerItemMapper.class);
+        itemTemplateMapper = mock(ItemTemplateMapper.class);
+        playerSkillMapper = mock(PlayerSkillMapper.class);
+        skillMapper = mock(SkillMapper.class);
+        battleRecordMapper = mock(BattleRecordMapper.class);
+        battleRewardResolver = mock(BattleRewardResolver.class);
+        goalService = mock(GoalService.class);
+        rankingService = mock(RankingService.class);
+        worldService = mock(WorldService.class);
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
+        cultivationPathService = mock(CultivationPathService.class);
 
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(120, 120, 80, 80, 18, 8, 236));
         when(npcService.requireTemplate(NPC_ID)).thenReturn(npc());
+        when(cultivationPathService.battlePreparationHints(PLAYER_ID)).thenReturn(List.of());
+        when(playerMapper.updateBattleVitals(eq(PLAYER_ID), any(Integer.class), any(Integer.class))).thenReturn(1);
+        when(playerSkillMapper.selectList(any())).thenReturn(List.of());
 
         ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
         battleService = new BattleService(
                 playerService,
                 playerMapper,
-                mock(PlayerEquipmentMapper.class),
-                mock(PlayerSkillMapper.class),
-                mock(SkillMapper.class),
+                playerEquipmentMapper,
+                playerItemMapper,
+                itemTemplateMapper,
+                playerSkillMapper,
+                skillMapper,
                 npcService,
                 mock(NpcDecisionService.class),
-                mock(BattleRecordMapper.class),
-                mock(BattleRewardResolver.class),
-                mock(GoalService.class),
-                mock(RankingService.class),
-                mock(WorldService.class),
+                battleRecordMapper,
+                battleRewardResolver,
+                goalService,
+                rankingService,
+                worldService,
+                cultivationPathService,
                 redisTemplate,
                 messagingTemplate,
                 objectMapper,
@@ -104,6 +140,22 @@ class BattleServiceStartTest {
                 "/queue/battle/" + room.roomId(),
                 room
         );
+    }
+
+    @Test
+    void startNpcBattleConsumesSelectedRetreatTalismanIntoRoomSnapshot() {
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(itemTemplateMapper.selectOne(any())).thenReturn(retreatTalisman());
+        when(playerItemMapper.selectOne(any())).thenReturn(playerTalisman());
+        when(playerItemMapper.decrementQuantity(90L, PLAYER_ID, 1)).thenReturn(1);
+
+        BattleRoom room = battleService.startNpcBattle(PLAYER_ID, new StartNpcBattleRequest(NPC_ID, "EVENT_CHAIN", "chain-1", "遗迹剑鸣", List.of("SHADOW_RETREAT_TALISMAN")));
+
+        verify(playerItemMapper).decrementQuantity(90L, PLAYER_ID, 1);
+        assertThat(room.supplies()).hasSize(1);
+        assertThat(room.supplies().get(0).code()).isEqualTo("SHADOW_RETREAT_TALISMAN");
+        assertThat(room.supplies().get(0).consumed()).isFalse();
     }
 
     @Test
@@ -150,6 +202,54 @@ class BattleServiceStartTest {
         verify(playerMapper, never()).updateById(any(Player.class));
     }
 
+    @Test
+    void prepareNpcBattleReturnsSourceAwareSuggestions() {
+        BattlePrepareResponse response = battleService.prepareNpcBattle(PLAYER_ID, NPC_ID, "EVENT_CHAIN", "灵草圃线索");
+
+        assertThat(response.npcTemplateId()).isEqualTo(NPC_ID);
+        assertThat(response.sourceType()).isEqualTo("EVENT_CHAIN");
+        assertThat(response.sourceName()).isEqualTo("灵草圃线索");
+        assertThat(response.preparationHints()).isNotEmpty();
+        assertThat(response.failureBranches()).isNotEmpty();
+        assertThat(response.retreatCosts()).isNotEmpty();
+        assertThat(response.linkedSystems()).contains("事件链");
+    }
+
+    @Test
+    void finishedEventChainBattleAddsSourceOutcomeAndFollowUp() throws Exception {
+        BattleRoom finishedRoom = finishedRoom("EVENT_CHAIN", "chain-1", "灵草圃线索", null);
+
+        Method method = BattleService.class.getDeclaredMethod("applyFinishedBattleEffects", Long.class, BattleRoom.class, NpcTemplate.class);
+        method.setAccessible(true);
+        BattleRoom enriched = (BattleRoom) method.invoke(battleService, PLAYER_ID, finishedRoom, npc());
+
+        assertThat(enriched.summary()).isNotNull();
+        assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("事件链：战败已转入受伤、撤退或求援分支"));
+        assertThat(enriched.summary().followUpActions())
+                .extracting(BattleFollowUpAction::routeTarget)
+                .contains("/explore", "/sect", "/battle");
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("BATTLE"), eq(1), contains("\"sourceType\":\"EVENT_CHAIN\""));
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), contains("\"outcome\":\"DEFEAT\""));
+        verify(battleRecordMapper).insert(any(com.xiuxian.game.battle.model.BattleRecord.class));
+    }
+
+    @Test
+    void defeatedBattleConsumesRetreatTalismanAndChangesOutcomeText() throws Exception {
+        BattleRoom finishedRoom = finishedRoom("EVENT_CHAIN", "chain-1", "遗迹剑鸣", null, List.of(new BattleSupply(6011L, "SHADOW_RETREAT_TALISMAN", "遁影符", "RETREAT_GUARD", 1, false)));
+
+        Method method = BattleService.class.getDeclaredMethod("applyFinishedBattleEffects", Long.class, BattleRoom.class, NpcTemplate.class);
+        method.setAccessible(true);
+        BattleRoom enriched = (BattleRoom) method.invoke(battleService, PLAYER_ID, finishedRoom, npc());
+
+        assertThat(enriched.supplies()).hasSize(1);
+        assertThat(enriched.supplies().get(0).consumed()).isTrue();
+        assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("遁影符燃尽"));
+        assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("保守撤退分支"));
+        assertThat(enriched.summary().followUpActions())
+                .extracting(BattleFollowUpAction::label)
+                .contains("符护调息");
+    }
+
     private Player player() {
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -177,5 +277,57 @@ class BattleServiceStartTest {
         npc.setAttack(16);
         npc.setDefense(5);
         return npc;
+    }
+
+    private ItemTemplate retreatTalisman() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6011L);
+        item.setCode("SHADOW_RETREAT_TALISMAN");
+        item.setName("遁影符");
+        item.setItemType("TALISMAN");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private PlayerItem playerTalisman() {
+        PlayerItem item = new PlayerItem();
+        item.setId(90L);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6011L);
+        item.setQuantity(1);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private BattleRoom finishedRoom(String sourceType, String sourceId, String sourceName, Long winnerId) {
+        return finishedRoom(sourceType, sourceId, sourceName, winnerId, List.of());
+    }
+
+    private BattleRoom finishedRoom(String sourceType, String sourceId, String sourceName, Long winnerId, List<BattleSupply> supplies) {
+        return new BattleRoom(
+                "room-finished",
+                1,
+                PLAYER_ID,
+                NPC_ID,
+                sourceType,
+                sourceId,
+                sourceName,
+                "FINISHED",
+                3,
+                java.time.Instant.now(),
+                new BattleFighter("player:" + PLAYER_ID, "测试修士", "PLAYER", PLAYER_ID, "QI_REFINING", 1, 0, 120, 0, 80, 18, 8, List.of()),
+                new BattleFighter("npc:" + NPC_ID, "灰鬃狼妖", "NPC", NPC_ID, "QI_REFINING", 2, 20, 95, 10, 30, 16, 5, List.of()),
+                supplies,
+                java.util.Map.of(),
+                java.util.Map.of(),
+                winnerId,
+                null,
+                List.of(
+                        "战斗开始：" + sourceName + "：测试修士 遭遇 灰鬃狼妖",
+                        "第 1 回合：测试修士 使用 基础剑气，平衡，造成 10 点影响",
+                        "第 1 回合：灰鬃狼妖 使用 撕咬，造成 16 点影响",
+                        "战斗结束：测试修士 战败"
+                )
+        );
     }
 }

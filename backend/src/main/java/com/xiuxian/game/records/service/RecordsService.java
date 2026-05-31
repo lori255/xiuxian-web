@@ -16,11 +16,14 @@ import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
+import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.records.dto.TimelineRecordResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -83,7 +86,8 @@ public class RecordsService {
                         "获得奖励",
                         displayNameService.sourceTypeLabel(record.getSourceType()) + " · " + displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
                         record.getRewardJson(),
-                        record.getCreatedAt()
+                        record.getCreatedAt(),
+                        resultCard("REWARD", "奖励记录", "获得奖励", displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()), record.getSourceType(), record.getSourceId(), record.getRewardJson(), List.of(displayNameService.sourceTypeLabel(record.getSourceType())), List.of("/inventory", "/market"))
                 )));
     }
 
@@ -98,7 +102,8 @@ public class RecordsService {
                         "战斗记录",
                         record.getWinnerId() == null ? "战败" : "胜利",
                         record.getBattleLogJson(),
-                        record.getCreatedAt()
+                        record.getCreatedAt(),
+                        resultCard("BATTLE", "战斗记录", record.getWinnerId() == null ? "战斗失败" : "战斗胜利", record.getWinnerId() == null ? "战斗受挫，建议回到准备面板调整补给。" : "战斗完成，战利品和记录已归档。", "BATTLE", String.valueOf(record.getId()), record.getBattleLogJson(), List.of("斗法", "战利品", "记录"), List.of("/battle", "/records"))
                 )));
     }
 
@@ -113,7 +118,8 @@ public class RecordsService {
                         "探索记录",
                         displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"),
                         session.getResultJson(),
-                        session.getResolvedAt() == null ? session.getCreatedAt() : session.getResolvedAt()
+                        session.getResolvedAt() == null ? session.getCreatedAt() : session.getResolvedAt(),
+                        resultCard("EXPLORE", "探索记录", "探索记录", displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"), "EXPLORE", String.valueOf(session.getId()), session.getResultJson(), List.of("探索", "情报", "记录"), List.of("/explore", "/world"))
                 )));
     }
 
@@ -131,7 +137,8 @@ public class RecordsService {
                             "服用" + itemName,
                             "数量 x" + log.getQuantity(),
                             log.getEffectResultJson(),
-                            log.getCreatedAt()
+                            log.getCreatedAt(),
+                            resultCard("ITEM_USE", "服丹记录", "服用" + itemName, "数量 x" + log.getQuantity(), "ITEM_USE", String.valueOf(log.getId()), log.getEffectResultJson(), List.of("背包", "状态"), List.of("/inventory"))
                     ));
                 });
     }
@@ -147,7 +154,64 @@ public class RecordsService {
                         "行为记录",
                         displayNameService.actionTypeLabel(log.getActionType()) + " x" + log.getActionValue(),
                         log.getDetailJson(),
-                        log.getCreatedAt()
+                        log.getCreatedAt(),
+                        resultCard("ACTION", "行为记录", displayNameService.actionTypeLabel(log.getActionType()), displayNameService.actionTypeLabel(log.getActionType()) + " x" + log.getActionValue(), "ACTION", String.valueOf(log.getId()), log.getDetailJson(), List.of(displayNameService.actionTypeLabel(log.getActionType()), "记录"), actionRoutes(log.getActionType()))
                 )));
+    }
+
+    private GameResultCardResponse resultCard(String resultType, String resultTypeName, String title, String summary, String sourceType, String sourceId, String detailJson, List<String> linkedSystems, List<String> nextRoutes) {
+        Map<String, Object> effects = new LinkedHashMap<>();
+        effects.put("detailAvailable", detailJson != null && !detailJson.isBlank());
+        effects.put("detailPreview", detailJson == null || detailJson.length() <= 180 ? detailJson : detailJson.substring(0, 180));
+        effects.put("linkedSystems", linkedSystems);
+        effects.put("nextRoutes", nextRoutes);
+        return new GameResultCardResponse(
+                resultType,
+                resultTypeName,
+                title,
+                summary == null || summary.isBlank() ? "明细已归档" : summary,
+                sourceType,
+                sourceId,
+                displayNameService.sourceLabel(sourceType, sourceId),
+                nextRoutes.isEmpty() ? "" : nextRoutes.get(0),
+                detailHighlights(detailJson),
+                linkedSystems,
+                nextRoutes,
+                effects,
+                sourceType + ":" + sourceId + ":" + resultType
+        );
+    }
+
+    private List<String> detailHighlights(String detailJson) {
+        if (detailJson == null || detailJson.isBlank()) {
+            return List.of("明细已记录");
+        }
+        List<String> highlights = new ArrayList<>();
+        if (detailJson.contains("success")) {
+            highlights.add(detailJson.contains("true") ? "结果：成功" : "结果：失败");
+        }
+        if (detailJson.contains("messages")) {
+            highlights.add("包含过程消息");
+        }
+        if (detailJson.contains("exp")) {
+            highlights.add("包含修为变化");
+        }
+        if (detailJson.contains("spiritStone")) {
+            highlights.add("包含灵石变化");
+        }
+        if (detailJson.contains("tileId")) {
+            highlights.add("关联世界地块");
+        }
+        return highlights.isEmpty() ? List.of("明细已记录") : highlights.stream().limit(4).toList();
+    }
+
+    private List<String> actionRoutes(String actionType) {
+        return switch (actionType == null ? "" : actionType) {
+            case "EXPLORE" -> List.of("/explore", "/world");
+            case "BATTLE" -> List.of("/battle");
+            case "ITEM_USE", "USE_PILL" -> List.of("/inventory");
+            case "SECT", "SECT_CONTRIBUTION" -> List.of("/sect");
+            default -> List.of("/records");
+        };
     }
 }
