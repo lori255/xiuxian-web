@@ -5,7 +5,7 @@ import { Activity, Gift, History, PackageCheck, ScrollText, Swords } from '@luci
 import { api, type BattleHistory, type ExplorationHistory, type GameResultCard, type RewardRecord, type TimelineRecord } from '../services/api'
 import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
 import { resultActionRoute } from '../utils/resultRoute'
-import ListItem from '../components/ListItem.vue'
+import ResultFlowCard from '../components/ResultFlowCard.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
@@ -286,17 +286,17 @@ onMounted(load)
 
           <!-- 时间线 -->
           <template v-if="activeView === 'recent'">
-            <ListItem v-for="record in filteredRecords" :key="record.id" style="margin-bottom: 12px; align-items: flex-start;">
+            <div class="text-row" v-for="record in filteredRecords" :key="record.id" style="align-items: flex-start;">
               <div class="flex-row items-start" style="width: 100%;">
-                <div class="flex-col items-center" style="margin-right: 16px; margin-top: 4px; color: var(--color-primary);">
-                  <component :is="typeIcon(record.type)" :size="20" />
+                <div class="flex-col items-center" style="margin-right: 12px; margin-top: 2px; color: var(--color-primary);">
+                  <component :is="typeIcon(record.type)" :size="16" />
                 </div>
                 <div class="flex-col gap-1" style="flex: 1;">
                   <div class="flex-row items-center justify-between">
-                    <span class="text-value">{{ record.title }} <span class="tag" style="margin-left: 8px;">{{ typeLabel(record.type) }}</span></span>
+                    <span class="text-value" style="font-size: 14px;">{{ record.title }} <span class="tag" style="margin-left: 8px;">{{ typeLabel(record.type) }}</span></span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(record.createdAt) }}</span>
                   </div>
-                  <span class="text-label">{{ recordSummary(record) }}</span>
+                  <span class="text-label" style="font-size: 13px;">{{ recordSummary(record) }}</span>
 
                   <ResultFlowCard
                     v-if="record.resultCard"
@@ -304,14 +304,14 @@ onMounted(load)
                     :card="record.resultCard"
                     compact />
 
-                  <div v-else-if="jsonLines(record.detailJson).length" class="flex-row flex-wrap gap-2" style="margin-top: 8px;">
-                    <span v-for="line in jsonLines(record.detailJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">
+                  <div v-else-if="jsonLines(record.detailJson).length" class="flex-row flex-wrap gap-1" style="margin-top: 4px;">
+                    <span v-for="line in jsonLines(record.detailJson)" :key="line" class="tag" style="background: transparent; border: 1px solid var(--color-border); color: var(--color-text); padding: 2px 6px;">
                       {{ line }}
                     </span>
                   </div>
                 </div>
               </div>
-            </ListItem>
+            </div>
             <div v-if="filteredRecords.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
               {{ loading ? '翻阅手札中...' : '暂无修行记录。' }}
             </div>
@@ -319,24 +319,24 @@ onMounted(load)
 
           <!-- 战报 -->
           <template v-else-if="activeView === 'battle'">
-            <ListItem v-for="battle in battles" :key="battle.id" style="margin-bottom: 12px; align-items: flex-start;">
+            <div class="text-row" v-for="battle in battles" :key="battle.id" style="align-items: flex-start;">
               <div class="flex-row items-start" style="width: 100%;">
-                <div class="flex-col items-center" style="margin-right: 16px; margin-top: 4px; color: var(--color-danger);">
-                  <Swords :size="20" />
+                <div class="flex-col items-center" style="margin-right: 12px; margin-top: 2px; color: var(--color-danger);">
+                  <Swords :size="16" />
                 </div>
                 <div class="flex-col gap-1" style="flex: 1;">
                   <div class="flex-row items-center justify-between">
                     <span class="text-value" :style="{ color: battle.result === 'WIN' ? 'var(--color-success)' : 'var(--color-danger)' }">{{ battle.result === 'WIN' ? '战斗胜利' : '战斗失败' }}</span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(battle.createdAt) }}</span>
                   </div>
-                  <span class="text-label">{{ formatBattleType(battle.battleType) }} · 对手已记录</span>
+                  <span class="text-label" style="font-size: 13px;">{{ formatBattleType(battle.battleType) }} · 对手已记录</span>
 
-                  <div class="flex-col gap-1" style="margin-top: 8px; background: var(--color-surface-muted); padding: 8px; border-radius: 4px;">
-                    <span v-for="line in jsonLines(battle.battleLogJson, 10)" :key="line" class="text-label" style="font-size: 13px;">{{ line }}</span>
+                  <div class="flex-col gap-1" style="margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--color-border);">
+                    <span v-for="line in jsonLines(battle.battleLogJson, 10)" :key="line" class="text-label" style="font-size: 12px;">{{ line }}</span>
                   </div>
                 </div>
               </div>
-            </ListItem>
+            </div>
             <div v-if="battles.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
               暂无战报。
             </div>
@@ -344,24 +344,24 @@ onMounted(load)
 
           <!-- 探索 -->
           <template v-else-if="activeView === 'explore'">
-            <ListItem v-for="explore in explorations" :key="explore.id" style="margin-bottom: 12px; align-items: flex-start;">
+            <div class="text-row" v-for="explore in explorations" :key="explore.id" style="align-items: flex-start;">
               <div class="flex-row items-start" style="width: 100%;">
-                <div class="flex-col items-center" style="margin-right: 16px; margin-top: 4px; color: var(--color-primary);">
-                  <ScrollText :size="20" />
+                <div class="flex-col items-center" style="margin-right: 12px; margin-top: 2px; color: var(--color-primary);">
+                  <ScrollText :size="16" />
                 </div>
                 <div class="flex-col gap-1" style="flex: 1;">
                   <div class="flex-row items-center justify-between">
                     <span class="text-value">{{ formatStatus(explore.status) }}</span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(explore.resolvedAt || explore.createdAt) }}</span>
                   </div>
-                  <span class="text-label">选择：{{ explore.selectedChoice ? formatDetailValue('choice', explore.selectedChoice) : '未决断' }}</span>
+                  <span class="text-label" style="font-size: 13px;">选择：{{ explore.selectedChoice ? formatDetailValue('choice', explore.selectedChoice) : '未决断' }}</span>
 
-                  <div v-if="jsonLines(explore.resultJson, 10).length" class="flex-col gap-1" style="margin-top: 8px; background: var(--color-surface-muted); padding: 8px; border-radius: 4px;">
-                    <span v-for="line in jsonLines(explore.resultJson, 10)" :key="line" class="text-label" style="font-size: 13px;">{{ line }}</span>
+                  <div v-if="jsonLines(explore.resultJson, 10).length" class="flex-col gap-1" style="margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--color-border);">
+                    <span v-for="line in jsonLines(explore.resultJson, 10)" :key="line" class="text-label" style="font-size: 12px;">{{ line }}</span>
                   </div>
                 </div>
               </div>
-            </ListItem>
+            </div>
             <div v-if="explorations.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
               暂无探索详情。
             </div>
@@ -369,26 +369,26 @@ onMounted(load)
 
           <!-- 奖励 -->
           <template v-else>
-            <ListItem v-for="reward in rewards" :key="reward.id" style="margin-bottom: 12px; align-items: flex-start;">
+            <div class="text-row" v-for="reward in rewards" :key="reward.id" style="align-items: flex-start;">
               <div class="flex-row items-start" style="width: 100%;">
-                <div class="flex-col items-center" style="margin-right: 16px; margin-top: 4px; color: var(--color-warning);">
-                  <Gift :size="20" />
+                <div class="flex-col items-center" style="margin-right: 12px; margin-top: 2px; color: var(--color-warning);">
+                  <Gift :size="16" />
                 </div>
                 <div class="flex-col gap-1" style="flex: 1;">
                   <div class="flex-row items-center justify-between">
                     <span class="text-value">{{ reward.sourceTypeName || formatSourceType(reward.sourceType) }}</span>
                     <span class="text-label" style="font-size: 12px;">{{ formatTime(reward.createdAt) }}</span>
                   </div>
-                  <span class="text-label">来源：{{ reward.sourceName || formatDetailValue('sourceId', reward.sourceId) }}</span>
+                  <span class="text-label" style="font-size: 13px;">来源：{{ reward.sourceName || formatDetailValue('sourceId', reward.sourceId) }}</span>
 
-                  <div class="flex-row flex-wrap gap-2" style="margin-top: 8px;">
-                    <span v-for="line in rewardText(reward.rewardJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">
+                  <div class="flex-row flex-wrap gap-1" style="margin-top: 4px;">
+                    <span v-for="line in rewardText(reward.rewardJson)" :key="line" class="tag" style="background: transparent; border: 1px solid var(--color-border); color: var(--color-text); padding: 2px 6px;">
                       {{ line }}
                     </span>
                   </div>
                 </div>
               </div>
-            </ListItem>
+            </div>
             <div v-if="rewards.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
               暂无奖励记录。
             </div>

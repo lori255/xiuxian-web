@@ -5311,7 +5311,7 @@ hr, .divider {
   overflow-y: auto;
   min-height: 0;
   padding-right: 8px;
-  padding-bottom: 48px;
+  padding-bottom: 16px;
 }
 
 /* ================= Global UI Utilities ================= */
@@ -5390,6 +5390,39 @@ hr, .divider {
   background: var(--color-surface-muted);
   color: var(--color-muted);
   white-space: nowrap;
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-strong);
+}
+
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  transition: all var(--motion-fast);
+}
+.btn-link:hover:not(:disabled) {
+  text-decoration-color: var(--color-primary);
+  color: var(--color-primary-strong);
+}
+
+.btn-small {
+  padding: 4px 10px;
+  font-size: 12px;
+  gap: 4px;
+  border-radius: 4px;
 }
 
 .tag-primary {
@@ -5605,6 +5638,23 @@ hr, .divider {
   background: var(--color-surface-muted);
 }
 .list-item:last-child {
+  border-bottom: none;
+}
+
+/* Compact Text Row */
+.text-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px;
+  border-bottom: 1px dashed var(--color-border);
+  font-size: 14px;
+  transition: background var(--motion-fast);
+}
+.text-row:hover {
+  background: var(--color-surface-hover);
+}
+.text-row:last-child {
   border-bottom: none;
 }
 

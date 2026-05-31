@@ -5,7 +5,7 @@ import { api, type Sect, type SectOverview, type SectResourcePoint, type SectSho
 import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
-import ListItem from '../components/ListItem.vue'
+import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
@@ -536,34 +536,34 @@ onUnmounted(() => {
             </div>
 
             <div v-if="activeSectPanel === 'tasks'" class="sect-scroll text-flow">
-              <ListItem v-for="task in tasks" :key="task.code" style="margin-bottom: 8px;">
+              <div class="text-row" v-for="task in tasks" :key="task.code">
                 <div class="flex-row items-center gap-4">
                   <div class="flex-col gap-1" style="flex: 1; min-width: 0;">
                     <div class="flex-row items-center gap-2">
-                      <span class="text-value">{{ task.name }}</span>
+                      <strong style="color: var(--color-primary-strong);">{{ task.name }}</strong>
                       <span class="tag">{{ formatTaskType(task.taskType) }}</span>
                       <span v-if="task.completedToday" class="tag tag-success">今日已完成</span>
                     </div>
                     <span class="text-label" style="font-size: 12px;">{{ parseReward(task.rewardJson) }}</span>
                   </div>
-                  <div class="flex-col gap-1" style="font-size: 12px; align-items: flex-end;">
-                    <span style="color: var(--color-warning);">贡献 +{{ task.contribution }}</span>
-                    <span class="text-label">{{ parseCost(task.costJson) }}</span>
+                  <div class="flex-col items-end gap-1" style="flex-shrink: 0;">
+                    <strong style="color: var(--color-warning); font-size: 13px;">贡献 +{{ task.contribution }}</strong>
+                    <span class="text-label" style="font-size: 12px;">{{ parseCost(task.costJson) }}</span>
                   </div>
-                  <button class="btn btn-primary btn-small" :disabled="loading || task.completedToday" @click="completeTask(task)">
-                    {{ task.completedToday ? '已完成' : '领赏' }}
+                  <button class="btn-link" style="margin-left: 8px;" :disabled="loading || task.completedToday" @click="completeTask(task)">
+                    {{ task.completedToday ? '[已完成]' : '[领赏]' }}
                   </button>
                 </div>
-              </ListItem>
+              </div>
               <div v-if="tasks.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">暂无宗门任务。</div>
             </div>
 
             <div v-else-if="activeSectPanel === 'resources'" class="sect-scroll text-flow">
-              <ListItem v-for="point in resourcePoints" :key="point.id" style="margin-bottom: 8px;">
+              <div class="text-row" v-for="point in resourcePoints" :key="point.id">
                 <div class="flex-row items-center gap-4">
                   <div class="flex-col gap-1" style="flex: 1; min-width: 0;">
                     <div class="flex-row items-center gap-2">
-                      <span class="text-value">{{ point.resourceName }}</span>
+                      <strong>{{ point.resourceName }}</strong>
                       <span class="tag">{{ point.terrainName }}</span>
                       <span class="tag">风险 {{ point.riskLevel }}</span>
                       <span v-if="dangerousResourcePoints.some((item) => item.id === point.id)" class="tag tag-warning">需清剿</span>
@@ -571,32 +571,32 @@ onUnmounted(() => {
                     <span class="text-label" style="font-size: 12px;">{{ point.discoveredByName }} 发现 · 已上报 {{ point.reportCount }} 次</span>
                   </div>
                   <div class="flex-row gap-2">
-                    <button class="btn btn-small btn-ghost" type="button" @click="router.push(point.routeTarget || '/world')">前往</button>
-                    <button v-if="point.riskLevel >= 3" class="btn btn-small btn-danger" type="button" @click="router.push('/battle')">清剿</button>
+                    <button class="btn-link" type="button" @click="router.push(point.routeTarget || '/world')">[前往]</button>
+                    <button v-if="point.riskLevel >= 3" class="btn-link" style="color: var(--color-danger);" type="button" @click="router.push('/battle')">[清剿]</button>
                   </div>
                 </div>
-              </ListItem>
+              </div>
               <div v-if="resourcePoints.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">暂无宗门资源点。去世界采集或侦查后会自动登记。</div>
             </div>
 
             <div v-else class="sect-scroll sect-shop-scroll text-flow">
-              <ListItem v-for="item in shopItems" :key="item.id" style="margin-bottom: 8px;">
+              <div class="text-row" v-for="item in shopItems" :key="item.id">
                 <div class="flex-row items-center gap-4">
                   <div class="flex-col gap-1" style="flex: 1;">
                     <div class="flex-row items-center gap-2">
-                      <span class="text-value">{{ item.name }}</span>
+                      <strong>{{ item.name }}</strong>
                       <span class="tag">{{ rarityLabel(item.rarity) }}</span>
                     </div>
                     <span class="text-label" style="font-size: 12px;">{{ shopLimitText(item) }}</span>
                   </div>
                   <div class="flex-row items-center gap-3">
-                    <span style="color: var(--color-warning); font-size: 13px;">{{ item.costContribution }} 贡献</span>
-                    <button class="btn btn-small" :class="item.available ? 'btn-ghost' : 'btn-danger'" style="border: 1px solid currentColor;" :disabled="loading || !item.available" @click="buyItem(item)">
-                      {{ shopButtonText(item) }}
+                    <strong style="color: var(--color-warning); font-size: 13px;">{{ item.costContribution }} 贡献</strong>
+                    <button class="btn-link" :style="{ color: item.available ? 'var(--color-primary)' : 'var(--color-text-muted)' }" :disabled="loading || !item.available" @click="buyItem(item)">
+                      [{{ shopButtonText(item) }}]
                     </button>
                   </div>
                 </div>
-              </ListItem>
+              </div>
               <div v-if="shopItems.length === 0" class="text-label" style="text-align: center; padding: 20px 0;">珍宝阁暂无可兑换物品。</div>
             </div>
           </section>

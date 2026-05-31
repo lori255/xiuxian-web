@@ -7,7 +7,7 @@ import { formatItemType, formatRarity } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
-import ListItem from '../components/ListItem.vue'
+import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
@@ -645,16 +645,16 @@ onUnmounted(() => {
 
       <h3 class="text-label" style="margin-top: 16px;">行情信号</h3>
       <div class="scroll-area flex-col gap-2" style="max-height: 168px;">
-        <ListItem v-for="signal in hotPriceSignals" :key="signal.itemTemplateId" style="margin-bottom: 10px;">
-          <div class="flex-col gap-1" style="width: 100%;">
+        <div class="text-row" v-for="signal in hotPriceSignals" :key="signal.itemTemplateId">
+          <div class="flex-col" style="width: 100%; gap: 2px;">
             <div class="flex-row items-center justify-between gap-2">
-              <span class="text-value">{{ signal.name }}</span>
+              <strong style="color: var(--color-primary-strong);">{{ signal.name }}</strong>
               <span class="tag tag-primary">{{ signal.signalText }}</span>
             </div>
             <span class="text-label" style="font-size: 12px;">卖 {{ priceText(signal.minListingUnitPrice) }} · 求 {{ priceText(signal.maxBuyOrderUnitPrice) }} · 成 {{ priceText(signal.latestTradeUnitPrice) }}</span>
             <span class="text-label" style="font-size: 12px;">在售 {{ signal.listedQuantity }} · 求购 {{ signal.demandedQuantity }} · 估值 {{ signal.estimateUnitPrice }}</span>
           </div>
-        </ListItem>
+        </div>
         <div v-if="!loading && hotPriceSignals.length === 0" class="state-panel" style="min-height: 72px; padding: 14px;">
           <strong>暂无活跃行情</strong>
           <span>成交或挂单后会形成价格信号。</span>
@@ -667,15 +667,15 @@ onUnmounted(() => {
           <span class="tag">{{ activeMyListings.length }}</span>
         </summary>
       <div class="scroll-area flex-col gap-2 market-side-details__body">
-        <ListItem v-for="listing in activeMyListings" :key="listing.id" style="margin-bottom: 12px;">
+        <div class="text-row" v-for="listing in activeMyListings" :key="listing.id">
           <div class="flex-col gap-1">
-            <span class="text-value">{{ listing.name }} x{{ listing.quantity }}</span>
+            <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
             <span class="text-label" style="font-size: 12px;">总价 {{ listing.totalPrice }} · {{ priceSignalLine(listing.itemTemplateId) }}</span>
           </div>
-          <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
-            {{ actingListingId === listing.id ? '处理中' : '下架' }}
+          <button class="btn-link" style="color: var(--color-danger);" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
+            {{ actingListingId === listing.id ? '处理中' : '[下架]' }}
           </button>
-        </ListItem>
+        </div>
         <div v-if="loading" class="state-panel" style="min-height: 80px; padding: 16px;">
           <strong>正在核对摊位</strong>
           <span>读取你当前上架的物品。</span>
@@ -774,27 +774,26 @@ onUnmounted(() => {
         </div>
 
         <template v-else-if="activeTab === 'SELL'">
-          <ListItem v-for="listing in listedItems" :key="listing.id" class="market-item-row">
-            <div class="market-item-main">
-              <div class="market-item-identity">
-                <strong>{{ listing.name }}</strong>
-                <small>{{ formatItemType(listing.itemType) }} · {{ rarityLabel(listing.rarity) }} · 卖家 {{ listing.sellerName }}</small>
-                <span class="tag tag-primary">{{ signalBadge(listing.itemTemplateId) }}</span>
+          <div class="text-row" v-for="listing in listedItems" :key="listing.id">
+            <div class="flex-col gap-1" style="flex: 1;">
+              <div class="flex-row items-center gap-2">
+                <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
+                <span class="tag tag-primary" v-if="signalBadge(listing.itemTemplateId)">{{ signalBadge(listing.itemTemplateId) }}</span>
               </div>
-
-              <div class="market-item-price">
-                <span>x{{ listing.quantity }}</span>
-                <strong>{{ listing.totalPrice }} 灵石</strong>
-                <small>单价 {{ listing.unitPrice }} · 税 {{ listing.taxRatePercent }}% · {{ priceSignalLine(listing.itemTemplateId) }}</small>
-              </div>
-
-              <div class="market-item-actions">
-                <button class="btn btn-primary" :disabled="Boolean(buyDisabledReason(listing))" :title="buyDisabledReason(listing)" @click="buyListing(listing)">
-                  {{ actingListingId === listing.id ? '交易中' : '购买' }}
-                </button>
-              </div>
+              <small class="text-label">{{ formatItemType(listing.itemType) }} · {{ rarityLabel(listing.rarity) }} · 卖家 {{ listing.sellerName }}</small>
             </div>
-          </ListItem>
+
+            <div class="flex-col items-end gap-1" style="flex-shrink: 0; min-width: 100px;">
+              <strong style="color: var(--color-warning);">{{ listing.totalPrice }} 灵石</strong>
+              <small class="text-label">单价 {{ listing.unitPrice }}</small>
+            </div>
+
+            <div class="market-item-actions" style="margin-left: 16px;">
+              <button class="btn-link" :disabled="Boolean(buyDisabledReason(listing))" :title="buyDisabledReason(listing)" @click="buyListing(listing)">
+                {{ actingListingId === listing.id ? '交易中' : '[购买]' }}
+              </button>
+            </div>
+          </div>
 
           <div v-if="listedItems.length === 0" class="state-panel">
             <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 挂单` : '坊市冷清' }}</strong>
@@ -803,31 +802,26 @@ onUnmounted(() => {
         </template>
 
         <template v-else>
-          <ListItem v-for="order in openBuyOrders" :key="order.id" class="market-item-row">
-            <div class="market-item-main">
-              <div class="market-item-identity">
-                <strong>{{ order.name }}</strong>
-                <small>{{ formatItemType(order.itemType) }} · {{ rarityLabel(order.rarity) }} · 买家 {{ order.buyerName }}</small>
-                <div class="market-item-tags">
-                  <span class="tag tag-primary">{{ intentLabel(order.intentType) }}</span>
-                  <span class="tag">{{ signalBadge(order.itemTemplateId) }}</span>
-                </div>
-                <small v-if="order.intentText">{{ order.intentText }}</small>
+          <div class="text-row" v-for="order in openBuyOrders" :key="order.id">
+            <div class="flex-col gap-1" style="flex: 1;">
+              <div class="flex-row items-center gap-2">
+                <strong>{{ order.name }} x{{ order.quantity }}</strong>
+                <span class="tag tag-primary" v-if="intentLabel(order.intentType)">{{ intentLabel(order.intentType) }}</span>
               </div>
-
-              <div class="market-item-price">
-                <span>x{{ order.quantity }}</span>
-                <strong>{{ order.totalPrice }} 灵石</strong>
-                <small>单价 {{ order.unitPrice }} · 税 {{ order.taxRatePercent }}% · {{ priceSignalLine(order.itemTemplateId) }}</small>
-              </div>
-
-              <div class="market-item-actions">
-                <button class="btn btn-primary" :disabled="Boolean(fulfillDisabledReason(order))" :title="fulfillDisabledReason(order)" @click="fulfillBuyOrder(order)">
-                  {{ actingBuyOrderId === order.id ? '交付中' : '交付' }}
-                </button>
-              </div>
+              <small class="text-label">{{ formatItemType(order.itemType) }} · 买家 {{ order.buyerName }}</small>
             </div>
-          </ListItem>
+
+            <div class="flex-col items-end gap-1" style="flex-shrink: 0; min-width: 100px;">
+              <strong style="color: var(--color-warning);">{{ order.totalPrice }} 灵石</strong>
+              <small class="text-label">单价 {{ order.unitPrice }}</small>
+            </div>
+
+            <div class="market-item-actions" style="margin-left: 16px;">
+              <button class="btn-link" :disabled="Boolean(fulfillDisabledReason(order))" :title="fulfillDisabledReason(order)" @click="fulfillBuyOrder(order)">
+                {{ actingBuyOrderId === order.id ? '交付中' : '[交付]' }}
+              </button>
+            </div>
+          </div>
 
           <div v-if="openBuyOrders.length === 0" class="state-panel">
             <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 求购` : '暂无求购' }}</strong>

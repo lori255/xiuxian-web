@@ -190,58 +190,20 @@ const refreshPage = () => {
 
 <template>
   <div class="app-shell">
-    <aside class="sidebar" :class="{ collapsed: isCollapsed }">
-      <div class="sidebar-header">
-        <div class="brand">
-          <Sparkles :size="20" />
-          <span>修仙纪事</span>
-        </div>
-        <button class="collapse-btn" @click="toggleSidebar" :title="isCollapsed ? '展开菜单' : '收起菜单'">
-          <Menu :size="18" />
-        </button>
-      </div>
-
-      <nav class="nav-list" aria-label="主导航">
-        <span v-if="!isCollapsed" class="nav-section-label">主线</span>
-        <div v-for="group in visibleNavGroups" :key="group.key" class="nav-group" :class="{ active: isGroupActive(group), expanded: isGroupExpanded(group) }">
-          <div class="nav-group-row">
-            <RouterLink class="nav-item nav-item-main" :to="group.to" :title="group.label">
-              <component :is="group.icon" :size="18" />
-              <span>{{ group.label }}</span>
-            </RouterLink>
-            <button
-              v-if="group.children?.length && !isCollapsed"
-              class="nav-expand"
-              type="button"
-              :title="isGroupExpanded(group) ? `收起${group.label}` : `展开${group.label}`"
-              :aria-expanded="isGroupExpanded(group)"
-              @click="toggleGroup(group)">
-              <ChevronDown :size="15" />
-            </button>
-          </div>
-          <div v-if="group.children?.length && !isCollapsed && isGroupExpanded(group)" class="nav-sublist">
-            <RouterLink v-for="child in group.children" :key="child.to" class="nav-subitem" :to="child.to">
-              {{ child.label }}
-            </RouterLink>
-          </div>
-        </div>
-      </nav>
-
-      <div class="sidebar-footer">
-        <ShieldCheck :size="16" />
-        <div class="login-state">
-          <strong>{{ props.player?.nickname || '未登录' }}</strong>
-          <span>{{ props.player ? formatRealmWithLevel(props.player.realm, props.player.realmLevel) : '请先登录' }}</span>
-        </div>
-        <button v-if="props.player && !isCollapsed" class="icon-button" type="button" title="退出登录" @click="logout">
-          <LogOut :size="16" />
-        </button>
-      </div>
-    </aside>
-
     <div class="main-column">
       <header class="topbar">
-        <h1>{{ title }}</h1>
+        <div class="flex-row items-center gap-4">
+          <div class="brand flex-row items-center gap-2" style="color: var(--color-primary); font-weight: bold; margin-right: 16px; font-size: 18px;">
+            <Sparkles :size="20" />
+            <span>修仙纪事</span>
+          </div>
+          <nav class="game-top-nav flex-row items-center gap-4" v-if="props.player" style="margin-left: 8px;">
+            <RouterLink v-for="group in visibleNavGroups" :key="group.key" :to="group.to" class="nav-tab flex-row items-center gap-1" :style="{ color: isGroupActive(group) ? 'var(--color-primary-strong)' : 'var(--color-text-muted)', fontWeight: isGroupActive(group) ? 'bold' : 'normal', padding: '4px 8px', borderRadius: '4px', textDecoration: 'none' }">
+              <component :is="group.icon" :size="16" />
+              <span>{{ group.label }}</span>
+            </RouterLink>
+          </nav>
+        </div>
 
         <div class="topbar-actions">
           <div class="runtime-pill" v-if="props.player">
@@ -259,7 +221,11 @@ const refreshPage = () => {
             <MoonStar :size="17" />
             <span>{{ props.theme === 'work' ? '摸鱼' : '华丽' }}</span>
           </button>
-          <button v-if="props.player && isCollapsed" class="icon-button" type="button" title="退出登录" @click="logout">
+          <div class="login-state flex-col items-end" style="margin-right: 16px; font-size: 12px; line-height: 1.2;" v-if="props.player">
+            <strong>{{ props.player.nickname }}</strong>
+            <span style="color: var(--color-primary);">{{ formatRealmWithLevel(props.player.realm, props.player.realmLevel) }}</span>
+          </div>
+          <button v-if="props.player" class="icon-button" type="button" title="退出登录" @click="logout">
             <LogOut :size="16" />
           </button>
         </div>
