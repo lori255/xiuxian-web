@@ -1,26 +1,29 @@
 # Xiuxian Web
 
-文字版修仙 MMO MVP。当前仓库完成阶段一：Spring Boot 后端骨架、Vue 3 前端骨架、MySQL 初始化脚本和摸鱼主题 UI 基础。
+文字版修仙 MMO Web 项目。当前代码已经从初始 MVP 扩展到 V3 玩法闭环：账号、角色、修炼、探索、斗法、秘境、背包装备、功法、副业、坊市、宗门、设施、派遣、成就、世界状态、纪事和排行榜。
 
-## 目录
+## 项目结构
 
-- `backend/` Spring Boot 3.2 模块化单体骨架
-- `frontend/` Vite + Vue 3 前端项目
-- `database/` 数据库 schema 与初始数据脚本
-- `database/migrations/` 已有数据库的增量迁移脚本
-- `artifacts/` 需求、架构和 UI 原型资料
+- `backend/` Spring Boot 3.2 模块化单体后端。
+- `frontend/` Vite + Vue 3 + TypeScript 前端。
+- `database/` 早期数据库 schema、初始数据和增量脚本存档。
+- `backend/src/main/resources/db/migration/` 后端实际运行的 Flyway 迁移脚本。
+- `artifacts/` 需求、架构、玩法规划、UI 方案和整理文档。
+
+## 技术栈
+
+- 后端：Java 17、Spring Boot 3.2、MyBatis-Plus、MySQL 8、Redis、Flyway、STOMP WebSocket。
+- 前端：Node.js 20+、Vue 3、Vite、TypeScript、Vue Router、SockJS、STOMP、Lucide icons。
+- 默认端口：后端 `8080`，前端 `5173`。
 
 ## 本地启动
 
-后端需要 Java 17、Maven、MySQL 8、Redis。
-(JDK 与 Maven 已在当前用户的全局环境变量中配置就绪)
+后端需要 Java 17、Maven、MySQL 8、Redis。后端启动时会读取仓库根目录 `.env` 或 `backend/.env`，用于覆盖 `MYSQL_*`、`REDIS_*`、`JWT_SECRET` 等配置。
 
 ```bash
 cd backend
 mvn spring-boot:run
 ```
-
-后端启动时会自动尝试读取仓库根目录 `.env` 或 `backend/.env`，用于覆盖 `MYSQL_*`、`REDIS_*` 等连接配置。
 
 前端需要 Node.js 20+。
 
@@ -30,4 +33,35 @@ npm install
 npm run dev
 ```
 
-后端默认地址为 `http://localhost:8080`，WebSocket STOMP 入口为 `/ws`。前端默认代理 `/api` 和 `/ws` 到后端。
+前端默认代理 `/api` 和 `/ws` 到 `http://127.0.0.1:8080`。WebSocket STOMP 入口为 `/ws`。
+
+## 主要模块
+
+- 账号与安全：注册、登录、JWT、登录限流、WebSocket 鉴权。
+- 玩家成长：角色面板、离线修炼、突破、修炼路线、功法学习和升级。
+- 行动玩法：世界地图、节点移动、探索事件、事件链、NPC 斗法、秘境推进。
+- 资产闭环：背包、奖励记录、丹药、装备、穿戴、强化、修理、出售。
+- 长线系统：今日目标、推荐行动、成就称号、宗门任务、设施、派遣任务。
+- 经济与社交：坊市挂单、求购、价格信号、传闻卡片、排行榜。
+- 运营辅助：资源目录后台、代码标签元数据、世界纪事。
+
+## 文档入口
+
+- [文档索引](artifacts/README.md)
+- [本地开发与文件整理](artifacts/foundation/local_development.md)
+- [V3 开发计划](artifacts/current/version_3_plan.md)
+- [下一阶段开发计划](artifacts/current/next_phase_development_plan.md)
+- [深度玩法总体规划](artifacts/current/deep_gameplay_roadmap.md)
+
+## 本地文件约定
+
+以下目录是本地生成产物，已在 `.gitignore` 中忽略，不需要提交：
+
+- `backend/target/`
+- `backend/target-local/`
+- `frontend/node_modules/`
+- `frontend/dist/`
+- `.vscode/`
+- `.env`
+
+当前工作区可能包含大量未提交业务改动和新增迁移脚本。整理文件时优先更新文档和索引，避免移动、删除或回滚这些业务文件。

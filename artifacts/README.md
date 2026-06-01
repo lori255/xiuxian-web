@@ -31,6 +31,9 @@
 - [架构设计文档](foundation/implementation_plan.md)
   - 项目基础技术栈和模块设计。
   - 包含 Spring Boot、Vue、MySQL、Redis、WebSocket 等整体架构。
+- [本地开发与文件整理](foundation/local_development.md)
+  - 本地目录职责、忽略产物、启动流程、API 分组和常见启动问题。
+  - 作为日常接手项目、清理本地文件和排查启动失败的入口。
 
 ## 历史归档
 
@@ -46,3 +49,4 @@
 - 架构和基础技术说明放在 `foundation/`。
 - 已被新计划覆盖但仍有参考价值的文档放在 `archive/`。
 - 不要在多个文件重复维护同一份任务清单；当前实现优先参考 `current/version_3_plan.md`。
+- 本地启动、目录整理、忽略文件和排障信息统一维护在 `foundation/local_development.md`。
