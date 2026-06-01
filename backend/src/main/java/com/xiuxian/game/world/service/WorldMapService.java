@@ -402,11 +402,23 @@ public class WorldMapService {
         return switch (nodeType == null ? "" : nodeType) {
             case "MARKET" -> "坊市";
             case "FERRY" -> "渡口";
+            case "PORT" -> "港口";
             case "FIELD" -> "野外";
             case "HERB_FIELD" -> "灵田";
             case "FOREST" -> "险地";
+            case "MARSH" -> "沼泽";
+            case "REEF" -> "礁海";
             case "MINE" -> "矿脉";
             case "WASTELAND" -> "荒原";
+            case "BEAST_DEN" -> "兽巢";
+            case "ICE_FIELD" -> "冰原";
+            case "VOLCANO" -> "火山";
+            case "THUNDER" -> "雷域";
+            case "SKY_CITY" -> "天城";
+            case "STAR_SEA" -> "星海";
+            case "VOID_RIFT" -> "虚空裂隙";
+            case "ABYSS" -> "深渊";
+            case "NECROPOLIS" -> "旧都";
             case "RUINS" -> "遗迹";
             case "CAVE" -> "洞府";
             case "SECT" -> "宗门";
