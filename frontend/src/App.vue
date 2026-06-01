@@ -18,7 +18,6 @@ const globalMessage = ref('')
 const readyLongTasks = ref<PlayerLongTask[]>([])
 const readyLongTaskCount = computed(() => readyLongTasks.value.length)
 const isLoginRoute = computed(() => route.name === 'login')
-const routedViewUpdatesProfile = computed(() => route.meta.updatesProfile === true)
 let messageTimer: number | undefined
 let longTaskTimer: number | undefined
 let unsubscribeRealtime: (() => void) | undefined
@@ -224,8 +223,7 @@ onBeforeUnmount(() => {
   <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" @toggle-theme="toggleTheme" @logout="logout">
     <RouterView v-slot="{ Component }">
       <Suspense>
-        <component v-if="routedViewUpdatesProfile" :is="Component" @profile-updated="updatePlayer" />
-        <component v-else :is="Component" />
+        <component :is="Component" @profile-updated="updatePlayer" />
         <template #fallback>
           <div class="route-loading route-loading--panel" role="status">载入中...</div>
         </template>

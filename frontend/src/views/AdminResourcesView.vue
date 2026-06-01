@@ -94,7 +94,7 @@ onMounted(load)
     </template>
 
     <template #default>
-      <div class="flex-row items-center justify-between" style="margin-bottom: 16px;">
+      <div class="flex-row items-center justify-between">
         <div class="flex-col gap-1">
           <h2 style="margin: 0;">{{ selectedTypeInfo?.name || '资源' }}</h2>
           <span class="text-label">只读预览，用于核对数据库种子和启用状态。</span>
@@ -109,15 +109,15 @@ onMounted(load)
         </div>
 
         <ListItem v-for="resource in resources" v-else :key="resource.type + resource.id" style="margin-bottom: 10px;">
-          <div class="flex-row items-center gap-3" style="width: 100%;">
+          <div class="flex-row items-center gap-3">
             <div class="flex-col gap-1" style="min-width: 220px;">
               <div class="flex-row items-center gap-2">
                 <span class="text-value">{{ resource.name }}</span>
                 <span class="tag" :class="resource.enabled ? 'tag-success' : 'tag-danger'">{{ resource.enabled ? '启用' : '停用' }}</span>
               </div>
-              <span class="text-label" style="font-size: 12px;">{{ resource.code }}</span>
+              <span class="text-label">{{ resource.code }}</span>
             </div>
-            <span class="text-label" style="font-size: 12px;">{{ summaryText(resource) }}</span>
+            <span class="text-label">{{ summaryText(resource) }}</span>
           </div>
         </ListItem>
 

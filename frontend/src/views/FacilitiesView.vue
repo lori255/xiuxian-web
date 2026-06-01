@@ -307,14 +307,14 @@ onUnmounted(() => {
           </template>
         </ModuleFlowPanel>
 
-        <div class="flex-row items-center justify-between" style="margin-bottom: 16px;">
+        <div class="flex-row items-center justify-between">
           <h2>设施列表</h2>
           <button class="btn btn-ghost btn-small" :disabled="loading" @click="load">
             <RefreshCcw :size="14" style="margin-right: 4px;" />
             刷新
           </button>
         </div>
-        <hr style="margin-top: 0;" />
+        <hr />
 
         <div class="scroll-area text-flow">
           <ListItem v-for="facility in facilities" :key="facility.code" style="margin-bottom: 12px;">
@@ -326,7 +326,7 @@ onUnmounted(() => {
                   <span class="text-value">{{ facility.name }}</span>
                   <span class="tag" :class="facility.unlocked ? 'tag-primary' : ''">{{ facility.unlocked ? `Lv.${facility.level}/${facility.maxLevel}` : '未解锁' }}</span>
                 </div>
-                <span class="text-label" style="font-size: 12px;">{{ facility.description }}</span>
+                <span class="text-label">{{ facility.description }}</span>
               </div>
 
               <div class="flex-col gap-1" style="flex: 1.5; font-size: 13px;">

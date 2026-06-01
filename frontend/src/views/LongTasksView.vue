@@ -409,7 +409,7 @@ onUnmounted(() => {
               <button v-else class="btn btn-small btn-danger" :disabled="Boolean(actingCode)" @click="pendingCancelTask = task">撤回</button>
             </div>
           </div>
-          <div v-if="activeTasks.length === 0" class="text-label" style="font-size: 12px;">暂无进行中的派遣。</div>
+          <div v-if="activeTasks.length === 0" class="text-label">暂无进行中的派遣。</div>
         </div>
 
         <section class="dispatch-history">
@@ -421,9 +421,9 @@ onUnmounted(() => {
             <div v-for="task in historyTasks.slice(0, 5)" :key="task.id" class="flex-col gap-1">
               <div class="flex-row items-center gap-2">
                 <span class="tag" :class="task.status === 'CLAIMED' ? 'tag-success' : 'tag-danger'">{{ statusLabel(task.status) }}</span>
-                <span class="text-value" style="font-size: 13px;">{{ task.name }}</span>
+                <span class="text-value">{{ task.name }}</span>
               </div>
-              <span class="text-label" style="font-size: 12px;">收益：{{ rewardText(task.rewardJson) }}</span>
+              <span class="text-label">收益：{{ rewardText(task.rewardJson) }}</span>
             </div>
           </div>
         </section>
@@ -467,15 +467,15 @@ onUnmounted(() => {
           </template>
         </ModuleFlowPanel>
 
-        <div class="flex-row items-center justify-between" style="margin-bottom: 16px;">
+        <div class="flex-row items-center justify-between">
           <h2>可派遣目标</h2>
           <RouterLink class="btn btn-ghost btn-small" to="/facilities">洞府设施</RouterLink>
         </div>
-        <hr style="margin-top: 0;" />
+        <hr />
 
         <div class="scroll-area text-flow">
           <div v-for="template in sortedTemplates" :key="template.code" class="list-item" style="padding: 16px; background: var(--color-surface-muted); border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-            <div class="flex-row items-center gap-4" style="width: 100%;">
+            <div class="flex-row items-center gap-4">
 
               <div class="flex-col gap-1" style="width: 40%;">
                 <div class="flex-row items-center gap-2">
@@ -483,7 +483,7 @@ onUnmounted(() => {
                   <span class="tag">{{ taskTypeLabel(template.taskType) }}</span>
                   <span v-if="templateMatchesMaterialIntent(template)" class="tag tag-primary">匹配缺口</span>
                 </div>
-                <span class="text-label" style="font-size: 12px;">耗时 {{ formatDuration(template.durationMinutes) }} · {{ formatSlotType(template.slotType) }}</span>
+                <span class="text-label">耗时 {{ formatDuration(template.durationMinutes) }} · {{ formatSlotType(template.slotType) }}</span>
               </div>
 
               <div class="flex-col gap-1" style="width: 40%; font-size: 13px;">

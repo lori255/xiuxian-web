@@ -6,6 +6,7 @@ import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
+import ListItem from '../components/ListItem.vue'
 import CompactLog from '../components/CompactLog.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
@@ -462,7 +463,7 @@ onUnmounted(() => {
             <h2>{{ overview.sect?.name }}</h2>
             <button class="btn btn-small btn-danger" :disabled="loading" @click="showLeaveConfirm = true">退出宗门</button>
           </div>
-          <p class="text-label" style="font-size: 13px;">{{ overview.sect?.notice }}</p>
+          <p class="text-label">{{ overview.sect?.notice }}</p>
           <hr />
 
           <div class="flex-col gap-2">
@@ -543,11 +544,11 @@ onUnmounted(() => {
                       <span class="tag">{{ formatTaskType(task.taskType) }}</span>
                       <span v-if="task.completedToday" class="tag tag-success">今日已完成</span>
                     </div>
-                    <span class="text-label" style="font-size: 12px;">{{ parseReward(task.rewardJson) }}</span>
+                    <span class="text-label">{{ parseReward(task.rewardJson) }}</span>
                   </div>
                   <div class="flex-col items-end gap-1" style="flex-shrink: 0;">
                     <strong style="color: var(--color-warning); font-size: 13px;">贡献 +{{ task.contribution }}</strong>
-                    <span class="text-label" style="font-size: 12px;">{{ parseCost(task.costJson) }}</span>
+                    <span class="text-label">{{ parseCost(task.costJson) }}</span>
                   </div>
                   <button class="btn-link" style="margin-left: 8px;" :disabled="loading || task.completedToday" @click="completeTask(task)">
                     {{ task.completedToday ? '[已完成]' : '[领赏]' }}
@@ -567,7 +568,7 @@ onUnmounted(() => {
                       <span class="tag">风险 {{ point.riskLevel }}</span>
                       <span v-if="dangerousResourcePoints.some((item) => item.id === point.id)" class="tag tag-warning">需清剿</span>
                     </div>
-                    <span class="text-label" style="font-size: 12px;">{{ point.discoveredByName }} 发现 · 已上报 {{ point.reportCount }} 次</span>
+                    <span class="text-label">{{ point.discoveredByName }} 发现 · 已上报 {{ point.reportCount }} 次</span>
                   </div>
                   <div class="flex-row gap-2">
                     <button class="btn-link" type="button" @click="router.push(point.routeTarget || '/world')">[前往]</button>
@@ -586,7 +587,7 @@ onUnmounted(() => {
                       <strong>{{ item.name }}</strong>
                       <span class="tag">{{ rarityLabel(item.rarity) }}</span>
                     </div>
-                    <span class="text-label" style="font-size: 12px;">{{ shopLimitText(item) }}</span>
+                    <span class="text-label">{{ shopLimitText(item) }}</span>
                   </div>
                   <div class="flex-row items-center gap-3">
                     <strong style="color: var(--color-warning); font-size: 13px;">{{ item.costContribution }} 贡献</strong>
@@ -642,12 +643,12 @@ onUnmounted(() => {
           </div>
           <div class="scroll-area text-flow">
             <ListItem v-for="sect in sects" :key="sect.id" style="margin-bottom: 12px;">
-              <div class="flex-row items-center justify-between" style="width: 100%;">
+              <div class="flex-row items-center justify-between">
                 <div class="flex-col gap-1">
                   <div class="flex-row items-center gap-2">
                     <span class="text-value" style="font-size: 16px;">{{ sect.name }}</span>
                     <span class="tag tag-primary">Lv.{{ sect.level }}</span>
-                    <span class="text-label" style="font-size: 12px;">{{ sect.memberCount }} 人</span>
+                    <span class="text-label">{{ sect.memberCount }} 人</span>
                   </div>
                   <span class="text-label">{{ sect.notice }}</span>
                 </div>

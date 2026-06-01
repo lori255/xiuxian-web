@@ -103,14 +103,14 @@ const submit = async () => {
 .auth-card {
   width: 100%;
   max-width: 400px;
-  padding: 40px;
+  padding: 32px 36px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  border-radius: 12px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 32px;
+  gap: 24px;
   animation: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -122,9 +122,9 @@ const submit = async () => {
 }
 
 .auth-header h1 {
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: 2px;
+  letter-spacing: 1.5px;
   color: var(--color-primary);
   margin: 0;
 }

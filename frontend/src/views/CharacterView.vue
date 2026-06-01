@@ -345,7 +345,7 @@ onUnmounted(() => {
           <span class="tag tag-primary">{{ formatRealmWithLevel(player.realm, player.realmLevel) }}</span>
         </div>
 
-        <div class="flex-col gap-2" style="margin-top: 16px;">
+        <div class="flex-col gap-2">
           <InfoRow label="战力评估" :value="player.powerScore" value-color="var(--color-warning)" />
           <InfoRow label="基础攻击" :value="player.attack" />
           <InfoRow label="基础防御" :value="player.defense" />
@@ -389,10 +389,10 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="flex-col gap-2" style="margin-top: 16px;">
+        <div class="flex-col gap-2">
           <span class="text-label">持续状态</span>
           <div v-if="player.statusEffects.length" class="flex-col gap-1">
-            <div v-for="ef in player.statusEffects" :key="ef.code" class="text-value" style="font-size: 13px;">
+            <div v-for="ef in player.statusEffects" :key="ef.code" class="text-value">
               {{ ef.name }} x{{ ef.stackCount }} <span class="text-label">({{ formatEffectExpire(ef.expiresAt) }})</span>
             </div>
           </div>
@@ -418,7 +418,7 @@ onUnmounted(() => {
         @primary="applyPrimaryBuildAction"
         @flow="applyGrowthStep">
         <template #actions>
-          <RouterLink class="btn btn-ghost" to="/inventory">整理背包</RouterLink>
+          <RouterLink v-if="primaryBuildAction.route !== '/inventory'" class="btn btn-ghost" to="/inventory">整理背包</RouterLink>
           <RouterLink class="btn btn-ghost" to="/skills">功法页</RouterLink>
           <RouterLink class="btn btn-ghost" to="/battle">去斗法</RouterLink>
         </template>
@@ -510,7 +510,7 @@ onUnmounted(() => {
               <RouterLink class="btn btn-small btn-ghost" to="/skills">完整功法目录</RouterLink>
             </div>
             <ListItem v-for="sk in equippedSkills" :key="sk.id">
-              <div class="flex-col gap-1" style="width: 100%;">
+              <div class="flex-col gap-1">
                 <div class="flex-row items-center justify-between gap-2">
                   <div class="flex-row items-center gap-2">
                     <span class="text-value">{{ sk.name }}</span>
@@ -518,11 +518,11 @@ onUnmounted(() => {
                   </div>
                   <span class="tag">{{ sk.type === 'PASSIVE' ? '被动' : '主动' }}</span>
                 </div>
-                <span class="text-label" style="font-size: 12px;">{{ sk.description }}</span>
-                <span class="text-label" style="font-size: 12px;">{{ sk.type === 'PASSIVE' ? (sk.passiveSummary || '被动加成') : `消耗 ${sk.mpCost} 灵力，冷却 ${sk.cooldown} 回合` }}</span>
+                <span class="text-label">{{ sk.description }}</span>
+                <span class="text-label">{{ sk.type === 'PASSIVE' ? (sk.passiveSummary || '被动加成') : `消耗 ${sk.mpCost} 灵力，冷却 ${sk.cooldown} 回合` }}</span>
               </div>
             </ListItem>
-            <div v-if="equippedSkills.length === 0" class="text-label" style="font-size: 12px;">尚未装配功法，去功法页先处理可用功法。</div>
+            <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，去功法页先处理可用功法。</div>
           </div>
 
           <div class="character-mini-list">
@@ -531,14 +531,14 @@ onUnmounted(() => {
               <span class="text-label">只列最接近下一步的几门</span>
             </div>
             <ListItem v-for="sk in highlightedSkills" :key="sk.id">
-              <div class="flex-col gap-1" style="width: 100%;">
+              <div class="flex-col gap-1">
                 <div class="flex-row items-center gap-2">
                   <span class="text-value">{{ sk.name }}</span>
                   <span class="tag" :class="sk.equipped ? 'tag-success' : (sk.learned ? 'tag-primary' : '')">
                     {{ sk.equipped ? '已装配' : (sk.learned ? `Lv.${sk.level}` : '未掌握') }}
                   </span>
                 </div>
-                <span class="text-label" style="font-size: 12px;">{{ sk.description }}</span>
+                <span class="text-label">{{ sk.description }}</span>
               </div>
             </ListItem>
           </div>
@@ -587,7 +587,7 @@ onUnmounted(() => {
                 {{ t.name }}
               </span>
             </div>
-            <div v-if="acquiredTitleCount === 0" class="text-label" style="font-size: 12px;">暂未获得称号，去名望页看还有哪些目标在路上。</div>
+            <div v-if="acquiredTitleCount === 0" class="text-label">暂未获得称号，去名望页看还有哪些目标在路上。</div>
           </div>
         </div>
 
@@ -598,13 +598,13 @@ onUnmounted(() => {
   <!-- 装备详情弹窗 -->
   <Modal v-if="selectedEquipment" :show="true" @update:show="selectedEquipment = null"
          :title="selectedEquipment.name" :tag="slotLabel(selectedEquipment.slot)">
-    <div class="flex-row items-center gap-2" style="font-size: 12px;">
+    <div class="flex-row items-center gap-2">
       <span class="tag">{{ formatRarity(selectedEquipment.rarity) }}</span>
       <span class="tag">Lv.{{ selectedEquipment.level }}</span>
       <span class="text-label">耐久：{{ selectedEquipment.durability }} / {{ selectedEquipment.maxDurability }}</span>
     </div>
 
-    <div class="flex-col gap-2" style="margin-top: 16px;">
+    <div class="flex-col gap-2">
       <span class="text-label">基础加成</span>
       <InfoRow label="攻击" :value="`+${selectedEquipment.attackBonus}`" />
       <InfoRow label="防御" :value="`+${selectedEquipment.defenseBonus}`" />
@@ -612,7 +612,7 @@ onUnmounted(() => {
       <InfoRow label="灵力" :value="`+${selectedEquipment.mpBonus}`" />
     </div>
 
-    <div v-if="parseEquipmentAffix(selectedEquipment.affixJson).length" class="flex-col gap-2" style="margin-top: 16px;">
+    <div v-if="parseEquipmentAffix(selectedEquipment.affixJson).length" class="flex-col gap-2">
       <span class="text-label">附加词缀</span>
       <InfoRow v-for="[k, v] in parseEquipmentAffix(selectedEquipment.affixJson)" :key="k"
                :label="k" :value="`+${v}`" value-color="var(--color-warning)" />
@@ -645,9 +645,9 @@ onUnmounted(() => {
 }
 
 .character-loop-card small {
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.4;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.55;
 }
 
 .character-verify-strip {
@@ -694,8 +694,9 @@ onUnmounted(() => {
 }
 
 .character-view-control small {
-  color: var(--color-muted);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .character-mode-select {
@@ -769,9 +770,9 @@ onUnmounted(() => {
 
 .character-summary-card small {
   display: -webkit-box;
-  color: var(--color-muted);
-  font-size: 12px;
-  line-height: 1.4;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }

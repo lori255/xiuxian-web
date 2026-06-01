@@ -310,14 +310,14 @@ onMounted(load)
         <InfoRow v-if="selectedProfession" label="当前副业" :value="`${selectedProfession.name} Lv.${selectedProfession.level}`" />
       </div>
 
-      <h3 class="text-label" style="margin-top: 16px;">材料快照</h3>
+      <h3 class="text-label">材料快照</h3>
       <div class="scroll-area text-flow">
-        <div v-for="item in materialSnapshot" :key="item.itemId" class="text-row" style="font-size: 13px;">
+        <div v-for="item in materialSnapshot" :key="item.itemId" class="text-row">
           <span class="text-label">{{ item.quantity }}x</span>
           <span class="text-value">{{ item.name }}</span>
           <span class="tag" style="margin-left: 8px;">{{ formatRarity(item.rarity) }}</span>
         </div>
-        <div v-if="materialSnapshot.length === 0" class="text-label" style="font-size: 12px;">暂无可用材料。</div>
+        <div v-if="materialSnapshot.length === 0" class="text-label">暂无可用材料。</div>
       </div>
 
       <CompactLog title="炼制记录" :messages="messages" empty-text="暂无炼制记录。" />
@@ -372,7 +372,7 @@ onMounted(load)
         </div>
         </template>
       </ModuleFlowPanel>
-      <hr style="margin-top: 0;" />
+      <hr />
 
       <div v-if="loading" class="state-panel">
         <strong>正在整理副业档案</strong>
@@ -414,7 +414,7 @@ onMounted(load)
                 :selected="recipe.code === selectedRecipeCode"
                 @click="selectRecipe(recipe)"
               >
-                <div class="flex-col gap-2" style="width: 100%;">
+                <div class="flex-col gap-2">
                   <div class="flex-row items-center justify-between gap-2">
                     <div class="flex-row items-center gap-2">
                       <span class="text-value">{{ recipe.name }}</span>
@@ -428,7 +428,7 @@ onMounted(load)
                   </div>
 
                   <div class="flex-col gap-1">
-                    <div v-for="material in recipe.requirements" :key="material.code" class="text-row" style="font-size: 13px;">
+                    <div v-for="material in recipe.requirements" :key="material.code" class="text-row">
                       <span class="text-label">{{ material.requiredQuantity }}x</span>
                       <span class="text-value">{{ material.name }}</span>
                       <span class="tag" :class="material.sufficient ? 'tag-success' : 'tag-danger'" style="margin-left: 8px;">
@@ -449,7 +449,7 @@ onMounted(load)
               <span>产出：{{ selectedRecipe.outputs.map((item) => `${item.name} x${item.quantity}`).join('，') }}</span>
 
               <div class="flex-col gap-2" style="margin-top: 12px;">
-                <div class="text-row" v-for="material in selectedRecipe.requirements" :key="material.code" style="font-size: 13px;">
+                <div class="text-row" v-for="material in selectedRecipe.requirements" :key="material.code">
                   <span class="text-label">材料</span>
                   <span class="text-value">{{ material.name }}</span>
                   <span class="text-label">{{ material.ownedQuantity }}/{{ material.requiredQuantity }}</span>
@@ -457,7 +457,7 @@ onMounted(load)
               </div>
 
               <div class="flex-col gap-2" style="margin-top: 12px;">
-                <div class="text-row" v-for="output in selectedRecipe.outputs" :key="output.code" style="font-size: 13px;">
+                <div class="text-row" v-for="output in selectedRecipe.outputs" :key="output.code">
                   <span class="text-label">产物</span>
                   <span class="text-value">{{ output.name }}</span>
                   <span class="text-label">{{ output.quantity }} 个</span>

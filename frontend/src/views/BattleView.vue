@@ -594,7 +594,7 @@ onBeforeUnmount(() => {
           <div class="flex-col gap-2" style="background: var(--color-surface-muted); border: 1px solid var(--color-border); border-radius: 6px; padding: 12px; margin-bottom: 14px;">
             <div class="flex-row items-center justify-between gap-2">
               <span class="text-label">携带补给</span>
-              <span class="text-label" style="font-size: 12px;">最多 1 张符箓</span>
+              <span class="text-label">最多 1 张符箓</span>
             </div>
             <div v-if="battleSupplies.length" class="flex-row gap-2 flex-wrap">
               <button
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
                 {{ item.name }} x{{ item.quantity }}
               </button>
             </div>
-            <span v-else class="text-label" style="font-size: 12px;">暂无可携带符箓，可在副业制符后再备战。</span>
+            <span v-else class="text-label">暂无可携带符箓，可在副业制符后再备战。</span>
           </div>
 
           <div class="flex-row items-center justify-between gap-2">
@@ -630,12 +630,12 @@ onBeforeUnmount(() => {
             <span class="text-value">木人推演 · {{ simulation.npcName }}</span>
             <span class="tag" :class="simulation.estimatedWinRate > 50 ? 'tag-success' : 'tag-danger'">胜率预估 {{ simulation.estimatedWinRate }}%</span>
           </div>
-          <div class="flex-row gap-4" style="font-size: 13px;">
+          <div class="flex-row gap-4">
             <span class="text-label">战力对比：{{ simulation.playerPowerScore }} vs {{ simulation.npcPowerScore }}</span>
             <span class="text-label">预计鏖战 {{ simulation.estimatedRounds }} 回合</span>
           </div>
-          <div class="flex-col gap-1" style="margin-top: 8px;">
-            <span v-for="line in simulation.narrative" :key="line" class="text-label" style="font-size: 13px;">{{ line }}</span>
+          <div class="flex-col gap-1">
+            <span v-for="line in simulation.narrative" :key="line" class="text-label">{{ line }}</span>
           </div>
         </div>
 
@@ -658,7 +658,7 @@ onBeforeUnmount(() => {
       <div class="battle-room-header">
         <div class="flex-col gap-1" style="width: 30%;">
           <span class="text-value" style="color: var(--color-primary);">{{ room.player.name }} <span class="text-label">({{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }})</span></span>
-          <div class="flex-row gap-2" style="font-size: 13px;">
+          <div class="flex-row gap-2">
             <span class="text-label">血</span> <span class="text-value">{{ room.player.hp }}/{{ room.player.maxHp }}</span>
             <span class="text-label">灵</span> <span class="text-value">{{ room.player.mp }}/{{ room.player.maxMp }}</span>
           </div>
@@ -677,7 +677,7 @@ onBeforeUnmount(() => {
 
         <div class="flex-col gap-1 items-end" style="width: 30%;">
           <span class="text-value" style="color: var(--color-danger);">{{ room.npc.name }} <span class="text-label">({{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }})</span></span>
-          <div class="flex-row gap-2" style="font-size: 13px;">
+          <div class="flex-row gap-2">
             <span class="text-value">{{ room.npc.hp }}/{{ room.npc.maxHp }}</span> <span class="text-label">血</span>
             <span class="text-value">{{ room.npc.mp }}/{{ room.npc.maxMp }}</span> <span class="text-label">灵</span>
           </div>
@@ -800,14 +800,14 @@ onBeforeUnmount(() => {
             <div class="flex-row items-center gap-2">
               <span class="text-value">{{ npc.name }}</span>
               <span class="tag">{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }}</span>
-              <span class="text-label" style="font-size: 12px;">战力 {{ npc.powerScore }}</span>
+              <span class="text-label">战力 {{ npc.powerScore }}</span>
             </div>
-            <div class="flex-row gap-2" style="font-size: 12px;">
+            <div class="flex-row gap-2">
               <span class="tag">{{ npc.regionName || '未知区域' }}</span>
               <span class="text-label">区域门槛 {{ formatRealm(npc.regionMinRealm || npc.realm) }}</span>
               <span v-if="npc.regionRiskLevel !== null" class="text-label">风险 {{ npc.regionRiskLevel }}</span>
             </div>
-            <span class="text-label" style="font-size: 12px;">{{ npc.profileText }}</span>
+            <span class="text-label">{{ npc.profileText }}</span>
           </div>
 
           <div class="flex-row gap-2">

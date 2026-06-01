@@ -285,7 +285,7 @@ onUnmounted(() => {
             </select>
           </label>
         </div>
-        <hr style="margin-top: 0;" />
+        <hr />
 
         <div class="scroll-area text-flow">
           <div v-for="achievement in filteredAchievements" :key="achievement.code"
@@ -299,9 +299,9 @@ onUnmounted(() => {
                 <span class="text-value">{{ achievement.name }} <span class="tag" style="margin-left: 8px;">{{ formatAchievementType(achievement.achievementType) }}</span></span>
                 <span class="tag" :class="achievement.completed ? 'tag-success' : ''">{{ achievement.completed ? '已达成' : '修行中' }}</span>
               </div>
-              <span class="text-label" style="font-size: 12px;">{{ rewardText(achievement.rewardJson) }}</span>
+              <span class="text-label">{{ rewardText(achievement.rewardJson) }}</span>
 
-              <div v-if="achievement.title" class="text-row items-center" style="font-size: 12px;">
+              <div v-if="achievement.title" class="text-row items-center">
                 <span class="text-label">解锁称号:</span>
                 <span class="tag">{{ rarityLabel(achievement.title.rarity) }}</span>
                 <span class="text-value">{{ achievement.title.name }}</span>
@@ -340,7 +340,7 @@ onUnmounted(() => {
             <span class="tag tag-primary">{{ rarityLabel(equippedTitle.rarity) }}</span>
             <span class="text-value" style="font-size: 16px;">{{ equippedTitle.name }}</span>
           </div>
-          <span class="text-label" style="font-size: 13px;">属性加持: {{ titleAttrText(equippedTitle) }}</span>
+          <span class="text-label">属性加持: {{ titleAttrText(equippedTitle) }}</span>
         </div>
 
         <section class="title-catalog">
@@ -357,7 +357,7 @@ onUnmounted(() => {
                 <span v-if="title.equipped" class="tag tag-success">已装配</span>
                 <span v-else-if="title.acquired" class="tag">已获得</span>
               </div>
-              <span class="text-label" style="font-size: 12px;">{{ title.sourceText }}</span>
+              <span class="text-label">{{ title.sourceText }}</span>
               <span class="text-label" style="font-size: 12px; color: var(--color-warning);">{{ titleAttrText(title) }}</span>
             </div>
 

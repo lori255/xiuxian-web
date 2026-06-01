@@ -1,53 +1,96 @@
+@import url('https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Serif+SC:wght@400;500;600;700&display=swap');
+
 :root {
-  /* 优雅浅色模式 (Light Theme) */
-  --color-bg: #f5f7fa;
-  --color-bg-accent: #eef1f6;
-  --color-surface: rgba(255, 255, 255, 0.85);
-  --color-surface-muted: rgba(248, 250, 252, 0.7);
-  --color-surface-strong: rgba(238, 242, 246, 0.9);
-  --color-border: rgba(203, 213, 225, 0.6);
-  --color-border-strong: rgba(148, 163, 184, 0.5);
-  --color-text: #1e293b;
-  --color-muted: #64748b;
-  --color-primary: #3b82f6;
-  --color-primary-soft: rgba(59, 130, 246, 0.1);
-  --color-primary-strong: #2563eb;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --color-cyan: #06b6d4;
-  --color-cyan-soft: rgba(6, 182, 212, 0.1);
+  color-scheme: light;
 
-  --shadow-panel: 0 4px 20px -2px rgba(0, 0, 0, 0.05), 0 0 3px rgba(0,0,0,0.02);
-  --shadow-hover: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
-  --radius-panel: 12px;
-  --radius-btn: 8px;
+  --ink: #1a1208;
+  --ink-muted: #3d3326;
+  --ink-faint: #6f604d;
+  --silk: #f5f0e8;
+  --silk-2: #ede5d6;
+  --silk-3: #e2d8c5;
+  --paper: rgba(255, 252, 245, 0.82);
+  --paper-solid: #fffaf0;
+  --jade: #2d6b5a;
+  --jade-light: #4a9880;
+  --jade-soft: rgba(45, 107, 90, 0.12);
+  --gold: #b8942a;
+  --gold-light: #d4aa40;
+  --gold-soft: rgba(184, 148, 42, 0.15);
+  --cinnabar: #8b2525;
+  --cinnabar-light: #b7372b;
+  --cinnabar-soft: rgba(139, 37, 37, 0.1);
+  --paper-border: rgba(90, 70, 40, 0.18);
+  --paper-border-strong: rgba(90, 70, 40, 0.32);
 
-  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --motion-fast: 200ms cubic-bezier(0.4, 0, 0.2, 1);
-  --motion-smooth: 400ms cubic-bezier(0.16, 1, 0.3, 1);
+  --color-bg: var(--silk);
+  --color-bg-accent: var(--silk-2);
+  --color-surface: var(--paper);
+  --color-surface-muted: rgba(90, 70, 40, 0.06);
+  --color-surface-strong: rgba(90, 70, 40, 0.1);
+  --color-border: var(--paper-border);
+  --color-border-strong: var(--paper-border-strong);
+  --color-text: var(--ink);
+  --color-muted: var(--ink-faint);
+  --color-primary: var(--jade);
+  --color-primary-soft: var(--jade-soft);
+  --color-primary-strong: var(--jade-light);
+  --color-success: var(--jade-light);
+  --color-warning: var(--gold);
+  --color-danger: var(--cinnabar);
+  --color-cyan: #3f7f7a;
+  --color-cyan-soft: rgba(63, 127, 122, 0.1);
+
+  --shadow-panel: 0 2px 20px rgba(26, 18, 8, 0.08);
+  --shadow-hover: 0 8px 28px rgba(26, 18, 8, 0.13);
+  --radius-panel: 8px;
+  --radius-btn: 6px;
+  --font-body: 'Noto Serif SC', 'Songti SC', serif;
+  --font-display: 'Ma Shan Zheng', 'Noto Serif SC', serif;
+  --motion-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-smooth: 280ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root[data-theme='game'] {
-  /* 深邃修仙模式 (Dark Theme) */
-  --color-bg: #0f172a;
-  --color-bg-accent: #1e293b;
-  --color-surface: rgba(30, 41, 59, 0.7);
-  --color-surface-muted: rgba(51, 65, 85, 0.4);
-  --color-surface-strong: rgba(71, 85, 105, 0.5);
-  --color-border: rgba(71, 85, 105, 0.4);
-  --color-border-strong: rgba(148, 163, 184, 0.3);
-  --color-text: #f8fafc;
-  --color-muted: #94a3b8;
-  --color-primary: #38bdf8;
-  --color-primary-soft: rgba(56, 189, 248, 0.15);
-  --color-primary-strong: #0ea5e9;
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-danger: #f87171;
-  --color-cyan: #22d3ee;
-  --color-cyan-soft: rgba(34, 211, 238, 0.15);
+  color-scheme: dark;
 
-  --shadow-panel: 0 4px 24px -2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --shadow-hover: 0 12px 32px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --ink: #f0e7d8;
+  --ink-muted: #dfcfb7;
+  --ink-faint: #b9aa94;
+  --silk: #17140f;
+  --silk-2: #211c15;
+  --silk-3: #302719;
+  --paper: rgba(39, 32, 23, 0.84);
+  --paper-solid: #251f17;
+  --jade: #6fb79e;
+  --jade-light: #8bd4b9;
+  --jade-soft: rgba(111, 183, 158, 0.16);
+  --gold: #d0aa42;
+  --gold-light: #e4c565;
+  --gold-soft: rgba(208, 170, 66, 0.16);
+  --cinnabar: #df695e;
+  --cinnabar-light: #f07f71;
+  --cinnabar-soft: rgba(223, 105, 94, 0.13);
+  --paper-border: rgba(222, 198, 153, 0.14);
+  --paper-border-strong: rgba(222, 198, 153, 0.28);
+
+  --color-bg: var(--silk);
+  --color-bg-accent: var(--silk-2);
+  --color-surface: var(--paper);
+  --color-surface-muted: rgba(245, 232, 204, 0.05);
+  --color-surface-strong: rgba(245, 232, 204, 0.1);
+  --color-border: var(--paper-border);
+  --color-border-strong: var(--paper-border-strong);
+  --color-text: var(--ink);
+  --color-muted: var(--ink-faint);
+  --color-primary: var(--jade);
+  --color-primary-soft: var(--jade-soft);
+  --color-primary-strong: var(--jade-light);
+  --color-success: var(--jade-light);
+  --color-warning: var(--gold);
+  --color-danger: var(--cinnabar);
+  --color-cyan: #8ac6c0;
+  --color-cyan-soft: rgba(138, 198, 192, 0.12);
+  --shadow-panel: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --shadow-hover: 0 14px 42px rgba(0, 0, 0, 0.36);
 }

@@ -452,7 +452,7 @@ onUnmounted(() => {
           </label>
         </div>
 
-        <hr style="margin-top: 0;" />
+        <hr />
 
         <div class="scroll-area text-flow">
           <div v-if="loading" class="state-panel">
@@ -515,7 +515,7 @@ onUnmounted(() => {
   <Modal v-if="pendingSale" :show="true" @update:show="pendingSale = null" title="出售法器">
     <span class="text-label">将要出售：{{ pendingSale.name }}（品质：{{ formatRarity(pendingSale.rarity) }}）</span>
 
-    <div v-if="equipmentComparison(pendingSale)" class="flex-col gap-2" style="margin-top: 16px;">
+    <div v-if="equipmentComparison(pendingSale)" class="flex-col gap-2">
       <InfoRow label="对比当前" :value="equipmentComparison(pendingSale)!.currentName" />
       <InfoRow label="评分差值" :value="signed(equipmentComparison(pendingSale)!.score)" />
       <InfoRow label="攻防差异" :value="`攻 ${signed(equipmentComparison(pendingSale)!.attack)} / 防 ${signed(equipmentComparison(pendingSale)!.defense)}`" />

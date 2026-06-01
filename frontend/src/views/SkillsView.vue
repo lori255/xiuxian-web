@@ -328,18 +328,18 @@ onUnmounted(() => {
 
           <div class="scroll-area flex-col gap-2" style="max-height: 40%;">
             <ListItem v-for="skill in equippedSkills" :key="skill.id" style="margin-bottom: 12px;">
-              <div class="flex-col gap-1" style="width: 100%;">
+              <div class="flex-col gap-1">
                 <div class="flex-row items-center justify-between">
                   <span class="text-value">{{ skill.name }} <span class="tag tag-primary" style="margin-left: 8px;">Lv.{{ skill.level }}</span></span>
                   <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">卸下</button>
                 </div>
-                <span class="text-label" style="font-size: 12px;">{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
+                <span class="text-label">{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
               </div>
             </ListItem>
-            <div v-if="equippedSkills.length === 0" class="text-label" style="font-size: 12px;">尚未装配功法，学习后可在右侧装配。</div>
+            <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，学习后可在右侧装配。</div>
           </div>
 
-          <h3 class="text-label" style="margin-top: 16px;">修行状态</h3>
+          <h3 class="text-label">修行状态</h3>
           <div class="flex-col gap-2">
             <InfoRow label="战力评分" :value="player.powerScore" value-color="var(--color-warning)" />
             <InfoRow label="已学功法" :value="`${learnedSkills.length} 门`" />
@@ -389,11 +389,11 @@ onUnmounted(() => {
                 :labels="{ '/battle': '去斗法验证' }" />
             </div>
           </div>
-          <hr style="margin-top: 0;" />
+          <hr />
 
           <div class="scroll-area text-flow">
             <ListItem v-for="skill in filteredSkills" :key="skill.id" style="margin-bottom: 12px; border-radius: var(--radius-panel); align-items: flex-start;">
-              <div class="flex-row gap-4" style="width: 100%;">
+              <div class="flex-row gap-4">
 
                 <!-- 功法信息 -->
                 <div class="flex-col gap-2" style="flex: 1.5;">
@@ -403,13 +403,13 @@ onUnmounted(() => {
                       {{ skill.equipped ? '已装配' : (skill.learned ? `Lv.${skill.level}` : '未掌握') }}
                     </span>
                   </div>
-                  <div class="flex-row items-center gap-2" style="font-size: 12px;">
+                  <div class="flex-row items-center gap-2">
                     <span class="tag">{{ elementLabel(skill.element) }}</span>
                     <span class="tag">{{ pathLabel(skill.pathType || skill.type) }}</span>
                     <span class="tag">{{ realmLabel(skill.realmRequired) }}</span>
                     <span class="text-label">{{ typeLabel(skill.type) }}</span>
                   </div>
-                  <span class="text-label" style="font-size: 13px;">{{ skill.description }}</span>
+                  <span class="text-label">{{ skill.description }}</span>
                 </div>
 
                 <!-- 效果信息 -->
@@ -430,7 +430,7 @@ onUnmounted(() => {
                   </template>
 
                   <template v-else>
-                    <div class="flex-row gap-2" style="width: 100%;">
+                    <div class="flex-row gap-2">
                       <button v-if="!skill.equipped" class="btn btn-ghost" style="flex: 1; border: 1px solid var(--color-primary-soft);" :disabled="Boolean(disabledReason(skill, 'equip'))" :title="disabledReason(skill, 'equip')" @click="runSkillAction(skill, 'equip')">
                         装配
                       </button>

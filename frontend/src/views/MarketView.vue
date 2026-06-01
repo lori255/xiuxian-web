@@ -8,6 +8,7 @@ import { readMaterialIntent } from '../utils/materialIntent'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
+import ListItem from '../components/ListItem.vue'
 import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
@@ -642,7 +643,7 @@ onUnmounted(() => {
         <InfoRow label="我的求购" :value="`${activeMyBuyOrders.length} 单`" />
       </div>
 
-      <h3 class="text-label" style="margin-top: 16px;">行情信号</h3>
+      <h3 class="text-label">行情信号</h3>
       <div class="scroll-area flex-col gap-2" style="max-height: 168px;">
         <div class="text-row" v-for="signal in hotPriceSignals" :key="signal.itemTemplateId">
           <div class="flex-col" style="width: 100%; gap: 2px;">
@@ -650,8 +651,8 @@ onUnmounted(() => {
               <strong style="color: var(--color-primary-strong);">{{ signal.name }}</strong>
               <span class="tag tag-primary">{{ signal.signalText }}</span>
             </div>
-            <span class="text-label" style="font-size: 12px;">卖 {{ priceText(signal.minListingUnitPrice) }} · 求 {{ priceText(signal.maxBuyOrderUnitPrice) }} · 成 {{ priceText(signal.latestTradeUnitPrice) }}</span>
-            <span class="text-label" style="font-size: 12px;">在售 {{ signal.listedQuantity }} · 求购 {{ signal.demandedQuantity }} · 估值 {{ signal.estimateUnitPrice }}</span>
+            <span class="text-label">卖 {{ priceText(signal.minListingUnitPrice) }} · 求 {{ priceText(signal.maxBuyOrderUnitPrice) }} · 成 {{ priceText(signal.latestTradeUnitPrice) }}</span>
+            <span class="text-label">在售 {{ signal.listedQuantity }} · 求购 {{ signal.demandedQuantity }} · 估值 {{ signal.estimateUnitPrice }}</span>
           </div>
         </div>
         <div v-if="!loading && hotPriceSignals.length === 0" class="state-panel" style="min-height: 72px; padding: 14px;">
@@ -669,7 +670,7 @@ onUnmounted(() => {
         <div class="text-row" v-for="listing in activeMyListings" :key="listing.id">
           <div class="flex-col gap-1">
             <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
-            <span class="text-label" style="font-size: 12px;">总价 {{ listing.totalPrice }} · {{ priceSignalLine(listing.itemTemplateId) }}</span>
+            <span class="text-label">总价 {{ listing.totalPrice }} · {{ priceSignalLine(listing.itemTemplateId) }}</span>
           </div>
           <button class="btn-link" style="color: var(--color-danger);" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
             {{ actingListingId === listing.id ? '处理中' : '[下架]' }}
@@ -695,7 +696,7 @@ onUnmounted(() => {
         <ListItem v-for="order in activeMyBuyOrders" :key="order.id" style="margin-bottom: 12px;">
           <div class="flex-col gap-1">
             <span class="text-value">{{ order.name }} x{{ order.quantity }}</span>
-            <span class="text-label" style="font-size: 12px;">托管 {{ order.escrowAmount }} · {{ priceSignalLine(order.itemTemplateId) }}</span>
+            <span class="text-label">托管 {{ order.escrowAmount }} · {{ priceSignalLine(order.itemTemplateId) }}</span>
           </div>
           <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="Boolean(cancelBuyOrderDisabledReason(order))" :title="cancelBuyOrderDisabledReason(order)" @click="pendingCancelBuyOrder = order">
             {{ actingBuyOrderId === order.id ? '处理中' : '撤销' }}
@@ -764,7 +765,7 @@ onUnmounted(() => {
           </select>
         </label>
       </div>
-      <hr style="margin-top: 0;" />
+      <hr />
 
       <div class="scroll-area text-flow">
         <div v-if="loading" class="state-panel">

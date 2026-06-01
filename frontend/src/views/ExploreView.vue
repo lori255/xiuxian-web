@@ -514,7 +514,7 @@ onUnmounted(() => {
                 <span v-if="event.tileSpiritDensity !== null" class="text-label">灵气 {{ event.tileSpiritDensity }}</span>
                 <span v-if="event.tileSpecialLocationName" class="text-label">{{ event.tileSpecialLocationName }}</span>
               </div>
-              <div v-if="event.supplies.length" class="flex-row gap-2 flex-wrap" style="font-size: 12px;">
+              <div v-if="event.supplies.length" class="flex-row gap-2 flex-wrap">
                 <span v-for="supply in event.supplies" :key="supply.code" class="tag tag-primary">{{ supply.name }} · {{ supply.effectText }}</span>
               </div>
               <p class="text-value explore-event-description">{{ event.description }}</p>
@@ -527,7 +527,7 @@ onUnmounted(() => {
                           @click="choose(choice.code)">
                   <div class="flex-col gap-1">
                     <span class="text-value">{{ choice.label }} <span class="tag" style="margin-left: 8px;">{{ riskLabel(choice.risk) }} {{ choice.risk }}%</span></span>
-                    <span class="text-label" style="font-size: 12px;">可能获得：{{ rewardPreview(choice).join(', ') }} <template v-if="choice.costSpiritStone">| 需消耗 {{ choice.costSpiritStone }} 灵石</template></span>
+                    <span class="text-label">可能获得：{{ rewardPreview(choice).join(', ') }} <template v-if="choice.costSpiritStone">| 需消耗 {{ choice.costSpiritStone }} 灵石</template></span>
                   </div>
                 </ListItem>
               </div>

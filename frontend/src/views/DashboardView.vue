@@ -1,121 +1,85 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter, type RouteLocationRaw } from 'vue-router'
-import { api, authStore, type CultivationStatus, type FacilityOverview, type GameObjective, type LongTaskList, type MapRegion, type PlayerLongTask, type PlayerProfile, type RewardRecord, type TimelineRecord, type WorldChronicle, type WorldState } from '../services/api'
+import { useRouter } from 'vue-router'
+import {
+  api,
+  authStore,
+  type CultivationStatus,
+  type FacilityOverview,
+  type GameObjective,
+  type LongTaskList,
+  type PlayerLongTask,
+  type PlayerProfile,
+  type TimelineRecord,
+  type WorldChronicle,
+  type WorldState
+} from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatEventType, formatRealmWithLevel, formatSpiritRoot } from '../utils/format'
-import { buildMaterialIntentQuery } from '../utils/materialIntent'
-import { resultRouteLabel, resultRouteLoopTitle } from '../utils/resultRoute'
-import SplitLayout from '../components/SplitLayout.vue'
+import { formatRealmWithLevel, formatSpiritRoot } from '../utils/format'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
 
 const router = useRouter()
-const emit = defineEmits<{
-  'profile-updated': [player: PlayerProfile]
-}>()
+const emit = defineEmits<{ 'profile-updated': [player: PlayerProfile] }>()
 const playerStore = usePlayerStore()
 const player = playerStore.player
 const goals = playerStore.todayGoals
-const recentRewards = playerStore.recentRewards
+
 const cultivation = ref<CultivationStatus | null>(null)
-const regions = ref<MapRegion[]>([])
 const worldState = ref<WorldState | null>(null)
 const facilityOverview = ref<FacilityOverview | null>(null)
 const longTasks = ref<LongTaskList>({ templates: [], tasks: [] })
 const chronicles = ref<WorldChronicle[]>([])
-const records = ref<TimelineRecord[]>([])
 const objectives = ref<GameObjective[]>([])
-const messages = ref<string[]>([])
+const error = ref('')
 const actingLongTaskId = ref('')
 const breakthroughResult = ref<{ success: boolean; event: string; narrative: string[] } | null>(null)
 const showOfflinePreview = ref(false)
-const error = ref('')
 let refreshQueued = false
 
+/* ── 计算属性 ── */
 const progress = computed(() => {
-  if (!player.value || player.value.nextBreakthroughExp <= 0) {
-    return 0
-  }
+  if (!player.value || player.value.nextBreakthroughExp <= 0) return 0
   return Math.min(100, Math.round((player.value.exp / player.value.nextBreakthroughExp) * 100))
 })
 
-const recentRecords = computed(() => records.value)
-const briefRecords = computed(() => records.value.slice(0, 3))
-const recentChronicles = computed(() => chronicles.value.slice(0, 5))
-const briefChronicles = computed(() => chronicles.value.slice(0, 3))
-const latestRewards = computed<RewardRecord[]>(() => recentRewards.value.slice(0, 3))
 const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
 const breakthroughMaterials = computed(() => cultivation.value?.breakthroughMaterials || [])
-const missingBreakthroughMaterials = computed(() => breakthroughMaterials.value.filter((item) => !item.sufficient))
-const primaryMissingBreakthroughMaterial = computed(() => missingBreakthroughMaterials.value[0] || null)
-const breakthroughMaterialIntentQuery = computed(() => {
-  const material = primaryMissingBreakthroughMaterial.value
-  if (!material) return {}
-  return buildMaterialIntentQuery({
-    type: 'breakthrough-material',
-    material: material.code,
-    materialName: material.name,
-    source: material.sourceText || '',
-    need: Math.max(1, material.requiredQuantity - material.ownedQuantity)
-  })
-})
-const claimableGoals = computed(() => goals.value?.tasks.filter((task) => task.completed && !task.claimed) || [])
+const missingMaterials = computed(() => breakthroughMaterials.value.filter(m => !m.sufficient))
+const breakthroughReady = computed(() => missingMaterials.value.length === 0 && !inCultivation.value)
+
 const facilities = computed(() => facilityOverview.value?.facilities || [])
-const unlockedFacilities = computed(() => facilities.value.filter((facility) => facility.unlocked))
-const nextFacility = computed(() => facilities.value.find((facility) => !facility.unlocked) || facilities.value.find((facility) => facility.unlocked && facility.level < facility.maxLevel) || null)
-const activeLongTasks = computed(() => longTasks.value.tasks.filter((task) => task.status === 'RUNNING' || task.status === 'READY'))
-const readyLongTasks = computed(() => activeLongTasks.value.filter((task) => task.status === 'READY'))
-const availableLongTaskTemplates = computed(() => longTasks.value.templates.filter((template) => template.available))
-const breakthroughDisabled = computed(() => inCultivation.value || missingBreakthroughMaterials.value.length > 0)
-const breakthroughTitle = computed(() => {
-  if (inCultivation.value) return '闭关中不能突破'
-  if (missingBreakthroughMaterials.value.length > 0) {
-    return `缺少 ${missingBreakthroughMaterials.value.map((item) => `${item.name} ${item.ownedQuantity}/${item.requiredQuantity}`).join('、')}`
-  }
-  return '可尝试突破当前境界'
-})
+const unlockedFacilities = computed(() => facilities.value.filter(f => f.unlocked))
+const activeLongTasks = computed(() => longTasks.value.tasks.filter(t => t.status === 'RUNNING' || t.status === 'READY'))
+const readyLongTasks = computed(() => activeLongTasks.value.filter(t => t.status === 'READY'))
 
-const multiplierLabel = (value: number) => {
-  const percent = Math.round((value - 1) * 100)
-  if (percent === 0) return '无波动'
-  return percent > 0 ? `+${percent}%` : `${percent}%`
-}
+const claimableGoals = computed(() => goals.value?.tasks.filter(t => t.completed && !t.claimed) || [])
+const primaryObjective = computed(() => objectives.value[0] || null)
 
+/* ── 数据加载 ── */
 const load = async () => {
   error.value = ''
-  if (!authStore.token) {
-    await router.push('/login')
-    return
-  }
+  if (!authStore.token) { await router.push('/login'); return }
   try {
-    const [profile, cultivationStatus, regionList, todayGoals, todayWorldState, worldChronicles, timeline, rewards, objectiveList, facilitiesData, longTaskData] = await Promise.all([
+    const [profile, cultivationStatus, todayGoals, todayWorldState, worldChronicles, objectiveList, facilitiesData, longTaskData] = await Promise.all([
       playerStore.refreshPlayer(),
       api.cultivationStatus(),
-      api.regions(),
       playerStore.refreshTodayGoals(),
       api.worldToday(),
-      api.worldChronicle(4),
-      api.timelineRecords(),
-      playerStore.refreshRecentRewards(),
+      api.worldChronicle(3),
       api.gameObjectives(),
       api.facilities(),
       api.longTasks()
     ])
     playerStore.setPlayer(profile)
     cultivation.value = cultivationStatus
-    regions.value = regionList
     playerStore.setTodayGoals(todayGoals)
-    playerStore.setRecentRewards(rewards)
     worldState.value = todayWorldState
     facilityOverview.value = facilitiesData
     longTasks.value = longTaskData
     chronicles.value = worldChronicles
-    records.value = timeline
     objectives.value = objectiveList
-    if (cultivationStatus.gainedExp > 0) {
-      showOfflinePreview.value = true
-    }
+    if (cultivationStatus.gainedExp > 0) showOfflinePreview.value = true
     emit('profile-updated', profile)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
@@ -125,33 +89,17 @@ const load = async () => {
 const queueRefresh = () => {
   if (refreshQueued) return
   refreshQueued = true
-  window.setTimeout(() => {
-    refreshQueued = false
-    void load()
-  }, 120)
+  window.setTimeout(() => { refreshQueued = false; void load() }, 120)
 }
 
-const claimGoal = async (taskCode: string) => {
-  try {
-    const result = await api.claimGoal(taskCode)
-    playerStore.setPlayer(result.player)
-    emit('profile-updated', result.player)
-    await playerStore.refreshTodayGoals(true)
-    await playerStore.refreshRecentRewards(true)
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '领取失败'
-  }
-}
-
+/* ── 操作 ── */
 const startCultivation = async () => {
   try {
     const result = await api.startCultivation()
     cultivation.value = result
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '闭关失败'
-  }
+  } catch (err) { error.value = err instanceof Error ? err.message : '闭关失败' }
 }
 
 const exitCultivation = async () => {
@@ -161,18 +109,14 @@ const exitCultivation = async () => {
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
     showOfflinePreview.value = false
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '出关失败'
-  }
+  } catch (err) { error.value = err instanceof Error ? err.message : '出关失败' }
 }
 
 const previewExitCultivation = async () => {
   try {
     cultivation.value = await api.cultivationStatus()
     showOfflinePreview.value = true
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '获取状态失败'
-  }
+  } catch (err) { error.value = err instanceof Error ? err.message : '获取状态失败' }
 }
 
 const breakthrough = async () => {
@@ -182,347 +126,20 @@ const breakthrough = async () => {
     emit('profile-updated', result.player)
     cultivation.value = await api.cultivationStatus()
     breakthroughResult.value = { success: result.success, event: result.event, narrative: result.narrative }
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '突破失败'
-  }
+  } catch (err) { error.value = err instanceof Error ? err.message : '突破失败' }
 }
 
-const worldBuffsTooltip = computed(() => {
-  if (!worldState.value) return ''
-  return `闭关 ${multiplierLabel(worldState.value.cultivationRateMultiplier)}\n战斗 ${multiplierLabel(worldState.value.battleRewardMultiplier)}\n探索 ${multiplierLabel(worldState.value.explorationRewardMultiplier)}\n掉落 ${multiplierLabel(worldState.value.rareDropChanceMultiplier)}`
-})
-
-const primaryObjective = computed(() => objectives.value[0] || null)
-const primaryRoute = computed(() => {
-  if (inCultivation.value) return '/'
-  if (claimableGoals.value.length > 0) return '/'
-  if (primaryObjective.value?.routeTarget) return primaryObjective.value.routeTarget
-  return goals.value?.recommendation.route || '/world'
-})
-
-const prepareRoute = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return '/market'
-  if (latestRewards.value.length > 0) return '/inventory'
-  return '/professions'
-})
-
-const prepareLocation = computed<RouteLocationRaw>(() => {
-  if (missingBreakthroughMaterials.value.length > 0) {
-    return { path: '/market', query: breakthroughMaterialIntentQuery.value }
-  }
-  return prepareRoute.value
-})
-
-const prepareTitle = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return `补齐 ${missingBreakthroughMaterials.value[0].name}`
-  if (latestRewards.value.length > 0) return '整理近期收获'
-  return '炼制下一轮补给'
-})
-
-const prepareDescription = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return missingBreakthroughMaterials.value[0].sourceText
-  if (latestRewards.value.length > 0) return latestRewards.value.map((reward) => reward.sourceName).join('、')
-  return '背包、坊市、副业会把行动收获重新转成下一轮世界行动能力。'
-})
-
-const homekeepingTitle = computed(() => {
-  if (readyLongTasks.value.length > 0) return `${readyLongTasks.value.length} 个派遣可领取`
-  if (activeLongTasks.value.length > 0) return `${activeLongTasks.value.length} 个派遣执行中`
-  if (nextFacility.value) return `洞府待营造：${nextFacility.value.name}`
-  return '内务已安定'
-})
-
-const homekeepingDescription = computed(() => {
-  if (readyLongTasks.value.length > 0) return readyLongTasks.value.slice(0, 2).map((task) => task.name).join('、')
-  if (activeLongTasks.value.length > 0) return '派遣会把闲置时间转成材料、灵石和修行补给。'
-  if (nextFacility.value) return `设施影响闭关收益、派遣产出和回流消耗。当前 ${unlockedFacilities.value.length}/${facilities.value.length} 已开放。`
-  return '可以直接按主循环推进修炼、世界、行动、回流和内务。'
-})
-
-const homekeepingActionText = computed(() => {
-  if (readyLongTasks.value.length > 0) return '一键领取'
-  if (nextFacility.value) return '营造设施'
-  if (availableLongTaskTemplates.value.length > 0) return '安排派遣'
-  return '查看内务'
-})
-
-const homekeepingRoute = computed(() => {
-  if (nextFacility.value) return '/facilities'
-  if (availableLongTaskTemplates.value.length > 0 || activeLongTasks.value.length > 0) return '/long-tasks'
-  return '/facilities'
-})
-
-type DashboardLoopCard = {
-  key: string
-  stage: string
-  title: string
-  description: string
-  action: string
-  tone?: 'primary' | 'warning'
-  disabled?: boolean
-  recommended?: boolean
+const claimGoal = async (taskCode: string) => {
+  try {
+    const result = await api.claimGoal(taskCode)
+    playerStore.setPlayer(result.player)
+    emit('profile-updated', result.player)
+    await playerStore.refreshTodayGoals(true)
+  } catch (err) { error.value = err instanceof Error ? err.message : '领取失败' }
 }
 
-const cultivationActionText = computed(() => {
-  if (inCultivation.value) return '出关结算'
-  if (!breakthroughDisabled.value) return '尝试破境'
-  return '入定闭关'
-})
-
-const cultivationLoopTitle = computed(() => {
-  if (inCultivation.value) return '闭关沉淀中'
-  if (!breakthroughDisabled.value) return '破境条件已备'
-  return '先积累修为'
-})
-
-const cultivationLoopDescription = computed(() => {
-  if (inCultivation.value) return `已有 ${cultivation.value?.gainedExp || 0} 修为待纳入丹田。`
-  if (!breakthroughDisabled.value) return '材料和修为已满足，可以冲击当前境界。'
-  if (missingBreakthroughMaterials.value.length > 0) return breakthroughTitle.value
-  return '入定后离线也会继续沉淀修为，游历前可先安排。'
-})
-
-const handleCultivationLoop = () => {
-  if (inCultivation.value) {
-    void previewExitCultivation()
-    return
-  }
-  if (!breakthroughDisabled.value) {
-    void breakthrough()
-    return
-  }
-  void startCultivation()
-}
-
-const actionRoute = computed<RouteLocationRaw>(() => {
-  const target = primaryObjective.value?.routeTarget || goals.value?.recommendation.route || '/explore'
-  if (typeof target === 'string' && target && target !== '/' && target !== '/world') return target
-  return '/explore'
-})
-
-const actionLoopTitle = computed(() => {
-  const target = typeof actionRoute.value === 'string' ? actionRoute.value : actionRoute.value.path || ''
-  return resultRouteLoopTitle(target, primaryObjective.value?.title || goals.value?.recommendation.title || '执行当前目标')
-})
-
-const actionLoopCaption = computed(() => {
-  const target = typeof actionRoute.value === 'string' ? actionRoute.value : actionRoute.value.path || ''
-  return resultRouteLabel(target)
-})
-
-const recommendedLoopKey = computed(() => {
-  if (inCultivation.value || !breakthroughDisabled.value) return 'cultivation'
-  if (claimableGoals.value.length > 0) return 'return'
-  if (missingBreakthroughMaterials.value.length > 0 || latestRewards.value.length > 0) return 'return'
-  if (readyLongTasks.value.length > 0 || nextFacility.value) return 'homekeeping'
-  if (primaryObjective.value || goals.value?.recommendation) return 'action'
-  return 'world'
-})
-
-const mainLoopCards = computed<DashboardLoopCard[]>(() => [
-  {
-    key: 'cultivation',
-    stage: '修炼',
-    title: cultivationLoopTitle.value,
-    description: cultivationLoopDescription.value,
-    action: cultivationActionText.value,
-    tone: !breakthroughDisabled.value || inCultivation.value ? 'primary' : undefined,
-    recommended: recommendedLoopKey.value === 'cultivation'
-  },
-  {
-    key: 'world',
-    stage: '世界',
-    title: primaryObjective.value?.sourceName || '选择地标',
-    description: primaryObjective.value?.reason || '先决定这轮行动发生在哪里。',
-    action: '去定点',
-    recommended: recommendedLoopKey.value === 'world'
-  },
-  {
-    key: 'action',
-    stage: '行动',
-    title: actionLoopTitle.value,
-    description: primaryObjective.value?.description || '探索、斗法和秘境只处理当前位置的具体事件。',
-    action: actionLoopCaption.value,
-    tone: 'primary',
-    recommended: recommendedLoopKey.value === 'action'
-  },
-  {
-    key: 'return',
-    stage: '回流',
-    title: nextLoopTitle.value,
-    description: nextLoopDescription.value,
-    action: actingLongTaskId.value ? '处理中' : nextLoopActionText.value,
-    disabled: Boolean(actingLongTaskId.value),
-    tone: latestRewards.value.length || missingBreakthroughMaterials.value.length ? 'warning' : undefined,
-    recommended: recommendedLoopKey.value === 'return'
-  },
-  {
-    key: 'homekeeping',
-    stage: '内务',
-    title: homekeepingTitle.value,
-    description: homekeepingDescription.value,
-    action: actingLongTaskId.value ? '处理中' : homekeepingActionText.value,
-    disabled: Boolean(actingLongTaskId.value),
-    tone: readyLongTasks.value.length ? 'warning' : undefined,
-    recommended: recommendedLoopKey.value === 'homekeeping'
-  }
-])
-
-const commandTitle = computed(() => {
-  if (inCultivation.value) return '先结算闭关收益'
-  if (claimableGoals.value.length > 0) return `领取 ${claimableGoals.value.length} 项今日奖励`
-  if (primaryObjective.value) return primaryObjective.value.title
-  if (!breakthroughDisabled.value) return '破境条件已备'
-  if (missingBreakthroughMaterials.value.length > 0) return `补齐 ${missingBreakthroughMaterials.value[0].name}`
-  return goals.value?.recommendation.title || '从世界地图选择下一站'
-})
-
-const commandDescription = computed(() => {
-  if (inCultivation.value) return `已有 ${cultivation.value?.gainedExp || 0} 修为待结算，先把离线收益纳入当前进度。`
-  if (claimableGoals.value.length > 0) return claimableGoals.value.slice(0, 2).map((task) => task.name).join('、')
-  if (primaryObjective.value) return primaryObjective.value.reason || primaryObjective.value.description
-  if (!breakthroughDisabled.value) return '修为和材料都已满足，适合先冲击当前境界再继续游历。'
-  if (missingBreakthroughMaterials.value.length > 0) return missingBreakthroughMaterials.value[0].sourceText || breakthroughTitle.value
-  return goals.value?.recommendation.description || '修炼、世界、行动、回流和内务会按当前状态自动给出下一步。'
-})
-
-const commandMeta = computed(() => {
-  if (inCultivation.value) return '修炼'
-  if (claimableGoals.value.length > 0) return '日常'
-  if (primaryObjective.value) return `${primaryObjective.value.objectiveTypeName} · ${primaryObjective.value.riskText}`
-  if (!breakthroughDisabled.value || missingBreakthroughMaterials.value.length > 0) return '破境'
-  return worldState.value?.name || '主线'
-})
-
-const commandActionText = computed(() => {
-  if (inCultivation.value) return '出关结算'
-  if (claimableGoals.value.length > 0) return '一键领取'
-  if (!breakthroughDisabled.value) return '尝试破境'
-  if (missingBreakthroughMaterials.value.length > 0) return '去补材料'
-  return primaryObjective.value || goals.value?.recommendation ? '继续推进' : '打开地图'
-})
-
-const bottleneckTitle = computed(() => {
-  if (inCultivation.value) return '行动锁定：闭关中'
-  if (missingBreakthroughMaterials.value.length > 0) return `破境缺口：${missingBreakthroughMaterials.value[0].name}`
-  if (readyLongTasks.value.length > 0) return `${readyLongTasks.value.length} 个派遣待领取`
-  if (player.value && player.value.hp < Math.ceil(player.value.maxHp * 0.35)) return '气血偏低'
-  if (player.value && player.value.mp < Math.ceil(player.value.maxMp * 0.35)) return '灵力偏低'
-  if (nextFacility.value) return `洞府设施：${nextFacility.value.name}`
-  return '没有硬瓶颈'
-})
-
-const bottleneckDescription = computed(() => {
-  if (inCultivation.value) return '出关后会恢复探索、斗法、坊市和内务的完整行动链。'
-  if (missingBreakthroughMaterials.value.length > 0) return missingBreakthroughMaterials.value[0].sourceText || breakthroughTitle.value
-  if (readyLongTasks.value.length > 0) return readyLongTasks.value.slice(0, 2).map((task) => task.name).join('、')
-  if (player.value && player.value.hp < Math.ceil(player.value.maxHp * 0.35)) return '斗法和高风险探索前，建议先整理丹药、装备或补给。'
-  if (player.value && player.value.mp < Math.ceil(player.value.maxMp * 0.35)) return '功法释放会受影响，先整备能减少战斗中的空转。'
-  if (nextFacility.value) return `设施会影响闭关、派遣和整备效率。当前 ${unlockedFacilities.value.length}/${facilities.value.length} 已开放。`
-  return '当前可以按主行动推进，再根据结果回到回流、内务或记录。'
-})
-
-const bottleneckActionText = computed(() => {
-  if (inCultivation.value) return '出关'
-  if (missingBreakthroughMaterials.value.length > 0) return '去坊市'
-  if (readyLongTasks.value.length > 0) return '领取派遣'
-  if (player.value && (player.value.hp < Math.ceil(player.value.maxHp * 0.35) || player.value.mp < Math.ceil(player.value.maxMp * 0.35))) return '整理补给'
-  if (nextFacility.value) return '营造设施'
-  return '看记录'
-})
-
-const nextLoopTitle = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return '补材料 -> 破境 -> 回地图'
-  if (readyLongTasks.value.length > 0) return '领派遣 -> 回流 -> 回世界'
-  if (latestRewards.value.length > 0) return '整理收获 -> 回世界'
-  if (primaryObjective.value) return '执行目标 -> 看结果 -> 回流'
-  return '世界 -> 行动 -> 回流 -> 内务'
-})
-
-const nextLoopDescription = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return prepareDescription.value
-  if (readyLongTasks.value.length > 0) return readyLongTasks.value.slice(0, 2).map((task) => task.name).join('、')
-  if (latestRewards.value.length > 0) return latestRewards.value.map((reward) => reward.sourceName).join('、')
-  if (primaryObjective.value) return primaryObjective.value.description
-  return '首页只决定下一步，细节留给对应页面处理。'
-})
-
-const nextLoopActionText = computed(() => {
-  if (missingBreakthroughMaterials.value.length > 0) return '去坊市'
-  if (readyLongTasks.value.length > 0) return '领取派遣'
-  if (latestRewards.value.length > 0) return '整理背包'
-  if (primaryObjective.value) return '推进目标'
-  return '打开地图'
-})
-
-const handleNextLoop = () => {
-  if (missingBreakthroughMaterials.value.length > 0) {
-    void router.push(prepareLocation.value)
-    return
-  }
-  if (readyLongTasks.value.length > 0) {
-    void claimReadyLongTasks()
-    return
-  }
-  if (latestRewards.value.length > 0) {
-    void router.push('/inventory')
-    return
-  }
-  if (primaryObjective.value?.routeTarget) {
-    void router.push(primaryObjective.value.routeTarget)
-    return
-  }
-  void router.push('/world')
-}
-
-const claimAllGoalRewards = async () => {
-  for (const task of claimableGoals.value) {
-    await claimGoal(task.code)
-  }
-}
-
-const handlePrimaryCommand = () => {
-  if (inCultivation.value) {
-    void previewExitCultivation()
-    return
-  }
-  if (claimableGoals.value.length > 0) {
-    void claimAllGoalRewards()
-    return
-  }
-  if (!breakthroughDisabled.value) {
-    void breakthrough()
-    return
-  }
-  if (missingBreakthroughMaterials.value.length > 0) {
-    void router.push(prepareLocation.value)
-    return
-  }
-  void router.push(primaryRoute.value)
-}
-
-const handleBottleneckAction = () => {
-  if (inCultivation.value) {
-    void previewExitCultivation()
-    return
-  }
-  if (missingBreakthroughMaterials.value.length > 0) {
-    void router.push(prepareLocation.value)
-    return
-  }
-  if (readyLongTasks.value.length > 0) {
-    void claimReadyLongTasks()
-    return
-  }
-  if (player.value && (player.value.hp < Math.ceil(player.value.maxHp * 0.35) || player.value.mp < Math.ceil(player.value.maxMp * 0.35))) {
-    void router.push('/inventory')
-    return
-  }
-  if (nextFacility.value) {
-    void router.push('/facilities')
-    return
-  }
-  void router.push('/records')
+const claimAllGoals = async () => {
+  for (const task of claimableGoals.value) await claimGoal(task.code)
 }
 
 const claimReadyLongTasks = async () => {
@@ -533,47 +150,83 @@ const claimReadyLongTasks = async () => {
       const result = await api.claimLongTask(task.id)
       playerStore.setPlayer(result.player)
       emit('profile-updated', result.player)
-      messages.value.unshift(...result.messages)
-    } catch (err) {
-      error.value = err instanceof Error ? err.message : '领取派遣失败'
-      break
-    }
+    } catch (err) { error.value = err instanceof Error ? err.message : '领取派遣失败'; break }
   }
   actingLongTaskId.value = ''
   longTasks.value = await api.longTasks()
-  await playerStore.refreshRecentRewards(true)
   window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
 }
 
-const handleHomekeeping = () => {
-  if (readyLongTasks.value.length > 0) {
-    void claimReadyLongTasks()
-    return
-  }
-  void router.push(homekeepingRoute.value)
+const multiplierLabel = (v: number) => {
+  const p = Math.round((v - 1) * 100)
+  return p === 0 ? '无波动' : p > 0 ? `+${p}%` : `${p}%`
 }
 
-const handleMainLoopCard = (card: DashboardLoopCard) => {
-  if (card.key === 'cultivation') {
-    handleCultivationLoop()
-    return
+const worldBuffsText = computed(() => {
+  if (!worldState.value) return ''
+  return `闭关${multiplierLabel(worldState.value.cultivationRateMultiplier)} · 战斗${multiplierLabel(worldState.value.battleRewardMultiplier)} · 探索${multiplierLabel(worldState.value.explorationRewardMultiplier)}`
+})
+
+const commandTitle = computed(() => {
+  if (inCultivation.value) return '闭关运转中'
+  if (breakthroughReady.value) return '破境机缘已至'
+  return primaryObjective.value?.title || goals.value?.recommendation?.title || '今日修行已开局'
+})
+
+const commandDescription = computed(() => {
+  if (inCultivation.value) return `丹田仍在周天流转，当前可结算 ${cultivation.value?.gainedExp || 0} 修为。`
+  if (breakthroughReady.value) return '所需材料已齐，当前状态适合尝试冲关破境。'
+  return primaryObjective.value?.description || goals.value?.recommendation?.description || '按修炼、世界、行动、回流、内务顺序推进，收益会自然回到角色成长。'
+})
+
+const loopCards = computed(() => [
+  {
+    key: 'cultivation',
+    num: '01',
+    stage: '修炼',
+    status: inCultivation.value ? `闭关中 · +${cultivation.value?.gainedExp || 0}` : breakthroughReady.value ? '可破境' : `修速 ${cultivation.value?.ratePerHour || 0}/h`,
+    action: inCultivation.value ? '出关结算' : breakthroughReady.value ? '尝试破境' : '入定闭关',
+    recommended: inCultivation.value || breakthroughReady.value,
+    run: () => inCultivation.value ? previewExitCultivation() : breakthroughReady.value ? breakthrough() : startCultivation()
+  },
+  {
+    key: 'world',
+    num: '02',
+    stage: '世界',
+    status: worldState.value ? worldState.value.name : '查看地标与天象',
+    action: '前往世界',
+    recommended: Boolean(worldState.value && worldState.value.rareDropChanceMultiplier > 1),
+    run: () => router.push('/world')
+  },
+  {
+    key: 'action',
+    num: '03',
+    stage: '行动',
+    status: primaryObjective.value?.riskText || '探索 / 斗法 / 秘境',
+    action: '推进主线',
+    recommended: Boolean(primaryObjective.value),
+    run: () => router.push(primaryObjective.value?.routeTarget || '/explore')
+  },
+  {
+    key: 'return',
+    num: '04',
+    stage: '回流',
+    status: claimableGoals.value.length ? `${claimableGoals.value.length} 个目标待领` : '整备背包与构筑',
+    action: claimableGoals.value.length ? '领取目标' : '检查回流',
+    recommended: claimableGoals.value.length > 0,
+    run: () => claimableGoals.value.length ? claimAllGoals() : router.push('/inventory')
+  },
+  {
+    key: 'homekeeping',
+    num: '05',
+    stage: '内务',
+    status: readyLongTasks.value.length ? `${readyLongTasks.value.length} 个派遣待领` : `${activeLongTasks.value.length} 个派遣进行`,
+    action: readyLongTasks.value.length ? '领取派遣' : '管理洞府',
+    urgent: readyLongTasks.value.length > 0,
+    recommended: readyLongTasks.value.length > 0,
+    run: () => readyLongTasks.value.length ? claimReadyLongTasks() : router.push('/facilities')
   }
-  if (card.key === 'world') {
-    void router.push('/world')
-    return
-  }
-  if (card.key === 'action') {
-    void router.push(actionRoute.value)
-    return
-  }
-  if (card.key === 'return') {
-    handleNextLoop()
-    return
-  }
-  if (card.key === 'homekeeping') {
-    handleHomekeeping()
-  }
-}
+])
 
 onMounted(() => {
   load()
@@ -594,154 +247,636 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <SplitLayout v-if="player && cultivation" :error="error" narrow-title="修仙境地">
-    <template #aside>
-        <div class="flex-col gap-2">
-          <h1>{{ player.nickname }}</h1>
-          <div class="text-row">
-            <span class="has-tooltip" v-tooltip="`灵根：${formatSpiritRoot(player.spiritRoot)}`">
-              {{ formatRealmWithLevel(player.realm, player.realmLevel) }}
-            </span>
-            <span class="tag" :class="inCultivation ? 'tag-primary' : 'tag-warning'">
-              {{ inCultivation ? '闭关中' : '在线游历' }}
-            </span>
-          </div>
+  <div v-if="player && cultivation" class="dash">
+    <div v-if="error" class="dash-error">{{ error }}</div>
+
+    <main class="dash-main">
+      <section v-if="worldState" class="world-state-banner">
+        <span class="world-state-icon">天</span>
+        <div class="world-state-copy">
+          <span class="section-label">今日天象</span>
+          <strong>{{ worldState.name }}</strong>
+          <small>{{ worldState.summary }}</small>
         </div>
+        <div class="world-state-buffs">{{ worldBuffsText }}</div>
+      </section>
 
-        <hr />
-
-        <div class="flex-col gap-3">
-          <InfoRow label="破境进度" :value="`${progress}%`" />
-          <InfoRow label="气血池" :value="`${player.hp} / ${player.maxHp}`" />
-          <InfoRow label="灵力海" :value="`${player.mp} / ${player.maxMp}`" />
-          <InfoRow label="储备灵石" :value="player.spiritStone" />
-          <InfoRow label="洞府内务" :value="`${unlockedFacilities.length}/${facilities.length} 设施 · ${activeLongTasks.length} 派遣`" />
-          <InfoRow label="周天运转" :value="`${cultivation.ratePerHour} / 时辰`">
-            <template #label>
-              <span class="has-tooltip" v-tooltip="cultivation.toxicityPenaltyPercent > 0 ? `丹毒压制 ${cultivation.toxicityPenaltyPercent}%` : '基础修炼速率'">
-                周天运转
-              </span>
-            </template>
-          </InfoRow>
+      <section class="command-card">
+        <div class="command-meta-row">
+          <span class="chip chip-jade">{{ formatRealmWithLevel(player.realm, player.realmLevel) }}</span>
+          <span class="chip chip-gold">{{ formatSpiritRoot(player.spiritRoot) }}</span>
+          <span v-if="readyLongTasks.length" class="chip chip-cinnabar">{{ readyLongTasks.length }} 个派遣待领</span>
+          <span v-else class="chip chip-ink">灵石 {{ player.spiritStone }}</span>
         </div>
+        <h1 class="command-title">{{ commandTitle }}</h1>
+        <p class="command-desc">{{ commandDescription }}</p>
+        <div class="btn-row">
+          <button v-if="inCultivation" class="btn btn-primary" @click="previewExitCultivation">出关结算 +{{ cultivation.gainedExp }}</button>
+          <button v-else-if="breakthroughReady" class="btn btn-primary" @click="breakthrough">尝试破境</button>
+          <button v-else class="btn btn-primary" @click="startCultivation">入定闭关</button>
+          <button v-if="primaryObjective" class="btn btn-ghost" @click="router.push(primaryObjective.routeTarget || '/')">推进主线</button>
+          <button
+            v-if="readyLongTasks.length > 0"
+            class="btn btn-danger"
+            :disabled="Boolean(actingLongTaskId)"
+            @click="claimReadyLongTasks"
+          >{{ actingLongTaskId ? '领取中' : `领取派遣 ${readyLongTasks.length}` }}</button>
+        </div>
+        <div v-if="!inCultivation && missingMaterials.length > 0" class="material-hint">
+          破境尚缺：{{ missingMaterials.map(m => m.name).join(' / ') }}
+        </div>
+      </section>
 
-    </template>
+      <section class="loop-grid" aria-label="修行循环">
+        <button
+          v-for="card in loopCards"
+          :key="card.key"
+          class="loop-card"
+          :class="{ recommended: card.recommended, urgent: card.urgent }"
+          type="button"
+          @click="card.run"
+        >
+          <span class="loop-num">{{ card.num }}</span>
+          <span class="loop-stage">{{ card.stage }}</span>
+          <span class="loop-status">{{ card.status }}</span>
+          <span class="loop-action">{{ card.action }}</span>
+        </button>
+      </section>
 
-    <template #default>
-      <div class="scroll-area flex-col" style="gap: 16px;">
-        <section class="dashboard-playflow">
-          <div class="dashboard-command-main">
-            <span class="text-label has-tooltip" v-tooltip="worldBuffsTooltip">天象：{{ worldState?.name || '平稳' }}</span>
-            <h2>{{ commandTitle }}</h2>
-            <p>{{ commandDescription }}</p>
-            <div class="dashboard-command-meta">
-              <span class="tag tag-primary">{{ commandMeta }}</span>
-              <span class="tag">{{ formatRealmWithLevel(player.realm, player.realmLevel) }}</span>
-              <span class="tag">破境 {{ progress }}%</span>
+      <section class="utility-grid">
+        <article class="utility-card">
+          <div class="utility-title">洞府</div>
+          <div class="utility-main">{{ unlockedFacilities.length }}/{{ facilities.length }} 处设施已开</div>
+          <div class="utility-actions">
+            <button class="utility-btn" @click="router.push('/facilities')">
+              <span>设施</span>
+              <strong>修缮</strong>
+            </button>
+            <button class="utility-btn" :class="{ urgent: readyLongTasks.length > 0 }" @click="router.push('/long-tasks')">
+              <span>派遣</span>
+              <strong>{{ readyLongTasks.length ? `${readyLongTasks.length}待领` : `${activeLongTasks.length}进行` }}</strong>
+            </button>
+          </div>
+          <div class="progress-bar-container">
+            <div class="progress-label">
+              <span>破境进度</span>
+              <span>{{ progress }}%</span>
             </div>
-            <div class="dashboard-command-actions">
-              <button class="btn btn-primary" type="button" @click="handlePrimaryCommand">
-                {{ commandActionText }}
-              </button>
-              <button class="btn btn-ghost" type="button" @click="router.push(prepareLocation)">
-                {{ prepareTitle }}
-              </button>
+            <div class="progress-track"><div class="progress-fill" :style="{ width: `${progress}%` }"></div></div>
+          </div>
+        </article>
+
+        <article class="utility-card">
+          <div class="utility-title">支线</div>
+          <div class="utility-main">{{ goals?.recommendation?.title || primaryObjective?.title || '暂无支线牵引' }}</div>
+          <div v-if="goals?.tasks.length" class="goal-list">
+            <div
+              v-for="task in goals.tasks.slice(0, 4)"
+              :key="task.code"
+              class="goal-item"
+              :class="{ done: task.completed, claimed: task.claimed }"
+            >
+              <span class="goal-dot"></span>
+              <span class="goal-name">{{ task.name }}</span>
+              <button v-if="task.completed && !task.claimed" class="goal-claim-btn" @click="claimGoal(task.code)">领取</button>
+              <span v-else-if="task.claimed" class="goal-done-text">已领</span>
             </div>
           </div>
+          <div v-else class="empty-tip">暂无今日目标</div>
+          <button
+            v-if="claimableGoals.length > 0"
+            class="btn btn-ghost btn-small utility-wide-action"
+            @click="claimAllGoals"
+          >全部领取 {{ claimableGoals.length }}</button>
+        </article>
 
-        </section>
-
-        <section class="dashboard-utility-lane" aria-label="修炼辅助信息">
-          <article class="dashboard-utility-card">
-            <header>
-              <span class="text-label">洞府内务</span>
-              <strong>{{ homekeepingTitle }}</strong>
-            </header>
-            <div class="dashboard-utility-actions">
-              <button type="button" @click="router.push('/facilities')">
-                <span>设施</span>
-                <strong>{{ unlockedFacilities.length }}/{{ facilities.length }}</strong>
-              </button>
-              <button type="button" @click="router.push('/long-tasks')">
-                <span>派遣</span>
-                <strong>{{ readyLongTasks.length ? `${readyLongTasks.length} 可领` : `${activeLongTasks.length} 进行中` }}</strong>
-              </button>
+        <article class="utility-card">
+          <div class="utility-title">简报</div>
+          <div class="utility-main">{{ primaryObjective?.title || '世界仍在流转' }}</div>
+          <div v-if="chronicles.length" class="chronicle-list">
+            <div v-for="item in chronicles.slice(0, 3)" :key="item.id" class="chronicle-item">
+              <span class="chronicle-dot"></span>
+              <span>{{ item.title }}</span>
             </div>
-          </article>
-
-          <article class="dashboard-utility-card">
-            <header>
-              <span class="text-label">支线与提醒</span>
-              <strong>{{ claimableGoals.length ? `${claimableGoals.length} 项可领取` : primaryObjective?.title || '无强制支线' }}</strong>
-            </header>
-            <div class="dashboard-utility-list">
-              <button
-                v-for="task in claimableGoals.slice(0, 1)"
-                :key="task.code"
-                type="button"
-                :disabled="inCultivation"
-                @click="claimGoal(task.code)">
-                <span>{{ task.name }}</span>
-                <strong>领取</strong>
-              </button>
-              <button v-if="!claimableGoals.length && primaryObjective" type="button" @click="router.push(primaryObjective.routeTarget || '/')">
-                <span>{{ primaryObjective.description }}</span>
-                <strong>{{ primaryObjective.objectiveTypeName }}</strong>
-              </button>
-              <span v-if="!claimableGoals.length && !primaryObjective" class="text-label">按主循环推进即可。</span>
+          </div>
+          <div v-else class="empty-tip">暂无世界纪事</div>
+          <div v-if="activeLongTasks.length" class="task-list">
+            <div
+              v-for="task in activeLongTasks.slice(0, 2)"
+              :key="task.id"
+              class="task-item"
+              :class="{ ready: task.status === 'READY' }"
+            >
+              <span class="task-name">{{ task.name }}</span>
+              <span class="task-status">{{ task.status === 'READY' ? '可领取' : '进行中' }}</span>
             </div>
-          </article>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
 
-          <article class="dashboard-utility-card dashboard-utility-card--wide">
-            <header>
-              <span class="text-label">今日简报</span>
-              <strong>{{ briefChronicles[0]?.title || briefRecords[0]?.title || '暂无异常记录' }}</strong>
-            </header>
-            <div class="dashboard-brief-inline">
-              <button type="button" @click="router.push('/records')">
-                <span>目标</span>
-                <strong>{{ goals?.tasks.length || 0 }}</strong>
-              </button>
-              <button type="button" @click="router.push('/chronicle')">
-                <span>纪事</span>
-                <strong>{{ recentChronicles.length }}</strong>
-              </button>
-              <button type="button" @click="router.push('/records')">
-                <span>手札</span>
-                <strong>{{ recentRecords.length }}</strong>
-              </button>
-            </div>
-          </article>
-        </section>
-      </div>
-    </template>
-  </SplitLayout>
-
-  <!-- 弹窗：离线/闭关收益预览 -->
-  <Modal v-if="showOfflinePreview && cultivation" :show="true" @update:show="showOfflinePreview = false"
-         title="修仙岁月" :tag="formatEventType(cultivation.eventType) || '闭关静修'">
+  <Modal
+    v-if="showOfflinePreview && cultivation"
+    :show="true"
+    title="修仙岁月"
+    @update:show="showOfflinePreview = false"
+  >
     <div class="flex-col gap-2">
       <InfoRow label="流逝时长" :value="`${Math.floor((cultivation.offlineSeconds || 0) / 60)} 分钟`" />
       <InfoRow label="沉淀修为" :value="`+${cultivation.gainedExp}`" value-color="var(--color-success)" />
-      <InfoRow label="运转周天" :value="`${cultivation.ratePerHour} / 时辰`" />
+      <InfoRow label="运转速率" :value="`${cultivation.ratePerHour} / 时辰`" />
     </div>
-
-    <div v-if="cultivation.narrative?.length" class="scroll-area flex-col gap-1" style="max-height: 120px; background: var(--color-surface-muted); padding: 12px; border-radius: 6px; margin-top: 8px;">
-      <span v-for="(line, idx) in cultivation.narrative" :key="idx" class="text-label" style="font-size: 13px;">{{ line }}</span>
+    <div
+      v-if="cultivation.narrative?.length"
+      class="offline-narrative"
+    >
+      <span v-for="(line, idx) in cultivation.narrative" :key="idx">{{ line }}</span>
     </div>
-
     <template #footer>
       <button class="btn btn-ghost" @click="showOfflinePreview = false">暂且搁置</button>
-      <button class="btn btn-primary" @click="exitCultivation">纳入丹田 (结算)</button>
+      <button class="btn btn-primary" @click="exitCultivation">纳入丹田（结算）</button>
     </template>
   </Modal>
 
-  <!-- 弹窗：突破结果 -->
-  <Modal v-if="breakthroughResult" :show="true" @update:show="breakthroughResult = null"
-         :title="breakthroughResult.success ? '破境成功' : '冲关受阻'" :tag="breakthroughResult.event">
-    <p class="text-label" v-for="(line, idx) in breakthroughResult.narrative" :key="idx">{{ line }}</p>
+  <!-- 突破结果弹窗 -->
+  <Modal
+    v-if="breakthroughResult"
+    :show="true"
+    :title="breakthroughResult.success ? '破境成功' : '冲关受阻'"
+    :tag="breakthroughResult.event"
+    @update:show="breakthroughResult = null"
+  >
+    <p
+      v-for="(line, idx) in breakthroughResult.narrative"
+      :key="idx"
+      class="text-label"
+    >{{ line }}</p>
     <template #footer>
       <button class="btn btn-primary" @click="breakthroughResult = null">收起玉简</button>
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.dash {
+  height: 100%;
+  overflow: hidden;
+}
+
+.dash-error {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  z-index: 200;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: var(--color-danger);
+  color: #fff;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.dash-main {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.world-state-banner {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0.5px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
+  border-radius: 6px;
+  background: var(--gold-soft);
+}
+
+.world-state-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  color: var(--color-warning);
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.world-state-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.world-state-copy strong,
+.world-state-copy small,
+.world-state-buffs {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.world-state-copy strong {
+  color: var(--color-warning);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.world-state-copy small,
+.world-state-buffs {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.section-label,
+.utility-title {
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 3px;
+}
+
+.command-card,
+.loop-card,
+.utility-card {
+  position: relative;
+  border: 0.5px solid var(--color-border);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, rgba(255, 252, 245, 0.2), transparent 58%),
+    var(--color-surface);
+}
+
+.command-card {
+  overflow: hidden;
+  padding: 20px 22px;
+  border-color: var(--color-border-strong);
+}
+
+.command-card::after {
+  content: '';
+  position: absolute;
+  top: -24px;
+  right: -20px;
+  width: 132px;
+  height: 132px;
+  background: radial-gradient(circle, var(--color-primary-soft) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.command-meta-row,
+.btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.command-meta-row {
+  margin-bottom: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 0.5px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.chip-jade { border-color: color-mix(in srgb, var(--color-primary) 24%, transparent); background: var(--color-primary-soft); color: var(--color-primary); }
+.chip-gold { border-color: color-mix(in srgb, var(--color-warning) 24%, transparent); background: var(--gold-soft); color: var(--color-warning); }
+.chip-cinnabar { border-color: color-mix(in srgb, var(--color-danger) 28%, transparent); background: var(--cinnabar-soft); color: var(--color-danger); }
+.chip-ink { background: rgba(90, 70, 40, 0.08); color: var(--ink-muted); }
+
+.command-title {
+  margin-bottom: 6px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: 2px;
+}
+
+.command-desc {
+  max-width: 760px;
+  margin-bottom: 16px;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.75;
+  letter-spacing: 0.3px;
+}
+
+.material-hint {
+  margin-top: 10px;
+  color: var(--color-danger);
+  font-size: 12px;
+}
+
+.loop-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.loop-card {
+  display: grid;
+  min-height: 126px;
+  gap: 5px;
+  padding: 12px;
+  text-align: left;
+  transition: border-color var(--motion-fast), background var(--motion-fast), transform var(--motion-fast);
+}
+
+.loop-card:hover {
+  border-color: var(--color-border-strong);
+  background: var(--paper-solid);
+  transform: translateY(-1px);
+}
+
+.loop-card.recommended {
+  border-color: color-mix(in srgb, var(--color-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+}
+
+.loop-card.urgent {
+  border-color: color-mix(in srgb, var(--color-danger) 36%, transparent);
+  background: var(--cinnabar-soft);
+}
+
+.loop-card.recommended::before {
+  content: '▲';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  color: var(--color-primary);
+  font-size: 8px;
+}
+
+.loop-card.urgent::before {
+  color: var(--color-danger);
+}
+
+.loop-num {
+  color: var(--color-muted);
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
+.loop-stage {
+  font-family: var(--font-display);
+  color: var(--color-text);
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+.loop-status {
+  min-height: 34px;
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.loop-action {
+  align-self: end;
+  width: max-content;
+  border-bottom: 0.5px solid currentColor;
+  color: var(--color-primary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.loop-card.urgent .loop-action {
+  color: var(--color-danger);
+}
+
+.utility-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 0;
+}
+
+.utility-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+
+.utility-main {
+  min-height: 38px;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  letter-spacing: 0.5px;
+}
+
+.utility-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.utility-btn {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  padding: 7px 6px;
+  border: 0.5px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg-accent);
+  text-align: center;
+}
+
+.utility-btn:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-strong);
+}
+
+.utility-btn.urgent {
+  border-color: color-mix(in srgb, var(--color-danger) 34%, transparent);
+  background: var(--cinnabar-soft);
+}
+
+.utility-btn span {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.utility-btn strong {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.utility-wide-action {
+  align-self: flex-start;
+}
+
+.progress-bar-container {
+  margin-top: auto;
+}
+
+.progress-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.progress-track {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(90, 70, 40, 0.1);
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--color-primary), var(--color-primary-strong));
+}
+
+.goal-list,
+.chronicle-list,
+.task-list {
+  display: grid;
+  gap: 3px;
+}
+
+.goal-item,
+.chronicle-item,
+.task-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.goal-item:hover,
+.task-item:hover {
+  background: var(--color-surface-muted);
+}
+
+.goal-dot,
+.chronicle-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--color-border-strong);
+}
+
+.goal-item.done .goal-dot { background: var(--color-success); }
+.goal-item.claimed .goal-dot { background: var(--color-surface-strong); }
+
+.goal-name,
+.chronicle-item span:last-child,
+.task-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-item.claimed .goal-name {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+.goal-claim-btn {
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--color-success) 25%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  color: var(--color-success);
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.goal-done-text,
+.task-status,
+.empty-tip {
+  flex-shrink: 0;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.task-item.ready .task-status {
+  color: var(--color-danger);
+  font-weight: 700;
+}
+
+.offline-narrative {
+  display: flex;
+  max-height: 120px;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+  padding: 10px 12px;
+}
+
+.offline-narrative span {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1120px) {
+  .loop-grid,
+  .utility-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .dash {
+    height: auto;
+    overflow: visible;
+  }
+
+  .dash-main {
+    height: auto;
+    overflow: visible;
+    padding: 14px;
+  }
+
+  .world-state-banner,
+  .loop-grid,
+  .utility-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .world-state-buffs {
+    white-space: normal;
+  }
+}
+</style>

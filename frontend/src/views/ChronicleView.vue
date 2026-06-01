@@ -308,11 +308,11 @@ onMounted(load)
             <div class="flex-col gap-1" style="flex: 1;">
               <div class="flex-row items-center justify-between">
                 <span class="text-value">{{ item.title }} <span class="tag" style="margin-left: 8px;">{{ typeLabel(item.eventType) }}</span></span>
-                <span class="text-label" style="font-size: 12px;">{{ formatTime(item.createdAt) }}</span>
+                <span class="text-label">{{ formatTime(item.createdAt) }}</span>
               </div>
               <span class="text-label">{{ item.content }}</span>
 
-              <div v-if="payloadLines(item.payloadJson).length" class="flex-row flex-wrap gap-2" style="margin-top: 8px;">
+              <div v-if="payloadLines(item.payloadJson).length" class="flex-row flex-wrap gap-2">
                 <span v-for="line in payloadLines(item.payloadJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">
                   {{ line }}
                 </span>
