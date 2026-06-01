@@ -84,6 +84,10 @@ const expPercent = computed(() => props.player ? safePercent(props.player.exp, p
 const realmText = computed(() => props.player ? formatRealmWithLevel(props.player.realm, props.player.realmLevel) : '未入山门')
 const spiritRootText = computed(() => props.player ? formatSpiritRoot(props.player.spiritRoot) : '未知灵根')
 const inCultivation = computed(() => props.player?.cultivationStatus === 'CULTIVATING' || Boolean(props.player?.cultivationStartedAt))
+const activityStatusText = computed(() => {
+  if (!props.player) return '未登录'
+  return inCultivation.value ? '闭关中' : '在线'
+})
 
 const toggleNotifications = () => { notificationsOpen.value = !notificationsOpen.value }
 const closeNotifications = () => { notificationsOpen.value = false }
@@ -115,7 +119,7 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
       <div class="topbar-right">
         <div class="status-pill" :class="inCultivation ? 'cultivating' : 'online'">
           <span class="status-dot"></span>
-          {{ inCultivation ? '闭关中' : '行走中' }}
+          {{ activityStatusText }}
         </div>
         <button class="topbar-btn" title="刷新" @click="refreshPage"><RefreshCcw :size="16" /></button>
         <button class="topbar-btn" :title="readyLongTaskCount > 0 ? `${readyLongTaskCount} 个派遣可领取` : '通知'" @click="toggleNotifications">
