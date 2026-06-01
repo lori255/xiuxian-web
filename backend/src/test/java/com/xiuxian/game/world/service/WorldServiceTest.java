@@ -2,6 +2,7 @@ package com.xiuxian.game.world.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -18,6 +19,7 @@ import com.xiuxian.game.world.mapper.WorldStateTemplateMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -76,6 +78,22 @@ class WorldServiceTest {
         assertThat(response.rareDropChanceMultiplier()).isEqualByComparingTo(BigDecimal.valueOf(1.12));
         verify(worldStateDailyMapper, never()).insert(any(WorldStateDaily.class));
         verify(worldChronicleMapper, never()).insert(any(WorldChronicle.class));
+    }
+
+    @Test
+    void todayReadsRacedStateWhenConcurrentRequestCreatesIt() {
+        when(worldStateDailyMapper.selectOne(any()))
+                .thenReturn(null)
+                .thenReturn(null)
+                .thenReturn(todayState("CORE_LIGHT_RIPPLE"));
+        when(worldStateTemplateMapper.selectList(any())).thenReturn(List.of(coreLightRipple()));
+        when(worldStateTemplateMapper.selectOne(any())).thenReturn(coreLightRipple());
+        doThrow(new RuntimeException("duplicate state")).when(worldStateDailyMapper).insert(any(WorldStateDaily.class));
+
+        var response = worldService.today();
+
+        assertThat(response.code()).isEqualTo("CORE_LIGHT_RIPPLE");
+        assertThat(response.name()).isEqualTo("丹光回澜");
     }
 
     private WorldStateDaily todayState(String stateCode) {

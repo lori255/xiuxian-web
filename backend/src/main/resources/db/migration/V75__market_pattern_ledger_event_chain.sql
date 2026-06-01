@@ -2,8 +2,8 @@ INSERT INTO world_tile (id, x, y, region_id, terrain_type, spirit_density, risk_
 VALUES
     (
         9301,
-        0,
-        0,
+        -10,
+        -10,
         2001,
         'town',
         48,

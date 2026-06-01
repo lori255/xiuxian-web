@@ -28,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WorldService {
     private static final String GLOBAL_SCOPE = "GLOBAL";
+    private static final int TODAY_STATE_RACE_RETRY_COUNT = 5;
+    private static final long TODAY_STATE_RACE_RETRY_MILLIS = 40L;
 
     private final MapRegionMapper mapRegionMapper;
     private final WorldChronicleMapper worldChronicleMapper;
@@ -153,10 +155,7 @@ public class WorldService {
 
     private WorldStateDaily ensureTodayState() {
         LocalDate today = LocalDate.now();
-        WorldStateDaily existing = worldStateDailyMapper.selectOne(new LambdaQueryWrapper<WorldStateDaily>()
-                .eq(WorldStateDaily::getStateDate, today)
-                .eq(WorldStateDaily::getGroupScope, GLOBAL_SCOPE)
-                .last("LIMIT 1"));
+        WorldStateDaily existing = selectTodayState(today);
         if (existing != null) {
             return existing;
         }
@@ -179,15 +178,35 @@ public class WorldService {
             );
             return daily;
         } catch (Exception exception) {
-            WorldStateDaily raced = worldStateDailyMapper.selectOne(new LambdaQueryWrapper<WorldStateDaily>()
-                    .eq(WorldStateDaily::getStateDate, today)
-                    .eq(WorldStateDaily::getGroupScope, GLOBAL_SCOPE)
-                    .last("LIMIT 1"));
+            WorldStateDaily raced = waitForRacedTodayState(today);
             if (raced != null) {
                 return raced;
             }
             throw new BusinessException("今日世界状态生成失败");
         }
+    }
+
+    private WorldStateDaily selectTodayState(LocalDate today) {
+        return worldStateDailyMapper.selectOne(new LambdaQueryWrapper<WorldStateDaily>()
+                .eq(WorldStateDaily::getStateDate, today)
+                .eq(WorldStateDaily::getGroupScope, GLOBAL_SCOPE)
+                .last("LIMIT 1"));
+    }
+
+    private WorldStateDaily waitForRacedTodayState(LocalDate today) {
+        for (int attempt = 0; attempt < TODAY_STATE_RACE_RETRY_COUNT; attempt++) {
+            WorldStateDaily raced = selectTodayState(today);
+            if (raced != null) {
+                return raced;
+            }
+            try {
+                Thread.sleep(TODAY_STATE_RACE_RETRY_MILLIS);
+            } catch (InterruptedException interruptedException) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        return null;
     }
 
     private WorldStateTemplate pickTemplate(LocalDate today) {
