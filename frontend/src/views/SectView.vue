@@ -11,6 +11,7 @@ import CompactLog from '../components/CompactLog.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
 
+const DAILY_SECT_TASK_LIMIT = 5
 const sects = ref<Sect[]>([])
 const router = useRouter()
 const overview = ref<SectOverview>({ sect: null, me: null, members: [] })
@@ -59,7 +60,9 @@ const sectPanelModes = [
 
 const joined = computed(() => Boolean(overview.value.sect && overview.value.me))
 const contribution = computed(() => overview.value.me?.contribution || 0)
-const availableTasks = computed(() => tasks.value.filter((task) => !task.completedToday))
+const completedSectTaskCount = computed(() => tasks.value.filter((task) => task.completedToday).length)
+const sectTaskLimitReached = computed(() => completedSectTaskCount.value >= DAILY_SECT_TASK_LIMIT)
+const availableTasks = computed(() => sectTaskLimitReached.value ? [] : tasks.value.filter((task) => !task.completedToday))
 const dangerousResourcePoints = computed(() => resourcePoints.value.filter((point) => point.riskLevel >= 3))
 const availableShopItems = computed(() => shopItems.value.filter((item) => item.available))
 const canBuildContribution = computed(() => availableTasks.value.length > 0 || resourcePoints.value.length > 0)
@@ -172,8 +175,8 @@ const sectFlows = computed<SectFlow[]>(() => [
   {
     key: 'tasks',
     label: '每日贡献',
-    title: availableTasks.value.length ? `可做任务 ${availableTasks.value.length} 个` : '今日任务已清',
-    description: '宗门任务把日常行为转成贡献，再回流到补给、材料和珍宝阁。',
+    title: sectTaskLimitReached.value ? `今日已完成 ${DAILY_SECT_TASK_LIMIT}/5 项` : availableTasks.value.length ? `可做任务 ${availableTasks.value.length} 个` : '今日任务已清',
+    description: sectTaskLimitReached.value ? '宗门每日只接取其中 5 项任务，剩余任务明日再处理。' : '宗门任务把日常行为转成贡献，再回流到补给、材料和珍宝阁。',
     panel: 'tasks' as const,
     route: availableTasks.value.length ? undefined : '/world',
     action: availableTasks.value.length ? '处理任务' : '去游历',
@@ -384,7 +387,7 @@ const leaveSect = async () => {
 }
 
 const completeTask = async (task: SectTask) => {
-  if (task.completedToday) return
+  if (task.completedToday || sectTaskLimitReached.value) return
   loading.value = true
   error.value = ''
   try {
@@ -536,6 +539,11 @@ onUnmounted(() => {
             </div>
 
             <div v-if="activeSectPanel === 'tasks'" class="sect-scroll text-flow">
+              <div class="sect-task-limit">
+                <span class="text-label">今日宗门任务</span>
+                <strong>{{ Math.min(completedSectTaskCount, DAILY_SECT_TASK_LIMIT) }} / {{ DAILY_SECT_TASK_LIMIT }}</strong>
+                <small>{{ sectTaskLimitReached ? '今日上限已满，剩余任务明日再做。' : '每天只能完成其中 5 项，优先选择当前最缺的贡献来源。' }}</small>
+              </div>
               <div class="text-row" v-for="task in tasks" :key="task.code">
                 <div class="flex-row items-center gap-4">
                   <div class="flex-col gap-1" style="flex: 1; min-width: 0;">
@@ -543,6 +551,7 @@ onUnmounted(() => {
                       <strong style="color: var(--color-primary-strong);">{{ task.name }}</strong>
                       <span class="tag">{{ formatTaskType(task.taskType) }}</span>
                       <span v-if="task.completedToday" class="tag tag-success">今日已完成</span>
+                      <span v-else-if="sectTaskLimitReached" class="tag tag-warning">今日上限</span>
                     </div>
                     <span class="text-label">{{ parseReward(task.rewardJson) }}</span>
                   </div>
@@ -550,8 +559,8 @@ onUnmounted(() => {
                     <strong style="color: var(--color-warning); font-size: 13px;">贡献 +{{ task.contribution }}</strong>
                     <span class="text-label">{{ parseCost(task.costJson) }}</span>
                   </div>
-                  <button class="btn-link" style="margin-left: 8px;" :disabled="loading || task.completedToday" @click="completeTask(task)">
-                    {{ task.completedToday ? '[已完成]' : '[领赏]' }}
+                  <button class="btn-link" style="margin-left: 8px;" :disabled="loading || task.completedToday || sectTaskLimitReached" @click="completeTask(task)">
+                    {{ task.completedToday ? '[已完成]' : sectTaskLimitReached ? '[明日再领]' : '[领赏]' }}
                   </button>
                 </div>
               </div>
@@ -838,6 +847,29 @@ onUnmounted(() => {
   overscroll-behavior: contain;
   padding-right: 8px;
   padding-bottom: 12px;
+}
+
+.sect-task-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+}
+
+.sect-task-limit strong {
+  color: var(--color-warning);
+  font-size: 14px;
+}
+
+.sect-task-limit small {
+  grid-column: 1 / -1;
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 .sect-shop-scroll {

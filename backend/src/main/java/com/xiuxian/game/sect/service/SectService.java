@@ -52,6 +52,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SectService {
+    private static final int DAILY_SECT_TASK_LIMIT = 5;
+
 
     private final SectMapper sectMapper;
     private final SectMemberMapper sectMemberMapper;
@@ -316,6 +318,13 @@ public class SectService {
     }
 
     private void markTaskCompleted(Long playerId, Long sectId, String taskCode) {
+        Set<String> completedCodes = completedTaskCodes(playerId, LocalDate.now());
+        if (completedCodes.contains(taskCode)) {
+            throw new BusinessException("今日已完成该宗门任务");
+        }
+        if (completedCodes.size() >= DAILY_SECT_TASK_LIMIT) {
+            throw new BusinessException("今日宗门任务已完成 5 项");
+        }
         PlayerSectTask record = new PlayerSectTask();
         record.setId(IdWorker.getId());
         record.setPlayerId(playerId);

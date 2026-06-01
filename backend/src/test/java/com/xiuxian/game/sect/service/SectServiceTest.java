@@ -3,6 +3,7 @@ package com.xiuxian.game.sect.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,7 @@ import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -269,6 +271,27 @@ class SectServiceTest {
         verify(sectMemberMapper).addContribution(100L, 26);
         verify(sectMapper).addFund(500L, 26);
         verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(26), eq("{\"taskCode\":\"SECT_FIELD_DEW_POUCH\"}"));
+    }
+
+    @Test
+    void completeSectTaskRejectsWhenDailyFiveTaskLimitReached() {
+        when(taskTemplateMapper.selectOne(any())).thenReturn(fieldDewPouchTask());
+        when(playerSectTaskMapper.selectList(any())).thenReturn(java.util.List.of(
+                sectTaskRecord("SECT_CORE_LIGHT_NOTES"),
+                sectTaskRecord("SECT_CORE_PATTERN_COPY"),
+                sectTaskRecord("SECT_CORE_PATTERN_TIDE_LOG"),
+                sectTaskRecord("SECT_CORE_DAIS_PATROL"),
+                sectTaskRecord("SECT_MINE_SWORD_BLANK")
+        ));
+
+        assertThatThrownBy(() -> sectService.completeTask(1L, "SECT_FIELD_DEW_POUCH"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("今日宗门任务已完成 5 项");
+
+        verify(playerSectTaskMapper, never()).insert(any(PlayerSectTask.class));
+        verify(playerMapper, never()).spendSpiritStone(any(), any(Long.class));
+        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(sectMemberMapper, never()).addContribution(any(), anyLong());
     }
 
     @Test
@@ -558,6 +581,16 @@ class SectServiceTest {
         task.setRewardJson("{\"exp\":95,\"spiritStone\":18,\"items\":[{\"code\":\"CLEAR_TOXIN_PILL\",\"quantity\":1}]}");
         task.setContribution(26);
         task.setEnabled(1);
+        return task;
+    }
+
+    private PlayerSectTask sectTaskRecord(String taskCode) {
+        PlayerSectTask task = new PlayerSectTask();
+        task.setId(Math.abs((long) taskCode.hashCode()));
+        task.setPlayerId(1L);
+        task.setSectId(500L);
+        task.setTaskCode(taskCode);
+        task.setTaskDate(LocalDate.now());
         return task;
     }
 
