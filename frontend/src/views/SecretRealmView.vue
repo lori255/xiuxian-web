@@ -376,8 +376,8 @@ onMounted(load)
         </template>
       </ModuleFlowPanel>
 
-      <details class="secret-run-details compact-details" :open="Boolean(realm)">
-        <summary class="secret-run-details__head">
+      <section class="secret-run-details">
+        <header class="secret-run-details__head">
           <div>
             <span class="text-label">当前 run 详情</span>
             <strong>{{ realm?.currentTitle || '等待发现' }}</strong>
@@ -385,7 +385,7 @@ onMounted(load)
           <span class="tag" :class="realm?.firstClearAvailable ? 'tag-warning' : 'tag-success'">
             {{ realm?.firstClearAvailable ? '首通可得' : '首通已记' }}
           </span>
-        </summary>
+        </header>
 
         <header class="secret-hero">
           <div>
@@ -435,7 +435,7 @@ onMounted(load)
             </span>
           </button>
         </div>
-      </details>
+      </section>
 
       <div class="secret-rewards">
         <header>

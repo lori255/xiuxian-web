@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { api, authStore, type CultivationStatus, type FacilityOverview, type GameObjective, type LongTaskList, type MapRegion, type PlayerLongTask, type PlayerProfile, type RewardRecord, type TimelineRecord, type WorldChronicle, type WorldState } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatEventType, formatRealmWithLevel, formatSourceType, formatSpiritRoot, formatTaskType } from '../utils/format'
+import { formatEventType, formatRealmWithLevel, formatSpiritRoot } from '../utils/format'
 import { buildMaterialIntentQuery } from '../utils/materialIntent'
 import { resultRouteLabel, resultRouteLoopTitle } from '../utils/resultRoute'
 import SplitLayout from '../components/SplitLayout.vue'
@@ -45,8 +45,6 @@ const briefRecords = computed(() => records.value.slice(0, 3))
 const recentChronicles = computed(() => chronicles.value.slice(0, 5))
 const briefChronicles = computed(() => chronicles.value.slice(0, 3))
 const latestRewards = computed<RewardRecord[]>(() => recentRewards.value.slice(0, 3))
-const briefGoals = computed(() => goals.value?.tasks.slice(0, 4) || [])
-const hiddenGoalCount = computed(() => Math.max(0, (goals.value?.tasks.length || 0) - briefGoals.value.length))
 const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
 const breakthroughMaterials = computed(() => cultivation.value?.breakthroughMaterials || [])
 const missingBreakthroughMaterials = computed(() => breakthroughMaterials.value.filter((item) => !item.sufficient))
@@ -82,16 +80,6 @@ const multiplierLabel = (value: number) => {
   const percent = Math.round((value - 1) * 100)
   if (percent === 0) return '无波动'
   return percent > 0 ? `+${percent}%` : `${percent}%`
-}
-
-const recordTypeLabel = (type: string) => {
-  const labels: Record<string, string> = { REWARD: '奖励', BATTLE: '战斗', EXPLORE: '探索', ITEM_USE: '服丹', ACTION: '行为' }
-  return labels[type] || formatSourceType(type)
-}
-
-const formatRecordTime = (value: string) => {
-  const d = new Date(value)
-  return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`
 }
 
 const load = async () => {
@@ -663,152 +651,68 @@ onUnmounted(() => {
 
         </section>
 
-        <details class="homekeeping-details compact-details" :open="readyLongTasks.length > 0">
-          <summary class="homekeeping-details__head">
-            <div>
+        <section class="dashboard-utility-lane" aria-label="修炼辅助信息">
+          <article class="dashboard-utility-card">
+            <header>
               <span class="text-label">洞府内务</span>
               <strong>{{ homekeepingTitle }}</strong>
+            </header>
+            <div class="dashboard-utility-actions">
+              <button type="button" @click="router.push('/facilities')">
+                <span>设施</span>
+                <strong>{{ unlockedFacilities.length }}/{{ facilities.length }}</strong>
+              </button>
+              <button type="button" @click="router.push('/long-tasks')">
+                <span>派遣</span>
+                <strong>{{ readyLongTasks.length ? `${readyLongTasks.length} 可领` : `${activeLongTasks.length} 进行中` }}</strong>
+              </button>
             </div>
-            <span class="tag">{{ unlockedFacilities.length }}/{{ facilities.length }} 设施 · {{ activeLongTasks.length }} 派遣</span>
-          </summary>
-          <div class="homekeeping-detail-grid">
-            <button class="homekeeping-card" type="button" @click="router.push('/facilities')">
-              <span class="text-label">设施</span>
-              <strong>{{ unlockedFacilities.length }} / {{ facilities.length }}</strong>
-              <small>{{ nextFacility ? `下一项：${nextFacility.name}` : '营造已跟上当前进度' }}</small>
-              <em v-if="homekeepingRoute === '/facilities'">推荐处理</em>
-            </button>
-            <button class="homekeeping-card" type="button" @click="router.push('/long-tasks')">
-              <span class="text-label">派遣</span>
-              <strong>{{ activeLongTasks.length }} 执行中</strong>
-              <small>{{ readyLongTasks.length ? `${readyLongTasks.length} 个可领取` : `${availableLongTaskTemplates.length} 个目标可安排` }}</small>
-              <em v-if="homekeepingRoute === '/long-tasks' || readyLongTasks.length">推荐处理</em>
-            </button>
-          </div>
-        </details>
+          </article>
 
-        <details class="objective-strip compact-details" :open="claimableGoals.length > 0">
-          <summary class="objective-strip__head">
-            <div>
+          <article class="dashboard-utility-card">
+            <header>
               <span class="text-label">支线与提醒</span>
-              <strong>只保留需要处理的下一步</strong>
+              <strong>{{ claimableGoals.length ? `${claimableGoals.length} 项可领取` : primaryObjective?.title || '无强制支线' }}</strong>
+            </header>
+            <div class="dashboard-utility-list">
+              <button
+                v-for="task in claimableGoals.slice(0, 1)"
+                :key="task.code"
+                type="button"
+                :disabled="inCultivation"
+                @click="claimGoal(task.code)">
+                <span>{{ task.name }}</span>
+                <strong>领取</strong>
+              </button>
+              <button v-if="!claimableGoals.length && primaryObjective" type="button" @click="router.push(primaryObjective.routeTarget || '/')">
+                <span>{{ primaryObjective.description }}</span>
+                <strong>{{ primaryObjective.objectiveTypeName }}</strong>
+              </button>
+              <span v-if="!claimableGoals.length && !primaryObjective" class="text-label">按主循环推进即可。</span>
             </div>
-            <span class="tag">{{ objectives.length + claimableGoals.length }}</span>
-          </summary>
-          <div v-if="claimableGoals.length" class="claim-strip">
-            <button
-              v-for="task in claimableGoals.slice(0, 2)"
-              :key="task.code"
-              class="claim-chip"
-              type="button"
-              :disabled="inCultivation"
-              @click="claimGoal(task.code)">
-              <span>{{ task.name }}</span>
-              <strong>领取</strong>
-            </button>
-          </div>
-          <div v-if="objectives.length" class="objective-strip__list compact">
-            <button
-              v-for="objective in objectives.slice(0, 3)"
-              :key="`${objective.sourceType}:${objective.sourceId}:${objective.title}`"
-              class="objective-card"
-              type="button"
-              @click="router.push(objective.routeTarget || '/')">
-              <span>
-                <strong>{{ objective.title }}</strong>
-                <small>{{ objective.description }}</small>
-              </span>
-              <small>{{ objective.objectiveTypeName }} · {{ objective.riskText }}</small>
-            </button>
-          </div>
-          <span v-else-if="!claimableGoals.length" class="text-label">没有必须单独处理的支线，按上方主循环推进即可。</span>
-        </details>
+          </article>
 
-        <details class="dashboard-brief-panel compact-details">
-          <summary class="dashboard-brief-panel__head">
-            <div>
+          <article class="dashboard-utility-card dashboard-utility-card--wide">
+            <header>
               <span class="text-label">今日简报</span>
-              <strong>只看主循环之外的背景和记录</strong>
+              <strong>{{ briefChronicles[0]?.title || briefRecords[0]?.title || '暂无异常记录' }}</strong>
+            </header>
+            <div class="dashboard-brief-inline">
+              <button type="button" @click="router.push('/records')">
+                <span>目标</span>
+                <strong>{{ goals?.tasks.length || 0 }}</strong>
+              </button>
+              <button type="button" @click="router.push('/chronicle')">
+                <span>纪事</span>
+                <strong>{{ recentChronicles.length }}</strong>
+              </button>
+              <button type="button" @click="router.push('/records')">
+                <span>手札</span>
+                <strong>{{ recentRecords.length }}</strong>
+              </button>
             </div>
-            <span class="tag">{{ (goals?.tasks.length || 0) + recentChronicles.length + recentRecords.length }}</span>
-          </summary>
-
-          <div class="dashboard-brief-grid">
-            <article class="dashboard-brief-card">
-              <header>
-                <div>
-                  <span class="text-label">日常目标</span>
-                  <strong>{{ claimableGoals.length ? `${claimableGoals.length} 项可领取` : '按主循环顺手完成' }}</strong>
-                </div>
-                <span v-if="hiddenGoalCount" class="tag">+{{ hiddenGoalCount }}</span>
-              </header>
-              <div v-if="latestRewards.length" class="dashboard-reward-chips">
-                <span v-for="reward in latestRewards" :key="reward.id" class="tag tag-success">{{ reward.sourceName }}</span>
-              </div>
-              <div v-if="briefGoals.length" class="dashboard-brief-list">
-                <div v-for="task in briefGoals" :key="task.code" class="dashboard-brief-row">
-                  <span>
-                    <strong>{{ task.name }}</strong>
-                    <small>{{ formatTaskType(task.taskType) }} · {{ task.progress }}/{{ task.targetCount }}</small>
-                  </span>
-                  <button v-if="task.completed && !task.claimed" class="btn btn-small btn-primary" :disabled="inCultivation" @click="claimGoal(task.code)">领取</button>
-                  <span v-else-if="task.claimed" class="tag tag-success">已得</span>
-                </div>
-              </div>
-              <span v-else class="text-label dashboard-brief-empty">暂无日常目标。</span>
-            </article>
-
-            <article class="dashboard-brief-card">
-              <header>
-                <div>
-                  <span class="text-label">世界风云</span>
-                  <strong>{{ briefChronicles[0]?.title || '近期天下太平' }}</strong>
-                </div>
-                <button v-if="recentChronicles.length" class="btn btn-small btn-ghost" @click="router.push('/chronicle')">更多</button>
-              </header>
-              <div v-if="briefChronicles.length" class="dashboard-brief-list">
-                <button
-                  v-for="item in briefChronicles"
-                  :key="item.id"
-                  class="dashboard-brief-row dashboard-brief-row--button"
-                  type="button"
-                  @click="router.push('/chronicle')">
-                  <span>
-                    <strong>{{ item.title }}</strong>
-                    <small>{{ item.content }}</small>
-                  </span>
-                  <small>{{ formatRecordTime(item.createdAt) }}</small>
-                </button>
-              </div>
-              <span v-else class="text-label dashboard-brief-empty">近期天下太平。</span>
-            </article>
-
-            <article class="dashboard-brief-card">
-              <header>
-                <div>
-                  <span class="text-label">个人记录</span>
-                  <strong>{{ briefRecords[0] ? recordTypeLabel(briefRecords[0].type) : '暂无修行记录' }}</strong>
-                </div>
-                <button v-if="recentRecords.length" class="btn btn-small btn-ghost" @click="router.push('/records')">手札</button>
-              </header>
-              <div v-if="briefRecords.length" class="dashboard-brief-list">
-                <button
-                  v-for="record in briefRecords"
-                  :key="record.id"
-                  class="dashboard-brief-row dashboard-brief-row--button"
-                  type="button"
-                  @click="router.push('/records')">
-                  <span>
-                    <strong>{{ record.title }}</strong>
-                    <small>{{ record.summary }}</small>
-                  </span>
-                  <small>{{ formatRecordTime(record.createdAt) }}</small>
-                </button>
-              </div>
-              <span v-else class="text-label dashboard-brief-empty">暂无修行记录。</span>
-            </article>
-          </div>
-        </details>
+          </article>
+        </section>
       </div>
     </template>
   </SplitLayout>

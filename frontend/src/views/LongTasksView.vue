@@ -412,11 +412,11 @@ onUnmounted(() => {
           <div v-if="activeTasks.length === 0" class="text-label" style="font-size: 12px;">暂无进行中的派遣。</div>
         </div>
 
-        <details class="dispatch-history compact-details">
-          <summary class="dispatch-history__head">
+        <section class="dispatch-history">
+          <header class="dispatch-history__head">
             <span class="text-label">派遣历史</span>
             <span class="tag">{{ historyTasks.length }}</span>
-          </summary>
+          </header>
           <div class="dispatch-history__list">
             <div v-for="task in historyTasks.slice(0, 5)" :key="task.id" class="flex-col gap-1">
               <div class="flex-row items-center gap-2">
@@ -426,7 +426,7 @@ onUnmounted(() => {
               <span class="text-label" style="font-size: 12px;">收益：{{ rewardText(task.rewardJson) }}</span>
             </div>
           </div>
-        </details>
+        </section>
       </aside>
 
       <!-- 右侧：可派遣任务 -->

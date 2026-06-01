@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, type ApiId, type EventChain, type EventChainChoice, type ExploreChoice, type ExploreEvent, type ExploreStatus, type GameResultCard, type InventoryItem, type MapRegion, type PlayerIntel } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatRegionType } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import { resultActionRoute } from '../utils/resultRoute'
 import CompactLog from '../components/CompactLog.vue'
@@ -44,6 +43,13 @@ const materialWorldRoute = computed(() => ({ path: '/world', query: route.query 
 const materialMarketRoute = computed(() => ({ path: '/market', query: route.query }))
 const materialDispatchRoute = computed(() => ({ path: '/long-tasks', query: route.query }))
 const currentRegion = computed(() => regions.value.find((region) => region.id === player.value?.currentRegionId))
+const requestedEventRegionId = computed<ApiId | null>(() => {
+  if (route.query.event === 'MARKET_PATTERN_LEDGER_REVIEW') return '2001'
+  if (route.query.event === 'FERRY_TIDEWARD_STOCK') return '2006'
+  if (route.query.event === 'MINE_BRACER_CACHE') return '2007'
+  if (route.query.event === 'WASTE_BONE_CACHE') return '2008'
+  return null
+})
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const currentLocationTitle = computed(() => status.value?.currentNodeName || currentRegion.value?.name || selectedRegion.value?.name || '未定位地标')
 const currentLocationSubtitle = computed(() => {
@@ -274,7 +280,11 @@ const load = async () => {
     intelRecords.value = recentIntel
     inventory.value = items
     regions.value = regionList.filter((region) => realmRank(profile.realm) >= realmRank(region.minRealm))
-    selectedRegionId.value = regions.value.find((region) => region.id === profile.currentRegionId)?.id || regions.value[0]?.id || regionList[0]?.id || '2002'
+    selectedRegionId.value = requestedEventRegionId.value
+      || regions.value.find((region) => region.id === profile.currentRegionId)?.id
+      || regions.value[0]?.id
+      || regionList[0]?.id
+      || '2002'
   } catch (err) {
     error.value = err instanceof Error ? err.message : '探索初始化失败'
   }
@@ -304,11 +314,17 @@ const startChain = async () => {
   chainLoading.value = true
   error.value = ''
   try {
-    const chain = await api.startEventChain(status.value?.currentTileId || null)
+    const requestedChainCode = typeof route.query.chainCode === 'string' ? route.query.chainCode : undefined
+    const chain = await api.startEventChain(status.value?.currentTileId || null, requestedChainCode)
     chains.value = [chain, ...chains.value.filter((item) => item.id !== chain.id)]
     resultCard.value = chain.resultCard
     intelRecords.value = await api.intelRecords()
     messages.value.unshift(...chain.messages)
+    if (requestedChainCode) {
+      const nextQuery = { ...route.query }
+      delete nextQuery.chainCode
+      await router.replace({ path: route.path, query: nextQuery })
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '事件链触发失败'
   } finally {
@@ -355,8 +371,14 @@ const startExplore = async () => {
   lastResult.value = null
   resultCard.value = null
   try {
-    event.value = await api.startExplore(selectedRegionId.value, selectedSupplyCodes.value)
+    const requestedEventCode = typeof route.query.event === 'string' ? route.query.event : undefined
+    event.value = await api.startExplore(selectedRegionId.value, selectedSupplyCodes.value, requestedEventCode)
     selectedSupplyCodes.value = []
+    if (requestedEventCode) {
+      const nextQuery = { ...route.query }
+      delete nextQuery.event
+      await router.replace({ path: route.path, query: nextQuery })
+    }
     status.value = await api.exploreStatus()
     inventory.value = await api.inventory()
     messages.value.unshift(`发现事件：${event.value.name}`)
@@ -538,14 +560,14 @@ onUnmounted(() => {
             <CompactLog class="explore-log-inline" title="游历日志" :messages="messages" empty-text="暂无游历记录。" :limit="1" />
           </div>
 
-          <details class="event-chain-panel compact-details" :open="Boolean(activeChain)">
-            <summary class="event-chain-panel__head">
+          <section class="event-chain-panel">
+            <header class="event-chain-panel__head">
               <div>
                 <span class="text-label">{{ currentLocationTitle }} · 连续线索</span>
                 <strong>{{ activeChain?.chainName || '暂无进行中的事件链' }}</strong>
               </div>
               <span class="tag">{{ activeChain ? `${activeChain.currentStep}/${activeChain.maxSteps}` : '可选' }}</span>
-            </summary>
+            </header>
 
             <div class="event-chain-panel__inner">
               <button
@@ -590,17 +612,17 @@ onUnmounted(() => {
               </template>
               <span v-else class="text-label">当前地标若有连续线索，可从这里开启多步事件；也可回世界地图更换地标。</span>
             </div>
-          </details>
+          </section>
         </div>
       </main>
 
       <aside class="explore-side-panel">
         <section class="explore-side-tools">
-          <details class="intel-panel compact-details">
-            <summary class="intel-panel__head">
+          <section class="intel-panel">
+            <header class="intel-panel__head">
               <span class="text-label">探索补给</span>
               <span class="tag">最多 1 件</span>
-            </summary>
+            </header>
             <button
               class="intel-item"
               type="button"
@@ -618,13 +640,13 @@ onUnmounted(() => {
               <RouterLink class="btn btn-small btn-ghost" to="/professions">炼制</RouterLink>
               <RouterLink class="btn btn-small btn-ghost" to="/market">求购</RouterLink>
             </div>
-          </details>
+          </section>
 
-          <details class="intel-panel compact-details">
-            <summary class="intel-panel__head">
+          <section class="intel-panel">
+            <header class="intel-panel__head">
               <span class="text-label">近期情报</span>
               <span class="tag">{{ intelRecords.length }}</span>
-            </summary>
+            </header>
             <div v-if="intelRecords.length" class="intel-list compact">
               <button
                 v-for="intel in intelRecords.slice(0, 3)"
@@ -641,30 +663,15 @@ onUnmounted(() => {
               </button>
             </div>
             <span v-else class="text-label">侦查、搜索、事件链线索会沉淀在这里。</span>
-          </details>
+          </section>
 
-          <details class="region-picker-panel compact-details">
-            <summary class="intel-panel__head">
-              <span class="text-label">高级：事件池修正</span>
-              <span class="tag">{{ selectedRegion?.name || regions.length }}</span>
-            </summary>
-            <p class="text-label region-picker-panel__hint">默认跟随世界地图的当前地标。这里只用于临时修正事件池，不替代世界移动。</p>
-            <div class="region-picker-inline">
-              <label class="region-picker-select">
-                <span class="text-label">切换区域</span>
-                <select v-model="selectedRegionId" aria-label="选择探索区域">
-                  <option v-for="region in regions" :key="region.id" :value="region.id">
-                    {{ region.name }} · {{ formatRegionType(region.regionType) }} · 风险 {{ region.riskLevel }}
-                  </option>
-                </select>
-              </label>
-              <div v-if="selectedRegion" class="region-picker-meta">
-                <strong>{{ selectedRegion.name }}</strong>
-                <small>{{ formatRegionType(selectedRegion.regionType) }} · 风险 {{ selectedRegion.riskLevel }} · {{ selectedRegion.minRealm }}</small>
-                <small>{{ selectedRegion.description }}</small>
-              </div>
-            </div>
-          </details>
+          <section class="region-picker-panel">
+            <header class="intel-panel__head">
+              <span class="text-label">事件池位置</span>
+              <RouterLink class="btn btn-small btn-ghost" to="/world">去世界地图</RouterLink>
+            </header>
+            <p class="text-label region-picker-panel__hint">{{ selectedRegion ? `${selectedRegion.name} · 风险 ${selectedRegion.riskLevel}` : '默认跟随世界地图的当前地标。' }}</p>
+          </section>
         </section>
       </aside>
     </div>

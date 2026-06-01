@@ -660,11 +660,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <details class="market-side-details compact-details">
-        <summary class="market-side-details__head">
+      <section class="market-side-details">
+        <header class="market-side-details__head">
           <span class="text-label">我的摊位</span>
           <span class="tag">{{ activeMyListings.length }}</span>
-        </summary>
+        </header>
       <div class="scroll-area flex-col gap-2 market-side-details__body">
         <div class="text-row" v-for="listing in activeMyListings" :key="listing.id">
           <div class="flex-col gap-1">
@@ -684,13 +684,13 @@ onUnmounted(() => {
           <span>可上架丹药或材料。</span>
         </div>
       </div>
-      </details>
+      </section>
 
-      <details class="market-side-details compact-details">
-        <summary class="market-side-details__head">
+      <section class="market-side-details">
+        <header class="market-side-details__head">
           <span class="text-label">我的求购</span>
           <span class="tag">{{ activeMyBuyOrders.length }}</span>
-        </summary>
+        </header>
       <div class="scroll-area flex-col gap-2 market-side-details__body">
         <ListItem v-for="order in activeMyBuyOrders" :key="order.id" style="margin-bottom: 12px;">
           <div class="flex-col gap-1">
@@ -706,7 +706,7 @@ onUnmounted(() => {
           <span>可发布材料、丹药或破境补给需求。</span>
         </div>
       </div>
-      </details>
+      </section>
 
       <CompactLog class="market-log-compact" title="交易账本" :messages="messages" empty-text="暂无交易记录。" :limit="2" />
     </template>

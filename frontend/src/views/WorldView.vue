@@ -7,6 +7,7 @@ import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import SideDrawer from '../components/SideDrawer.vue'
 import { readMaterialIntent } from '../utils/materialIntent'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import { resultActionRoute } from '../utils/resultRoute'
@@ -24,6 +25,7 @@ const selectedNodeId = ref<ApiId | null>(null)
 const error = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
+const activeDrawer = ref<'profile' | 'actions' | 'log' | ''>('')
 
 type LocationAction = {
   key: string
@@ -522,17 +524,97 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="node-detail-panel">
+    <section class="node-detail-panel node-detail-panel--summary">
       <header class="section-header">
         <div>
-          <span class="text-label">地标详情</span>
+          <span class="text-label">地标决策</span>
           <h2>{{ selectedNode?.name || '未选择地标' }}</h2>
           <small class="text-label">{{ selectedNodeContext }}</small>
         </div>
         <span v-if="selectedNode" class="tag">{{ selectedNode.nodeTypeName }}</span>
       </header>
 
-      <div v-if="selectedNode" class="node-detail-body">
+      <div v-if="selectedNode" class="node-summary-card">
+        <p>{{ selectedNode.description }}</p>
+        <div class="node-summary-facts">
+          <span>风险 {{ selectedNode.dangerLevel }}</span>
+          <span>灵气 {{ selectedNode.spiritDensity }}</span>
+          <span>深度 {{ selectedNode.exploreDepth }}</span>
+        </div>
+        <div class="node-tags node-tags--compact">
+          <span v-for="tag in selectedNode.resourceTags.slice(0, 2)" :key="`r-${tag}`" class="tag tag-primary">{{ tag }}</span>
+          <span v-for="tag in selectedNode.encounterTags.slice(0, 2)" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
+          <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
+        </div>
+      </div>
+
+      <div v-if="selectedNode && !selectedNode.current" class="node-travel-panel">
+        <button class="btn btn-primary" type="button" :disabled="selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
+          {{ traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
+        </button>
+        <span class="text-label">抵达后再显示此地可执行的主行动。</span>
+      </div>
+
+      <div v-else-if="selectedNode" class="location-action-panel location-action-panel--compact">
+        <div class="location-action-panel__head">
+          <div>
+            <span class="text-label">当前位置行动</span>
+            <strong>{{ locationLoopTitle }}</strong>
+            <small>{{ locationLoopDescription }}</small>
+          </div>
+          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">全部行动</button>
+        </div>
+
+        <button
+          v-if="primaryLocationAction"
+          class="location-primary-action"
+          type="button"
+          @click="navigateLocationAction(primaryLocationAction)">
+          <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
+          <span>
+            <small>推荐主行动</small>
+            <strong>{{ primaryLocationAction.label }}</strong>
+            <em>{{ primaryLocationAction.description }}</em>
+          </span>
+          <b>{{ primaryLocationAction.meta }}</b>
+        </button>
+
+        <div v-if="supportLocationActions.length" class="location-action-grid location-action-grid--compact">
+          <button
+            v-for="action in supportLocationActions.slice(0, 2)"
+            :key="action.key"
+            class="location-action"
+            type="button"
+            @click="navigateLocationAction(action)">
+            <component :is="locationActionIcon(action)" :size="18" />
+            <span>
+              <strong>{{ action.label }}</strong>
+              <small>{{ action.meta }}</small>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="node-secondary-links">
+        <button type="button" :disabled="!selectedNode" @click="activeDrawer = 'profile'">
+          <span>地标档案</span>
+          <strong>{{ selectedNode ? `${selectedNode.continentName} / ${selectedNode.zoneName}` : '未选择' }}</strong>
+        </button>
+        <button type="button" :disabled="!selectedNode?.current" @click="activeDrawer = 'actions'">
+          <span>底层行动</span>
+          <strong>{{ currentTileActionCount }} 个可选</strong>
+        </button>
+        <button type="button" @click="activeDrawer = 'log'">
+          <span>地点日志</span>
+          <strong>{{ log.length }} 条</strong>
+        </button>
+      </div>
+
+      <ResultFlowCard v-if="resultCard" :card="resultCard" compact />
+    </section>
+
+    <SideDrawer :show="activeDrawer === 'profile' && Boolean(selectedNode)" :title="selectedNode?.name || '地标档案'" eyebrow="地标档案" @close="activeDrawer = ''">
+      <div v-if="selectedNode" class="text-flow">
         <p class="text-value">{{ selectedNode.description }}</p>
         <div class="node-detail-stats">
           <span>大洲：{{ selectedNode.continentName }}</span>
@@ -541,11 +623,15 @@ onMounted(load)
           <span>底层地块：{{ currentTile?.terrainName || '未定位' }}</span>
         </div>
         <div class="node-tags">
-          <span v-for="tag in selectedNode.resourceTags" :key="`r-${tag}`" class="tag tag-primary">{{ tag }}</span>
-          <span v-for="tag in selectedNode.encounterTags" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
+          <span v-for="tag in selectedNode.resourceTags" :key="`drawer-r-${tag}`" class="tag tag-primary">{{ tag }}</span>
+          <span v-for="tag in selectedNode.encounterTags" :key="`drawer-e-${tag}`" class="tag tag-warning">{{ tag }}</span>
           <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
         </div>
+      </div>
+    </SideDrawer>
 
+    <SideDrawer :show="activeDrawer === 'actions' && Boolean(selectedNode)" :title="selectedNode?.current ? '当前位置行动' : '前往地标'" eyebrow="行动选择" @close="activeDrawer = ''">
+      <div v-if="selectedNode" class="text-flow">
         <div v-if="!selectedNode.current" class="node-travel-panel">
           <button class="btn btn-primary" type="button" :disabled="selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
             {{ traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
@@ -553,110 +639,111 @@ onMounted(load)
           <span class="text-label">抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。</span>
         </div>
 
-        <div v-else class="location-action-panel">
-          <div class="location-action-panel__head">
-            <div>
-              <span class="text-label">当前位置行动</span>
-              <strong>{{ locationLoopTitle }}</strong>
-              <small>{{ locationLoopDescription }}</small>
+        <template v-else>
+          <div class="location-action-panel">
+            <div class="location-action-panel__head">
+              <div>
+                <span class="text-label">主行动</span>
+                <strong>{{ locationLoopTitle }}</strong>
+                <small>{{ locationLoopDescription }}</small>
+              </div>
+              <span class="tag">{{ locationActions.length }}</span>
             </div>
-            <span class="tag">{{ locationActions.length }}</span>
-          </div>
 
-          <button
-            v-if="primaryLocationAction"
-            class="location-primary-action"
-            type="button"
-            @click="navigateLocationAction(primaryLocationAction)">
-            <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
-            <span>
-              <small>推荐主行动</small>
-              <strong>{{ primaryLocationAction.label }}</strong>
-              <em>{{ primaryLocationAction.description }}</em>
-            </span>
-            <b>{{ primaryLocationAction.meta }}</b>
-          </button>
-
-          <div v-if="supportLocationActions.length" class="location-action-grid">
             <button
-              v-for="action in supportLocationActions"
-              :key="action.key"
-              class="location-action"
+              v-if="primaryLocationAction"
+              class="location-primary-action"
               type="button"
-              @click="navigateLocationAction(action)">
-              <component :is="locationActionIcon(action)" :size="18" />
+              @click="navigateLocationAction(primaryLocationAction)">
+              <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
               <span>
-                <strong>{{ action.label }}</strong>
-                <small>{{ action.description }}</small>
+                <small>推荐主行动</small>
+                <strong>{{ primaryLocationAction.label }}</strong>
+                <em>{{ primaryLocationAction.description }}</em>
               </span>
-              <em>{{ action.meta }}</em>
+              <b>{{ primaryLocationAction.meta }}</b>
             </button>
-          </div>
-        </div>
 
-        <details v-if="selectedNode.current && currentTileActionCount" class="world-advanced-actions compact-details">
-          <summary class="world-advanced-actions__head">
-            <div>
+            <div v-if="supportLocationActions.length" class="location-action-grid">
+              <button
+                v-for="action in supportLocationActions"
+                :key="`drawer-${action.key}`"
+                class="location-action"
+                type="button"
+                @click="navigateLocationAction(action)">
+                <component :is="locationActionIcon(action)" :size="18" />
+                <span>
+                  <strong>{{ action.label }}</strong>
+                  <small>{{ action.description }}</small>
+                </span>
+                <em>{{ action.meta }}</em>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="currentTileActionCount" class="world-advanced-actions">
+            <div class="world-advanced-actions__body">
               <span class="text-label">高级地块行动</span>
               <strong>{{ currentTileActionCount }} 个底层行动</strong>
+              <p class="text-label world-advanced-actions__hint">这里保留采集、搜索、挑战等细粒度操作。</p>
             </div>
-            <span class="tag">可选</span>
-          </summary>
-          <p class="text-label world-advanced-actions__hint">主行动用于串联玩法；这里保留采集、搜索、挑战等细粒度地块操作。</p>
-          <div class="world-actions node-actions">
-            <button
-              v-for="action in selectedNode.actions"
-              :key="action.code"
-              class="world-action"
-              type="button"
-              :disabled="!action.enabled || Boolean(acting)"
-              :title="actionTitle(action)"
-              @click="act(action)">
-              <component :is="actionIcon(action)" :size="18" />
-              <span>
-                <strong>{{ action.name }}</strong>
-                <small>{{ acting === action.code ? '执行中' : `${action.riskLabel} · ${action.costText}` }}</small>
-                <small>{{ action.rewardHint }}</small>
-              </span>
-            </button>
+            <div class="world-actions node-actions">
+              <button
+                v-for="action in selectedNode.actions"
+                :key="action.code"
+                class="world-action"
+                type="button"
+                :disabled="!action.enabled || Boolean(acting)"
+                :title="actionTitle(action)"
+                @click="act(action)">
+                <component :is="actionIcon(action)" :size="18" />
+                <span>
+                  <strong>{{ action.name }}</strong>
+                  <small>{{ acting === action.code ? '执行中' : `${action.riskLabel} · ${action.costText}` }}</small>
+                  <small>{{ action.rewardHint }}</small>
+                </span>
+              </button>
+            </div>
           </div>
-        </details>
 
-        <div v-if="selectedAction" class="world-prepare">
-          <div class="world-prepare__head">
-            <div>
-              <span class="text-label">行动准备</span>
-              <strong>{{ selectedAction.name }}</strong>
+          <div v-if="selectedAction" class="world-prepare">
+            <div class="world-prepare__head">
+              <div>
+                <span class="text-label">行动准备</span>
+                <strong>{{ selectedAction.name }}</strong>
+              </div>
+              <button class="btn btn-small btn-ghost" type="button" @click="selectedAction = null">收起</button>
             </div>
-            <button class="btn btn-small btn-ghost" type="button" @click="selectedAction = null">收起</button>
+            <div class="world-prepare__body">
+              <div>
+                <span class="text-label">准备清单</span>
+                <span v-for="hint in selectedAction.preparationHints" :key="hint">{{ hint }}</span>
+              </div>
+              <div>
+                <span class="text-label">关联系统</span>
+                <span v-for="system in selectedAction.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
+              </div>
+              <div>
+                <span class="text-label">失败风险</span>
+                <span v-for="risk in selectedAction.failureRisks" :key="risk">{{ risk }}</span>
+              </div>
+            </div>
+            <div class="world-prepare__footer">
+              <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="confirmAction">
+                {{ acting === selectedAction.code ? '执行中' : '确认行动' }}
+              </button>
+            </div>
           </div>
-          <div class="world-prepare__body">
-            <div>
-              <span class="text-label">准备清单</span>
-              <span v-for="hint in selectedAction.preparationHints" :key="hint">{{ hint }}</span>
-            </div>
-            <div>
-              <span class="text-label">关联系统</span>
-              <span v-for="system in selectedAction.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
-            </div>
-            <div>
-              <span class="text-label">失败风险</span>
-              <span v-for="risk in selectedAction.failureRisks" :key="risk">{{ risk }}</span>
-            </div>
-          </div>
-          <div class="world-prepare__footer">
-            <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="confirmAction">
-              {{ acting === selectedAction.code ? '执行中' : '确认行动' }}
-            </button>
-          </div>
-        </div>
+        </template>
       </div>
+    </SideDrawer>
 
-      <div class="node-result-stack">
+    <SideDrawer :show="activeDrawer === 'log'" title="地点日志" eyebrow="行动记录" @close="activeDrawer = ''">
+      <div class="text-flow">
         <ResultFlowCard v-if="resultCard" :card="resultCard" compact />
-        <CompactLog class="node-log-compact" title="地点日志" :messages="log" empty-text="赶路、发现和行动结果会显示在这里。" :limit="2" />
+        <CompactLog class="node-log-compact" title="地点日志" :messages="log" empty-text="赶路、发现和行动结果会显示在这里。" :limit="8" open />
       </div>
-    </section>
+    </SideDrawer>
     </div>
   </div>
 </template>

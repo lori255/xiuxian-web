@@ -478,11 +478,11 @@ onUnmounted(() => {
             <small>世界发现资源点，宗门沉淀贡献，再兑换成下一轮游历能力。</small>
           </div>
 
-          <details class="sect-members compact-details">
-            <summary class="sect-members__head">
+          <section class="sect-members">
+            <header class="sect-members__head">
               <span class="text-label">同门录</span>
               <span class="tag">{{ overview.members.length }}</span>
-            </summary>
+            </header>
             <div class="sect-members__list">
               <div v-for="member in overview.members.slice(0, 8)" :key="member.playerId" class="sect-member-row">
                 <div class="flex-row items-center gap-2">
@@ -492,7 +492,7 @@ onUnmounted(() => {
                 <span class="text-label">贡献 {{ member.contribution }}</span>
               </div>
             </div>
-          </details>
+          </section>
 
           <CompactLog class="sect-log-compact" title="事务日志" :messages="messages" empty-text="暂无事务记录。" :limit="2" />
         </template>
@@ -792,22 +792,6 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  cursor: pointer;
-  list-style: none;
-}
-
-.sect-members__head::-webkit-details-marker {
-  display: none;
-}
-
-.sect-members__head::before {
-  content: '展开';
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.sect-members[open] .sect-members__head::before {
-  content: '收起';
 }
 
 .sect-members__list {

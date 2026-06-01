@@ -1244,9 +1244,9 @@ export const api = {
     body: JSON.stringify({ regionId: String(regionId) })
   }),
   intelRecords: (limit = 8) => request<PlayerIntel[]>(`/api/explore/intel-records?limit=${limit}`),
-  startExplore: (regionId: ApiId | number, supplyCodes: string[] = []) => request<ExploreEvent>('/api/explore/start', {
+  startExplore: (regionId: ApiId | number, supplyCodes: string[] = [], eventCode?: string) => request<ExploreEvent>('/api/explore/start', {
     method: 'POST',
-    body: JSON.stringify({ regionId: String(regionId), supplyCodes })
+    body: JSON.stringify({ regionId: String(regionId), supplyCodes, eventCode })
   }),
   resolveExplore: (sessionId: ApiId | number, choiceCode: string) => request<ExploreResolve>('/api/explore/resolve', {
     method: 'POST',

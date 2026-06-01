@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
-import { AlertTriangle, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
+import { AlertTriangle, Compass, MapPinned, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type PlayerProfile, type WorldChronicle, type WorldState } from '../services/api'
 import { formatCode, formatDetailValue, formatEventType, formatRealmWithLevel } from '../utils/format'
@@ -21,14 +21,18 @@ const router = useRouter()
 const chronicleViews = [
   { key: 'TODAY', label: '今日相关', description: '先看最近发生了什么，再决定是否继续当前主线。' },
   { key: 'ACTION', label: '战斗探索', description: '只看会影响斗法、探索和风险判断的事件。' },
+  { key: 'CLUE', label: '线索秘境', description: '只看事件链、秘境通关和地块行动，追踪可接续的世界内容。' },
   { key: 'GROWTH', label: '破境成就', description: '只看破境、成就和长期成长节点。' },
   { key: 'STATE', label: '天象', description: '只看天象变化，判断今天适合做什么。' },
   { key: 'ALL', label: '全部', description: '完整世界纪事。' }
 ]
 
+const clueEventTypes = ['EVENT_CHAIN_DISCOVERED', 'EVENT_CHAIN_COMPLETED', 'SECRET_REALM_CLEAR', 'WORLD_TILE_ACTION']
+
 const filteredChronicles = computed(() => {
   if (activeView.value === 'TODAY') return chronicles.value.slice(0, 20)
-  if (activeView.value === 'ACTION') return chronicles.value.filter((item) => item.eventType.includes('BATTLE') || item.eventType.includes('EXPLORE'))
+  if (activeView.value === 'ACTION') return chronicles.value.filter((item) => item.eventType.includes('BATTLE') || item.eventType.includes('EXPLORE') || item.eventType === 'WORLD_TILE_ACTION')
+  if (activeView.value === 'CLUE') return chronicles.value.filter((item) => clueEventTypes.includes(item.eventType))
   if (activeView.value === 'GROWTH') return chronicles.value.filter((item) => item.eventType.includes('BREAKTHROUGH') || item.eventType === 'ACHIEVEMENT')
   if (activeView.value === 'STATE') return chronicles.value.filter((item) => item.eventType === 'WORLD_STATE')
   return chronicles.value
@@ -51,6 +55,8 @@ const typeIcon = (type: string) => {
     BREAKTHROUGH_SUCCESS: Sparkles, BREAKTHROUGH_FAILED: AlertTriangle,
     BATTLE_WIN: Swords, BATTLE_LOSE: ShieldAlert,
     EXPLORE_SUCCESS: ScrollText, EXPLORE_FAILED: AlertTriangle,
+    EVENT_CHAIN_DISCOVERED: Compass, EVENT_CHAIN_COMPLETED: Compass,
+    SECRET_REALM_CLEAR: MapPinned, WORLD_TILE_ACTION: MapPinned,
     WORLD_STATE: Sparkles, ACHIEVEMENT: Sparkles
   }
   return icons[type as keyof typeof icons] || ScrollText
@@ -65,6 +71,14 @@ const payloadLines = (payloadJson: string) => {
   try {
     const payload = JSON.parse(payloadJson)
     const lines: string[] = []
+    if (payload.chainName) lines.push(`线索：${payload.chainName}`)
+    if (payload.chainCode) lines.push(`链路：${formatCode(payload.chainCode, '未知线索')}`)
+    if (payload.step) lines.push(`步骤：${payload.step}`)
+    if (payload.status) lines.push(`状态：${formatDetailValue('status', payload.status)}`)
+    if (payload.terrainType) lines.push(`地形：${terrainLabel(payload.terrainType)}`)
+    if (payload.tileId) lines.push(`地块：${payload.tileId}`)
+    if (payload.action) lines.push(`行动：${formatDetailValue('action', payload.action)}`)
+    if (Array.isArray(payload.clues) && payload.clues.length > 0) lines.push(`线索摘记：${payload.clues.slice(0, 2).join('、')}`)
     if (payload.npcName) lines.push(`对手：${payload.npcName}`)
     if (payload.rounds) lines.push(`回合：${payload.rounds}`)
     if (typeof payload.damageDealt === 'number') lines.push(`造成伤害：${payload.damageDealt}`)
@@ -79,6 +93,19 @@ const payloadLines = (payloadJson: string) => {
     if (payload.title) lines.push(`称号：${formatDetailValue('title', payload.title)}`)
     return lines.length > 0 ? lines.slice(0, 5) : ['纪事明细已记录']
   } catch { return ['纪事明细待辨'] }
+}
+
+const terrainLabel = (terrain: string) => {
+  const labels: Record<string, string> = {
+    forest: '青木林',
+    mountain: '金锋山',
+    water: '碧水泽',
+    wasteland: '炎荒地',
+    ruins: '古遗迹',
+    town: '修士集镇',
+    plain: '厚土原'
+  }
+  return labels[terrain] || formatCode(terrain, '未知地形')
 }
 
 const achievementCode = (payloadJson: string) => {

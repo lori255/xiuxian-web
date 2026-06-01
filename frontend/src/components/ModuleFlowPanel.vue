@@ -42,7 +42,7 @@ const emit = defineEmits<{
 
 <template>
   <section class="module-flow-panel">
-    <div class="module-flow-panel__hero">
+    <div class="module-flow-panel__hero" :class="{ 'module-flow-panel__hero--single': !states.length && !$slots.state }">
       <div class="module-flow-panel__main">
         <span class="text-label">{{ eyebrow }}</span>
         <h2>{{ title }}</h2>

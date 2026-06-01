@@ -343,11 +343,11 @@ onUnmounted(() => {
           <span class="text-label" style="font-size: 13px;">属性加持: {{ titleAttrText(equippedTitle) }}</span>
         </div>
 
-        <details class="title-catalog compact-details">
-          <summary class="title-catalog__head">
+        <section class="title-catalog">
+          <header class="title-catalog__head">
             <span class="text-label">称号名录</span>
             <span class="tag">{{ acquiredTitleCount }} / {{ titles.length }}</span>
-          </summary>
+          </header>
         <div class="scroll-area flex-col gap-2 title-catalog__list">
           <div v-for="title in titles" :key="title.code" class="list-item">
             <div class="flex-col gap-1" style="flex: 1;">
@@ -368,7 +368,7 @@ onUnmounted(() => {
             </button>
           </div>
         </div>
-        </details>
+        </section>
       </aside>
     </div>
   </div>
