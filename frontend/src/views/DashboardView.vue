@@ -176,7 +176,7 @@ const commandTitle = computed(() => {
 const commandDescription = computed(() => {
   if (inCultivation.value) return `丹田仍在周天流转，当前可结算 ${cultivation.value?.gainedExp || 0} 修为。`
   if (breakthroughReady.value) return '所需材料已齐，当前状态适合尝试冲关破境。'
-  return primaryObjective.value?.description || goals.value?.recommendation?.description || '按修炼、世界、行动、回流、内务顺序推进，收益会自然回到角色成长。'
+  return primaryObjective.value?.description || goals.value?.recommendation?.description || '按修炼、世界、行动、整备、内务顺序推进，收益会自然进入角色成长。'
 })
 
 const loopCards = computed(() => [
@@ -210,9 +210,9 @@ const loopCards = computed(() => [
   {
     key: 'return',
     num: '04',
-    stage: '回流',
+    stage: '整备',
     status: claimableGoals.value.length ? `${claimableGoals.value.length} 个目标待领` : '整备背包与构筑',
-    action: claimableGoals.value.length ? '领取目标' : '检查回流',
+    action: claimableGoals.value.length ? '领取目标' : '检查整备',
     recommended: claimableGoals.value.length > 0,
     run: () => claimableGoals.value.length ? claimAllGoals() : router.push('/inventory')
   },

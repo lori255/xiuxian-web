@@ -8,10 +8,9 @@ const emit = defineEmits<{
   authenticated: [player: PlayerProfile]
 }>()
 const mode = ref<'login' | 'register'>('login')
-const username = ref('test_player')
-const password = ref('123456')
-const nickname = ref('韩立')
-const spiritRoot = ref('MIXED')
+const username = ref('')
+const password = ref('')
+const nickname = ref('')
 const error = ref('')
 const loading = ref(false)
 
@@ -21,7 +20,7 @@ const submit = async () => {
   try {
     const result = mode.value === 'login'
       ? await api.login(username.value, password.value)
-      : await api.register(username.value, password.value, nickname.value, spiritRoot.value)
+      : await api.register(username.value, password.value, nickname.value)
     emit('authenticated', result.player)
     const redirect = typeof router.currentRoute.value.query.redirect === 'string'
       ? router.currentRoute.value.query.redirect
@@ -55,23 +54,19 @@ const submit = async () => {
 
         <label class="form-group">
           <span class="text-label">真言秘钥 (密码)</span>
-          <input class="auth-input" v-model="password" type="password" autocomplete="current-password" placeholder="输入密码..." required />
+          <input class="auth-input" v-model="password" type="password" :autocomplete="mode === 'register' ? 'new-password' : 'current-password'" placeholder="输入密码..." required />
         </label>
 
         <template v-if="mode === 'register'">
           <label class="form-group slide-down">
             <span class="text-label">道号 (昵称)</span>
-            <input class="auth-input" v-model="nickname" placeholder="例如：韩老魔" required />
+            <input class="auth-input" v-model="nickname" autocomplete="nickname" placeholder="输入道号..." required />
           </label>
-          <label class="form-group slide-down">
+          <div class="spirit-root-roll slide-down" aria-live="polite">
             <span class="text-label">先天灵根</span>
-            <select class="auth-input" v-model="spiritRoot">
-              <option value="MIXED">四属性灵根 (均衡)</option>
-              <option value="WOOD">木灵根 (生机)</option>
-              <option value="FIRE">火灵根 (破坏)</option>
-              <option value="THUNDER">雷灵根 (异变)</option>
-            </select>
-          </label>
+            <strong>注册时随机觉醒</strong>
+            <small>杂灵根最常见，单灵根较少，异灵根、天灵根和混沌灵根概率更低。</small>
+          </div>
         </template>
 
         <div v-if="error" class="global-toast auth-error">{{ error }}</div>
@@ -161,6 +156,28 @@ const submit = async () => {
 .auth-input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+.spirit-root-roll {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 34%, var(--color-border));
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 58%),
+    var(--color-bg);
+}
+
+.spirit-root-roll strong {
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.spirit-root-roll small {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .auth-submit {

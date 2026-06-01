@@ -1265,12 +1265,18 @@ CREATE TABLE IF NOT EXISTS player_position (
     player_id BIGINT PRIMARY KEY,
     tile_id BIGINT NOT NULL,
     current_node_id BIGINT NULL,
+    destination_node_id BIGINT NULL,
+    destination_tile_id BIGINT NULL,
+    travel_started_at DATETIME NULL,
+    travel_arrive_at DATETIME NULL,
     last_moved_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_player_position_node (current_node_id),
+    INDEX idx_player_position_destination_node (destination_node_id),
     CONSTRAINT fk_player_position_player FOREIGN KEY (player_id) REFERENCES player(id),
-    CONSTRAINT fk_player_position_tile FOREIGN KEY (tile_id) REFERENCES world_tile(id)
+    CONSTRAINT fk_player_position_tile FOREIGN KEY (tile_id) REFERENCES world_tile(id),
+    CONSTRAINT fk_player_position_destination_tile FOREIGN KEY (destination_tile_id) REFERENCES world_tile(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS map_node (

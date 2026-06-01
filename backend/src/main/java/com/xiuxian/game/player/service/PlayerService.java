@@ -98,7 +98,9 @@ public class PlayerService {
         player.setPasswordHash(passwordHash);
         player.setRole("PLAYER");
         player.setNickname(nickname == null || nickname.isBlank() ? username : nickname);
-        player.setSpiritRoot(spiritRoot == null || spiritRoot.isBlank() ? "MIXED" : spiritRoot);
+        player.setSpiritRoot(spiritRoot == null || spiritRoot.isBlank() || "RANDOM".equalsIgnoreCase(spiritRoot)
+                ? SpiritRootProfile.random().code()
+                : SpiritRootProfile.of(spiritRoot).code());
         player.setRealm("QI_REFINING");
         player.setRealmLevel(1);
         player.setExp(0L);
@@ -305,7 +307,8 @@ public class PlayerService {
     public EffectivePlayerStats effectiveStats(Player player) {
         EquipmentEffect total = totalEquipmentEffect(player.getId())
                 .plus(totalTitleEffect(player.getId()))
-                .plus(totalSkillPassiveEffect(player.getId()));
+                .plus(totalSkillPassiveEffect(player.getId()))
+                .plus(spiritRootEffect(player));
         return EffectivePlayerStats.from(player, total, combatPower(
                 player.getMaxHp() + total.hpBonus(),
                 player.getMaxMp() + total.mpBonus(),
@@ -331,6 +334,29 @@ public class PlayerService {
         return equippedSkillPassiveEffects(playerId).stream()
                 .mapToInt(SkillPassiveEffect::cultivationRatePercent)
                 .sum();
+    }
+
+    public int spiritRootCultivationRatePercent(Player player) {
+        return SpiritRootProfile.of(player == null ? null : player.getSpiritRoot()).cultivationRatePercent();
+    }
+
+    public int spiritRootBreakthroughRatePercent(Player player) {
+        return SpiritRootProfile.of(player == null ? null : player.getSpiritRoot()).breakthroughRatePercent();
+    }
+
+    public String spiritRootName(String spiritRoot) {
+        return SpiritRootProfile.of(spiritRoot).name();
+    }
+
+    public EquipmentEffect spiritRootEffect(Player player) {
+        SpiritRootProfile root = SpiritRootProfile.of(player == null ? null : player.getSpiritRoot());
+        return new EquipmentEffect(
+                "SPIRIT_ROOT",
+                root.hpBonus(),
+                root.mpBonus(),
+                root.attackBonus(),
+                root.defenseBonus()
+        );
     }
 
     public boolean isPassiveSkill(Skill skill) {

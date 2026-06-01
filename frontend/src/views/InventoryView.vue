@@ -3,14 +3,12 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type InventoryItem } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatEffectType, formatItemType, formatRarity, formatRealm, formatRealmWithLevel } from '../utils/format'
+import { formatEffectType, formatItemType, formatRarity, formatRealm } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
-import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const items = ref<InventoryItem[]>([])
 const playerStore = usePlayerStore()
@@ -27,7 +25,7 @@ const inventoryModes = [
   { key: 'ALL', label: '全部收获', description: '先看整备台给出的去向，再处理列表里的具体物品。' },
   { key: 'READY', label: '战斗可用', description: '丹药优先服务斗法、秘境、探索和破境前恢复。' },
   { key: 'CRAFT', label: '炼制材料', description: '材料进入副业，也可以对照坊市求购和宗门建设需求。' },
-  { key: 'TRADE', label: '坊市回流', description: '多余丹药和材料进入坊市，换成灵石或补齐缺口。' },
+  { key: 'TRADE', label: '可交易', description: '多余丹药和材料进入坊市，换成灵石或补齐缺口。' },
   { key: 'GEAR', label: '法器整备', description: '先换装提升战力，低评分法器再考虑出售。' }
 ]
 
@@ -48,44 +46,6 @@ const materialCount = computed(() => items.value.filter((item) => item.itemType 
 const equipmentCount = computed(() => items.value.filter((item) => item.itemType === 'EQUIPMENT').reduce((sum, item) => sum + item.quantity, 0))
 const tradeableCount = computed(() => items.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType) && item.quantity > 0).length)
 const upgradeEquipmentCount = computed(() => items.value.filter((item) => (equipmentComparison(item)?.score || 0) > 0).length)
-const preparationSteps = computed(() => [
-  {
-    key: 'use',
-    label: '立即使用',
-    title: pillCount.value > 0 ? `丹药 ${pillCount.value} 件` : upgradeEquipmentCount.value > 0 ? `${upgradeEquipmentCount.value} 件法器可换` : '暂无可直接处理',
-    description: pillCount.value > 0 ? '先筛出可用丹药，补状态后再回世界或斗法。' : upgradeEquipmentCount.value > 0 ? '法器先换装，战力提升后再判断是否继续斗法。' : '当前没有明显可立即使用的丹药或法器。',
-    route: pillCount.value > 0 ? '/inventory' : upgradeEquipmentCount.value > 0 ? '/inventory' : '/world',
-    action: pillCount.value > 0 ? '筛丹药' : upgradeEquipmentCount.value > 0 ? '看法器' : '回世界',
-    mode: pillCount.value > 0 ? 'READY' : upgradeEquipmentCount.value > 0 ? 'GEAR' : 'ALL'
-  },
-  {
-    key: 'trade',
-    label: '坊市变现',
-    title: tradeableCount.value > 0 ? `可流转 ${tradeableCount.value} 类` : '暂无可变现',
-    description: tradeableCount.value > 0 ? '多余丹药和材料去坊市换灵石，或反向补齐破境、炼制缺口。' : '探索和战斗收获会在这里转成灵石。',
-    route: tradeableCount.value > 0 ? '/market' : '/world',
-    action: tradeableCount.value > 0 ? '去坊市' : '去获取',
-    mode: 'TRADE'
-  },
-  {
-    key: 'craft',
-    label: '炼制补给',
-    title: materialCount.value > 0 ? `材料 ${materialCount.value} 件` : '缺少材料',
-    description: materialCount.value > 0 ? '材料优先转成丹药、符箓或副业产物，再进入下一轮探索和斗法。' : '从世界地标探索、斗法或坊市补齐材料。',
-    route: materialCount.value > 0 ? '/professions' : '/world',
-    action: materialCount.value > 0 ? '去副业' : '去游历',
-    mode: 'CRAFT'
-  },
-  {
-    key: 'world',
-    label: '回到主线',
-    title: '继续选择地标',
-    description: '整备完成后回世界，继续探索、斗法、秘境或宗门资源线。',
-    route: '/world',
-    action: '回世界',
-    mode: 'ALL'
-  }
-])
 
 const activeInventoryMode = computed(() => inventoryModes.find((mode) => mode.key === activeType.value) || inventoryModes[0])
 
@@ -150,7 +110,7 @@ const primaryPreparation = computed(() => {
   }
   if (tradeableCount.value > 0) {
     return {
-      label: '坊市回流',
+      label: '可交易',
       title: `${tradeableCount.value} 类物品可流转`,
       description: '多余丹药和材料可以去坊市换灵石，或反向补齐破境、炼制缺口。',
       action: '看行情',
@@ -169,24 +129,6 @@ const primaryPreparation = computed(() => {
     command: 'route'
   }
 })
-
-const inventoryFlowStates = computed(() => [
-  {
-    label: '当前状态',
-    title: player.value ? formatRealmWithLevel(player.value.realm, player.value.realmLevel) : '未载入',
-    description: player.value ? `气血 ${player.value.hp}/${player.value.maxHp} · 灵力 ${player.value.mp}/${player.value.maxMp}` : '等待角色数据。'
-  },
-  {
-    label: '下一站',
-    title: primaryPreparation.value.action,
-    description: `${activeInventoryMode.value.label} · ${filteredItems.value.length} 类物品`
-  },
-  {
-    label: '回流出口',
-    title: '用 / 换 / 炼 / 卖 / 回世界',
-    description: '结果先在背包分流，再进入斗法、坊市、副业或世界。'
-  }
-])
 
 const realmLabel = (realm: string) => formatRealm(realm)
 
@@ -280,6 +222,8 @@ const slotLabel = (slot: string) => {
   return labels[slot] || slot
 }
 
+const itemToneClass = (item: InventoryItem) => `inventory-item-card--${item.itemType.toLowerCase()}`
+
 const load = async () => {
   error.value = ''
   loading.value = true
@@ -347,14 +291,6 @@ const handlePrimaryPreparation = async () => {
   await router.push(command.route)
 }
 
-const handlePreparationStep = async (step: { key: string; route: string; mode: string }) => {
-  if (step.route === '/inventory') {
-    activeType.value = step.mode
-    return
-  }
-  await router.push(step.route)
-}
-
 const sellItem = async (item: InventoryItem) => {
   actingItemId.value = item.itemId
   try {
@@ -400,7 +336,7 @@ onUnmounted(() => {
         </div>
 
         <div class="inventory-flow-card">
-          <span class="text-label">收获回流</span>
+          <span class="text-label">储物概览</span>
           <strong>{{ items.length }} 类物品</strong>
           <small>丹药进战斗，材料进副业或坊市，法器先换装再处理。</small>
           <div class="inventory-flow-card__stats">
@@ -414,29 +350,21 @@ onUnmounted(() => {
       </template>
 
       <template #default>
-        <ModuleFlowPanel
+        <PrimaryActionPanel
           eyebrow="整备主行动"
           :title="primaryPreparation.title"
           :description="primaryPreparation.description"
           :chips="inventoryFlowChips"
-          :states="inventoryFlowStates"
-          :flows="preparationSteps"
           :primary-action="primaryPreparation.action"
           :busy="actingItemId === -1"
           :disabled="primaryPreparation.command === 'auto-equip' && Boolean(autoEquipDisabledReason)"
-          @primary="handlePrimaryPreparation"
-          @flow="handlePreparationStep">
+          @primary="handlePrimaryPreparation">
           <template #actions>
-            <MainlineQuickLinks
-              small
-              :primary-route="primaryPreparation.route"
-              :routes="[primaryPreparation.route, '/world', '/battle', '/market', '/professions']"
-              :labels="{ '/world': '回世界', '/battle': '去斗法', '/professions': '炼补给' }" />
-            <button class="btn btn-ghost" type="button" :disabled="Boolean(autoEquipDisabledReason)" :title="autoEquipDisabledReason" @click="autoEquip">
+            <button v-if="primaryPreparation.command !== 'auto-equip' && upgradeEquipmentCount > 0" class="btn btn-ghost" type="button" :disabled="Boolean(autoEquipDisabledReason)" :title="autoEquipDisabledReason" @click="autoEquip">
               {{ actingItemId === -1 ? '换装中' : upgradeEquipmentCount > 0 ? `一键换装(${upgradeEquipmentCount})` : '一键换装' }}
             </button>
           </template>
-        </ModuleFlowPanel>
+        </PrimaryActionPanel>
 
         <div class="inventory-intent-strip">
           <div>
@@ -454,59 +382,63 @@ onUnmounted(() => {
 
         <hr />
 
-        <div class="scroll-area text-flow">
+        <div class="scroll-area inventory-card-scroll">
           <div v-if="loading" class="state-panel">
             <strong>正在整理储物袋</strong>
             <span>读取物品、装备和可用状态。</span>
           </div>
 
-          <ListItem v-for="item in filteredItems" v-else :key="item.itemId" class="inventory-item-row">
-            <div class="inventory-item-main">
-              <div class="inventory-item-identity">
-                <span class="inventory-item-count">x{{ item.quantity }}</span>
-                <span>
-                  <strong class="has-tooltip" v-tooltip="itemTooltip(item)">{{ item.name }}</strong>
-                  <small>{{ formatItemType(item.itemType) }} · {{ formatRarity(item.rarity) }} · {{ item.sourceText || '来源未明' }}</small>
-                </span>
-              </div>
+          <template v-else>
+            <div v-if="filteredItems.length" class="inventory-card-grid">
+              <article v-for="item in filteredItems" :key="item.itemId" class="inventory-item-card" :class="itemToneClass(item)">
+                <div class="inventory-card-head">
+                  <span class="inventory-item-count">x{{ item.quantity }}</span>
+                  <div class="inventory-card-title">
+                    <strong class="has-tooltip" v-tooltip="itemTooltip(item)">{{ item.name }}</strong>
+                    <small>{{ formatItemType(item.itemType) }} · {{ formatRarity(item.rarity) }}</small>
+                  </div>
+                </div>
 
-              <div class="inventory-item-effects">
-                <span v-for="effect in itemEffects(item)" :key="effect.type + effect.label" class="inventory-effect-chip">
-                  {{ effect.label }}
-                </span>
-                <span v-if="equipmentComparison(item)" class="tag" :class="equipmentComparison(item)!.score > 0 ? 'tag-success' : 'tag-danger'">
-                  评分 {{ signed(equipmentComparison(item)!.score) }}
-                </span>
-              </div>
+                <div class="inventory-card-source">{{ item.sourceText || '来源未明' }}</div>
 
-              <div class="inventory-item-actions">
-                <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-primary"
-                        :disabled="Boolean(equipDisabledReason(item))"
-                        :title="equipDisabledReason(item)"
-                        @click="equipItem(item)">
-                  {{ equipDisabledReason(item) || '穿戴' }}
-                </button>
-                <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-danger"
-                        :disabled="Boolean(sellDisabledReason(item))"
-                        :title="sellDisabledReason(item)"
-                        @click="pendingSale = item">出售</button>
-                <button v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost"
-                        :disabled="Boolean(useDisabledReason(item))"
-                        :title="useDisabledReason(item)"
-                        @click="useItem(item)">
-                  {{ useDisabledReason(item) || '使用' }}
-                </button>
-                <RouterLink v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost" to="/battle">备战</RouterLink>
-                <RouterLink v-if="item.itemType === 'PILL' || item.itemType === 'MATERIAL'" class="btn btn-small btn-ghost" to="/market">行情</RouterLink>
-                <RouterLink v-if="item.itemType === 'MATERIAL'" class="btn btn-small btn-primary" to="/professions">炼制</RouterLink>
-              </div>
+                <div class="inventory-item-effects">
+                  <span v-for="effect in itemEffects(item)" :key="effect.type + effect.label" class="inventory-effect-chip">
+                    {{ effect.label }}
+                  </span>
+                  <span v-if="equipmentComparison(item)" class="tag" :class="equipmentComparison(item)!.score > 0 ? 'tag-success' : 'tag-danger'">
+                    评分 {{ signed(equipmentComparison(item)!.score) }}
+                  </span>
+                </div>
+
+                <div class="inventory-card-actions">
+                  <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-primary"
+                          :disabled="Boolean(equipDisabledReason(item))"
+                          :title="equipDisabledReason(item)"
+                          @click="equipItem(item)">
+                    {{ equipDisabledReason(item) || '穿戴' }}
+                  </button>
+                  <button v-if="item.itemType === 'EQUIPMENT'" class="btn btn-small btn-danger"
+                          :disabled="Boolean(sellDisabledReason(item))"
+                          :title="sellDisabledReason(item)"
+                          @click="pendingSale = item">出售</button>
+                  <button v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost"
+                          :disabled="Boolean(useDisabledReason(item))"
+                          :title="useDisabledReason(item)"
+                          @click="useItem(item)">
+                    {{ useDisabledReason(item) || '使用' }}
+                  </button>
+                  <RouterLink v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost" to="/battle">备战</RouterLink>
+                  <RouterLink v-if="item.itemType === 'PILL' || item.itemType === 'MATERIAL'" class="btn btn-small btn-ghost" to="/market">行情</RouterLink>
+                  <RouterLink v-if="item.itemType === 'MATERIAL'" class="btn btn-small btn-primary" to="/professions">炼制</RouterLink>
+                </div>
+              </article>
             </div>
-          </ListItem>
 
-          <div v-if="!loading && filteredItems.length === 0" class="state-panel">
-            <strong>{{ activeType === 'ALL' ? '储物袋空空如也' : '当前分类暂无物品' }}</strong>
-            <span>可通过探索、战斗、坊市交易或宗门兑换获得物品。</span>
-          </div>
+            <div v-else class="state-panel">
+              <strong>{{ activeType === 'ALL' ? '储物袋空空如也' : '当前分类暂无物品' }}</strong>
+              <span>可通过探索、战斗、坊市交易或宗门兑换获得物品。</span>
+            </div>
+          </template>
         </div>
       </template>
   </SplitLayout>
@@ -529,3 +461,152 @@ onUnmounted(() => {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.inventory-intent-strip {
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 7px 9px;
+}
+
+.inventory-intent-strip div {
+  gap: 1px;
+}
+
+.inventory-intent-strip .text-label {
+  font-size: 10px;
+}
+
+.inventory-intent-strip strong {
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.inventory-intent-strip small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.inventory-mode-select {
+  gap: 3px;
+}
+
+.inventory-mode-select select {
+  min-height: 30px;
+  padding-block: 4px;
+  font-size: 12px;
+}
+
+.inventory-card-scroll {
+  min-height: 0;
+}
+
+.inventory-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  align-items: stretch;
+}
+
+.inventory-item-card {
+  display: grid;
+  grid-template-rows: auto auto minmax(30px, 1fr) auto;
+  gap: 7px;
+  min-width: 0;
+  min-height: 132px;
+  padding: 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.inventory-item-card--pill {
+  border-color: color-mix(in srgb, var(--color-success) 30%, var(--color-border));
+}
+
+.inventory-item-card--material {
+  border-color: color-mix(in srgb, var(--color-warning) 36%, var(--color-border));
+}
+
+.inventory-item-card--equipment {
+  border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-border));
+}
+
+.inventory-card-head {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.inventory-card-title {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.inventory-card-title strong,
+.inventory-card-title small,
+.inventory-card-source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inventory-card-title strong {
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.inventory-card-title small,
+.inventory-card-source {
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.inventory-item-count {
+  min-height: 30px;
+  font-size: 11px;
+}
+
+.inventory-item-effects {
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.inventory-effect-chip {
+  max-width: 100%;
+  padding: 3px 6px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.inventory-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.inventory-card-actions :deep(.btn) {
+  min-height: 26px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+@media (max-width: 720px) {
+  .inventory-card-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  }
+
+  .inventory-item-card {
+    min-height: 126px;
+  }
+}
+</style>

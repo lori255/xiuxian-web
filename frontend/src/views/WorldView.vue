@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleDot, Compass, Home, Landmark, MapPinned, MessageSquare, Route, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
+import { CircleDot, ClipboardList, Compass, Home, Landmark, ListChecks, MapPinned, MessageSquare, MoreHorizontal, Route, ScrollText, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
 import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type TileAction } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
 import SideDrawer from '../components/SideDrawer.vue'
 import { readMaterialIntent } from '../utils/materialIntent'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
@@ -23,9 +21,12 @@ const selectedContinent = ref('全部')
 const selectedZone = ref('全部')
 const selectedNodeId = ref<ApiId | null>(null)
 const error = ref('')
+const notice = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
 const activeDrawer = ref<'profile' | 'actions' | 'log' | ''>('')
+const travelRemainingSeconds = ref(0)
+let travelCountdownTimer: number | undefined
 
 type LocationAction = {
   key: string
@@ -38,6 +39,9 @@ type LocationAction = {
 
 const currentNode = computed(() => world.value?.currentNode || null)
 const currentTile = computed(() => world.value?.currentTile || null)
+const activeTraveling = computed(() => Boolean(world.value?.traveling))
+const activeTravelDestination = computed(() => (world.value?.destinationNodeId ? world.value.nodes.find((node) => node.id === world.value?.destinationNodeId) || null : null))
+const activeTravelDestinationName = computed(() => world.value?.destinationName || activeTravelDestination.value?.name || '目的地')
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
 const materialExploreRoute = computed(() => professionMaterialIntent.value ? { path: '/explore', query: route.query } : '/explore')
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
@@ -76,11 +80,14 @@ const destinationSummary = computed(() => {
   const nodes = filteredNodes.value
   const reachable = nodes.filter((node) => node.reachable && !node.current).length
   const current = nodes.find((node) => node.current)
-  return `${nodes.length} 处地标 · ${reachable} 条可行路线${current ? ` · 当前 ${current.name}` : ''}`
+  const travel = activeTraveling.value ? ` · 赶往 ${activeTravelDestinationName.value}` : ''
+  return `${nodes.length} 处地标 · ${reachable} 条可行路线${current ? ` · 当前 ${current.name}` : ''}${travel}`
 })
 const selectedNodeContext = computed(() => {
   const node = selectedNode.value
   if (!node) return '选择一个地标查看可做事项'
+  if (activeTraveling.value && node.id === world.value?.destinationNodeId) return `旅途中 · 尚余 ${formatTravelDuration(travelRemainingSeconds.value)}`
+  if (activeTraveling.value) return `赶路中，暂不能改道 · 目的地 ${activeTravelDestinationName.value}`
   if (node.current) return '当前位置'
   if (node.reachable) return `可前往 · ${travelText(node)}`
   return node.disabledReason || '路线未明'
@@ -175,7 +182,7 @@ const locationLoopTitle = computed(() => {
   if (!node) return '选择地标后再行动'
   if (!node.current) return node.reachable ? '先抵达该地标' : '路线未明，先换目标'
   if (!primaryLocationAction.value) return '当前地标暂无主行动'
-  return `${primaryLocationAction.value.label} -> 结果回流`
+  return `${primaryLocationAction.value.label} -> 后续去向`
 })
 
 const locationLoopDescription = computed(() => {
@@ -189,6 +196,7 @@ const locationLoopDescription = computed(() => {
 const worldCommandTitle = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return resultCard.value.title
+  if (activeTraveling.value) return `赶往 ${activeTravelDestinationName.value}`
   if (loading.value) return '观测世界地标'
   if (!node) return '先选择一个地标'
   if (!node.current) return node.reachable ? `前往 ${node.name}` : `${node.name} 路线未明`
@@ -199,7 +207,8 @@ const worldCommandTitle = computed(() => {
 const worldCommandDescription = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return resultCard.value.summary
-  if (!node) return '世界页只负责定点和分流；抵达地标后再进入探索、斗法、秘境、坊市或宗门。'
+  if (activeTraveling.value) return `你仍在${currentNode.value?.name || '当前位置'}，到达前不能再次前往或执行地块行动。尚余 ${formatTravelDuration(travelRemainingSeconds.value)}。`
+  if (!node) return '世界页只负责定点和转入；抵达地标后再进入探索、斗法、秘境、坊市或宗门。'
   if (!node.current) {
     return node.reachable
       ? `${travelText(node)} 后接入 ${node.nodeTypeName} 的主行动。`
@@ -211,6 +220,7 @@ const worldCommandDescription = computed(() => {
 const worldCommandMeta = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return resultCard.value.resultTypeName
+  if (activeTraveling.value) return '赶路中'
   if (!node) return '世界'
   if (!node.current) return node.reachable ? '赶路' : '未连通'
   return primaryLocationAction.value?.meta || node.nodeTypeName
@@ -222,7 +232,8 @@ const worldResultActionRoute = computed(() => {
 
 const worldCommandActionText = computed(() => {
   const node = selectedNode.value
-  if (resultCard.value) return '按结果回流'
+  if (resultCard.value) return '查看后续去向'
+  if (activeTraveling.value) return `尚余 ${formatTravelDuration(travelRemainingSeconds.value)}`
   if (loading.value) return '观测中'
   if (!node) return '选择当前地标'
   if (!node.current) return node.reachable ? travelText(node) : '路线未明'
@@ -231,79 +242,45 @@ const worldCommandActionText = computed(() => {
 
 const worldCommandDisabled = computed(() => {
   const node = selectedNode.value
-  if (loading.value || traveling.value) return true
+  if (loading.value || traveling.value || activeTraveling.value) return true
   if (resultCard.value) return !worldResultActionRoute.value
   if (!node) return false
   if (!node.current) return !node.reachable
   return !primaryLocationAction.value
 })
 
-const worldRouteSteps = computed(() => {
-  const node = selectedNode.value
-  return [
-    {
-      key: 'select',
-      label: '定点',
-      title: node ? node.name : currentNode.value?.name || '选择地标',
-      active: Boolean(node && !node.current)
-    },
-    {
-      key: 'action',
-      label: '分流',
-      title: node?.current ? (primaryLocationAction.value?.label || '查看行动') : '抵达后分流',
-      active: Boolean(node?.current && !resultCard.value)
-    },
-    {
-      key: 'return',
-      label: '回流',
-      title: resultCard.value?.title || '奖励/线索回整备',
-      active: Boolean(resultCard.value)
-    }
-  ]
+const worldHeaderRegion = computed(() => {
+  const node = currentNode.value
+  return node ? `${node.continentName} · ${node.zoneName}` : '地标地图'
 })
 
-const worldFlowChips = computed(() => {
-  const chips = [worldCommandMeta.value]
-  if (selectedNode.value) chips.push(`风险 ${selectedNode.value.dangerLevel}`, `灵气 ${selectedNode.value.spiritDensity}`)
-  if (selectedNode.value?.resourceTags.length) chips.push(`资源 ${selectedNode.value.resourceTags.slice(0, 2).join('、')}`)
-  if (selectedNode.value?.encounterTags.length) chips.push(`敌踪 ${selectedNode.value.encounterTags.slice(0, 2).join('、')}`)
-  if (resultCard.value?.linkedSystems.length) chips.push(...resultCard.value.linkedSystems.slice(0, 2).map((system) => `回流到 ${system}`))
-  return chips
+const worldHeaderChips = computed(() => {
+  const chips: string[] = []
+  if (currentNode.value) chips.push(`当前位置 ${currentNode.value.name}`)
+  if (selectedNode.value && selectedNode.value.id !== currentNode.value?.id) chips.push(`选中 ${selectedNode.value.name}`)
+  if (activeTraveling.value) chips.push(`赶往 ${activeTravelDestinationName.value}`, `剩余 ${formatTravelDuration(travelRemainingSeconds.value)}`)
+  if (resultCard.value) chips.push(resultCard.value.resultTypeName)
+  if (primaryLocationAction.value) chips.push(primaryLocationAction.value.label)
+  if (selectedNode.value?.encounterTags.length) chips.push(selectedNode.value.encounterTags[0])
+  if (selectedNode.value?.resourceTags.length) chips.push(selectedNode.value.resourceTags[0])
+  return chips.slice(0, 5)
 })
 
-const worldFlowStates = computed(() => [
-  {
-    label: '当前地标',
-    title: currentNode.value?.name || '未定位',
-    description: currentNode.value ? `${currentNode.value.continentName} / ${currentNode.value.zoneName}` : '先从地图选择可达地标。'
-  },
-  {
-    label: '选中目标',
-    title: selectedNode.value?.name || '待选择',
-    description: selectedNodeContext.value
-  }
-])
-
-const applyWorldFlow = (flow: { key: string }) => {
-  if (flow.key === 'select') {
-    selectedNodeId.value = currentNode.value?.id || null
-    return
-  }
-  if (flow.key === 'action') {
-    void handleWorldCommand()
-    return
-  }
-  if (flow.key === 'return') {
-    void router.push(resultCard.value ? worldResultActionRoute.value : '/')
-  }
+function formatTravelDuration(seconds: number) {
+  const safeSeconds = Math.max(0, Math.floor(seconds || 0))
+  if (safeSeconds < 60) return `${safeSeconds} 秒`
+  const minutes = Math.floor(safeSeconds / 60)
+  const rest = safeSeconds % 60
+  return rest > 0 ? `${minutes} 分 ${rest} 秒` : `${minutes} 分`
 }
 
 const load = async () => {
   loading.value = true
   error.value = ''
+  notice.value = ''
   try {
     world.value = await api.nodeWorldMap()
-    selectedNodeId.value = world.value.currentNode.id
+    selectedNodeId.value = world.value.traveling ? world.value.destinationNodeId || world.value.currentNode.id : world.value.currentNode.id
     resultCard.value = world.value.resultCard
     log.value.unshift(...world.value.messages)
   } catch (err) {
@@ -314,12 +291,13 @@ const load = async () => {
 }
 
 const travel = async (node: MapNode) => {
-  if (traveling.value || node.current || !node.reachable) return
+  if (traveling.value || activeTraveling.value || node.current || !node.reachable) return
   traveling.value = node.id
   error.value = ''
+  notice.value = ''
   try {
     world.value = await api.travelWorldNode(node.id)
-    selectedNodeId.value = world.value.currentNode.id
+    selectedNodeId.value = world.value.traveling ? world.value.destinationNodeId || node.id : world.value.currentNode.id
     resultCard.value = world.value.resultCard
     log.value.unshift(...world.value.messages)
   } catch (err) {
@@ -330,7 +308,11 @@ const travel = async (node: MapNode) => {
 }
 
 const act = async (action: TileAction) => {
-  if (acting.value || !action.enabled) return
+  if (acting.value) return
+  if (!action.enabled) {
+    notice.value = action.disabledReason || '当前行动暂不可执行'
+    return
+  }
   if ((action.code === 'CHALLENGE' || action.code === 'TRACK') && action.routeTarget) {
     await router.push(action.routeTarget)
     return
@@ -343,10 +325,14 @@ const confirmAction = async () => {
   const action = selectedAction.value
   acting.value = action.code
   error.value = ''
+  notice.value = ''
   try {
     const result = await api.actWorldTile(action.code)
     resultCard.value = result.resultCard
     log.value.unshift(...result.messages)
+    if (!result.resultCard && result.messages.length) {
+      notice.value = result.messages[0]
+    }
     world.value = await api.nodeWorldMap()
     selectedNodeId.value = world.value.currentNode.id
   } catch (err) {
@@ -360,6 +346,7 @@ const confirmAction = async () => {
 const nodeClass = (node: MapNode) => [
   'map-node-card',
   node.current ? 'current' : '',
+  activeTraveling.value && node.id === world.value?.destinationNodeId ? 'travel-target' : '',
   selectedNode.value?.id === node.id ? 'selected' : '',
   !node.reachable && !node.current ? 'locked' : ''
 ]
@@ -395,6 +382,7 @@ const navigateLocationAction = async (action: LocationAction) => {
 }
 
 const handleWorldCommand = async () => {
+  if (activeTraveling.value) return
   if (resultCard.value) {
     await router.push(worldResultActionRoute.value)
     return
@@ -417,6 +405,8 @@ const actionTitle = (action: TileAction) => action.enabled ? action.description 
 
 const travelText = (node: MapNode) => {
   if (node.current) return '驻足中'
+  if (activeTraveling.value && node.id === world.value?.destinationNodeId) return `旅途中 · ${formatTravelDuration(travelRemainingSeconds.value)}`
+  if (activeTraveling.value) return '赶路中'
   if (!node.reachable) return node.disabledReason || '路线未明'
   const parts: string[] = []
   if (node.travelSeconds > 0) parts.push(`${node.travelSeconds} 秒`)
@@ -428,46 +418,75 @@ watch(selectedContinent, () => {
   selectedZone.value = '全部'
 })
 
+watch(
+  () => [world.value?.traveling, world.value?.remainingTravelSeconds] as const,
+  ([isTraveling, seconds]) => {
+    if (travelCountdownTimer !== undefined) {
+      window.clearInterval(travelCountdownTimer)
+      travelCountdownTimer = undefined
+    }
+    travelRemainingSeconds.value = Math.max(0, Number(seconds || 0))
+    if (!isTraveling || travelRemainingSeconds.value <= 0) return
+    travelCountdownTimer = window.setInterval(() => {
+      travelRemainingSeconds.value = Math.max(0, travelRemainingSeconds.value - 1)
+      if (travelRemainingSeconds.value === 0) {
+        if (travelCountdownTimer !== undefined) {
+          window.clearInterval(travelCountdownTimer)
+          travelCountdownTimer = undefined
+        }
+        void load()
+      }
+    }, 1000)
+  }
+)
+
 onMounted(load)
+
+onBeforeUnmount(() => {
+  if (travelCountdownTimer !== undefined) {
+    window.clearInterval(travelCountdownTimer)
+  }
+})
 </script>
 
 <template>
   <div class="node-world-shell">
-    <ModuleFlowPanel
-      eyebrow="世界主行动"
-      :title="worldCommandTitle"
-      :description="worldCommandDescription"
-      :chips="worldFlowChips"
-      :states="worldFlowStates"
-      :flows="worldRouteSteps.map((step) => ({ ...step, description: step.active ? '当前阶段' : locationLoopDescription, action: step.key === 'select' ? '看当前位置' : step.key === 'action' ? worldCommandActionText : '回洞府' }))"
-      :primary-action="traveling ? '赶路中' : worldCommandActionText"
-      :busy="Boolean(traveling)"
-      :disabled="worldCommandDisabled"
-      @primary="handleWorldCommand"
-      @flow="applyWorldFlow">
-      <template #actions>
-        <MainlineQuickLinks
-          small
-          :primary-route="worldResultActionRoute || primaryLocationAction?.route || '/world'"
-          :routes="[worldResultActionRoute || '', primaryLocationAction?.route || '', '/explore', '/battle', '/inventory', '/']"
-          :labels="{ '/': '回洞府', '/inventory': '回流整备' }" />
-        <button class="btn btn-ghost" type="button" @click="selectedNodeId = currentNode?.id || null">当前位置</button>
-      </template>
-    </ModuleFlowPanel>
+    <section class="world-compact-header">
+      <div class="world-compact-header__title">
+        <span class="text-label">大千世界</span>
+        <h2>{{ worldHeaderRegion }}</h2>
+      </div>
+      <div class="world-compact-header__command">
+        <strong>{{ worldCommandTitle }}</strong>
+        <small>{{ worldCommandDescription }}</small>
+      </div>
+      <div class="world-compact-header__chips">
+        <span v-for="chip in worldHeaderChips" :key="chip" class="tag">{{ chip }}</span>
+      </div>
+      <div class="world-compact-header__actions">
+        <button class="btn btn-small btn-primary" type="button" :disabled="worldCommandDisabled" @click="handleWorldCommand">
+          {{ traveling || activeTraveling ? '赶路中' : worldCommandActionText }}
+        </button>
+        <button class="btn btn-small btn-ghost" type="button" @click="selectedNodeId = currentNode?.id || null">当前位置</button>
+        <button class="btn btn-small btn-ghost" type="button" :disabled="loading" @click="load">
+          {{ loading ? '观测中' : '刷新' }}
+        </button>
+      </div>
+    </section>
 
     <div class="node-world-page">
     <section class="node-map-panel">
-      <header class="section-header">
-        <div>
-          <span class="text-label">大千世界</span>
-          <h2>{{ currentNode ? `${currentNode.continentName} · ${currentNode.zoneName}` : '地标地图' }}</h2>
-        </div>
-        <button class="btn btn-ghost" type="button" :disabled="loading" @click="load">
-          {{ loading ? '观测中' : '刷新' }}
-        </button>
-      </header>
-
       <div v-if="error" class="error-banner">{{ error }}</div>
+      <div v-if="notice" class="info-banner">{{ notice }}</div>
+
+      <div v-if="activeTraveling" class="travel-status-banner" aria-live="polite">
+        <Route :size="18" />
+        <div>
+          <strong>正在赶往 {{ activeTravelDestinationName }}</strong>
+          <span>当前位置仍为 {{ currentNode?.name || '原地' }}，尚余 {{ formatTravelDuration(travelRemainingSeconds) }}，到达前不能再次前往。</span>
+        </div>
+        <button class="btn btn-small btn-ghost" type="button" :disabled="loading" @click="load">刷新</button>
+      </div>
 
       <MaterialIntentStrip
         v-if="professionMaterialIntent"
@@ -517,7 +536,7 @@ onMounted(load)
                 <small>{{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}</small>
                 <small>灵气 {{ node.spiritDensity }} · {{ travelText(node) }}</small>
               </span>
-              <span class="map-node-card__state">{{ node.current ? '当前' : node.reachable ? '可达' : '已知' }}</span>
+              <span class="map-node-card__state">{{ activeTraveling && node.id === world?.destinationNodeId ? '目的地' : node.current ? '当前' : node.reachable ? '可达' : '已知' }}</span>
             </button>
           </div>
         </div>
@@ -549,68 +568,60 @@ onMounted(load)
       </div>
 
       <div v-if="selectedNode && !selectedNode.current" class="node-travel-panel">
-        <button class="btn btn-primary" type="button" :disabled="selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
-          {{ traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
+        <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
+          {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
         </button>
-        <span class="text-label">抵达后再显示此地可执行的主行动。</span>
+        <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后再显示此地可执行的主行动。' }}</span>
       </div>
 
-      <div v-else-if="selectedNode" class="location-action-panel location-action-panel--compact">
-        <div class="location-action-panel__head">
-          <div>
-            <span class="text-label">当前位置行动</span>
-            <strong>{{ locationLoopTitle }}</strong>
-            <small>{{ locationLoopDescription }}</small>
-          </div>
-          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">全部行动</button>
-        </div>
-
+      <div v-else-if="selectedNode" class="location-command-bar">
         <button
           v-if="primaryLocationAction"
-          class="location-primary-action"
+          class="location-command-bar__primary"
           type="button"
           @click="navigateLocationAction(primaryLocationAction)">
           <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
           <span>
-            <small>推荐主行动</small>
             <strong>{{ primaryLocationAction.label }}</strong>
-            <em>{{ primaryLocationAction.description }}</em>
+            <small>{{ primaryLocationAction.meta }}</small>
           </span>
-          <b>{{ primaryLocationAction.meta }}</b>
         </button>
 
-        <div v-if="supportLocationActions.length" class="location-action-grid location-action-grid--compact">
+        <div class="location-command-bar__quick">
           <button
             v-for="action in supportLocationActions.slice(0, 2)"
             :key="action.key"
-            class="location-action"
+            class="location-command-bar__quick-action"
             type="button"
+            :title="action.description"
             @click="navigateLocationAction(action)">
             <component :is="locationActionIcon(action)" :size="18" />
-            <span>
-              <strong>{{ action.label }}</strong>
-              <small>{{ action.meta }}</small>
-            </span>
+            <span>{{ action.label }}</span>
+          </button>
+          <button class="location-command-bar__quick-action" type="button" @click="activeDrawer = 'actions'">
+            <MoreHorizontal :size="18" />
+            <span>全部</span>
           </button>
         </div>
       </div>
 
       <div class="node-secondary-links">
-        <button type="button" :disabled="!selectedNode" @click="activeDrawer = 'profile'">
-          <span>地标档案</span>
-          <strong>{{ selectedNode ? `${selectedNode.continentName} / ${selectedNode.zoneName}` : '未选择' }}</strong>
+        <button type="button" :disabled="!selectedNode" title="查看地标档案" @click="activeDrawer = 'profile'">
+          <ClipboardList :size="16" />
+          <span>档案</span>
+          <strong>{{ selectedNode?.zoneName || '未选' }}</strong>
         </button>
-        <button type="button" :disabled="!selectedNode?.current" @click="activeDrawer = 'actions'">
-          <span>底层行动</span>
-          <strong>{{ currentTileActionCount }} 个可选</strong>
+        <button type="button" :disabled="!selectedNode?.current" title="查看采集、搜索、挑战等细粒度行动" @click="activeDrawer = 'actions'">
+          <ListChecks :size="16" />
+          <span>细项</span>
+          <strong>{{ currentTileActionCount }} 个</strong>
         </button>
-        <button type="button" @click="activeDrawer = 'log'">
-          <span>地点日志</span>
+        <button type="button" title="查看地点日志" @click="activeDrawer = 'log'">
+          <ScrollText :size="16" />
+          <span>日志</span>
           <strong>{{ log.length }} 条</strong>
         </button>
       </div>
-
-      <ResultFlowCard v-if="resultCard" :card="resultCard" compact />
     </section>
 
     <SideDrawer :show="activeDrawer === 'profile' && Boolean(selectedNode)" :title="selectedNode?.name || '地标档案'" eyebrow="地标档案" @close="activeDrawer = ''">
@@ -633,10 +644,10 @@ onMounted(load)
     <SideDrawer :show="activeDrawer === 'actions' && Boolean(selectedNode)" :title="selectedNode?.current ? '当前位置行动' : '前往地标'" eyebrow="行动选择" @close="activeDrawer = ''">
       <div v-if="selectedNode" class="text-flow">
         <div v-if="!selectedNode.current" class="node-travel-panel">
-          <button class="btn btn-primary" type="button" :disabled="selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
-            {{ traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
+          <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
+            {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
           </button>
-          <span class="text-label">抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。</span>
+          <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。' }}</span>
         </div>
 
         <template v-else>
@@ -685,13 +696,43 @@ onMounted(load)
             <div class="world-advanced-actions__body">
               <span class="text-label">高级地块行动</span>
               <strong>{{ currentTileActionCount }} 个底层行动</strong>
-              <p class="text-label world-advanced-actions__hint">这里保留采集、搜索、挑战等细粒度操作。</p>
+              <p class="text-label world-advanced-actions__hint">采集、搜索、挑战等细项行动可直接处理。</p>
             </div>
+
+            <div v-if="selectedAction" class="world-prepare">
+              <div class="world-prepare__head">
+                <div>
+                  <span class="text-label">行动准备</span>
+                  <strong>{{ selectedAction.name }}</strong>
+                </div>
+                <button class="btn btn-small btn-ghost" type="button" @click="selectedAction = null">收起</button>
+              </div>
+              <div class="world-prepare__body">
+                <div>
+                  <span class="text-label">准备清单</span>
+                  <span v-for="hint in selectedAction.preparationHints" :key="hint">{{ hint }}</span>
+                </div>
+                <div>
+                  <span class="text-label">关联系统</span>
+                  <span v-for="system in selectedAction.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
+                </div>
+                <div>
+                  <span class="text-label">失败风险</span>
+                  <span v-for="risk in selectedAction.failureRisks" :key="risk">{{ risk }}</span>
+                </div>
+              </div>
+              <div class="world-prepare__footer">
+                <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="confirmAction">
+                  {{ acting === selectedAction.code ? '执行中' : '确认行动' }}
+                </button>
+              </div>
+            </div>
+
             <div class="world-actions node-actions">
               <button
                 v-for="action in selectedNode.actions"
                 :key="action.code"
-                class="world-action"
+                :class="['world-action', { selected: selectedAction?.code === action.code }]"
                 type="button"
                 :disabled="!action.enabled || Boolean(acting)"
                 :title="actionTitle(action)"
@@ -699,38 +740,9 @@ onMounted(load)
                 <component :is="actionIcon(action)" :size="18" />
                 <span>
                   <strong>{{ action.name }}</strong>
-                  <small>{{ acting === action.code ? '执行中' : `${action.riskLabel} · ${action.costText}` }}</small>
-                  <small>{{ action.rewardHint }}</small>
+                  <small>{{ acting === action.code ? '执行中' : action.enabled ? `${action.riskLabel} · ${action.costText}` : '今日已完成' }}</small>
+                  <small>{{ action.enabled ? action.rewardHint : action.disabledReason }}</small>
                 </span>
-              </button>
-            </div>
-          </div>
-
-          <div v-if="selectedAction" class="world-prepare">
-            <div class="world-prepare__head">
-              <div>
-                <span class="text-label">行动准备</span>
-                <strong>{{ selectedAction.name }}</strong>
-              </div>
-              <button class="btn btn-small btn-ghost" type="button" @click="selectedAction = null">收起</button>
-            </div>
-            <div class="world-prepare__body">
-              <div>
-                <span class="text-label">准备清单</span>
-                <span v-for="hint in selectedAction.preparationHints" :key="hint">{{ hint }}</span>
-              </div>
-              <div>
-                <span class="text-label">关联系统</span>
-                <span v-for="system in selectedAction.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
-              </div>
-              <div>
-                <span class="text-label">失败风险</span>
-                <span v-for="risk in selectedAction.failureRisks" :key="risk">{{ risk }}</span>
-              </div>
-            </div>
-            <div class="world-prepare__footer">
-              <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="confirmAction">
-                {{ acting === selectedAction.code ? '执行中' : '确认行动' }}
               </button>
             </div>
           </div>
@@ -741,7 +753,7 @@ onMounted(load)
     <SideDrawer :show="activeDrawer === 'log'" title="地点日志" eyebrow="行动记录" @close="activeDrawer = ''">
       <div class="text-flow">
         <ResultFlowCard v-if="resultCard" :card="resultCard" compact />
-        <CompactLog class="node-log-compact" title="地点日志" :messages="log" empty-text="赶路、发现和行动结果会显示在这里。" :limit="8" open />
+        <CompactLog class="node-log-compact" title="地点日志" :messages="log" empty-text="暂无赶路、发现或行动记录。" :limit="8" open />
       </div>
     </SideDrawer>
     </div>

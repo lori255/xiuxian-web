@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.xiuxian.game.account.dto.LoginRequest;
+import com.xiuxian.game.account.dto.RegisterRequest;
 import com.xiuxian.game.common.security.AuditLogService;
 import com.xiuxian.game.common.security.JwtService;
 import com.xiuxian.game.common.web.BusinessException;
@@ -68,6 +69,20 @@ class AccountServiceTest {
         verify(loginRateLimitService, never()).recordFailure("tester");
         verify(loginRateLimitService).recordSuccess("tester");
         verify(auditLogService).record("AUTH_LOGIN_SUCCESS", "tester", "playerId=1");
+    }
+
+    @Test
+    void registerIgnoresClientSpiritRootAndLetsPlayerServiceRollIt() {
+        RegisterRequest request = new RegisterRequest("tester", "password123", "青云", "CHAOS");
+        Player player = player();
+        when(passwordHashService.hash("password123")).thenReturn("{bcrypt}new");
+        when(playerService.createPlayer("tester", "{bcrypt}new", "青云", null)).thenReturn(player);
+        when(playerService.toProfile(player)).thenReturn(null);
+
+        accountService.register(request);
+
+        verify(playerService).createPlayer("tester", "{bcrypt}new", "青云", null);
+        verify(auditLogService).record("AUTH_REGISTER_SUCCESS", "tester", "playerId=1");
     }
 
     private Player player() {

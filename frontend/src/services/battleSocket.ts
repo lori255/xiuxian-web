@@ -1,15 +1,15 @@
 import { Client, type IMessage } from '@stomp/stompjs'
-import SockJS from 'sockjs-client'
 import { authStore, type BattleRoom, type MarketListing } from './api'
 
-const createSocket = (token: string) => new SockJS(`/ws?access_token=${encodeURIComponent(token)}`, undefined, {
-  transports: ['websocket']
-})
+const socketUrl = (token: string) => {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${protocol}//${window.location.host}/ws-native?access_token=${encodeURIComponent(token)}`
+}
 
 export function subscribeBattle(roomId: string, onMessage: (room: BattleRoom) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    webSocketFactory: () => createSocket(token),
+    brokerURL: socketUrl(token),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
@@ -37,7 +37,7 @@ export interface RealtimeEvent {
 export function subscribeMarket(onMessage: (event: MarketEvent) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    webSocketFactory: () => createSocket(token),
+    brokerURL: socketUrl(token),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
@@ -53,7 +53,7 @@ export function subscribeMarket(onMessage: (event: MarketEvent) => void) {
 export function subscribeRealtime(onMessage: (event: RealtimeEvent) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    webSocketFactory: () => createSocket(token),
+    brokerURL: socketUrl(token),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {

@@ -648,23 +648,23 @@ public class BattleService {
                 ? player.getNickname() + "与" + npcTemplate.getName() + "斗法 " + room.roundNumber() + " 回合后取胜，关键回合为第 " + summary.keyRound() + " 回合。"
                 : player.getNickname() + "挑战" + npcTemplate.getName() + "失利，承受伤害 " + summary.totalDamageTaken() + " 后退回洞府调息。";
         try {
+            Map<String, Object> detail = new HashMap<>();
+            detail.put("npcCode", npcTemplate.getCode());
+            detail.put("npcName", npcTemplate.getName());
+            detail.put("sourceType", room.sourceType());
+            detail.put("sourceId", room.sourceId());
+            detail.put("sourceName", room.sourceName());
+            detail.put("rounds", room.roundNumber());
+            detail.put("winner", room.winnerId() != null);
+            detail.put("damageDealt", summary.totalDamageDealt());
+            detail.put("damageTaken", summary.totalDamageTaken());
+            detail.put("rewardMessages", reward == null ? List.of() : reward.messages());
             worldService.recordChronicle(
                     playerId,
                     eventType,
                     title,
                     content,
-                    objectMapper.writeValueAsString(Map.of(
-                            "npcCode", npcTemplate.getCode(),
-                            "npcName", npcTemplate.getName(),
-                            "sourceType", room.sourceType(),
-                            "sourceId", room.sourceId(),
-                            "sourceName", room.sourceName(),
-                            "rounds", room.roundNumber(),
-                            "winner", room.winnerId() != null,
-                            "damageDealt", summary.totalDamageDealt(),
-                            "damageTaken", summary.totalDamageTaken(),
-                            "rewardMessages", reward == null ? List.of() : reward.messages()
-                    ))
+                    objectMapper.writeValueAsString(detail)
             );
         } catch (JsonProcessingException exception) {
             throw new BusinessException("世界纪事保存失败");

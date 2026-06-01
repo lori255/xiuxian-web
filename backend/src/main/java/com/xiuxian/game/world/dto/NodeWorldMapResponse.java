@@ -10,6 +10,11 @@ public record NodeWorldMapResponse(
         List<String> continents,
         List<String> zones,
         List<String> messages,
+        boolean traveling,
+        Long destinationNodeId,
+        String destinationName,
+        String travelArriveAt,
+        int remainingTravelSeconds,
         GameResultCardResponse resultCard
 ) {
 }

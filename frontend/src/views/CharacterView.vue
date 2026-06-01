@@ -1,32 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { api, type CultivationPath, type Equipment, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatRarity, formatRealmWithLevel, formatSkillPath, formatSpiritRoot } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
-import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
 const playerStore = usePlayerStore()
-const router = useRouter()
 const player = playerStore.player
 const titles = ref<Title[]>([])
 const cultivationPaths = ref<CultivationPath[]>([])
 const error = ref('')
 
 type CharacterTab = 'equipment' | 'skills' | 'achievements'
-type BuildFlow = {
-  key: 'gear' | 'skills' | 'breakthrough' | 'verify'
-  label: string
-  title: string
-  description: string
-  action: string
-  tab?: CharacterTab
-  route?: string
-}
 
 const activeTab = ref<CharacterTab>('equipment')
 const selectedEquipment = ref<Equipment | null>(null)
@@ -67,146 +55,6 @@ const highlightedSkills = computed(() => [...(player.value?.skills || [])]
     return score(a) - score(b)
   })
   .slice(0, 3))
-
-const growthSteps = computed<BuildFlow[]>(() => {
-  const missingSlots = missingEquipmentSlots.value.map(slotLabel)
-  return [
-    {
-      key: 'gear',
-      label: '装备整备',
-      title: missingSlots.length ? `缺 ${missingSlots.join(' / ')}` : `装备 ${player.value?.equipment.length || 0}/4`,
-      description: missingSlots.length ? '先回背包换装，背包没有法器再回世界获取。' : upgradeableEquipmentCount.value ? `${upgradeableEquipmentCount.value} 件装备仍可强化或修理。` : '装备齐整，可以进入功法或实战验证。',
-      action: missingSlots.length ? '整理背包' : '看装备',
-      tab: missingSlots.length ? undefined : 'equipment',
-      route: missingSlots.length ? '/inventory' : undefined
-    },
-    {
-      key: 'skills',
-      label: '功法构筑',
-      title: currentPath.value ? `功法 ${equippedSkillCount.value}/4` : '先确定道途',
-      description: currentPath.value
-        ? recommendedSkillPaths.value.length ? `推荐方向：${recommendedSkillPaths.value.map(formatSkillPath).join(' / ')}` : '主动和被动功法决定战斗手感，详细调整去功法页。'
-        : `路线会影响功法推荐。当前条件：${pathUnlockText.value}`,
-      action: currentPath.value && equippedSkillCount.value >= 4 ? '看摘要' : '去功法页',
-      tab: currentPath.value && equippedSkillCount.value >= 4 ? 'skills' : undefined,
-      route: currentPath.value && equippedSkillCount.value >= 4 ? undefined : '/skills'
-    },
-    {
-      key: 'breakthrough',
-      label: '破境准备',
-      title: expGap.value <= 0 ? '修为已足，可回洞府' : `还差 ${expGap.value} 修为`,
-      description: expGap.value <= 0 ? '构筑检查后回洞府结算闭关和破境材料。' : '修为不足时回世界、斗法或洞府积累，再回构筑复核。',
-      action: expGap.value <= 0 ? '回洞府' : '去世界',
-      route: expGap.value <= 0 ? '/' : '/world'
-    },
-    {
-      key: 'verify',
-      label: '实战验证',
-      title: '用斗法检验构筑',
-      description: '装备、功法和路线不是终点，下一步用战斗或世界事件验证强度。',
-      action: '去斗法',
-      route: '/battle'
-    }
-  ]
-})
-
-const primaryBuildAction = computed(() => {
-  const missingSlots = missingEquipmentSlots.value.map(slotLabel)
-  if (inCultivation.value) {
-    return {
-      label: '行动锁定',
-      title: '闭关中先回洞府',
-      description: '闭关状态下不能强化、修理或调整装备，先出关再处理构筑。',
-      action: '回洞府',
-      route: '/',
-      tab: undefined as CharacterTab | undefined
-    }
-  }
-  if (!currentPath.value) {
-    return {
-      label: '道途未定',
-      title: '先确定修行路线',
-      description: `路线会影响功法推荐和成长目标。当前条件：${pathUnlockText.value}`,
-      action: '看功法路线',
-      route: '/skills',
-      tab: 'skills' as CharacterTab
-    }
-  }
-  if (missingSlots.length) {
-    return {
-      label: '装备缺口',
-      title: `补齐 ${missingSlots.join(' / ')}`,
-      description: '装备空位会直接压低战力，先从背包换装或回世界获取法器。',
-      action: '整理背包',
-      route: '/inventory',
-      tab: 'equipment' as CharacterTab
-    }
-  }
-  if (upgradeableEquipmentCount.value > 0) {
-    return {
-      label: '装备提升',
-      title: `${upgradeableEquipmentCount.value} 件装备可强化`,
-      description: '强化或修理后再去斗法验证，能减少战斗中的硬属性短板。',
-      action: '看装备',
-      route: undefined,
-      tab: 'equipment' as CharacterTab
-    }
-  }
-  if (equippedSkillCount.value < 4) {
-    return {
-      label: '功法未满',
-      title: `功法装配 ${equippedSkillCount.value}/4`,
-      description: recommendedSkillPaths.value.length ? `当前道途推荐：${recommendedSkillPaths.value.map(formatSkillPath).join(' / ')}` : '先去功法页补齐主动和被动构筑。',
-      action: '去功法页',
-      route: '/skills',
-      tab: 'skills' as CharacterTab
-    }
-  }
-  if (expGap.value <= 0) {
-    return {
-      label: '破境准备',
-      title: '修为已足，可回洞府破境',
-      description: '构筑已基本成型，先回洞府确认材料和破境条件。',
-      action: '回洞府',
-      route: '/',
-      tab: undefined as CharacterTab | undefined
-    }
-  }
-  return {
-    label: '实战验证',
-    title: '去斗法验证当前构筑',
-    description: '装备、功法和路线已有基础，下一步用战斗或世界事件验证强度。',
-    action: '去斗法',
-    route: '/battle',
-    tab: undefined as CharacterTab | undefined
-  }
-})
-
-const characterFlowChips = computed(() => [
-  primaryBuildAction.value.label,
-  currentPath.value ? currentPath.value.pathName : '未定道途',
-  `功法 ${equippedSkillCount.value}/4`,
-  `装备 ${player.value?.equipment.length || 0}/4`,
-  `破境差 ${expGap.value}`
-])
-
-const characterFlowStates = computed(() => [
-  {
-    label: '当前路线',
-    title: currentPath.value ? `${currentPath.value.pathName} Lv.${currentPath.value.level}` : '未定路线',
-    description: currentPath.value ? currentPath.value.nextNode : pathUnlockText.value
-  },
-  {
-    label: '战力评估',
-    title: String(player.value?.powerScore || 0),
-    description: player.value ? `攻击 ${player.value.attack} · 防御 ${player.value.defense}` : '等待角色数据。'
-  },
-  {
-    label: '回流出口',
-    title: '背包 / 功法 / 洞府 / 斗法',
-    description: '整备结果先在构筑页总检，再回主循环。'
-  }
-])
 
 const formatEffectExpire = (expiresAt: string | null) => {
   if (!expiresAt) return '常驻'
@@ -310,21 +158,6 @@ const selectPath = async (code: string) => {
   }
 }
 
-const applyGrowthStep = (step: BuildFlow) => {
-  if (step.tab) activeTab.value = step.tab
-  if (step.route) {
-    void router.push(step.route)
-  }
-}
-
-const applyPrimaryBuildAction = () => {
-  const action = primaryBuildAction.value
-  if (action.tab) activeTab.value = action.tab
-  if (action.route) {
-    void router.push(action.route)
-  }
-}
-
 const errorMessage = (err: unknown, fallback: string) => err instanceof Error ? err.message : fallback
 
 onMounted(() => {
@@ -362,10 +195,10 @@ onUnmounted(() => {
             <span class="tag">{{ currentPath ? '已定道途' : pathUnlockText }}</span>
           </div>
           <span class="text-label">{{ currentPath ? currentPath.nextNode : '路线会影响目标推荐和功法搭配。' }}</span>
-          <div v-if="currentPath" class="flex-row gap-2" style="flex-wrap: wrap;">
+          <div v-if="currentPath" class="flex-row gap-2 flex-wrap">
             <span v-for="bonus in currentPath.bonuses.slice(0, 2)" :key="bonus" class="tag tag-primary">{{ bonus }}</span>
           </div>
-          <div v-else class="flex-row gap-2" style="flex-wrap: wrap;">
+          <div v-else class="flex-row gap-2 flex-wrap">
             <button
               v-for="path in cultivationPaths"
               :key="path.pathCode"
@@ -399,39 +232,9 @@ onUnmounted(() => {
           <span v-else class="text-label">体内真气平稳，无异常状态。</span>
         </div>
 
-        <div class="character-loop-card">
-          <span class="text-label">成长回路</span>
-          <strong>装备、功法、破境、验证</strong>
-          <small>这里做整备后的总检；细节处理完回到这里决定是否进战斗。</small>
-        </div>
     </template>
 
     <template #default>
-      <ModuleFlowPanel
-        eyebrow="构筑总检"
-        :title="primaryBuildAction.title"
-        :description="primaryBuildAction.description"
-        :chips="characterFlowChips"
-        :states="characterFlowStates"
-        :flows="growthSteps"
-        :primary-action="primaryBuildAction.action"
-        @primary="applyPrimaryBuildAction"
-        @flow="applyGrowthStep">
-        <template #actions>
-          <RouterLink v-if="primaryBuildAction.route !== '/inventory'" class="btn btn-ghost" to="/inventory">整理背包</RouterLink>
-          <RouterLink class="btn btn-ghost" to="/skills">功法页</RouterLink>
-          <RouterLink class="btn btn-ghost" to="/battle">去斗法</RouterLink>
-        </template>
-        <template #after>
-          <div class="character-verify-strip">
-            <span class="text-label">构筑验证</span>
-            <RouterLink class="btn btn-small btn-primary" to="/battle">去斗法</RouterLink>
-            <RouterLink class="btn btn-small btn-ghost" to="/world">去世界</RouterLink>
-            <RouterLink class="btn btn-small btn-ghost" to="/professions">补材料</RouterLink>
-          </div>
-        </template>
-      </ModuleFlowPanel>
-
       <div class="character-view-control">
         <div>
           <span class="text-label">构筑视角</span>
@@ -446,29 +249,29 @@ onUnmounted(() => {
         </label>
       </div>
 
-      <div class="scroll-area text-flow">
+      <div class="scroll-area item-list">
         <!-- 装备 -->
         <div v-if="activeTab === 'equipment'" class="flex-col gap-3">
-          <ListItem v-for="eq in player.equipment" :key="eq.id">
-            <div class="flex-col gap-1">
+          <article v-for="eq in player.equipment" :key="eq.id" class="item-row">
+            <div class="item-row__main">
               <span class="text-label">{{ slotLabel(eq.slot) }}</span>
               <button type="button" class="interactive-text text-value has-tooltip" v-tooltip="'点击查看详情'" @click="selectedEquipment = eq">
-                {{ eq.name }} <span class="text-label" style="font-size: 12px; margin-left: 4px;">Lv.{{ eq.level }}</span>
+                {{ eq.name }} <span class="text-label text-sm">Lv.{{ eq.level }}</span>
               </button>
             </div>
-            <div class="flex-row gap-2" style="margin-left: 16px;">
+            <div class="item-row__actions">
               <button type="button" class="btn btn-small btn-ghost" :disabled="inCultivation || eq.upgradeSpiritStoneCost <= 0" :title="inCultivation ? '闭关中不能强化装备' : upgradeCostText(eq)" @click="upgradeEquipment(eq)">强化</button>
               <button type="button" class="btn btn-small btn-ghost" :disabled="inCultivation || eq.durability >= eq.maxDurability" :title="inCultivation ? '闭关中不能修理装备' : repairCostText(eq)" @click="repairEquipment(eq)">修理</button>
               <button type="button" class="btn btn-small btn-danger" :disabled="inCultivation" :title="inCultivation ? '闭关中不能卸下装备' : ''" @click="unequip(eq.itemTemplateId)">卸下</button>
             </div>
-          </ListItem>
+          </article>
 
-          <ListItem v-for="slot in ['WEAPON', 'ARMOR', 'TALISMAN', 'BOOTS'].filter(s => !(player?.equipment || []).some(e => e.slot === s))" :key="slot">
-            <div class="flex-col gap-1">
+          <article v-for="slot in ['WEAPON', 'ARMOR', 'TALISMAN', 'BOOTS'].filter(s => !(player?.equipment || []).some(e => e.slot === s))" :key="slot" class="item-row">
+            <div class="item-row__main">
               <span class="text-label">{{ slotLabel(slot) }}</span>
-              <span class="text-value" style="color: var(--color-muted);">未佩戴</span>
+              <span class="text-value text-muted">未佩戴</span>
             </div>
-          </ListItem>
+          </article>
         </div>
 
         <!-- 功法 -->
@@ -477,7 +280,7 @@ onUnmounted(() => {
             <div class="character-summary-panel__head">
               <div>
                 <span class="text-label">功法摘要</span>
-                <h3>这里只看构筑状态，不重复功法目录</h3>
+                <h3>构筑状态</h3>
               </div>
               <RouterLink class="btn btn-small btn-primary" to="/skills">去功法页</RouterLink>
             </div>
@@ -509,8 +312,8 @@ onUnmounted(() => {
               <span class="text-label">当前装配</span>
               <RouterLink class="btn btn-small btn-ghost" to="/skills">完整功法目录</RouterLink>
             </div>
-            <ListItem v-for="sk in equippedSkills" :key="sk.id">
-              <div class="flex-col gap-1">
+            <article v-for="sk in equippedSkills" :key="sk.id" class="item-row item-row--stack">
+              <div class="item-row__main">
                 <div class="flex-row items-center justify-between gap-2">
                   <div class="flex-row items-center gap-2">
                     <span class="text-value">{{ sk.name }}</span>
@@ -521,7 +324,7 @@ onUnmounted(() => {
                 <span class="text-label">{{ sk.description }}</span>
                 <span class="text-label">{{ sk.type === 'PASSIVE' ? (sk.passiveSummary || '被动加成') : `消耗 ${sk.mpCost} 灵力，冷却 ${sk.cooldown} 回合` }}</span>
               </div>
-            </ListItem>
+            </article>
             <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，去功法页先处理可用功法。</div>
           </div>
 
@@ -530,8 +333,8 @@ onUnmounted(() => {
               <span class="text-label">优先处理</span>
               <span class="text-label">只列最接近下一步的几门</span>
             </div>
-            <ListItem v-for="sk in highlightedSkills" :key="sk.id">
-              <div class="flex-col gap-1">
+            <article v-for="sk in highlightedSkills" :key="sk.id" class="item-row item-row--stack">
+              <div class="item-row__main">
                 <div class="flex-row items-center gap-2">
                   <span class="text-value">{{ sk.name }}</span>
                   <span class="tag" :class="sk.equipped ? 'tag-success' : (sk.learned ? 'tag-primary' : '')">
@@ -540,7 +343,7 @@ onUnmounted(() => {
                 </div>
                 <span class="text-label">{{ sk.description }}</span>
               </div>
-            </ListItem>
+            </article>
           </div>
         </div>
 
@@ -550,7 +353,7 @@ onUnmounted(() => {
             <div class="character-summary-panel__head">
               <div>
                 <span class="text-label">名望摘要</span>
-                <h3>这里只看称号和名望概况，完整目标去名望页</h3>
+                <h3>名望概况</h3>
               </div>
               <RouterLink class="btn btn-small btn-primary" to="/achievements">去名望页</RouterLink>
             </div>
@@ -563,12 +366,12 @@ onUnmounted(() => {
               <div class="character-summary-card">
                 <span class="text-label">已获称号</span>
                 <strong>{{ acquiredTitleCount }}/{{ titles.length }}</strong>
-                <small>称号在这里只做结果提示，装配管理去名望页。</small>
+                <small>当前称号收益会计入修行、斗法与探索。</small>
               </div>
               <div class="character-summary-card">
                 <span class="text-label">名望用途</span>
                 <strong>推动修炼、斗法和探索目标</strong>
-                <small>名望来自主循环，不再单独做一套重复清单。</small>
+                <small>完成关键目标后，名望会沉淀为称号与属性收益。</small>
               </div>
             </div>
             <div class="character-summary-links">
@@ -618,7 +421,7 @@ onUnmounted(() => {
                :label="k" :value="`+${v}`" value-color="var(--color-warning)" />
     </div>
 
-    <p class="text-label" style="font-size: 12px; margin-top: 16px; font-style: italic;">"{{ selectedEquipment.description }}"</p>
+    <p class="quote-note">"{{ selectedEquipment.description }}"</p>
 
     <template #footer>
       <button class="btn btn-primary" @click="selectedEquipment = null">收起玉简</button>
@@ -628,40 +431,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.character-loop-card {
-  display: grid;
-  gap: 6px;
-  margin-top: 16px;
-  padding: 11px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-surface-muted);
-}
-
-.character-loop-card strong {
-  color: var(--color-text);
-  font-size: 14px;
-  font-weight: 650;
-}
-
-.character-loop-card small {
-  color: var(--ink-muted);
-  font-size: 13px;
-  line-height: 1.55;
-}
-
-.character-verify-strip {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-.character-verify-strip .text-label {
-  margin-right: auto;
-}
-
 .character-view-control {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
@@ -808,15 +577,6 @@ onUnmounted(() => {
 
   .character-summary-grid {
     grid-template-columns: 1fr;
-  }
-
-  .character-verify-strip {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .character-verify-strip .text-label {
-    margin-right: 0;
   }
 
   .character-view-control {

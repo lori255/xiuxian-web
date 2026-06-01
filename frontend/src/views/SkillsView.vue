@@ -5,10 +5,8 @@ import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealm, formatSkillPath, formatSkillType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
-import ListItem from '../components/ListItem.vue'
 import InfoRow from '../components/InfoRow.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
+import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const emit = defineEmits<{
   'profile-updated': [PlayerProfile]
@@ -25,17 +23,6 @@ const error = ref('')
 let refreshQueued = false
 
 const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
-type SkillFlow = {
-  key: 'equip' | 'learn' | 'upgrade' | 'verify'
-  label: string
-  title: string
-  description: string
-  route: string
-  action: string
-  command: 'equip' | 'learn' | 'upgrade' | 'route'
-  view?: string
-}
-
 const learnedSkills = computed(() => skills.value.filter((s) => s.learned))
 const equippedSkills = computed(() => skills.value.filter((s) => s.equipped))
 const activeSkills = computed(() => equippedSkills.value.filter((s) => s.type !== 'PASSIVE'))
@@ -44,48 +31,6 @@ const learnableSkills = computed(() => skills.value.filter((skill) => !skill.lea
 const upgradeableSkills = computed(() => learnedSkills.value.filter((skill) => !disabledReason(skill, 'upgrade')))
 const emptySkillSlots = computed(() => Math.max(0, 4 - equippedSkills.value.length))
 const equipCandidate = computed(() => learnedSkills.value.find((skill) => !skill.equipped && !disabledReason(skill, 'equip')) || null)
-const recommendedUpgrade = computed(() => upgradeableSkills.value[0] || learnedSkills.value.find((skill) => !skill.equipped) || skills.value.find((skill) => !skill.learned) || null)
-const skillFlows = computed<SkillFlow[]>(() => [
-  {
-    key: 'equip',
-    label: '装配构筑',
-    title: equipCandidate.value ? `装配 ${equipCandidate.value.name}` : emptySkillSlots.value > 0 ? `还空 ${emptySkillSlots.value} 个技能位` : '技能栏已满',
-    description: equipCandidate.value ? '先把已掌握功法放入构筑，再去斗法或秘境验证。' : `主动 ${activeSkills.value.length} 门，被动 ${passiveSkills.value.length} 门。`,
-    route: '/character',
-    action: equipCandidate.value ? '立即装配' : '回构筑',
-    command: equipCandidate.value ? 'equip' : 'route',
-    view: 'EQUIPPED'
-  },
-  {
-    key: 'learn',
-    label: '领悟新法',
-    title: learnableSkills.value.length ? `可领悟 ${learnableSkills.value.length} 门` : '暂无可领悟',
-    description: learnableSkills.value.length ? `优先领悟 ${learnableSkills.value[0].name}，补齐构筑选择。` : '境界、修为或灵石不足时，先回洞府沉淀或去世界获取资源。',
-    route: learnableSkills.value.length ? '/skills' : '/',
-    action: learnableSkills.value.length ? '立即领悟' : '回洞府',
-    command: learnableSkills.value.length ? 'learn' : 'route',
-    view: learnableSkills.value.length ? 'ACTIONABLE' : 'LOCKED'
-  },
-  {
-    key: 'upgrade',
-    label: '参悟提升',
-    title: upgradeableSkills.value.length ? `可参悟 ${upgradeableSkills.value.length} 门` : '暂无可参悟',
-    description: upgradeableSkills.value.length ? `优先提升 ${upgradeableSkills.value[0].name}，强化常用主动或被动功法。` : '资源不足时先闭关、游历或坊市周转，再回来提升。',
-    route: upgradeableSkills.value.length ? '/skills' : '/',
-    action: upgradeableSkills.value.length ? '立即参悟' : '回洞府',
-    command: upgradeableSkills.value.length ? 'upgrade' : 'route',
-    view: upgradeableSkills.value.length ? 'ACTIONABLE' : 'LEARNED'
-  },
-  {
-    key: 'verify',
-    label: '实战验证',
-    title: '去斗法检验配置',
-    description: '功法调整后应回到斗法、秘境或世界事件验证，而不是只停留在目录。',
-    route: '/battle',
-    action: '去斗法',
-    command: 'route'
-  }
-])
 
 const skillViewModes = [
   { key: 'ACTIONABLE', label: '待处理', description: '当前能学习、装配或参悟的功法。' },
@@ -134,7 +79,7 @@ const primarySkillAction = computed(() => {
       label: '可领悟',
       title: `领悟 ${learnableSkills.value[0].name}`,
       description: `${learnableSkills.value.length} 门功法满足境界和资源，优先补齐构筑选择。`,
-      action: '立即领悟',
+      action: '领悟',
       command: 'learn',
       route: '/skills'
     }
@@ -144,7 +89,7 @@ const primarySkillAction = computed(() => {
       label: '可参悟',
       title: `参悟 ${upgradeableSkills.value[0].name}`,
       description: `${upgradeableSkills.value.length} 门功法可提升，优先强化已装配或高频使用功法。`,
-      action: '立即参悟',
+      action: '参悟',
       command: 'upgrade',
       route: '/skills'
     }
@@ -160,10 +105,10 @@ const primarySkillAction = computed(() => {
     }
   }
   return {
-    label: '实战验证',
-    title: '去斗法验证功法构筑',
+    label: '构筑完成',
+    title: '斗法验证功法构筑',
     description: `主动 ${activeSkills.value.length} 门，被动 ${passiveSkills.value.length} 门，下一步用战斗验证。`,
-    action: '去斗法',
+    action: '斗法',
     command: 'route',
     route: '/battle'
   }
@@ -174,23 +119,6 @@ const skillFlowChips = computed(() => [
   `空位 ${emptySkillSlots.value}`,
   `可领悟 ${learnableSkills.value.length}`,
   `可参悟 ${upgradeableSkills.value.length}`
-])
-const skillFlowStates = computed(() => [
-  {
-    label: '当前构筑',
-    title: `主动 ${activeSkills.value.length} · 被动 ${passiveSkills.value.length}`,
-    description: emptySkillSlots.value > 0 ? `空位 ${emptySkillSlots.value}` : '技能栏已满'
-  },
-  {
-    label: '资源状态',
-    title: `${player.value?.exp || 0} 修为 / ${player.value?.spiritStone || 0} 灵石`,
-    description: recommendedUpgrade.value ? `下一项：${recommendedUpgrade.value.name}` : '暂无处理项'
-  },
-  {
-    label: '回流出口',
-    title: '装配 / 领悟 / 参悟 / 斗法',
-    description: '功法调整完成后回构筑总检或直接实战验证。'
-  }
 ])
 
 const pathLabel = (path: string) => path === 'ALL' ? '全部' : formatSkillPath(path)
@@ -243,23 +171,6 @@ const runSkillAction = async (skill: Skill, action: 'learn' | 'equip' | 'unequip
   } finally {
     actingSkillId.value = null
   }
-}
-
-const applySkillFlow = async (flow: SkillFlow) => {
-  if (flow.view) selectedSkillView.value = flow.view
-  if (flow.command === 'equip' && equipCandidate.value) {
-    await runSkillAction(equipCandidate.value, 'equip')
-    return
-  }
-  if (flow.command === 'learn' && learnableSkills.value[0]) {
-    await runSkillAction(learnableSkills.value[0], 'learn')
-    return
-  }
-  if (flow.command === 'upgrade' && upgradeableSkills.value[0]) {
-    await runSkillAction(upgradeableSkills.value[0], 'upgrade')
-    return
-  }
-  await router.push(flow.route)
 }
 
 const applyPrimarySkillAction = async () => {
@@ -320,54 +231,46 @@ onUnmounted(() => {
     <template v-if="player">
       <SplitLayout>
 
-        <!-- 左侧：装配与状态 -->
+        <!-- 左侧：状态与装配 -->
         <template #aside>
-          <h2>已装配功法</h2>
-          <span class="text-label">{{ equippedSkills.length }} / 4 已装配</span>
-          <hr />
-
-          <div class="scroll-area flex-col gap-2" style="max-height: 40%;">
-            <ListItem v-for="skill in equippedSkills" :key="skill.id" style="margin-bottom: 12px;">
-              <div class="flex-col gap-1">
-                <div class="flex-row items-center justify-between">
-                  <span class="text-value">{{ skill.name }} <span class="tag tag-primary" style="margin-left: 8px;">Lv.{{ skill.level }}</span></span>
-                  <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">卸下</button>
-                </div>
-                <span class="text-label">{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
-              </div>
-            </ListItem>
-            <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，学习后可在右侧装配。</div>
-          </div>
-
-          <h3 class="text-label">修行状态</h3>
+          <h2>修士状态</h2>
           <div class="flex-col gap-2">
-            <InfoRow label="战力评分" :value="player.powerScore" value-color="var(--color-warning)" />
+            <InfoRow label="战力" :value="player.powerScore" value-color="var(--color-warning)" />
             <InfoRow label="已学功法" :value="`${learnedSkills.length} 门`" />
             <InfoRow label="修为 / 灵石" :value="`${player.exp} / ${player.spiritStone}`" />
           </div>
-          <p class="text-label" style="margin-top: 12px; font-size: 12px;">主动功法会进入战斗技能栏，被动功法装配后立即计入角色属性或修炼效率。</p>
+
+          <div class="skill-equipped-head">
+            <h3 class="text-label">已装配功法</h3>
+            <span class="tag">{{ equippedSkills.length }}/4</span>
+          </div>
+
+          <div class="compact-row-list">
+            <div v-for="skill in equippedSkills" :key="skill.id" class="compact-row">
+              <div>
+                <strong>{{ skill.name }}</strong>
+                <span>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
+              </div>
+              <span class="tag tag-primary">Lv.{{ skill.level }}</span>
+              <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">卸下</button>
+            </div>
+            <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，学习后可在右侧装配。</div>
+          </div>
+
+          <p class="text-label skill-aside-note">主动功法进入战斗技能栏，被动功法装配后立即生效。</p>
         </template>
 
         <!-- 右侧：功法库 -->
         <template #default>
-          <ModuleFlowPanel
-            eyebrow="功法分流"
+          <PrimaryActionPanel
+            eyebrow="功法主行动"
             :title="primarySkillAction.title"
             :description="primarySkillAction.description"
             :chips="skillFlowChips"
-            :states="skillFlowStates"
-            :flows="skillFlows"
             :primary-action="primarySkillAction.action"
             :busy="actingSkillId !== null"
             :disabled="loading"
-            @primary="applyPrimarySkillAction"
-            @flow="applySkillFlow">
-            <template #actions>
-              <MainlineQuickLinks
-                :routes="['/character', '/battle', '/world', '/']"
-                :labels="{ '/character': '回构筑' }" />
-            </template>
-          </ModuleFlowPanel>
+            @primary="applyPrimarySkillAction" />
 
           <div class="skill-view-control">
             <div>
@@ -382,72 +285,61 @@ onUnmounted(() => {
                   <option v-for="mode in skillViewModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
                 </select>
               </label>
-              <MainlineQuickLinks
-                small
-                primary-route="/battle"
-                :routes="['/battle', '/world']"
-                :labels="{ '/battle': '去斗法验证' }" />
             </div>
           </div>
           <hr />
 
-          <div class="scroll-area text-flow">
-            <ListItem v-for="skill in filteredSkills" :key="skill.id" style="margin-bottom: 12px; border-radius: var(--radius-panel); align-items: flex-start;">
-              <div class="flex-row gap-4">
+          <div class="scroll-area skill-card-scroll">
+            <div v-if="filteredSkills.length" class="skill-card-grid">
+              <article v-for="skill in filteredSkills" :key="skill.id" class="skill-card">
+                <header class="skill-card__head">
+                  <div>
+                    <strong>{{ skill.name }}</strong>
+                    <small>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</small>
+                  </div>
+                  <span class="tag" :class="skill.equipped ? 'tag-success' : (skill.learned ? 'tag-primary' : '')">
+                    {{ skill.equipped ? '已装配' : (skill.learned ? `Lv.${skill.level}` : '未掌握') }}
+                  </span>
+                </header>
 
-                <!-- 功法信息 -->
-                <div class="flex-col gap-2" style="flex: 1.5;">
-                  <div class="flex-row items-center gap-2">
-                    <span class="text-value" style="font-size: 16px;">{{ skill.name }}</span>
-                    <span class="tag" :class="skill.equipped ? 'tag-success' : (skill.learned ? 'tag-primary' : '')">
-                      {{ skill.equipped ? '已装配' : (skill.learned ? `Lv.${skill.level}` : '未掌握') }}
-                    </span>
-                  </div>
-                  <div class="flex-row items-center gap-2">
-                    <span class="tag">{{ elementLabel(skill.element) }}</span>
-                    <span class="tag">{{ pathLabel(skill.pathType || skill.type) }}</span>
-                    <span class="tag">{{ realmLabel(skill.realmRequired) }}</span>
-                    <span class="text-label">{{ typeLabel(skill.type) }}</span>
-                  </div>
-                  <span class="text-label">{{ skill.description }}</span>
+                <div class="skill-card__tags">
+                  <span class="tag">{{ elementLabel(skill.element) }}</span>
+                  <span class="tag">{{ pathLabel(skill.pathType || skill.type) }}</span>
+                  <span class="tag">{{ realmLabel(skill.realmRequired) }}</span>
+                  <span class="tag">{{ skill.type === 'PASSIVE' ? '常驻' : `${skill.mpCost}灵 / ${skill.cooldown}回` }}</span>
                 </div>
 
-                <!-- 效果信息 -->
-                <div class="flex-col gap-1" style="flex: 1; font-size: 12px;">
-                  <span class="text-label">当前效果: <span class="text-value" style="color: var(--color-success);">{{ skillEffectText(skill) }}</span></span>
-                  <span class="text-label">下级效果: <span class="text-value">{{ skill.nextLevelSummary }}</span></span>
-                  <span class="text-label">灵力消耗: <span class="text-value">{{ skill.type === 'PASSIVE' ? '常驻' : skill.mpCost }}</span></span>
-                  <span class="text-label">冷却时间: <span class="text-value">{{ skill.type === 'PASSIVE' ? '无' : `${skill.cooldown} 回合` }}</span></span>
+                <p>{{ skill.description }}</p>
+
+                <div class="skill-card__next">
+                  <span>下级</span>
+                  <strong>{{ skill.nextLevelSummary }}</strong>
                 </div>
 
-                <!-- 操作按钮 -->
-                <div class="flex-col gap-2 items-end" style="width: 120px;">
+                <footer class="skill-card__actions">
                   <template v-if="!skill.learned">
-                    <button class="btn btn-primary" style="width: 100%; justify-content: center;" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
+                    <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
                       领悟
                     </button>
-                    <span class="text-label" style="font-size: 11px;">需 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</span>
+                    <small>需 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
                   </template>
 
                   <template v-else>
-                    <div class="flex-row gap-2">
-                      <button v-if="!skill.equipped" class="btn btn-ghost" style="flex: 1; border: 1px solid var(--color-primary-soft);" :disabled="Boolean(disabledReason(skill, 'equip'))" :title="disabledReason(skill, 'equip')" @click="runSkillAction(skill, 'equip')">
-                        装配
-                      </button>
-                      <button v-else class="btn btn-ghost" style="flex: 1;" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">
-                        卸下
-                      </button>
-                    </div>
-
-                    <button class="btn btn-primary" style="width: 100%; justify-content: center;" :disabled="Boolean(disabledReason(skill, 'upgrade'))" :title="disabledReason(skill, 'upgrade')" @click="runSkillAction(skill, 'upgrade')">
-                      升至Lv.{{ skill.level + 1 }}
+                    <button v-if="!skill.equipped" class="btn btn-small btn-ghost" :disabled="Boolean(disabledReason(skill, 'equip'))" :title="disabledReason(skill, 'equip')" @click="runSkillAction(skill, 'equip')">
+                      装配
                     </button>
-                    <span class="text-label" style="font-size: 11px;">耗 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</span>
+                    <button v-else class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">
+                      卸下
+                    </button>
+                    <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'upgrade'))" :title="disabledReason(skill, 'upgrade')" @click="runSkillAction(skill, 'upgrade')">
+                      升级
+                    </button>
+                    <small>耗 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
                   </template>
-                </div>
-              </div>
-            </ListItem>
-            <div v-if="filteredSkills.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">当前分类暂无功法。</div>
+                </footer>
+              </article>
+            </div>
+            <div v-if="filteredSkills.length === 0" class="empty-block">当前分类暂无功法。</div>
           </div>
         </template>
       </SplitLayout>
@@ -457,3 +349,124 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.skill-equipped-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.skill-aside-note {
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.skill-card-scroll {
+  min-height: 0;
+}
+
+.skill-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+}
+
+.skill-card {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  min-height: 154px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.skill-card__head {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-card__head div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.skill-card__head strong,
+.skill-card__head small,
+.skill-card p,
+.skill-card__next strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-card__head strong,
+.skill-card__head small,
+.skill-card__next strong {
+  white-space: nowrap;
+}
+
+.skill-card__head strong {
+  color: var(--color-text);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.skill-card__head small,
+.skill-card p,
+.skill-card__next {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.skill-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.skill-card p {
+  display: -webkit-box;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.skill-card__next {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+}
+
+.skill-card__next strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.skill-card__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.skill-card__actions small {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .skill-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

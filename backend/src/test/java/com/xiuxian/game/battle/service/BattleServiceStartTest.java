@@ -264,6 +264,20 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void finishedDirectBattleAllowsNullSourceIdInChronicleDetail() throws Exception {
+        BattleRoom finishedRoom = finishedRoom("DIRECT", null, "主动挑战", null);
+
+        Method method = BattleService.class.getDeclaredMethod("applyFinishedBattleEffects", Long.class, BattleRoom.class, NpcTemplate.class);
+        method.setAccessible(true);
+        BattleRoom enriched = (BattleRoom) method.invoke(battleService, PLAYER_ID, finishedRoom, npc());
+
+        assertThat(enriched.summary()).isNotNull();
+        assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("战斗复盘"));
+        verify(worldService).recordChronicle(eq(PLAYER_ID), eq("BATTLE_LOSE"), any(String.class), any(String.class), contains("\"sourceId\":null"));
+        verify(battleRecordMapper).insert(any(com.xiuxian.game.battle.model.BattleRecord.class));
+    }
+
+    @Test
     void defeatedBattleConsumesRetreatTalismanAndChangesOutcomeText() throws Exception {
         BattleRoom finishedRoom = finishedRoom("EVENT_CHAIN", "chain-1", "遗迹剑鸣", null, List.of(new BattleSupply(6011L, "SHADOW_RETREAT_TALISMAN", "遁影符", "RETREAT_GUARD", 1, false)));
 

@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref, type Ref } from 'vue'
 import { AlertTriangle, Compass, MapPinned, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink } from 'vue-router'
 import { api, type PlayerProfile, type WorldChronicle, type WorldState } from '../services/api'
 import { formatCode, formatDetailValue, formatEventType, formatRealmWithLevel } from '../utils/format'
-import { resultRouteLabel } from '../utils/resultRoute'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
 
 const chronicles = ref<WorldChronicle[]>([])
 const todayState = ref<WorldState | null>(null)
@@ -16,7 +13,6 @@ const error = ref('')
 const loading = ref(false)
 const refreshing = ref(false)
 const isAdmin = computed(() => currentPlayer.value?.role === 'ADMIN')
-const router = useRouter()
 
 const chronicleViews = [
   { key: 'TODAY', label: '今日相关', description: '先看最近发生了什么，再决定是否继续当前主线。' },
@@ -121,103 +117,15 @@ const multiplierLabel = (value: number) => {
   return percent > 0 ? `+${percent}%` : `${percent}%`
 }
 
-const multiplierScore = (value: number) => Math.round((value - 1) * 100)
-
-const bestWorldRoute = computed(() => {
+const todayStateFacts = computed(() => {
   const state = todayState.value
-  if (!state) return '/world'
-  const options = [
-    { route: '/', score: multiplierScore(state.cultivationRateMultiplier) },
-    { route: '/battle', score: multiplierScore(state.battleRewardMultiplier) },
-    { route: '/world', score: multiplierScore(state.explorationRewardMultiplier) + multiplierScore(state.rareDropChanceMultiplier) - Math.max(0, multiplierScore(state.explorationRiskMultiplier)) }
-  ]
-  return options.sort((a, b) => b.score - a.score)[0]?.route || '/world'
-})
-
-const worldStateFlows = computed(() => {
-  const state = todayState.value
+  if (!state) return []
   return [
-    {
-      key: 'cultivation',
-      label: '闭关',
-      title: state ? `收益 ${multiplierLabel(state.cultivationRateMultiplier)}` : '读取天象',
-      description: state && state.cultivationRateMultiplier >= 1 ? '灵机适合沉淀修为，可回洞府闭关或破境。' : '闭关收益一般，优先处理游历、整备或支线。',
-      route: '/',
-      action: '回洞府'
-    },
-    {
-      key: 'explore',
-      label: '游历',
-      title: state ? `探索 ${multiplierLabel(state.explorationRewardMultiplier)} · 风险 ${multiplierLabel(state.explorationRiskMultiplier)}` : '选择地标',
-      description: state && state.explorationRiskMultiplier > 1 ? '今日探索风险偏高，先看地图和补给再深入。' : '探索与掉落适合时，可以从世界地图寻找资源、秘境和事件链。',
-      route: '/world',
-      action: '看世界'
-    },
-    {
-      key: 'battle',
-      label: '斗法',
-      title: state ? `战斗 ${multiplierLabel(state.battleRewardMultiplier)} · 掉落 ${multiplierLabel(state.rareDropChanceMultiplier)}` : '备战',
-      description: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '战斗或稀有掉落加成可用，适合追踪敌踪。' : '战斗加成一般时，先整理补给和装备。',
-      route: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '/battle' : '/inventory',
-      action: state && (state.battleRewardMultiplier > 1 || state.rareDropChanceMultiplier > 1) ? '去斗法' : '先整备'
-    },
-    {
-      key: 'mainline',
-      label: '回到主线',
-      title: '按天象处理后继续回流',
-      description: '今日行动结算后回记录和背包，确认收益是否要转成坊市、副业或下一处地标。',
-      route: '/records',
-      action: '看复盘'
-    }
-  ]
-})
-
-const primaryChronicleAction = computed(() => {
-  const state = todayState.value
-  if (!state) {
-    return {
-      label: '读取天象',
-      title: '先读取今日天象',
-      description: '纪事页会根据今日状态，把闭关、探索和斗法推荐接回主循环。',
-      route: '/world',
-      action: '看世界'
-    }
-  }
-
-  const route = bestWorldRoute.value
-  const flow = worldStateFlows.value.find((item) => item.route === route)
-  return {
-    label: '今日推荐',
-    title: flow ? flow.title : state.name,
-    description: flow ? flow.description : state.summary,
-    route,
-    action: resultRouteLabel(route)
-  }
-})
-const chronicleFlowChips = computed(() => [
-  primaryChronicleAction.value.label,
-  todayState.value?.name || '读取天象',
-  todayState.value?.stateDate || '今日',
-  `纪事 ${chronicles.value.length}`
-])
-const chronicleFlowStates = computed(() => {
-  const state = todayState.value
-  return [
-    {
-      label: '今日状态',
-      title: state?.name || '暂无天象',
-      description: state?.summary || '先读取今日状态。'
-    },
-    {
-      label: '收益判断',
-      title: state ? `闭关 ${multiplierLabel(state.cultivationRateMultiplier)} · 探索 ${multiplierLabel(state.explorationRewardMultiplier)}` : '等待天象',
-      description: state ? `斗法 ${multiplierLabel(state.battleRewardMultiplier)} · 风险 ${multiplierLabel(state.explorationRiskMultiplier)}` : '读取后判断今日优先级。'
-    },
-    {
-      label: '回流出口',
-      title: '洞府 / 世界 / 斗法 / 复盘',
-      description: '天象只决定今日优先级，结果仍回到背包、记录和下一轮主线。'
-    }
+    `闭关 ${multiplierLabel(state.cultivationRateMultiplier)}`,
+    `探索 ${multiplierLabel(state.explorationRewardMultiplier)}`,
+    `斗法 ${multiplierLabel(state.battleRewardMultiplier)}`,
+    `风险 ${multiplierLabel(state.explorationRiskMultiplier)}`,
+    `掉落 ${multiplierLabel(state.rareDropChanceMultiplier)}`
   ]
 })
 
@@ -249,10 +157,6 @@ const refreshToday = async () => {
   }
 }
 
-const applyWorldStateFlow = async (route: string) => {
-  await router.push(route)
-}
-
 onMounted(load)
 </script>
 
@@ -260,73 +164,60 @@ onMounted(load)
   <div class="view-container">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
-    <div class="flex-col gap-4" style="height: 100%;">
-
-      <ModuleFlowPanel
-        v-if="todayState"
-        eyebrow="天象主行动"
-        :title="primaryChronicleAction.title"
-        :description="primaryChronicleAction.description"
-        :chips="chronicleFlowChips"
-        :states="chronicleFlowStates"
-        :flows="worldStateFlows"
-        :primary-action="primaryChronicleAction.action"
-        :busy="loading || refreshing"
-        @primary="applyWorldStateFlow(primaryChronicleAction.route)"
-        @flow="(flow) => applyWorldStateFlow(flow.route)">
-        <template #actions>
-          <button class="btn btn-ghost" type="button" @click="activeView = 'TODAY'">看今日</button>
-          <button class="btn btn-ghost" type="button" @click="activeView = 'STATE'">看天象</button>
-          <MainlineQuickLinks :routes="['/world']" />
-          <button v-if="isAdmin" class="btn btn-ghost" type="button" :disabled="loading || refreshing" @click="refreshToday">
-            <RefreshCcw :size="14" style="margin-right: 4px;" /> {{ refreshing ? '刷新中' : '刷新天象' }}
-          </button>
-        </template>
-      </ModuleFlowPanel>
+    <div class="flex-col gap-4 full-height">
 
       <!-- 纪事列表区 -->
-      <div class="flex-col" style="flex: 1; overflow: hidden;">
+      <div class="flex-col flex-1 overflow-hidden">
         <div class="chronicle-view-control">
           <div>
             <span class="text-label">纪事视角</span>
             <strong>{{ activeChronicleView.label }} · {{ filteredChronicles.length }} 条</strong>
             <small>{{ activeChronicleView.description }}</small>
+            <span v-if="todayState" class="text-label">
+              {{ todayState.name }} · {{ todayStateFacts.join(' / ') }}
+            </span>
           </div>
-          <label class="chronicle-mode-select">
-            <span class="text-label">切换</span>
-            <select v-model="activeView" aria-label="切换世界纪事视角">
-              <option v-for="view in chronicleViews" :key="view.key" :value="view.key">{{ view.label }}</option>
-            </select>
-          </label>
+          <div class="chronicle-view-control__actions">
+            <label class="chronicle-mode-select">
+              <span class="text-label">切换</span>
+              <select v-model="activeView" aria-label="切换世界纪事视角">
+                <option v-for="view in chronicleViews" :key="view.key" :value="view.key">{{ view.label }}</option>
+              </select>
+            </label>
+            <button v-if="isAdmin" class="btn btn-small btn-ghost" type="button" :disabled="loading || refreshing" @click="refreshToday">
+              <RefreshCcw :size="14" /> {{ refreshing ? '刷新中' : '刷新天象' }}
+            </button>
+          </div>
         </div>
 
-        <div class="scroll-area text-flow">
-          <div v-for="item in filteredChronicles" :key="item.id" class="list-item" style="padding: 12px; border-bottom: 1px dashed var(--color-border); align-items: flex-start; display: flex;">
-            <div class="flex-col items-center" style="margin-right: 16px; margin-top: 4px; color: var(--color-primary);">
+        <div class="scroll-area item-list">
+          <article v-for="item in filteredChronicles" :key="item.id" class="item-row item-row--stack">
+            <div class="item-icon">
               <component :is="typeIcon(item.eventType)" :size="20" />
             </div>
-            <div class="flex-col gap-1" style="flex: 1;">
-              <div class="flex-row items-center justify-between">
-                <span class="text-value">{{ item.title }} <span class="tag" style="margin-left: 8px;">{{ typeLabel(item.eventType) }}</span></span>
+            <div class="item-row__main">
+              <div class="item-row__title justify-between">
+                <span class="text-value">{{ item.title }}</span>
+                <span class="tag">{{ typeLabel(item.eventType) }}</span>
                 <span class="text-label">{{ formatTime(item.createdAt) }}</span>
               </div>
               <span class="text-label">{{ item.content }}</span>
 
               <div v-if="payloadLines(item.payloadJson).length" class="flex-row flex-wrap gap-2">
-                <span v-for="line in payloadLines(item.payloadJson)" :key="line" class="tag" style="background: var(--color-surface); border: 1px solid var(--color-border); color: var(--color-text);">
+                <span v-for="line in payloadLines(item.payloadJson)" :key="line" class="tag text-strong">
                   {{ line }}
                 </span>
               </div>
 
               <RouterLink v-if="item.eventType === 'ACHIEVEMENT' && achievementCode(item.payloadJson)"
-                          class="btn btn-small btn-ghost" style="margin-top: 8px; align-self: flex-start;"
+                          class="btn btn-small btn-ghost mt-2 self-start"
                           :to="{ name: 'achievements', query: { achievement: achievementCode(item.payloadJson) } }">
                 查看成就详情
               </RouterLink>
             </div>
-          </div>
+          </article>
 
-          <div v-if="filteredChronicles.length === 0" class="text-label" style="text-align: center; padding: 40px 0;">
+          <div v-if="filteredChronicles.length === 0" class="empty-block">
             {{ loading ? '翻阅纪事中...' : '暂无相关世界纪事。' }}
           </div>
         </div>

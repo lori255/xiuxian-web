@@ -8,11 +8,8 @@ import { readMaterialIntent } from '../utils/materialIntent'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
-import ListItem from '../components/ListItem.vue'
 import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
 
 const playerStore = usePlayerStore()
 const router = useRouter()
@@ -35,7 +32,6 @@ const buyOrderIntentType = ref('ALCHEMY')
 const buyOrderIntentText = ref('炼丹缺药材')
 const messages = ref<string[]>([])
 const error = ref('')
-const activeTab = ref('SELL')
 const activeIntent = ref('ALL')
 const showSellPanel = ref(false)
 const showBuyOrderPanel = ref(false)
@@ -48,25 +44,7 @@ const creatingListing = ref(false)
 const creatingBuyOrder = ref(false)
 let refreshInFlight = false
 
-type MarketFlow = {
-  key: 'sell-surplus' | 'fill-gap' | 'buy-order' | 'mainline'
-  label: string
-  title: string
-  description: string
-  tab: string
-  intent: string
-  action: string
-  command: 'filter' | 'sell' | 'buy-order' | 'route'
-  route?: string
-  active?: boolean
-}
-
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
-
-const marketModes = [
-  { key: 'SELL', label: '看在售', description: '直接采购丹药、材料和破境补给' },
-  { key: 'BUY', label: '看求购', description: '交付库存，把战利品和材料换成灵石' }
-]
 
 const intentFilters = [
   { key: 'ALL', label: '全部', description: '不限制交易用途，快速浏览坊市全量机会。' },
@@ -84,9 +62,8 @@ const allListedItems = computed(() => listings.value.filter((listing) => listing
 const allOpenBuyOrders = computed(() => buyOrders.value.filter((order) => order.status === 'OPEN'))
 const listedItems = computed(() => allListedItems.value.filter((listing) => matchesIntent(listing) && matchesMaterialTarget(listing)))
 const openBuyOrders = computed(() => allOpenBuyOrders.value.filter((order) => matchesIntent(order) && matchesMaterialTarget(order)))
-const activeMarketMode = computed(() => marketModes.find((mode) => mode.key === activeTab.value) || marketModes[0])
 const activeIntentFilter = computed(() => intentFilters.find((intent) => intent.key === activeIntent.value) || intentFilters[0])
-const activeMarketCount = computed(() => activeTab.value === 'SELL' ? listedItems.value.length : openBuyOrders.value.length)
+const activeMarketCount = computed(() => listedItems.value.length + openBuyOrders.value.length)
 const activeMyListings = computed(() => myListings.value.filter((listing) => listing.status === 'LISTED'))
 const activeMyBuyOrders = computed(() => myBuyOrders.value.filter((order) => order.status === 'OPEN'))
 const estimatedUnitPrice = computed(() => selectedItem.value ? estimateUnitPrice(selectedItem.value) : 20)
@@ -111,64 +88,7 @@ const hotPriceSignals = computed(() => priceSignals.value
   .slice(0, 4))
 const supplyListings = computed(() => allListedItems.value.filter((listing) => listing.itemType === 'PILL').length)
 const gapListings = computed(() => allListedItems.value.filter((listing) => listing.itemType === 'PILL' || listing.itemType === 'MATERIAL').length)
-const materialDemand = computed(() => allOpenBuyOrders.value.filter((order) => ['ALCHEMY', 'SECT_BUILD', 'BREAKTHROUGH'].includes(order.intentType)).length)
 const sellableStacks = computed(() => tradeableItems.value.length)
-const marketFlows = computed<MarketFlow[]>(() => [
-  {
-    key: 'sell-surplus',
-    label: '卖出多余',
-    title: fulfillableBuyOrders.value.length > 0 ? `${fulfillableBuyOrders.value.length} 单求购可交付` : sellableStacks.value > 0 ? `${sellableStacks.value} 类可上架` : '暂无可卖物品',
-    description: fulfillableBuyOrders.value.length > 0 ? '优先把战利品交给现成求购，立刻换成灵石。' : sellableStacks.value > 0 ? '没有可交付求购时，把多余丹药和材料摆摊。' : '先从世界地标、探索或斗法获得可流转物品。',
-    tab: fulfillableBuyOrders.value.length > 0 ? 'BUY' : 'SELL',
-    intent: 'ALL',
-    action: fulfillableBuyOrders.value.length > 0 ? '交付求购' : sellableStacks.value > 0 ? '摆摊出售' : '去获取',
-    command: fulfillableBuyOrders.value.length > 0 ? 'filter' : sellableStacks.value > 0 ? 'sell' : 'route',
-    route: '/world',
-    active: showSellPanel.value || activeTab.value === 'BUY'
-  },
-  {
-    key: 'fill-gap',
-    label: '补齐缺口',
-    title: gapListings.value > 0 ? `可采购 ${gapListings.value} 单` : '暂无合适挂单',
-    description: gapListings.value > 0 ? '补齐探索、斗法、炼制和破境会卡住的丹药或材料。' : '没有现货时改用求购，把缺口留在坊市等待成交。',
-    tab: 'SELL',
-    intent: professionMaterialIntent.value?.intentType || 'SUPPLY',
-    action: gapListings.value > 0 ? '看现货' : '发布求购',
-    command: gapListings.value > 0 ? 'filter' : 'buy-order',
-    active: activeTab.value === 'SELL' && ['SUPPLY', 'ALCHEMY', 'BREAKTHROUGH'].includes(activeIntent.value) && !showBuyOrderPanel.value
-  },
-  {
-    key: 'buy-order',
-    label: '发布求购',
-    title: materialDemand.value > 0 ? `坊市已有 ${materialDemand.value} 单需求` : '留下明确缺口',
-    description: professionMaterialIntent.value ? `围绕 ${professionMaterialIntent.value.materialName} 发布求购，连接副业配方和坊市。` : '把炼制、宗门、破境缺口写成求购单，让收获回流不再靠记忆。',
-    tab: 'SELL',
-    intent: professionMaterialIntent.value?.intentType || 'ALCHEMY',
-    action: '发布求购',
-    command: 'buy-order',
-    active: showBuyOrderPanel.value
-  },
-  {
-    key: 'mainline',
-    label: '回到主线',
-    title: '回世界继续选择地标',
-    description: '坊市处理完后回到世界，继续探索、斗法、秘境或宗门资源线。',
-    tab: 'SELL',
-    intent: 'ALL',
-    action: '回世界',
-    command: 'route',
-    route: '/world',
-    active: primaryMarketAction.value.route === '/world'
-  }
-])
-
-const marketFlowChips = computed(() => [
-  primaryMarketAction.value.label,
-  `现货 ${allListedItems.value.length}`,
-  `求购 ${allOpenBuyOrders.value.length}`,
-  `可交付 ${fulfillableBuyOrders.value.length}`,
-  `可卖 ${sellableStacks.value}`
-])
 
 const primaryMarketAction = computed(() => {
   if (inCultivation.value) {
@@ -177,7 +97,6 @@ const primaryMarketAction = computed(() => {
       title: '闭关中不能交易',
       description: '坊市交易会改变库存和灵石，闭关时先回洞府出关再处理。',
       action: '回洞府',
-      tab: activeTab.value,
       intent: activeIntent.value,
       command: 'route',
       route: '/'
@@ -190,7 +109,6 @@ const primaryMarketAction = computed(() => {
       title: `补齐 ${materialIntent.materialName}`,
       description: materialIntent.recipeName ? `用于 ${materialIntent.recipeName}，优先查看挂单；没有挂单就发布求购。` : materialIntent.fallbackText,
       action: '按此求购',
-      tab: 'SELL',
       intent: materialIntent.intentType,
       command: 'buy-order',
       route: '/market'
@@ -202,7 +120,6 @@ const primaryMarketAction = computed(() => {
       title: `${fulfillableBuyOrders.value.length} 单求购可直接交付`,
       description: '战利品先对照坊市求购，能交付就直接换灵石，减少背包滞留。',
       action: '交付求购',
-      tab: 'BUY',
       intent: 'ALL',
       command: 'filter',
       route: '/market'
@@ -214,7 +131,6 @@ const primaryMarketAction = computed(() => {
       title: `${sellableStacks.value} 类物品可流转`,
       description: '没有现成求购时，把多余丹药和材料上架，灵石再回到破境、补给和炼制。',
       action: '摆摊出售',
-      tab: 'SELL',
       intent: 'ALL',
       command: 'sell',
       route: '/market'
@@ -226,7 +142,6 @@ const primaryMarketAction = computed(() => {
       title: `${supplyListings.value} 单补给可采购`,
       description: '背包没有可处理物品时，先补齐探索、秘境和斗法会消耗的恢复补给。',
       action: '补给采购',
-      tab: 'SELL',
       intent: 'SUPPLY',
       command: 'filter',
       route: '/market'
@@ -238,7 +153,6 @@ const primaryMarketAction = computed(() => {
       title: `${gapListings.value} 单材料或丹药在售`,
       description: '查看现货补齐炼制、宗门或破境缺口，处理完再回到主线。',
       action: '看现货',
-      tab: 'SELL',
       intent: 'ALCHEMY',
       command: 'filter',
       route: '/market'
@@ -249,35 +163,15 @@ const primaryMarketAction = computed(() => {
     title: '坊市暂无明确处理项',
     description: '先回世界、探索或战斗获取材料和丹药，再回坊市变现或补缺口。',
     action: '回世界',
-    tab: 'SELL',
     intent: 'ALL',
     command: 'route',
     route: '/world'
   }
 })
 
-const marketFlowStates = computed(() => [
-  {
-    label: '当前分支',
-    title: `${activeMarketMode.value.label} · ${activeIntentFilter.value.label}`,
-    description: `${activeMarketCount.value} 单可处理`
-  },
-  {
-    label: '身家',
-    title: `${player.value?.spiritStone || 0} 灵石`,
-    description: `我的摊位 ${activeMyListings.value.length} · 我的求购 ${activeMyBuyOrders.value.length}`
-  },
-  {
-    label: '回流出口',
-    title: '卖 / 补 / 求 / 回世界',
-    description: '背包收获在坊市完成二次分流。'
-  }
-])
-
 const applyProfessionMaterialIntent = () => {
   const intent = professionMaterialIntent.value
   if (!intent) return
-  activeTab.value = 'SELL'
   activeIntent.value = intent.intentType
   buyOrderIntentType.value = intent.intentType
   buyOrderQuantity.value = intent.quantity
@@ -309,26 +203,8 @@ const clearMaterialIntent = async () => {
   await router.replace({ path: '/market' })
 }
 
-const applyMarketFlow = (flow: MarketFlow) => {
-  activeTab.value = flow.tab
-  activeIntent.value = flow.intent
-  if (flow.command === 'sell') {
-    showSellPanel.value = true
-    return
-  }
-  if (flow.command === 'buy-order') {
-    const text = flow.key === 'fill-gap' ? '补齐战斗、炼制或破境缺口' : '发布明确缺口，等待坊市回流'
-    openBuyOrderPanel(flow.intent, text)
-    return
-  }
-  if (flow.command === 'route' && flow.route) {
-    void router.push(flow.route)
-  }
-}
-
 const handlePrimaryMarketAction = async () => {
   const command = primaryMarketAction.value
-  activeTab.value = command.tab
   activeIntent.value = command.intent
   if (command.command === 'buy-order') {
     openBuyOrderPanel(command.intent, command.title)
@@ -434,6 +310,7 @@ const intentLabel = (value: string) => {
 }
 
 const priceText = (value: number | null | undefined) => value ? `${value}` : '-'
+const spiritStoneText = (value: number | null | undefined) => value ? `${value} 灵石` : '暂无'
 
 const signalFor = (itemTemplateId: number) => signalByTemplateId.value.get(itemTemplateId) || null
 
@@ -444,6 +321,14 @@ const priceSignalLine = (itemTemplateId: number) => {
 }
 
 const signalBadge = (itemTemplateId: number) => signalFor(itemTemplateId)?.signalText || '参考估值'
+
+const marketSignalBadge = (signal: MarketPriceSignal) => {
+  if (signal.signalText !== '参考估值') return signal.signalText
+  if (signal.minListingUnitPrice !== null && signal.maxBuyOrderUnitPrice !== null) return '供需并存'
+  if (signal.minListingUnitPrice !== null) return '仅有在售'
+  if (signal.maxBuyOrderUnitPrice !== null) return '仅有求购'
+  return '参考估值'
+}
 
 const load = async () => {
   error.value = ''
@@ -531,7 +416,6 @@ const createBuyOrder = async () => {
     messages.value.unshift(...result.messages)
     await refreshMarket()
     showBuyOrderPanel.value = false
-    activeTab.value = 'BUY'
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '求购发布失败')
   } finally {
@@ -630,10 +514,6 @@ onUnmounted(() => {
     <template #aside>
       <div class="flex-row items-center justify-between">
         <h2>仙城坊市</h2>
-        <div class="flex-row gap-2">
-          <button class="btn btn-small btn-ghost" :disabled="loading || inCultivation" :title="loading ? '坊市加载中' : inCultivation ? '闭关中不能求购' : ''" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
-          <button class="btn btn-small btn-primary" :disabled="loading || inCultivation" :title="loading ? '坊市加载中' : inCultivation ? '闭关中不能交易' : ''" @click="showSellPanel = true">摆摊出售</button>
-        </div>
       </div>
       <hr />
 
@@ -644,72 +524,49 @@ onUnmounted(() => {
       </div>
 
       <h3 class="text-label">行情信号</h3>
-      <div class="scroll-area flex-col gap-2" style="max-height: 168px;">
-        <div class="text-row" v-for="signal in hotPriceSignals" :key="signal.itemTemplateId">
-          <div class="flex-col" style="width: 100%; gap: 2px;">
-            <div class="flex-row items-center justify-between gap-2">
-              <strong style="color: var(--color-primary-strong);">{{ signal.name }}</strong>
-              <span class="tag tag-primary">{{ signal.signalText }}</span>
-            </div>
-            <span class="text-label">卖 {{ priceText(signal.minListingUnitPrice) }} · 求 {{ priceText(signal.maxBuyOrderUnitPrice) }} · 成 {{ priceText(signal.latestTradeUnitPrice) }}</span>
-            <span class="text-label">在售 {{ signal.listedQuantity }} · 求购 {{ signal.demandedQuantity }} · 估值 {{ signal.estimateUnitPrice }}</span>
+      <div class="scroll-area flex-col gap-2 scroll-sm">
+        <div class="market-signal-card" v-for="signal in hotPriceSignals" :key="signal.itemTemplateId">
+          <div class="market-signal-card__header">
+            <strong>{{ signal.name }}</strong>
+            <span class="tag tag-primary">{{ marketSignalBadge(signal) }}</span>
+          </div>
+          <div class="market-signal-grid">
+            <span class="text-label">最低在售</span>
+            <span class="text-label">最高求购</span>
+            <span class="text-label">近期成交</span>
+            <strong>{{ spiritStoneText(signal.minListingUnitPrice) }}</strong>
+            <strong>{{ spiritStoneText(signal.maxBuyOrderUnitPrice) }}</strong>
+            <strong>{{ spiritStoneText(signal.latestTradeUnitPrice) }}</strong>
+          </div>
+          <div class="market-signal-grid market-signal-grid--meta">
+            <span class="text-label">在售数量</span>
+            <span class="text-label">求购数量</span>
+            <span class="text-label">系统估值</span>
+            <span>{{ signal.listedQuantity }}</span>
+            <span>{{ signal.demandedQuantity }}</span>
+            <span>{{ spiritStoneText(signal.estimateUnitPrice) }}</span>
           </div>
         </div>
-        <div v-if="!loading && hotPriceSignals.length === 0" class="state-panel" style="min-height: 72px; padding: 14px;">
+        <div v-if="!loading && hotPriceSignals.length === 0" class="state-panel state-panel--tiny">
           <strong>暂无活跃行情</strong>
           <span>成交或挂单后会形成价格信号。</span>
         </div>
       </div>
 
       <section class="market-side-details">
-        <header class="market-side-details__head">
-          <span class="text-label">我的摊位</span>
-          <span class="tag">{{ activeMyListings.length }}</span>
-        </header>
-      <div class="scroll-area flex-col gap-2 market-side-details__body">
-        <div class="text-row" v-for="listing in activeMyListings" :key="listing.id">
-          <div class="flex-col gap-1">
-            <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
-            <span class="text-label">总价 {{ listing.totalPrice }} · {{ priceSignalLine(listing.itemTemplateId) }}</span>
-          </div>
-          <button class="btn-link" style="color: var(--color-danger);" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
-            {{ actingListingId === listing.id ? '处理中' : '[下架]' }}
-          </button>
+        <div class="market-side-details__head">
+          <strong>我的托管</strong>
+          <span class="tag">{{ activeMyListings.length + activeMyBuyOrders.length }}</span>
         </div>
-        <div v-if="loading" class="state-panel" style="min-height: 80px; padding: 16px;">
-          <strong>正在核对摊位</strong>
-          <span>读取你当前上架的物品。</span>
+        <div class="market-signal-grid market-signal-grid--meta">
+          <span class="text-label">摊位</span>
+          <span class="text-label">求购</span>
+          <span class="text-label">账本</span>
+          <span>{{ activeMyListings.length }}</span>
+          <span>{{ activeMyBuyOrders.length }}</span>
+          <span>{{ messages.length }}</span>
         </div>
-        <div v-else-if="activeMyListings.length === 0" class="state-panel" style="min-height: 80px; padding: 16px;">
-          <strong>当前没有上架商品</strong>
-          <span>可上架丹药或材料。</span>
-        </div>
-      </div>
       </section>
-
-      <section class="market-side-details">
-        <header class="market-side-details__head">
-          <span class="text-label">我的求购</span>
-          <span class="tag">{{ activeMyBuyOrders.length }}</span>
-        </header>
-      <div class="scroll-area flex-col gap-2 market-side-details__body">
-        <ListItem v-for="order in activeMyBuyOrders" :key="order.id" style="margin-bottom: 12px;">
-          <div class="flex-col gap-1">
-            <span class="text-value">{{ order.name }} x{{ order.quantity }}</span>
-            <span class="text-label">托管 {{ order.escrowAmount }} · {{ priceSignalLine(order.itemTemplateId) }}</span>
-          </div>
-          <button class="btn btn-small btn-danger" style="margin-left: 8px;" :disabled="Boolean(cancelBuyOrderDisabledReason(order))" :title="cancelBuyOrderDisabledReason(order)" @click="pendingCancelBuyOrder = order">
-            {{ actingBuyOrderId === order.id ? '处理中' : '撤销' }}
-          </button>
-        </ListItem>
-        <div v-if="!loading && activeMyBuyOrders.length === 0" class="state-panel" style="min-height: 80px; padding: 16px;">
-          <strong>当前没有求购</strong>
-          <span>可发布材料、丹药或破境补给需求。</span>
-        </div>
-      </div>
-      </section>
-
-      <CompactLog class="market-log-compact" title="交易账本" :messages="messages" empty-text="暂无交易记录。" :limit="2" />
     </template>
 
     <template #default>
@@ -723,41 +580,26 @@ onUnmounted(() => {
             <button class="btn btn-small btn-ghost" type="button" @click="clearMaterialIntent">看全部</button>
         </MaterialIntentStrip>
 
-        <ModuleFlowPanel
-          eyebrow="坊市分流"
-          :title="primaryMarketAction.title"
-          :description="primaryMarketAction.description"
-          :chips="marketFlowChips"
-          :states="marketFlowStates"
-          :flows="marketFlows"
-          :primary-action="primaryMarketAction.action"
-          :busy="loading"
-          @primary="handlePrimaryMarketAction"
-          @flow="applyMarketFlow">
-          <template #actions>
-            <MainlineQuickLinks
-              small
-              :primary-route="primaryMarketAction.route || '/market'"
-              :routes="[primaryMarketAction.route || '', '/inventory', '/professions', '/world', '/']"
-              :labels="{ '/inventory': '回背包', '/professions': '去炼制', '/world': '回世界', '/': '回洞府' }" />
+        <div class="market-command-bar">
+          <div>
+            <span class="text-label">坊市处理</span>
+            <strong>{{ primaryMarketAction.title }}</strong>
+            <small>{{ primaryMarketAction.description }}</small>
+          </div>
+          <div class="market-command-bar__actions">
+            <button class="btn btn-primary" type="button" :disabled="loading" @click="handlePrimaryMarketAction">{{ primaryMarketAction.action }}</button>
             <button class="btn btn-ghost" type="button" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
             <button class="btn btn-ghost" type="button" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
-          </template>
-        </ModuleFlowPanel>
+          </div>
+        </div>
       </section>
 
-      <div class="market-board-control">
+      <div class="market-board-control market-board-control--single">
         <div>
-          <span class="text-label">当前看板</span>
-          <strong>{{ activeMarketMode.label }} · {{ activeIntentFilter.label }} · {{ activeMarketCount }} 单</strong>
-          <small>{{ activeMarketMode.description }}；{{ activeIntentFilter.description }}</small>
+          <span class="text-label">坊市筛选</span>
+          <strong>{{ activeIntentFilter.label }} · 现货 {{ listedItems.length }} · 求购 {{ openBuyOrders.length }} · 共 {{ activeMarketCount }} 单</strong>
+          <small>{{ activeIntentFilter.description }}</small>
         </div>
-        <label class="market-mode-select">
-          <span class="text-label">切换</span>
-          <select v-model="activeTab" aria-label="切换交易视角">
-            <option v-for="mode in marketModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
-          </select>
-        </label>
         <label class="market-mode-select">
           <span class="text-label">用途</span>
           <select v-model="activeIntent" aria-label="切换交易用途">
@@ -767,66 +609,148 @@ onUnmounted(() => {
       </div>
       <hr />
 
-      <div class="scroll-area text-flow">
+      <div class="market-section-stack">
         <div v-if="loading" class="state-panel">
           <strong>正在巡视坊市</strong>
           <span>读取在售物品、求购单和你的灵石状态。</span>
         </div>
 
-        <template v-else-if="activeTab === 'SELL'">
-          <div class="text-row" v-for="listing in listedItems" :key="listing.id">
-            <div class="flex-col gap-1" style="flex: 1;">
-              <div class="flex-row items-center gap-2">
-                <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
-                <span class="tag tag-primary" v-if="signalBadge(listing.itemTemplateId)">{{ signalBadge(listing.itemTemplateId) }}</span>
-              </div>
-              <small class="text-label">{{ formatItemType(listing.itemType) }} · {{ rarityLabel(listing.rarity) }} · 卖家 {{ listing.sellerName }}</small>
-            </div>
-
-            <div class="flex-col items-end gap-1" style="flex-shrink: 0; min-width: 100px;">
-              <strong style="color: var(--color-warning);">{{ listing.totalPrice }} 灵石</strong>
-              <small class="text-label">单价 {{ listing.unitPrice }}</small>
-            </div>
-
-            <div class="market-item-actions" style="margin-left: 16px;">
-              <button class="btn-link" :disabled="Boolean(buyDisabledReason(listing))" :title="buyDisabledReason(listing)" @click="buyListing(listing)">
-                {{ actingListingId === listing.id ? '交易中' : '[购买]' }}
-              </button>
-            </div>
-          </div>
-
-          <div v-if="listedItems.length === 0" class="state-panel">
-            <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 挂单` : '坊市冷清' }}</strong>
-            <span>{{ professionMaterialIntent ? '可按上方提示发布求购，或去世界、派遣补材料。' : '暂无人在售卖物品。可摆摊出售自己的丹药或材料。' }}</span>
-          </div>
-        </template>
-
         <template v-else>
-          <div class="text-row" v-for="order in openBuyOrders" :key="order.id">
-            <div class="flex-col gap-1" style="flex: 1;">
-              <div class="flex-row items-center gap-2">
-                <strong>{{ order.name }} x{{ order.quantity }}</strong>
-                <span class="tag tag-primary" v-if="intentLabel(order.intentType)">{{ intentLabel(order.intentType) }}</span>
+          <section class="market-board-section">
+            <div class="compact-panel__head">
+              <div>
+                <h2>在售现货</h2>
+                <span class="text-label">{{ listedItems.length }} 单可采购 · 按用途筛选后保留现货列表</span>
               </div>
-              <small class="text-label">{{ formatItemType(order.itemType) }} · 买家 {{ order.buyerName }}</small>
+              <button class="btn btn-small btn-ghost" type="button" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
+            </div>
+            <div class="scroll-area item-list market-board-list">
+              <div class="item-row" v-for="listing in listedItems" :key="listing.id">
+                <div class="item-row__main">
+                  <div class="item-row__title">
+                    <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
+                    <span class="tag tag-primary" v-if="signalBadge(listing.itemTemplateId)">{{ signalBadge(listing.itemTemplateId) }}</span>
+                  </div>
+                  <small class="text-label">{{ formatItemType(listing.itemType) }} · {{ rarityLabel(listing.rarity) }} · 卖家 {{ listing.sellerName }}</small>
+                </div>
+
+                <div class="price-column">
+                  <strong class="text-warning">{{ listing.totalPrice }} 灵石</strong>
+                  <small class="text-label">单价 {{ listing.unitPrice }}</small>
+                </div>
+
+                <div class="market-item-actions">
+                  <button class="btn-link" :disabled="Boolean(buyDisabledReason(listing))" :title="buyDisabledReason(listing)" @click="buyListing(listing)">
+                    {{ actingListingId === listing.id ? '交易中' : '[购买]' }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="listedItems.length === 0" class="state-panel">
+                <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 挂单` : '暂无在售现货' }}</strong>
+                <span>{{ professionMaterialIntent ? '可发布求购，或去世界、派遣补材料。' : '暂无人在售卖物品。可摆摊出售自己的丹药或材料。' }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="market-board-section">
+            <div class="compact-panel__head">
+              <div>
+                <h2>求购委托</h2>
+                <span class="text-label">{{ openBuyOrders.length }} 单可交付 · 背包有货时直接换灵石</span>
+              </div>
+              <button class="btn btn-small btn-ghost" type="button" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
+            </div>
+            <div class="scroll-area item-list market-board-list">
+              <div class="item-row" v-for="order in openBuyOrders" :key="order.id">
+                <div class="item-row__main">
+                  <div class="item-row__title">
+                    <strong>{{ order.name }} x{{ order.quantity }}</strong>
+                    <span class="tag tag-primary" v-if="intentLabel(order.intentType)">{{ intentLabel(order.intentType) }}</span>
+                  </div>
+                  <small class="text-label">{{ formatItemType(order.itemType) }} · 买家 {{ order.buyerName }} · {{ order.intentText }}</small>
+                </div>
+
+                <div class="price-column">
+                  <strong class="text-warning">{{ order.totalPrice }} 灵石</strong>
+                  <small class="text-label">单价 {{ order.unitPrice }}</small>
+                </div>
+
+                <div class="market-item-actions">
+                  <button class="btn-link" :disabled="Boolean(fulfillDisabledReason(order))" :title="fulfillDisabledReason(order)" @click="fulfillBuyOrder(order)">
+                    {{ actingBuyOrderId === order.id ? '交付中' : '[交付]' }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="openBuyOrders.length === 0" class="state-panel">
+                <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 求购` : '暂无求购委托' }}</strong>
+                <span>{{ professionMaterialIntent ? '还没有其他修士求购此材料，可先发布自己的求购单。' : '可发布炼丹、宗门建设或破境材料需求。' }}</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="market-owned-grid">
+            <div class="market-board-section">
+              <div class="compact-panel__head">
+                <div>
+                  <h2>我的摊位</h2>
+                  <span class="text-label">{{ activeMyListings.length }} 单上架中</span>
+                </div>
+                <button class="btn btn-small btn-ghost" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
+              </div>
+              <div class="market-owned-list">
+                <div v-for="listing in activeMyListings" :key="listing.id" class="text-row">
+                  <div class="flex-col gap-1">
+                    <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
+                    <span class="text-label">总价 {{ listing.totalPrice }} · {{ priceSignalLine(listing.itemTemplateId) }}</span>
+                  </div>
+                  <button class="btn-link link-danger" :disabled="Boolean(cancelDisabledReason(listing))" :title="cancelDisabledReason(listing)" @click="pendingCancelListing = listing">
+                    {{ actingListingId === listing.id ? '处理中' : '[下架]' }}
+                  </button>
+                </div>
+                <div v-if="activeMyListings.length === 0" class="state-panel state-panel--short">
+                  <strong>当前没有上架商品</strong>
+                  <span>可上架丹药或材料。</span>
+                </div>
+              </div>
             </div>
 
-            <div class="flex-col items-end gap-1" style="flex-shrink: 0; min-width: 100px;">
-              <strong style="color: var(--color-warning);">{{ order.totalPrice }} 灵石</strong>
-              <small class="text-label">单价 {{ order.unitPrice }}</small>
+            <div class="market-board-section">
+              <div class="compact-panel__head">
+                <div>
+                  <h2>我的求购</h2>
+                  <span class="text-label">{{ activeMyBuyOrders.length }} 单托管中</span>
+                </div>
+                <button class="btn btn-small btn-ghost" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
+              </div>
+              <div class="market-owned-list">
+                <div v-for="order in activeMyBuyOrders" :key="order.id" class="text-row">
+                  <div class="flex-col gap-1">
+                    <strong>{{ order.name }} x{{ order.quantity }}</strong>
+                    <span class="text-label">托管 {{ order.escrowAmount }} · {{ priceSignalLine(order.itemTemplateId) }}</span>
+                  </div>
+                  <button class="btn-link link-danger" :disabled="Boolean(cancelBuyOrderDisabledReason(order))" :title="cancelBuyOrderDisabledReason(order)" @click="pendingCancelBuyOrder = order">
+                    {{ actingBuyOrderId === order.id ? '处理中' : '[撤销]' }}
+                  </button>
+                </div>
+                <div v-if="activeMyBuyOrders.length === 0" class="state-panel state-panel--short">
+                  <strong>当前没有求购</strong>
+                  <span>可发布材料、丹药或破境补给需求。</span>
+                </div>
+              </div>
             </div>
+          </section>
 
-            <div class="market-item-actions" style="margin-left: 16px;">
-              <button class="btn-link" :disabled="Boolean(fulfillDisabledReason(order))" :title="fulfillDisabledReason(order)" @click="fulfillBuyOrder(order)">
-                {{ actingBuyOrderId === order.id ? '交付中' : '[交付]' }}
-              </button>
+          <section class="market-board-section">
+            <div class="compact-panel__head">
+              <div>
+                <h2>交易账本</h2>
+                <span class="text-label">{{ messages.length ? `最近 ${messages.length} 条记录` : '本次会话暂无交易记录' }}</span>
+              </div>
             </div>
-          </div>
-
-          <div v-if="openBuyOrders.length === 0" class="state-panel">
-            <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 求购` : '暂无求购' }}</strong>
-            <span>{{ professionMaterialIntent ? '还没有其他修士求购此材料，可先发布自己的求购单。' : '可发布炼丹、宗门建设或破境材料需求。' }}</span>
-          </div>
+            <CompactLog title="交易账本" :messages="messages" empty-text="暂无交易记录。" :limit="8" open />
+          </section>
         </template>
       </div>
     </template>
@@ -839,7 +763,7 @@ onUnmounted(() => {
     <div class="flex-col gap-3">
       <label class="flex-col gap-1">
         <span class="text-label">选择物品</span>
-        <select v-model.number="selectedItemTemplateId" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);">
+        <select v-model.number="selectedItemTemplateId" class="form-control">
           <option v-for="item in tradeableItems" :key="item.templateId" :value="item.templateId">
             {{ item.name }} (库存: {{ item.quantity }})
           </option>
@@ -847,17 +771,17 @@ onUnmounted(() => {
       </label>
 
       <div class="flex-row gap-4">
-        <label class="flex-col gap-1" style="flex: 1;">
+        <label class="flex-col gap-1 flex-1">
           <span class="text-label">数量</span>
-          <input v-model.number="quantity" type="number" min="1" :max="selectedItem?.quantity || 1" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" />
+          <input v-model.number="quantity" class="form-control" type="number" min="1" :max="selectedItem?.quantity || 1" />
         </label>
-        <label class="flex-col gap-1" style="flex: 1;">
+        <label class="flex-col gap-1 flex-1">
           <span class="text-label">单价</span>
-          <input v-model.number="unitPrice" type="number" min="1" :max="maxUnitPrice" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" />
+          <input v-model.number="unitPrice" class="form-control" type="number" min="1" :max="maxUnitPrice" />
         </label>
       </div>
 
-      <div class="flex-row gap-4" style="font-size: 13px; margin-top: 8px; background: var(--color-surface-muted); padding: 12px; border-radius: 4px;">
+      <div class="metric-strip">
         <div class="flex-col gap-1">
           <span class="text-label">系统估值</span>
           <span class="text-value">{{ estimatedUnitPrice }}</span>
@@ -868,7 +792,7 @@ onUnmounted(() => {
         </div>
         <div class="flex-col gap-1">
           <span class="text-label">预计总价</span>
-          <span class="text-value" style="color: var(--color-warning);">{{ Math.max(1, quantity) * Math.max(1, unitPrice) }}</span>
+          <span class="text-value text-warning">{{ Math.max(1, quantity) * Math.max(1, unitPrice) }}</span>
         </div>
         <div class="flex-col gap-1">
           <span class="text-label">最低卖价</span>
@@ -896,7 +820,7 @@ onUnmounted(() => {
     <div class="flex-col gap-3">
       <label class="flex-col gap-1">
         <span class="text-label">求购物品</span>
-        <select v-model.number="buyOrderItemTemplateId" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" @change="syncBuyOrderPrice">
+        <select v-model.number="buyOrderItemTemplateId" class="form-control" @change="syncBuyOrderPrice">
           <option v-for="item in catalog" :key="item.itemTemplateId" :value="item.itemTemplateId">
             {{ item.name }} · {{ formatItemType(item.itemType) }} · 估值 {{ item.estimateUnitPrice }}
           </option>
@@ -904,20 +828,20 @@ onUnmounted(() => {
       </label>
 
       <div class="flex-row gap-4">
-        <label class="flex-col gap-1" style="flex: 1;">
+        <label class="flex-col gap-1 flex-1">
           <span class="text-label">数量</span>
-          <input v-model.number="buyOrderQuantity" type="number" min="1" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" />
+          <input v-model.number="buyOrderQuantity" class="form-control" type="number" min="1" />
         </label>
-        <label class="flex-col gap-1" style="flex: 1;">
+        <label class="flex-col gap-1 flex-1">
           <span class="text-label">单价</span>
-          <input v-model.number="buyOrderUnitPrice" type="number" min="1" :max="buyOrderMaxUnitPrice" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" />
+          <input v-model.number="buyOrderUnitPrice" class="form-control" type="number" min="1" :max="buyOrderMaxUnitPrice" />
         </label>
       </div>
 
       <div class="flex-row gap-4">
-        <label class="flex-col gap-1" style="flex: 1;">
+        <label class="flex-col gap-1 flex-1">
           <span class="text-label">意图</span>
-          <select v-model="buyOrderIntentType" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);">
+          <select v-model="buyOrderIntentType" class="form-control">
             <option value="ALCHEMY">炼丹缺口</option>
             <option value="SECT_BUILD">宗门建设</option>
             <option value="BREAKTHROUGH">破境准备</option>
@@ -925,13 +849,13 @@ onUnmounted(() => {
             <option value="GENERAL">普通求购</option>
           </select>
         </label>
-        <label class="flex-col gap-1" style="flex: 1.5;">
+        <label class="flex-col gap-1 flex-15">
           <span class="text-label">备注</span>
-          <input v-model="buyOrderIntentText" maxlength="128" style="padding: 8px; border-radius: 4px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text);" />
+          <input v-model="buyOrderIntentText" class="form-control" maxlength="128" />
         </label>
       </div>
 
-      <div class="flex-row gap-4" style="font-size: 13px; margin-top: 8px; background: var(--color-surface-muted); padding: 12px; border-radius: 4px;">
+      <div class="metric-strip">
         <div class="flex-col gap-1">
           <span class="text-label">系统估值</span>
           <span class="text-value">{{ buyOrderItem?.estimateUnitPrice || '-' }}</span>
@@ -942,7 +866,7 @@ onUnmounted(() => {
         </div>
         <div class="flex-col gap-1">
           <span class="text-label">托管灵石</span>
-          <span class="text-value" style="color: var(--color-warning);">{{ Math.max(1, buyOrderQuantity) * Math.max(1, buyOrderUnitPrice) }}</span>
+          <span class="text-value text-warning">{{ Math.max(1, buyOrderQuantity) * Math.max(1, buyOrderUnitPrice) }}</span>
         </div>
         <div class="flex-col gap-1">
           <span class="text-label">最低卖价</span>
@@ -966,7 +890,7 @@ onUnmounted(() => {
   <Modal v-if="pendingCancelListing" :show="true" @update:show="pendingCancelListing = null" title="确认下架商品" tag="危险操作">
     <div class="text-flow">
       <span class="text-label">下架后商品会从坊市撤回，并返还到背包。</span>
-      <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+      <div class="confirm-card">
         <span class="text-label">下架商品</span>
         <span class="text-value">{{ pendingCancelListing.name }} x{{ pendingCancelListing.quantity }}</span>
         <span class="text-label">总价 {{ pendingCancelListing.totalPrice }} 灵石</span>
@@ -983,7 +907,7 @@ onUnmounted(() => {
   <Modal v-if="pendingCancelBuyOrder" :show="true" @update:show="pendingCancelBuyOrder = null" title="确认撤销求购" tag="危险操作">
     <div class="text-flow">
       <span class="text-label">撤销后托管灵石会返还到你的身上。</span>
-      <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+      <div class="confirm-card">
         <span class="text-label">求购物品</span>
         <span class="text-value">{{ pendingCancelBuyOrder.name }} x{{ pendingCancelBuyOrder.quantity }}</span>
         <span class="text-label">托管 {{ pendingCancelBuyOrder.escrowAmount }} 灵石</span>
@@ -997,3 +921,146 @@ onUnmounted(() => {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.market-command-bar strong,
+.market-command-bar small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-signal-card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+}
+
+.market-signal-card + .market-signal-card {
+  border-top: 1px solid var(--color-border);
+}
+
+.market-signal-card__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.market-signal-card__header strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-primary-strong);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-signal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 8px;
+  align-items: baseline;
+}
+
+.market-signal-grid > strong,
+.market-signal-grid > span:not(.text-label) {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.market-signal-grid--meta > span:not(.text-label) {
+  color: var(--color-muted);
+}
+
+.market-command-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.market-command-bar > div:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.market-command-bar strong {
+  color: var(--color-text);
+  font-size: 15px;
+}
+
+.market-command-bar small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.market-command-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.market-section-stack {
+  display: grid;
+  gap: 14px;
+}
+
+.market-board-control--single {
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 220px);
+}
+
+.market-board-section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.market-board-section h2 {
+  font-size: 16px;
+}
+
+.market-board-list {
+  max-height: min(34vh, 360px);
+}
+
+.market-owned-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.market-owned-list {
+  display: grid;
+  gap: 8px;
+  max-height: min(28vh, 280px);
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .market-command-bar {
+    grid-template-columns: 1fr;
+  }
+
+  .market-command-bar__actions {
+    justify-content: flex-start;
+  }
+
+  .market-board-control--single,
+  .market-owned-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

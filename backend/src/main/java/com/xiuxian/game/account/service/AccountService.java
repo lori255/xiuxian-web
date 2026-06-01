@@ -44,7 +44,7 @@ public class AccountService {
                 request.username(),
                 passwordHashService.hash(request.password()),
                 request.nickname(),
-                request.spiritRoot()
+                null
         );
         auditLogService.record("AUTH_REGISTER_SUCCESS", request.username(), "playerId=" + player.getId());
         return authResponse(player);

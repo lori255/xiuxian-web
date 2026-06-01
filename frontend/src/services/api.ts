@@ -945,6 +945,11 @@ export interface NodeWorldMap {
   continents: string[]
   zones: string[]
   messages: string[]
+  traveling: boolean
+  destinationNodeId: ApiId | null
+  destinationName: string
+  travelArriveAt: string
+  remainingTravelSeconds: number
   resultCard: GameResultCard | null
 }
 
@@ -1077,10 +1082,10 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 export const api = {
-  async register(username: string, password: string, nickname: string, spiritRoot: string) {
+  async register(username: string, password: string, nickname: string) {
     const result = await request<AuthResponse>('/api/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ username, password, nickname, spiritRoot })
+      body: JSON.stringify({ username, password, nickname })
     })
     authStore.setToken(result.token)
     return result

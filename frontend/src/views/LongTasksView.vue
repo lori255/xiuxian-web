@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { CheckCircle2, Clock3, Play, RefreshCcw, XCircle } from '@lucide/vue'
+import { Play, RefreshCcw } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
@@ -9,8 +9,7 @@ import { readMaterialIntent } from '../utils/materialIntent'
 import CompactLog from '../components/CompactLog.vue'
 import Modal from '../components/Modal.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const emit = defineEmits<{
   'profile-updated': [player: PlayerProfile]
@@ -30,20 +29,10 @@ const pendingCancelTask = ref<PlayerLongTask | null>(null)
 let timer: number | undefined
 let readyRefreshInFlight = false
 
-type DispatchFlow = {
-  key: 'arrange' | 'wait' | 'claim' | 'return'
-  label: string
-  title: string
-  description: string
-  action: string
-  route: string
-  active?: boolean
-}
-
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
 
 const activeTasks = computed(() => data.value.tasks.filter((task) => task.status === 'RUNNING' || task.status === 'READY'))
-const historyTasks = computed(() => data.value.tasks.filter((task) => task.status !== 'RUNNING' && task.status !== 'READY').slice(0, 12))
+const historyTasks = computed(() => data.value.tasks.filter((task) => task.status !== 'RUNNING' && task.status !== 'READY'))
 const readyTasks = computed(() => activeTasks.value.filter((task) => task.status === 'READY'))
 const runningTasks = computed(() => activeTasks.value.filter((task) => task.status === 'RUNNING'))
 const availableTemplates = computed(() => data.value.templates.filter((template) => template.available))
@@ -58,66 +47,11 @@ const sortedTemplates = computed(() => {
   return [...data.value.templates].sort((left, right) => Number(templateMatchesMaterialIntent(right)) - Number(templateMatchesMaterialIntent(left)))
 })
 const nextTemplate = computed(() => intentMatchedTemplates.value[0] || availableTemplates.value[0] || data.value.templates[0] || null)
-const dispatchFlows = computed<DispatchFlow[]>(() => [
-  {
-    key: 'arrange',
-    label: '安排目标',
-    title: professionMaterialIntent.value && intentMatchedTemplates.value.length ? `匹配 ${professionMaterialIntent.value.materialName}` : availableTemplates.value.length ? `${availableTemplates.value.length} 个目标可派` : '暂无可派目标',
-    description: nextTemplate.value ? `${nextTemplate.value.name} · ${formatDuration(nextTemplate.value.durationMinutes)} · ${rewardText(nextTemplate.value.rewardJson)}` : '解锁设施或提升条件后会开放更多派遣。',
-    action: availableTemplates.value.length ? '开始派遣' : '去设施',
-    route: availableTemplates.value.length ? '/long-tasks' : '/facilities',
-    active: readyTasks.value.length === 0 && runningTasks.value.length === 0 && availableTemplates.value.length > 0
-  },
-  {
-    key: 'wait',
-    label: '等待执行',
-    title: runningTasks.value.length ? `${runningTasks.value.length} 个执行中` : '没有执行中的派遣',
-    description: runningTasks.value[0] ? `${runningTasks.value[0].name} · ${formatRemaining(runningTasks.value[0])}` : '派遣适合处理离线收益和材料补口。',
-    action: runningTasks.value.length ? '看进度' : '安排目标',
-    route: '/long-tasks',
-    active: readyTasks.value.length === 0 && runningTasks.value.length > 0
-  },
-  {
-    key: 'claim',
-    label: '领取回收',
-    title: readyTasks.value.length ? `${readyTasks.value.length} 个可领取` : '暂无可回收',
-    description: readyTasks.value[0] ? `${readyTasks.value[0].name} · ${rewardText(readyTasks.value[0].rewardJson)}` : '领取后奖励会回流到背包、坊市、副业和修炼准备。',
-    action: readyTasks.value.length ? '全部领取' : '回洞府',
-    route: readyTasks.value.length ? '/long-tasks' : '/',
-    active: readyTasks.value.length > 0
-  },
-  {
-    key: 'return',
-    label: '回流整备',
-    title: readyTasks.value.length ? '先领取再整理背包' : historyTasks.value.length ? '处理派遣产出' : '回到主循环',
-    description: '派遣奖励先回背包，再分流到坊市变现、副业炼制、构筑或世界主线。',
-    action: readyTasks.value.length ? '领取后整理' : '整理背包',
-    route: '/inventory',
-    active: readyTasks.value.length === 0 && runningTasks.value.length === 0 && availableTemplates.value.length === 0
-  }
-])
 const dispatchFlowChips = computed(() => [
   primaryDispatchAction.value.label,
   `可领 ${readyTasks.value.length}`,
   `执行中 ${runningTasks.value.length}`,
   `可派 ${availableTemplates.value.length}`
-])
-const dispatchFlowStates = computed(() => [
-  {
-    label: '材料意图',
-    title: professionMaterialIntent.value?.materialName || '无指定缺口',
-    description: professionMaterialIntent.value ? `${intentMatchedTemplates.value.length} 个派遣匹配` : '从副业或突破缺口进入时会自动匹配。'
-  },
-  {
-    label: '下一次回收',
-    title: readyTasks.value[0]?.name || runningTasks.value[0]?.name || '暂无派遣',
-    description: readyTasks.value[0] ? '可立即领取' : runningTasks.value[0] ? formatRemaining(runningTasks.value[0]) : '先安排目标'
-  },
-  {
-    label: '回流出口',
-    title: '背包 / 坊市 / 副业 / 世界',
-    description: '离线收益领取后进入整备链路，不停在派遣列表。'
-  }
 ])
 
 const primaryDispatchAction = computed(() => {
@@ -314,36 +248,6 @@ const claimReadyTasks = async () => {
   }
 }
 
-const applyDispatchFlow = async (flow: DispatchFlow) => {
-  if (flow.key === 'claim') {
-    if (readyTasks.value.length > 0) {
-      await claimReadyTasks()
-      return
-    }
-    await router.push(flow.route)
-    return
-  }
-  if (flow.key === 'arrange') {
-    const target = intentMatchedTemplates.value[0] || availableTemplates.value[0]
-    if (target) {
-      await startTask(target)
-      return
-    }
-    await router.push(flow.route)
-    return
-  }
-  if (flow.key === 'wait' && runningTasks.value.length === 0 && availableTemplates.value[0]) {
-    await startTask(availableTemplates.value[0])
-    return
-  }
-  if (flow.key === 'return') {
-    if (readyTasks.value.length > 0) {
-      await claimReadyTasks()
-    }
-    await router.push(flow.route)
-  }
-}
-
 const applyPrimaryDispatchAction = async () => {
   const action = primaryDispatchAction.value
   if (action.command === 'claim') {
@@ -397,13 +301,13 @@ onUnmounted(() => {
         <CompactLog class="dispatch-log-compact" title="派遣回执" :messages="messages" empty-text="暂无派遣回执。" :limit="2" />
 
         <h3 class="text-label">进行中的派遣 ({{ activeTasks.length }})</h3>
-        <div class="scroll-area flex-col gap-2" style="max-height: 250px;">
-          <div v-for="task in activeTasks" :key="task.id" class="list-item" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; background: var(--color-surface);">
-            <div class="flex-col gap-1">
+        <div class="scroll-area item-list scroll-md">
+          <div v-for="task in activeTasks" :key="task.id" class="item-row">
+            <div class="item-row__main">
               <span class="text-value">{{ task.name }}</span>
-              <span class="text-label" style="font-size: 12px; color: var(--color-warning);">{{ formatRemaining(task) }}</span>
+              <span class="text-label text-sm text-warning">{{ formatRemaining(task) }}</span>
             </div>
-            <div class="flex-row gap-2">
+            <div class="item-row__actions">
               <button v-if="isTaskReady(task)" class="btn btn-small btn-primary" :disabled="Boolean(actingCode)" @click="claimTask(task)">领取</button>
               <button v-else-if="isWaitingForReady(task)" class="btn btn-small btn-ghost" disabled>确认中</button>
               <button v-else class="btn btn-small btn-danger" :disabled="Boolean(actingCode)" @click="pendingCancelTask = task">撤回</button>
@@ -413,17 +317,18 @@ onUnmounted(() => {
         </div>
 
         <section class="dispatch-history">
-          <header class="dispatch-history__head">
-            <span class="text-label">派遣历史</span>
+          <div class="dispatch-history__head">
+            <h3 class="text-label">派遣历史</h3>
             <span class="tag">{{ historyTasks.length }}</span>
-          </header>
+          </div>
           <div class="dispatch-history__list">
-            <div v-for="task in historyTasks.slice(0, 5)" :key="task.id" class="flex-col gap-1">
-              <div class="flex-row items-center gap-2">
-                <span class="tag" :class="task.status === 'CLAIMED' ? 'tag-success' : 'tag-danger'">{{ statusLabel(task.status) }}</span>
-                <span class="text-value">{{ task.name }}</span>
-              </div>
-              <span class="text-label">收益：{{ rewardText(task.rewardJson) }}</span>
+            <div v-for="task in historyTasks.slice(0, 6)" :key="task.id">
+              <strong>{{ task.name }}</strong>
+              <span>{{ statusLabel(task.status) }} · {{ taskTypeLabel(task.taskType) }}</span>
+            </div>
+            <div v-if="historyTasks.length === 0">
+              <strong>暂无历史记录</strong>
+              <span>完成或取消派遣后可追溯归档。</span>
             </div>
           </div>
         </section>
@@ -431,26 +336,18 @@ onUnmounted(() => {
 
       <!-- 右侧：可派遣任务 -->
       <main class="split-pane">
-        <ModuleFlowPanel
-          eyebrow="派遣分流"
+        <PrimaryActionPanel
+          eyebrow="派遣主行动"
           :title="primaryDispatchAction.title"
           :description="primaryDispatchAction.description"
           :chips="dispatchFlowChips"
-          :states="dispatchFlowStates"
-          :flows="dispatchFlows"
           :primary-action="primaryDispatchAction.action"
           :busy="Boolean(actingCode)"
           :disabled="loading"
-          @primary="applyPrimaryDispatchAction"
-          @flow="applyDispatchFlow">
+          @primary="applyPrimaryDispatchAction">
           <template #actions>
-            <MainlineQuickLinks
-              small
-              :primary-route="primaryDispatchAction.route"
-              :routes="[primaryDispatchAction.route, '/facilities', '/inventory', '/market', '/world', '/']"
-              :labels="{ '/facilities': '洞府设施', '/inventory': '整理产出', '/market': '坊市流转', '/world': '回世界', '/': '回洞府' }" />
             <button class="btn btn-ghost" type="button" :disabled="loading" @click="load">
-              <RefreshCcw :size="14" style="margin-right: 4px;" />
+              <RefreshCcw :size="14" class="inline-icon" />
               刷新
             </button>
           </template>
@@ -460,47 +357,77 @@ onUnmounted(() => {
             :origin-label="professionMaterialIntent.originLabel"
             :material-name="professionMaterialIntent.materialName"
             :description="intentMatchedTemplates.length ? `${intentMatchedTemplates.length} 个派遣可能补齐` : professionMaterialIntent.source || '未找到直接匹配的派遣，仍可安排通用材料收益。'">
-            <button class="btn btn-small btn-primary" :disabled="Boolean(actingCode) || !nextTemplate?.available" @click="startIntentDispatch">
+            <button v-if="!['start-intent', 'start'].includes(primaryDispatchAction.command)" class="btn btn-small btn-primary" :disabled="Boolean(actingCode) || !nextTemplate?.available" @click="startIntentDispatch">
               {{ intentMatchedTemplates.length ? '安排匹配派遣' : '安排可用派遣' }}
             </button>
           </MaterialIntentStrip>
           </template>
-        </ModuleFlowPanel>
+        </PrimaryActionPanel>
 
-        <div class="flex-row items-center justify-between">
-          <h2>可派遣目标</h2>
-          <RouterLink class="btn btn-ghost btn-small" to="/facilities">洞府设施</RouterLink>
-        </div>
-        <hr />
+        <section class="compact-panel">
+          <div class="compact-panel__head">
+            <div>
+              <h2>可派遣目标</h2>
+              <span class="text-label">{{ availableTemplates.length }} 个可派 · {{ sortedTemplates.length }} 个目标</span>
+            </div>
+            <RouterLink class="btn btn-ghost btn-small" to="/facilities">洞府设施</RouterLink>
+          </div>
+          <hr />
 
-        <div class="scroll-area text-flow">
-          <div v-for="template in sortedTemplates" :key="template.code" class="list-item" style="padding: 16px; background: var(--color-surface-muted); border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-            <div class="flex-row items-center gap-4">
-
-              <div class="flex-col gap-1" style="width: 40%;">
-                <div class="flex-row items-center gap-2">
-                  <span class="text-value">{{ template.name }}</span>
-                  <span class="tag">{{ taskTypeLabel(template.taskType) }}</span>
-                  <span v-if="templateMatchesMaterialIntent(template)" class="tag tag-primary">匹配缺口</span>
-                </div>
-                <span class="text-label">耗时 {{ formatDuration(template.durationMinutes) }} · {{ formatSlotType(template.slotType) }}</span>
+          <div class="compact-card-grid">
+            <article
+              v-for="template in sortedTemplates"
+              :key="template.code"
+              class="compact-info-card dispatch-template-card"
+              :class="{ locked: !template.available, matched: templateMatchesMaterialIntent(template) }">
+              <header class="compact-info-card__head">
+                <strong>{{ template.name }}</strong>
+                <span class="tag" :class="template.available ? '' : 'tag-danger'">{{ template.available ? taskTypeLabel(template.taskType) : '未开放' }}</span>
+              </header>
+              <div class="compact-info-card__meta">
+                <span>{{ formatDuration(template.durationMinutes) }}</span>
+                <span>{{ formatSlotType(template.slotType) }}</span>
+                <span v-if="templateMatchesMaterialIntent(template)" class="tag tag-primary">匹配缺口</span>
               </div>
-
-              <div class="flex-col gap-1" style="width: 40%; font-size: 13px;">
-                <span class="text-label">预计收益：<span style="color: var(--color-success);">{{ rewardText(template.rewardJson) }}</span></span>
-                <span class="text-label">所需消耗：<span style="color: var(--color-warning);">{{ costText(template.costJson) }}</span></span>
+              <div class="compact-info-card__lines">
+                <span>收益：{{ rewardText(template.rewardJson) }}</span>
+                <span>消耗：{{ costText(template.costJson) }}</span>
+                <span v-if="!template.available">{{ template.lockedReason }}</span>
               </div>
+              <button class="btn btn-primary btn-small" :disabled="Boolean(actingCode) || !template.available" @click="startTask(template)">
+                <Play :size="14" class="inline-icon" />
+                {{ template.available ? (actingCode === template.code ? '派遣中' : '开始') : '未开放' }}
+              </button>
+            </article>
+          </div>
+        </section>
 
-              <div class="flex-col gap-2" style="width: 20%; align-items: flex-end;">
-                <button class="btn btn-primary" :disabled="Boolean(actingCode) || !template.available" @click="startTask(template)">
-                  <Play :size="14" style="margin-right: 4px;" />
-                  {{ template.available ? (actingCode === template.code ? '派遣中' : '开始派遣') : template.lockedReason }}
-                </button>
-              </div>
-
+        <section class="compact-panel dispatch-history-panel">
+          <div class="compact-panel__head">
+            <div>
+              <h2>历史归档</h2>
+              <span class="text-label">{{ historyTasks.length }} 条已结束派遣 · 用于复盘收益和取消记录</span>
             </div>
           </div>
-        </div>
+          <hr />
+
+          <div class="compact-card-grid dispatch-history-grid">
+            <article v-for="task in historyTasks" :key="task.id" class="compact-info-card">
+              <div class="compact-info-card__head">
+                <strong>{{ task.name }}</strong>
+                <span class="tag" :class="task.status === 'CLAIMED' ? 'tag-success' : 'tag-danger'">{{ statusLabel(task.status) }}</span>
+              </div>
+              <div class="compact-info-card__lines">
+                <span>收益：{{ rewardText(task.rewardJson) }}</span>
+                <span>类型：{{ taskTypeLabel(task.taskType) }}</span>
+              </div>
+            </article>
+            <div v-if="historyTasks.length === 0" class="state-panel state-panel--short">
+              <strong>暂无派遣历史</strong>
+              <span>完成或取消派遣后可追溯归档。</span>
+            </div>
+          </div>
+        </section>
 	      </main>
 	    </div>
 	  </div>
@@ -508,7 +435,7 @@ onUnmounted(() => {
   <Modal v-if="pendingCancelTask" :show="true" @update:show="pendingCancelTask = null" title="确认撤回派遣" tag="危险操作">
     <div class="text-flow">
       <span class="text-label">撤回后该派遣会取消，当前进度不会领取奖励。</span>
-      <div class="flex-col gap-1" style="padding: 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface-muted);">
+      <div class="confirm-card">
         <span class="text-label">派遣目标</span>
         <span class="text-value">{{ pendingCancelTask.name }}</span>
         <span class="text-label">剩余 {{ formatRemaining(pendingCancelTask) }}</span>
@@ -520,3 +447,44 @@ onUnmounted(() => {
     </template>
   </Modal>
 </template>
+
+<style scoped>
+.dispatch-template-card.matched {
+  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+}
+
+.dispatch-template-card.locked {
+  opacity: 0.76;
+}
+
+.dispatch-history {
+  display: grid;
+  gap: 8px;
+}
+
+.dispatch-history__list > div {
+  display: grid;
+  gap: 2px;
+}
+
+.dispatch-history__list strong,
+.dispatch-history__list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dispatch-history__list strong {
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.dispatch-history-panel {
+  margin-top: 14px;
+}
+
+.dispatch-history-grid {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+
+</style>

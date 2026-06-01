@@ -14,13 +14,18 @@ const realmLabels: Record<string, string> = {
 }
 
 const spiritRootLabels: Record<string, string> = {
+  FIVE_ELEMENTS: '五行杂灵根',
   MIXED: '四属性灵根',
   WOOD: '木灵根',
   FIRE: '火灵根',
   THUNDER: '雷灵根',
   METAL: '金灵根',
   WATER: '水灵根',
-  EARTH: '土灵根'
+  EARTH: '土灵根',
+  WIND: '风灵根',
+  ICE: '冰灵根',
+  HEAVENLY: '天灵根',
+  CHAOS: '混沌灵根'
 }
 
 const rarityLabels: Record<string, string> = {

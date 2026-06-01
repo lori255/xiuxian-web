@@ -6,11 +6,9 @@ import { usePlayerStore } from '../stores/player'
 import { readMaterialIntent } from '../utils/materialIntent'
 import { resultActionRoute } from '../utils/resultRoute'
 import CompactLog from '../components/CompactLog.vue'
-import ListItem from '../components/ListItem.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const regions = ref<MapRegion[]>([])
 const router = useRouter()
@@ -111,7 +109,7 @@ const exploreCommandDescription = computed(() => {
   if (event.value) return event.value.description
   if (resultCard.value) return resultCard.value.summary
   if (inCultivation.value) return '闭关状态会锁住游历、斗法和事件链，出关后再继续当前路线。'
-  if (!status.value?.currentNodeId) return '世界地图负责定点，探索页只处理当前位置的事件、线索和收益回流。'
+  if (!status.value?.currentNodeId) return '世界地图负责定点，探索页只处理当前位置的事件、线索和收益去向。'
   if (startDisabledReason.value) return `${exploreSourceText.value} · ${currentTileText.value}`
   return `${exploreSourceText.value} · ${currentLocationDescription.value}`
 })
@@ -122,7 +120,7 @@ const exploreResultActionRoute = computed(() => {
 
 const exploreCommandActionText = computed(() => {
   if (event.value) return '选择下方决断'
-  if (resultCard.value) return '按结果回流'
+  if (resultCard.value) return '查看后续去向'
   if (inCultivation.value) return '回洞府'
   if (!status.value?.currentNodeId) return '去世界定点'
   if (loading.value) return '探索中'
@@ -137,27 +135,6 @@ const exploreCommandDisabled = computed(() => {
   return Boolean(startDisabledReason.value)
 })
 
-const exploreRouteSteps = computed(() => [
-  {
-    key: 'world',
-    label: '来源地标',
-    title: status.value?.currentNodeId ? currentLocationTitle.value : '未定位',
-    active: !status.value?.currentNodeId
-  },
-  {
-    key: 'event',
-    label: '当前位置事件',
-    title: event.value ? event.value.name : startDisabledReason.value || '可行动',
-    active: Boolean(event.value) || Boolean(!resultCard.value && status.value?.currentNodeId)
-  },
-  {
-    key: 'flow',
-    label: '收益回流',
-    title: resultCard.value?.title || activeChain.value?.chainName || '等待结果',
-    active: Boolean(resultCard.value)
-  }
-])
-
 const exploreFlowChips = computed(() => {
   const chips = [status.value?.currentNodeId ? '已接入世界' : '需要定点']
   if (status.value) chips.push(`今日 ${status.value.remainingCount}/${status.value.dailyLimit}`)
@@ -165,48 +142,6 @@ const exploreFlowChips = computed(() => {
   if (activeChain.value) chips.push(`线索 ${activeChain.value.currentStep}/${activeChain.value.maxSteps}`)
   return chips
 })
-
-const exploreFlowStates = computed(() => [
-  {
-    label: '地标',
-    title: currentLocationTitle.value,
-    description: currentLocationSubtitle.value || currentTileText.value
-  },
-  {
-    label: '脚下地块',
-    title: status.value?.currentTerrainName || '未明',
-    description: currentTileText.value
-  }
-])
-
-const exploreFlowSteps = computed(() => exploreRouteSteps.value.map((step) => ({
-  ...step,
-  description: step.key === 'world'
-    ? '世界页负责定点，探索页只处理当前位置事件。'
-    : step.key === 'event'
-      ? exploreCommandDescription.value
-      : resultCard.value?.summary || '事件结果会回到背包、坊市、宗门或下一处地标。',
-  action: step.key === 'world'
-    ? '换地标'
-    : step.key === 'event'
-      ? exploreCommandActionText.value
-      : '按结果回流',
-  disabled: step.key === 'event' ? exploreCommandDisabled.value : false
-})))
-
-const applyExploreFlow = (flow: { key: string }) => {
-  if (flow.key === 'world') {
-    void router.push('/world')
-    return
-  }
-  if (flow.key === 'event') {
-    void handleExploreCommand()
-    return
-  }
-  if (flow.key === 'flow') {
-    void router.push(exploreResultActionRoute.value || '/inventory')
-  }
-}
 
 const intelText = computed(() => {
   if (!status.value?.intelRegionId || status.value.intelRiskReduction <= 0) return '暂无情报'
@@ -462,23 +397,15 @@ onUnmounted(() => {
         <RouterLink class="btn btn-small btn-primary" :to="materialDispatchRoute">派遣</RouterLink>
       </MaterialIntentStrip>
 
-      <ModuleFlowPanel
+      <PrimaryActionPanel
         eyebrow="地标事件"
         :title="exploreCommandTitle"
         :description="exploreCommandDescription"
         :chips="exploreFlowChips"
-        :states="exploreFlowStates"
-        :flows="exploreFlowSteps"
         :primary-action="exploreCommandActionText"
         :disabled="exploreCommandDisabled"
-        @primary="handleExploreCommand"
-        @flow="applyExploreFlow">
+        @primary="handleExploreCommand">
         <template #actions>
-        <MainlineQuickLinks
-          small
-          :primary-route="exploreResultActionRoute || '/explore'"
-          :routes="[exploreResultActionRoute || '', '/world', '/battle', '/inventory', '/professions']"
-          :labels="{ '/world': '换地标', '/inventory': '整理收获' }" />
         <button
           class="btn btn-ghost"
           type="button"
@@ -493,7 +420,7 @@ onUnmounted(() => {
           {{ selectedRegionHasIntel ? '已有情报' : buyingIntel ? '打听中' : '打听情报(18灵石)' }}
         </button>
         </template>
-      </ModuleFlowPanel>
+      </PrimaryActionPanel>
     </section>
 
     <div class="explore-layout">
@@ -520,16 +447,20 @@ onUnmounted(() => {
               <p class="text-value explore-event-description">{{ event.description }}</p>
               <p v-if="revealing" class="text-label">灵识正在回拢，结果即将揭晓...</p>
 
-              <div class="explore-choice-list">
-                <ListItem v-for="choice in event.choices" :key="choice.code"
-                          clickable show-arrow
-                          :disabled="loading || inCultivation"
-                          @click="choose(choice.code)">
-                  <div class="flex-col gap-1">
-                    <span class="text-value">{{ choice.label }} <span class="tag" style="margin-left: 8px;">{{ riskLabel(choice.risk) }} {{ choice.risk }}%</span></span>
+              <div class="explore-choice-list item-list">
+                <button v-for="choice in event.choices" :key="choice.code"
+                        class="item-row item-row--stack"
+                        type="button"
+                        :disabled="loading || inCultivation"
+                        @click="choose(choice.code)">
+                  <div class="item-row__main">
+                    <div class="item-row__title">
+                      <span class="text-value">{{ choice.label }}</span>
+                      <span class="tag">{{ riskLabel(choice.risk) }} {{ choice.risk }}%</span>
+                    </div>
                     <span class="text-label">可能获得：{{ rewardPreview(choice).join(', ') }} <template v-if="choice.costSpiritStone">| 需消耗 {{ choice.costSpiritStone }} 灵石</template></span>
                   </div>
-                </ListItem>
+                </button>
               </div>
             </div>
 
@@ -552,7 +483,7 @@ onUnmounted(() => {
               <div v-if="narrative.length" class="flex-col gap-1">
                 <span v-for="(line, idx) in narrative" :key="idx" class="text-value">{{ line }}</span>
               </div>
-              <div v-if="rewardMessages.length" class="flex-col gap-1" style="color: var(--color-warning);">
+              <div v-if="rewardMessages.length" class="flex-col gap-1 text-warning">
                 <span v-for="(msg, idx) in rewardMessages" :key="idx">{{ msg }}</span>
               </div>
             </div>
@@ -610,7 +541,7 @@ onUnmounted(() => {
                   </button>
                 </div>
               </template>
-              <span v-else class="text-label">当前地标若有连续线索，可从这里开启多步事件；也可回世界地图更换地标。</span>
+              <span v-else class="text-label">当前地标暂无连续线索，可回世界地图更换地标。</span>
             </div>
           </section>
         </div>
@@ -662,7 +593,7 @@ onUnmounted(() => {
                 <small>{{ intel.intelTypeName }}</small>
               </button>
             </div>
-            <span v-else class="text-label">侦查、搜索、事件链线索会沉淀在这里。</span>
+            <span v-else class="text-label">暂无侦查、搜索或事件链线索。</span>
           </section>
 
           <section class="region-picker-panel">

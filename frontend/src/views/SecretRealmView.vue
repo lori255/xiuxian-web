@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { DoorOpen, Flag, LogOut, MapPinned, Play, RefreshCcw, Route, Sparkles, Trophy } from '@lucide/vue'
+import { Flag, LogOut, MapPinned, RefreshCcw, Route, Sparkles } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type NodeWorldMap, type SecretRealm } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
-import ModuleFlowPanel from '../components/ModuleFlowPanel.vue'
-import MainlineQuickLinks from '../components/MainlineQuickLinks.vue'
+import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const router = useRouter()
 const realm = ref<SecretRealm | null>(null)
@@ -14,17 +13,6 @@ const messages = ref<string[]>([])
 const loading = ref(false)
 const acting = ref('')
 const error = ref('')
-
-type SecretFlow = {
-  key: 'prepare' | 'run' | 'claim' | 'return'
-  label: string
-  title: string
-  description: string
-  route: string
-  action: string
-  command: 'start' | 'advance' | 'claim' | 'route'
-  active?: boolean
-}
 
 const progress = computed(() => {
   if (!realm.value || realm.value.stepCount <= 0) return 0
@@ -61,6 +49,21 @@ const expiresText = computed(() => {
 const currentNode = computed(() => world.value?.currentNode || null)
 const currentTile = computed(() => world.value?.currentTile || null)
 const entranceTitle = computed(() => realm.value?.realmName || currentNode.value?.name || '未发现入口')
+const runTitle = computed(() => realm.value?.realmName || '尚未进入秘境')
+const runSubtitle = computed(() => {
+  if (!realm.value) return currentNode.value ? '当前地标可尝试探入口' : '先去世界定位入口'
+  return `${statusText.value} · ${realm.value.currentStep}/${realm.value.stepCount} 层`
+})
+const currentLayerLabel = computed(() => realm.value ? `当前层 ${realm.value.currentStep}/${realm.value.stepCount}` : '入口准备')
+const currentLayerTitle = computed(() => {
+  if (realm.value) return realm.value.currentTitle || '未命名层'
+  if (currentNode.value) return '入口待探'
+  return '未定位地标'
+})
+const currentLayerDescription = computed(() => {
+  if (realm.value) return `${realm.value.entranceText} · ${realm.value.currentType || '入口'}`
+  return `秘境入口来自当前地标的脚下地块。${entranceHint.value}`
+})
 const entranceContext = computed(() => {
   if (!currentNode.value) return '秘境入口来自世界地块、事件链或情报。先在世界地图寻找灵草圃、遗迹等特殊地点。'
   const tileParts = [currentTile.value?.terrainName, currentTile.value?.specialLocationName].filter(Boolean).join(' · ')
@@ -72,50 +75,6 @@ const entranceHint = computed(() => {
   if (currentNode.value.nodeType === 'RUINS' || currentNode.value.description.includes('秘境') || currentNode.value.description.includes('遗迹')) return '此地灵机异常，可尝试从当前地块探入口。'
   return '当前地标若没有秘境入口，可先探索线索或回世界地图更换地标。'
 })
-const rewardReturnRoute = computed(() => rewards.value.length > 0 || realm.value?.canClaim ? '/inventory' : '/world')
-const secretFlows = computed<SecretFlow[]>(() => [
-  {
-    key: 'prepare',
-    label: '准备入口',
-    title: currentNode.value ? currentNode.value.name : '先定位地标',
-    description: entranceHint.value,
-    route: currentNode.value ? '/explore' : '/world',
-    action: currentNode.value ? '追踪线索' : '看世界',
-    command: 'route',
-    active: !realm.value && !currentNode.value
-  },
-  {
-    key: 'run',
-    label: '进入深入',
-    title: realm.value ? `${statusText.value} · ${realm.value.currentStep}/${realm.value.stepCount}` : '尚未开启',
-    description: realm.value?.canContinue ? '继续深入会推进下一层并结算本层收益。' : realm.value?.canClaim ? '已到结算节点，先领取本次秘境收益。' : '从当前地块进入，或先探索入口线索。',
-    route: '/secret-realm',
-    action: realm.value?.canClaim ? '待结算' : realm.value?.canContinue ? '深入' : '尝试进入',
-    command: realm.value?.canContinue ? 'advance' : !realm.value ? 'start' : 'route',
-    active: Boolean(realm.value?.canContinue) || Boolean(!realm.value && currentNode.value)
-  },
-  {
-    key: 'claim',
-    label: '结算奖励',
-    title: realm.value?.canClaim ? '可领取本次秘境' : rewards.value.length ? `已获 ${rewards.value.length} 项` : '暂无可结算',
-    description: realm.value?.canClaim ? '先领取首通和最终奖励，再回背包分流。' : '秘境结算后奖励会进入背包、坊市和副业链路。',
-    route: rewardReturnRoute.value,
-    action: realm.value?.canClaim ? '结算并整理' : '看奖励',
-    command: realm.value?.canClaim ? 'claim' : 'route',
-    active: Boolean(realm.value?.canClaim)
-  },
-  {
-    key: 'return',
-    label: '回流整备',
-    title: rewards.value.length ? `已获 ${rewards.value.length} 项奖励` : '等待产出',
-    description: rewards.value.length ? '把秘境奖励带回背包、坊市和副业，转成下一轮探索补给。' : '秘境收益最终会回到整备、交易和修士成长。',
-    route: rewardReturnRoute.value,
-    action: rewardReturnRoute.value === '/inventory' ? '整理奖励' : '继续寻路',
-    command: 'route',
-    active: rewards.value.length > 0 && !realm.value?.canClaim
-  }
-])
-
 const primarySecretAction = computed(() => {
   if (realm.value?.canClaim) {
     return {
@@ -149,7 +108,7 @@ const primarySecretAction = computed(() => {
   }
   if (rewards.value.length > 0) {
     return {
-      label: '奖励回流',
+      label: '奖励去向',
       title: `整理 ${rewards.value.length} 项秘境奖励`,
       description: '奖励先回背包，再决定是变现、炼制、整备还是继续游历。',
       action: '整理背包',
@@ -171,23 +130,6 @@ const secretFlowChips = computed(() => [
   statusText.value,
   `进度 ${progress.value}%`,
   `奖励 ${rewards.value.length}`
-])
-const secretFlowStates = computed(() => [
-  {
-    label: '入口地标',
-    title: currentNode.value?.name || '未定位地标',
-    description: entranceContext.value
-  },
-  {
-    label: '当前层',
-    title: realm.value?.currentTitle || '等待发现',
-    description: realm.value ? `${realm.value.currentStep}/${realm.value.stepCount} · ${realm.value.currentType || '入口'}` : expiresText.value
-  },
-  {
-    label: '回流出口',
-    title: '世界 / 探索 / 背包 / 坊市',
-    description: '入口来自世界，奖励回到整备和交易循环。'
-  }
 ])
 
 const pushMessages = (result: SecretRealm | null) => {
@@ -269,23 +211,6 @@ const claim = async () => {
   }
 }
 
-const applySecretFlow = async (flow: SecretFlow) => {
-  if (flow.command === 'start') {
-    await start()
-    return
-  }
-  if (flow.command === 'advance') {
-    await advance()
-    return
-  }
-  if (flow.command === 'claim') {
-    await claim()
-    if (!error.value) await router.push(flow.route)
-    return
-  }
-  await router.push(flow.route)
-}
-
 const applyPrimarySecretAction = async () => {
   const action = primarySecretAction.value
   if (action.command === 'claim') {
@@ -351,83 +276,67 @@ onMounted(load)
         <span>{{ entranceHint }}</span>
       </div>
 
-      <CompactLog class="secret-log-compact" title="秘境记录" :messages="messages" empty-text="进入、推进和结算结果会显示在这里。" :limit="2" />
+      <CompactLog class="secret-log-compact" title="秘境记录" :messages="messages" empty-text="暂无秘境推进记录。" :limit="2" />
     </section>
 
     <section class="secret-realm-main">
-      <ModuleFlowPanel
-        eyebrow="秘境分流"
+      <PrimaryActionPanel
+        eyebrow="秘境主行动"
         :title="primarySecretAction.title"
         :description="primarySecretAction.description"
         :chips="secretFlowChips"
-        :states="secretFlowStates"
-        :flows="secretFlows"
         :primary-action="primarySecretAction.action"
         :busy="Boolean(acting)"
         :disabled="loading"
-        @primary="applyPrimarySecretAction"
-        @flow="applySecretFlow">
-        <template #actions>
-          <MainlineQuickLinks
-            small
-            :primary-route="primarySecretAction.route"
-            :routes="[primarySecretAction.route, '/world', '/explore', '/inventory', '/market']"
-            :labels="{ '/world': '找入口', '/explore': '追线索', '/inventory': '整理奖励', '/market': '坊市流转' }" />
-        </template>
-      </ModuleFlowPanel>
+        @primary="applyPrimarySecretAction" />
 
       <section class="secret-run-details">
-        <header class="secret-run-details__head">
-          <div>
-            <span class="text-label">当前 run 详情</span>
-            <strong>{{ realm?.currentTitle || '等待发现' }}</strong>
+        <header class="secret-run-overview">
+          <div class="secret-run-title">
+            <span class="text-label">当前 run</span>
+            <strong>{{ runTitle }}</strong>
+            <small>{{ runSubtitle }}</small>
           </div>
           <span class="tag" :class="realm?.firstClearAvailable ? 'tag-warning' : 'tag-success'">
-            {{ realm?.firstClearAvailable ? '首通可得' : '首通已记' }}
+            {{ !realm ? '入口未开' : realm.firstClearAvailable ? '首通可得' : '首通已记' }}
           </span>
         </header>
 
-        <header class="secret-hero">
+        <div class="secret-run-metrics">
           <div>
-            <span class="text-label">当前层</span>
-            <h2>{{ realm?.currentTitle || '等待发现' }}</h2>
-            <p>{{ realm ? `${realm.entranceText} · ${realm.currentType || '入口'}` : `秘境入口必须来自当前地标的脚下地块。${entranceHint}` }}</p>
+            <span class="text-label">状态</span>
+            <strong>{{ statusText }}</strong>
           </div>
-        </header>
-
-        <div class="secret-progress" aria-label="秘境进度">
-          <div class="secret-progress__bar">
-            <span :style="{ width: `${progress}%` }" />
+          <div>
+            <span class="text-label">层数</span>
+            <strong>{{ realm ? `${realm.currentStep}/${realm.stepCount}` : '-' }}</strong>
           </div>
-          <small>{{ progress }}%</small>
+          <div>
+            <span class="text-label">时限</span>
+            <strong>{{ expiresText }}</strong>
+          </div>
+          <div>
+            <span class="text-label">已获奖励</span>
+            <strong>{{ rewards.length }}</strong>
+          </div>
         </div>
 
-        <div class="secret-actions">
-          <button v-if="!realm" class="secret-action secret-action--primary" type="button" :disabled="Boolean(acting) || loading" @click="start">
-            <DoorOpen :size="20" />
-            <span>
-              <strong>{{ acting === 'start' ? '探入口中' : '从当前地块进入' }}</strong>
-              <small>{{ currentNode?.name || '匹配脚下地块的秘境入口' }}</small>
-            </span>
-          </button>
+        <section class="secret-current-layer">
+          <div>
+            <span class="text-label">{{ currentLayerLabel }}</span>
+            <h2>{{ currentLayerTitle }}</h2>
+            <p>{{ currentLayerDescription }}</p>
+          </div>
+          <div class="secret-progress" aria-label="秘境进度">
+            <div class="secret-progress__bar">
+              <span :style="{ width: `${progress}%` }" />
+            </div>
+            <small>{{ progress }}%</small>
+          </div>
+        </section>
 
-          <button v-if="realm?.canContinue" class="secret-action secret-action--primary" type="button" :disabled="Boolean(acting)" @click="advance">
-            <Play :size="20" />
-            <span>
-              <strong>{{ acting === 'advance' ? '推进中' : '继续深入' }}</strong>
-              <small>进入下一层并结算本层收益</small>
-            </span>
-          </button>
-
-          <button v-if="realm?.canClaim" class="secret-action secret-action--claim" type="button" :disabled="Boolean(acting)" @click="claim">
-            <Trophy :size="20" />
-            <span>
-              <strong>{{ acting === 'claim' ? '结算中' : '结算秘境' }}</strong>
-              <small>领取首通与最终奖励</small>
-            </span>
-          </button>
-
-          <button v-if="realm?.canRetreat" class="secret-action secret-action--danger" type="button" :disabled="Boolean(acting)" @click="retreat">
+        <div v-if="realm?.canRetreat" class="secret-actions secret-actions--secondary">
+          <button class="secret-action secret-action--danger" type="button" :disabled="Boolean(acting)" @click="retreat">
             <LogOut :size="20" />
             <span>
               <strong>{{ acting === 'retreat' ? '撤出中' : '撤出秘境' }}</strong>
@@ -443,7 +352,7 @@ onMounted(load)
           <strong>{{ rewards.length }}</strong>
         </header>
         <div class="secret-return-strip">
-          <span class="text-label">奖励回流</span>
+          <span class="text-label">奖励去向</span>
           <strong>{{ rewards.length ? '先整理奖励，再决定变现或继续深入' : '奖励会回到整备循环' }}</strong>
           <small>{{ rewards.length ? '背包承接物品，坊市处理材料，副业把材料转成下一轮补给。' : '秘境不是独立副本，入口来自世界和探索，产出服务修炼、斗法和交易。' }}</small>
         </div>

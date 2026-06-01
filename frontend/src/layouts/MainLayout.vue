@@ -42,7 +42,7 @@ const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
   { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world'] },
   { key: 'explore', label: '行动', to: '/explore', icon: Compass, paths: ['/explore', '/battle', '/secret-realm'] },
-  { key: 'return', label: '回流', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social', '/achievements'] },
+  { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social', '/achievements'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/chronicle', '/rankings'] },
   { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true }
@@ -202,7 +202,7 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
           <div v-if="readyLongTaskCount === 0" class="notification-empty">
             <Bell :size="20" />
             <strong>暂无通知</strong>
-            <span>派遣完成时会在这里显示</span>
+            <span>暂无已完成派遣提醒</span>
           </div>
           <button v-for="task in props.readyLongTasks" :key="task.id" class="notification-item" @click="openLongTasks">
             <span class="notification-item__icon"><CheckCircle2 :size="15" /></span>

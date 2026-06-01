@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, type AdminResource, type AdminResourceType } from '../services/api'
 import SplitLayout from '../components/SplitLayout.vue'
-import ListItem from '../components/ListItem.vue'
 
 const types = ref<AdminResourceType[]>([])
 const resources = ref<AdminResource[]>([])
@@ -73,7 +72,7 @@ onMounted(load)
 <template>
   <SplitLayout :error="error" narrow-title="资源目录">
     <template #aside>
-      <div v-if="loading" class="state-panel" style="min-height: 96px; padding: 16px;">
+      <div v-if="loading" class="state-panel state-panel--loading">
         <strong>正在读取资源类型</strong>
         <span>从数据库模板表汇总当前可配置资源。</span>
       </div>
@@ -82,9 +81,8 @@ onMounted(load)
         <button
           v-for="type in types"
           :key="type.type"
-          class="btn"
+          class="btn btn-spread"
           :class="selectedType === type.type ? 'btn-primary' : 'btn-ghost'"
-          style="justify-content: space-between;"
           @click="selectType(type.type)"
         >
           <span>{{ type.name }}</span>
@@ -94,32 +92,30 @@ onMounted(load)
     </template>
 
     <template #default>
-      <div class="flex-row items-center justify-between">
-        <div class="flex-col gap-1">
-          <h2 style="margin: 0;">{{ selectedTypeInfo?.name || '资源' }}</h2>
+      <div class="page-section-head">
+        <div>
+          <h2>{{ selectedTypeInfo?.name || '资源' }}</h2>
           <span class="text-label">只读预览，用于核对数据库种子和启用状态。</span>
         </div>
         <button class="btn btn-small btn-ghost" :disabled="loading || resourcesLoading" @click="reload">重载</button>
       </div>
 
-      <div class="scroll-area text-flow">
+      <div class="scroll-area item-list">
         <div v-if="resourcesLoading" class="state-panel">
           <strong>正在读取资源</strong>
           <span>查询 {{ selectedTypeInfo?.name || selectedType }} 列表。</span>
         </div>
 
-        <ListItem v-for="resource in resources" v-else :key="resource.type + resource.id" style="margin-bottom: 10px;">
-          <div class="flex-row items-center gap-3">
-            <div class="flex-col gap-1" style="min-width: 220px;">
-              <div class="flex-row items-center gap-2">
-                <span class="text-value">{{ resource.name }}</span>
-                <span class="tag" :class="resource.enabled ? 'tag-success' : 'tag-danger'">{{ resource.enabled ? '启用' : '停用' }}</span>
-              </div>
-              <span class="text-label">{{ resource.code }}</span>
+        <article v-for="resource in resources" v-else :key="resource.type + resource.id" class="item-row">
+          <div class="item-row__main">
+            <div class="item-row__title">
+              <span class="text-value">{{ resource.name }}</span>
+              <span class="tag" :class="resource.enabled ? 'tag-success' : 'tag-danger'">{{ resource.enabled ? '启用' : '停用' }}</span>
             </div>
-            <span class="text-label">{{ summaryText(resource) }}</span>
+            <span class="text-label">{{ resource.code }}</span>
           </div>
-        </ListItem>
+          <span class="text-label">{{ summaryText(resource) }}</span>
+        </article>
 
         <div v-if="!resourcesLoading && resources.length === 0" class="state-panel">
           <strong>暂无资源</strong>

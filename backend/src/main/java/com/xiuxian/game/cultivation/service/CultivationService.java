@@ -136,7 +136,7 @@ public class CultivationService {
 
         player.setSpiritStone(player.getSpiritStone() - requiredStone);
         player.setExp(player.getExp() - requiredExp);
-        double successRate = Math.min(0.9, 0.72 + player.getRealmLevel() * 0.02);
+        double successRate = Math.min(0.95, 0.72 + player.getRealmLevel() * 0.02 + playerService.spiritRootBreakthroughRatePercent(player) / 100.0);
         boolean success = ThreadLocalRandom.current().nextDouble() < successRate;
         String event;
         if (success) {
@@ -201,11 +201,11 @@ public class CultivationService {
         }
         narrative.add(requiredStone + " 枚灵石依次嵌入阵眼，灵气沿经脉回涌，突破成功率约为 " + Math.round(successRate * 100) + "%。");
         if (success) {
-            narrative.add(successBreakthroughText(beforeRealm, player.getSpiritRoot()));
+            narrative.add(successBreakthroughText(beforeRealm, playerService.spiritRootName(player.getSpiritRoot())));
             narrative.add("气海重新归位，境界稳固在" + after + "。你能感觉到肉身与灵力上限都被推开了一线。");
             return narrative;
         }
-        narrative.add(failedBreakthroughText(beforeRealm, player.getSpiritRoot()));
+        narrative.add(failedBreakthroughText(beforeRealm, playerService.spiritRootName(player.getSpiritRoot())));
         narrative.add("冲关失败后，你强行压住翻涌气血，当前气血跌至 " + player.getHp() + " / " + player.getMaxHp() + "。瓶颈仍在，但这次经验不会白费。");
         return narrative;
     }
@@ -255,6 +255,7 @@ public class CultivationService {
         BigDecimal realmRate = BigDecimal.valueOf(1.0 + playerService.realmIndex(player.getRealm()) * 0.65);
         BigDecimal levelRate = BigDecimal.valueOf(1.0 + Math.max(0, player.getRealmLevel() - 1) * 0.08);
         BigDecimal skillRate = BigDecimal.valueOf(1.0 + playerService.cultivationSkillRatePercent(player.getId()) / 100.0);
+        BigDecimal spiritRootRate = BigDecimal.valueOf(1.0 + playerService.spiritRootCultivationRatePercent(player) / 100.0);
         BigDecimal facilityRate = BigDecimal.valueOf(1.0 + facilityService.cultivationBonusPercent(player.getId()) / 100.0);
         BigDecimal buffRate = player.getMp() >= player.getMaxMp() * 0.8 ? BigDecimal.valueOf(1.05) : BigDecimal.ONE;
         return BigDecimal.valueOf(240)
@@ -262,6 +263,7 @@ public class CultivationService {
                 .multiply(realmRate)
                 .multiply(levelRate)
                 .multiply(skillRate)
+                .multiply(spiritRootRate)
                 .multiply(facilityRate)
                 .multiply(buffRate)
                 .setScale(2, RoundingMode.HALF_UP)

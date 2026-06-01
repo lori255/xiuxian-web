@@ -30,6 +30,8 @@ class PlayerServiceTest {
     private PlayerMapper playerMapper;
     private SkillMapper skillMapper;
     private PlayerSkillMapper playerSkillMapper;
+    private PlayerEquipmentMapper playerEquipmentMapper;
+    private PlayerTitleMapper playerTitleMapper;
     private PlayerService playerService;
 
     @BeforeEach
@@ -37,20 +39,24 @@ class PlayerServiceTest {
         playerMapper = mock(PlayerMapper.class);
         skillMapper = mock(SkillMapper.class);
         playerSkillMapper = mock(PlayerSkillMapper.class);
+        playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
+        playerTitleMapper = mock(PlayerTitleMapper.class);
         playerService = new PlayerService(
                 playerMapper,
                 skillMapper,
                 playerSkillMapper,
                 mock(PlayerStatusEffectMapper.class),
-                mock(PlayerEquipmentMapper.class),
+                playerEquipmentMapper,
                 mock(ItemTemplateMapper.class),
                 new EquipmentEffectParser(new ObjectMapper()),
-                mock(PlayerTitleMapper.class),
+                playerTitleMapper,
                 mock(TitleTemplateMapper.class),
                 new ObjectMapper()
         );
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(playerTitleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
     }
 
     @Test
@@ -67,6 +73,28 @@ class PlayerServiceTest {
             assertThat(skill.upgradeExpCost()).isEqualTo(820L);
             assertThat(skill.upgradeSpiritStoneCost()).isEqualTo(205L);
         });
+    }
+
+    @Test
+    void effectiveStatsIncludeSpiritRootBonuses() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("THUNDER");
+        player.setHp(120);
+        player.setMaxHp(120);
+        player.setMp(80);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+
+        assertThat(stats.maxHp()).isEqualTo(132);
+        assertThat(stats.maxMp()).isEqualTo(98);
+        assertThat(stats.attack()).isEqualTo(24);
+        assertThat(stats.defense()).isEqualTo(9);
+        assertThat(stats.powerScore()).isGreaterThan(playerService.combatPower(120, 80, 18, 8, "GOLDEN_CORE", 1));
+        assertThat(playerService.spiritRootCultivationRatePercent(player)).isEqualTo(9);
+        assertThat(playerService.spiritRootBreakthroughRatePercent(player)).isEqualTo(5);
     }
 
     private Player goldenCorePlayer() {

@@ -18,6 +18,7 @@ import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
+import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
@@ -38,6 +39,7 @@ import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.PlayerWorldTileMapper;
 import com.xiuxian.game.world.mapper.WorldTileMapper;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -185,6 +187,26 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void mapDisablesActionsAlreadyCompletedTodayAtCurrentTile() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+        when(playerActionLogMapper.selectList(any())).thenReturn(List.of(actionLog("{\"tileId\":\"100\",\"action\":\"GATHER\"}")));
+
+        WorldMapResponse response = service.map(PLAYER_ID);
+
+        assertThat(response.currentTile().actions())
+                .filteredOn(action -> "GATHER".equals(action.code()))
+                .first()
+                .satisfies(action -> {
+                    assertThat(action.enabled()).isFalse();
+                    assertThat(action.disabledReason()).isEqualTo("今日已在此地执行过采集，地点日志保留结果，明日可再次获取收益。");
+                });
+        assertThat(response.currentTile().actions())
+                .filteredOn(action -> "SCOUT".equals(action.code()))
+                .first()
+                .satisfies(action -> assertThat(action.enabled()).isTrue());
+    }
+
+    @Test
     void challengeActionRoutesToNpcBattleWithoutGrantingWorldReward() {
         when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
 
@@ -318,7 +340,7 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void travelToNodeUpdatesNodeAndTilePosition() {
+    void travelToNodeStartsTravelWithoutUpdatingCurrentPosition() {
         PlayerPosition position = position(CURRENT_TILE_ID);
         position.setCurrentNodeId(15001L);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
@@ -326,11 +348,59 @@ class WorldMapServiceTest {
 
         NodeWorldMapResponse response = service.travel(PLAYER_ID, 15002L);
 
+        assertThat(response.currentNode().code()).isEqualTo("QINGYUN_MARKET");
+        assertThat(response.traveling()).isTrue();
+        assertThat(response.destinationNodeId()).isEqualTo(15002L);
+        assertThat(response.destinationName()).isEqualTo("百草灵田");
+        assertThat(response.remainingTravelSeconds()).isPositive();
+        assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("启程前往百草灵田"));
+        assertThat(position.getCurrentNodeId()).isEqualTo(15001L);
+        assertThat(position.getTileId()).isEqualTo(CURRENT_TILE_ID);
+        assertThat(position.getDestinationNodeId()).isEqualTo(15002L);
+        assertThat(position.getDestinationTileId()).isEqualTo(EAST_TILE_ID);
+        verify(playerPositionMapper).updateById(any(PlayerPosition.class));
+        verify(playerMapper, never()).updateById(any(Player.class));
+        verify(playerNodeDiscoveryMapper, never()).upsertDiscovery(PLAYER_ID, 15002L, "EXPLORED", 1, "TRAVEL");
+    }
+
+    @Test
+    void nodeMapSettlesArrivedTravel() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        position.setDestinationNodeId(15002L);
+        position.setDestinationTileId(EAST_TILE_ID);
+        position.setTravelStartedAt(LocalDateTime.now().minusSeconds(20));
+        position.setTravelArriveAt(LocalDateTime.now().minusSeconds(1));
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(EAST_TILE_ID, "EXPLORED"));
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
         assertThat(response.currentNode().code()).isEqualTo("SPIRIT_FIELD_NODE");
+        assertThat(response.traveling()).isFalse();
         assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("抵达百草灵田"));
+        assertThat(position.getCurrentNodeId()).isEqualTo(15002L);
+        assertThat(position.getTileId()).isEqualTo(EAST_TILE_ID);
+        assertThat(position.getDestinationNodeId()).isNull();
+        assertThat(position.getTravelArriveAt()).isNull();
         verify(playerPositionMapper).updateById(any(PlayerPosition.class));
         verify(playerMapper).updateById(any(Player.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(PLAYER_ID, 15002L, "EXPLORED", 1, "TRAVEL");
+    }
+
+    @Test
+    void travelRejectsAnotherDestinationWhileTraveling() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        position.setDestinationNodeId(15002L);
+        position.setDestinationTileId(EAST_TILE_ID);
+        position.setTravelStartedAt(LocalDateTime.now());
+        position.setTravelArriveAt(LocalDateTime.now().plusSeconds(15));
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+
+        assertThatThrownBy(() -> service.travel(PLAYER_ID, 15002L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("正在赶往百草灵田");
     }
 
     @Test
@@ -422,6 +492,14 @@ class WorldMapServiceTest {
         position.setPlayerId(PLAYER_ID);
         position.setTileId(tileId);
         return position;
+    }
+
+    private PlayerActionLog actionLog(String detailJson) {
+        PlayerActionLog log = new PlayerActionLog();
+        log.setPlayerId(PLAYER_ID);
+        log.setDetailJson(detailJson);
+        log.setCreatedAt(LocalDateTime.now());
+        return log;
     }
 
     private MapNode marketNode() {

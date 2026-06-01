@@ -1073,7 +1073,7 @@ public class GameObjectiveService {
                 "CORE_PATTERN_CORRIDOR",
                 "丹纹回廊",
                 "追踪丹纹回廊",
-                "守影定纹完成后，金丹照影台外侧会残留可复核的丹纹余痕；追踪回廊可补充潮灵墨、丹光碎片，并把护符路线回流到长期派遣和副业。",
+                "守影定纹完成后，金丹照影台外侧会残留可复核的丹纹余痕；追踪回廊可补充潮灵墨、丹光碎片，并把护符路线接到长期派遣和副业。",
                 "来自守影定纹后续",
                 "推荐地点：金丹照影台",
                 eventChainRoute("CORE_PATTERN_CORRIDOR", sourceType, sourceName),

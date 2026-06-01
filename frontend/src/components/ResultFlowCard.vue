@@ -13,7 +13,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   compact: false,
   tone: 'default',
-  eyebrow: '结果回流'
+  eyebrow: '后续去向'
 })
 
 const toneClass = computed(() => {
@@ -49,13 +49,13 @@ const nextActionLabel = computed(() => {
 
     <p class="text-label result-flow-card__summary">{{ card.summary }}</p>
 
-    <div class="result-flow-card__path" aria-label="结果流向">
+    <div class="result-flow-card__path" aria-label="后续去向">
       <span>
         <small>来源</small>
         <strong>{{ card.sourceName || card.resultTypeName }}</strong>
       </span>
       <span>
-        <small>回流</small>
+        <small>去向</small>
         <strong>{{ flowSystems }}</strong>
       </span>
       <span>
@@ -65,7 +65,7 @@ const nextActionLabel = computed(() => {
     </div>
 
     <div v-if="card.linkedSystems.length" class="result-card__chips">
-      <span class="result-card__chips-label">回流到</span>
+      <span class="result-card__chips-label">关联到</span>
       <span v-for="system in card.linkedSystems.slice(0, 4)" :key="system" class="tag">{{ system }}</span>
     </div>
 

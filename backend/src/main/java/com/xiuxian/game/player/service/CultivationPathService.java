@@ -86,7 +86,7 @@ public class CultivationPathService {
                 default -> List.of();
             };
             case "ALCHEMY" -> switch (actionCode) {
-                case "GATHER", "SCOUT" -> List.of("丹修路线：优先辨认灵草和毒瘴线索，材料可回流丹药与坊市。");
+                case "GATHER", "SCOUT" -> List.of("丹修路线：优先辨认灵草和毒瘴线索，材料可用于丹药与坊市。");
                 default -> List.of();
             };
             case "SPELL" -> switch (actionCode) {

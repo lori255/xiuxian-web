@@ -36,15 +36,19 @@ import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.PlayerWorldTileMapper;
 import com.xiuxian.game.world.mapper.WorldTileMapper;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +57,7 @@ public class WorldMapService {
     private static final int WORLD_WIDTH = 20;
     private static final int WORLD_HEIGHT = 20;
     private static final int VIEW_RADIUS = 2;
+    private static final DateTimeFormatter RESPONSE_TIME_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
 
@@ -113,6 +118,7 @@ public class WorldMapService {
     public WorldMapResponse map(Long playerId) {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
         revealAround(playerId, position.getTileId());
         return buildMap(playerId, position, List.of(), null);
     }
@@ -121,16 +127,22 @@ public class WorldMapService {
     public NodeWorldMapResponse nodeMap(Long playerId) {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
+        Optional<String> settlementMessage = settleCompletedTravel(playerId, position);
         MapNode currentNode = ensurePlayerNodePosition(playerId, position);
         revealAround(playerId, position.getTileId());
-        return buildNodeMap(playerId, position, currentNode, List.of(), null);
+        return buildNodeMap(playerId, position, currentNode, settlementMessage.map(message -> List.of(message)).orElseGet(List::of), null);
     }
 
     @Transactional
     public NodeWorldMapResponse travel(Long playerId, Long nodeId) {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
         MapNode currentNode = ensurePlayerNodePosition(playerId, position);
+        TravelStatus activeTravel = travelStatus(position);
+        if (activeTravel.traveling()) {
+            throw new BusinessException("正在赶往" + activeTravel.destinationName() + "，尚余 " + activeTravel.remainingSeconds() + " 秒", "MAP_NODE_TRAVEL_IN_PROGRESS");
+        }
         MapNode targetNode = requireNode(nodeId);
         if (targetNode.getId().equals(currentNode.getId())) {
             return buildNodeMap(playerId, position, currentNode, List.of("你仍驻足于" + currentNode.getName() + "。"), null);
@@ -156,24 +168,28 @@ public class WorldMapService {
         }
         WorldTile anchorTile = anchorTileForNode(targetNode).orElseGet(() -> requireTile(position.getTileId()));
         LocalDateTime now = LocalDateTime.now();
-        position.setCurrentNodeId(targetNode.getId());
-        position.setTileId(anchorTile.getId());
-        position.setLastMovedAt(now);
+        int travelSeconds = Math.max(0, route.getTravelSeconds() == null ? 0 : route.getTravelSeconds());
+        if (travelSeconds == 0) {
+            completeTravel(playerId, position, targetNode, anchorTile, now);
+            String message = arrivalMessage(currentNode, targetNode, route);
+            return buildNodeMap(playerId, position, targetNode, List.of(message), null);
+        }
+        position.setDestinationNodeId(targetNode.getId());
+        position.setDestinationTileId(anchorTile.getId());
+        position.setTravelStartedAt(now);
+        position.setTravelArriveAt(now.plusSeconds(travelSeconds));
         position.setUpdatedAt(now);
         playerPositionMapper.updateById(position);
-        player.setCurrentRegionId(targetNode.getRegionId());
-        playerMapper.updateById(player);
-        playerNodeDiscoveryMapper.upsertDiscovery(playerId, targetNode.getId(), "EXPLORED", 1, "TRAVEL");
-        revealAround(playerId, anchorTile.getId());
-        markDiscovered(anchorTile, playerId);
-        String message = travelMessage(currentNode, targetNode, route);
-        return buildNodeMap(playerId, position, targetNode, List.of(message), null);
+        String message = departureMessage(currentNode, targetNode, route, position.getTravelArriveAt());
+        return buildNodeMap(playerId, position, currentNode, List.of(message), null);
     }
 
     @Transactional
     public WorldMapResponse move(Long playerId, String direction) {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
         WorldTile current = requireTile(position.getTileId());
         int[] delta = directionDelta(direction);
         int targetX = current.getX() + delta[0];
@@ -207,6 +223,8 @@ public class WorldMapService {
     public WorldMapResponse act(Long playerId, String actionCode) {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
         revealAround(playerId, position.getTileId());
         WorldTile tile = requireTile(position.getTileId());
         String normalizedAction = normalizeAction(actionCode);
@@ -251,9 +269,9 @@ public class WorldMapService {
         List<WorldTileResponse> tiles = worldTileMapper.selectList(null).stream()
                 .filter(tile -> Math.abs(tile.getX() - current.getX()) <= VIEW_RADIUS && Math.abs(tile.getY() - current.getY()) <= VIEW_RADIUS)
                 .sorted(Comparator.comparing(WorldTile::getY).thenComparing(WorldTile::getX))
-                .map(tile -> toResponse(tile, fogByTile.get(tile.getId()), regionById.get(tile.getRegionId()), Objects.equals(tile.getId(), current.getId()), currentPath))
+                .map(tile -> toResponse(tile, fogByTile.get(tile.getId()), regionById.get(tile.getRegionId()), Objects.equals(tile.getId(), current.getId()), currentPath, playerId))
                 .toList();
-        WorldTileResponse currentResponse = toResponse(current, fogByTile.get(current.getId()), regionById.get(current.getRegionId()), true, currentPath);
+        WorldTileResponse currentResponse = toResponse(current, fogByTile.get(current.getId()), regionById.get(current.getRegionId()), true, currentPath, playerId);
         return new WorldMapResponse(WORLD_WIDTH, WORLD_HEIGHT, currentResponse, tiles, messages, resultCard);
     }
 
@@ -265,7 +283,7 @@ public class WorldMapService {
                 .last("LIMIT 1"));
         Map<Long, MapRegion> regionById = regionsById();
         CultivationPathResponse currentPath = cultivationPathService.current(playerId).orElse(null);
-        WorldTileResponse currentTile = toResponse(current, currentFog, regionById.get(current.getRegionId()), true, currentPath);
+        WorldTileResponse currentTile = toResponse(current, currentFog, regionById.get(current.getRegionId()), true, currentPath, playerId);
         Map<Long, PlayerNodeDiscovery> discoveryByNode = nodeDiscoveryByNode(playerId);
         List<MapRoute> routes = enabledRoutesFrom(currentNode.getId());
         Map<Long, MapRoute> routeByTarget = new HashMap<>();
@@ -287,14 +305,29 @@ public class WorldMapService {
                 .filter(MapNodeResponse::current)
                 .findFirst()
                 .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, currentTile, player));
-        return new NodeWorldMapResponse(currentResponse, currentTile, responses, continents, zones, messages, resultCard);
+        TravelStatus travelStatus = travelStatus(position);
+        return new NodeWorldMapResponse(
+                currentResponse,
+                currentTile,
+                responses,
+                continents,
+                zones,
+                messages,
+                travelStatus.traveling(),
+                travelStatus.destinationNodeId(),
+                travelStatus.destinationName(),
+                travelStatus.arriveAt(),
+                travelStatus.remainingSeconds(),
+                resultCard
+        );
     }
 
-    private WorldTileResponse toResponse(WorldTile tile, PlayerWorldTile fog, MapRegion region, boolean current, CultivationPathResponse currentPath) {
+    private WorldTileResponse toResponse(WorldTile tile, PlayerWorldTile fog, MapRegion region, boolean current, CultivationPathResponse currentPath, Long playerId) {
         String fogLevel = fog == null ? "UNKNOWN" : fog.getFogLevel();
         boolean visible = !"UNKNOWN".equals(fogLevel);
         List<String> resourceTags = visible ? parseTags(tile.getResourceTagsJson()) : List.of();
         List<String> encounterTags = visible ? parseTags(tile.getEncounterTagsJson()) : List.of();
+        Set<String> completedActionCodes = current && playerId != null ? actedActionCodesToday(playerId, tile.getId()) : Set.of();
         return new WorldTileResponse(
                 tile.getId(),
                 tile.getX(),
@@ -313,7 +346,7 @@ public class WorldMapService {
                 visible ? specialLocationName(tile.getSpecialLocationType()) : "",
                 resourceTags,
                 encounterTags,
-                current ? actions(tile, resourceTags, encounterTags, currentPath) : List.of()
+                current ? actions(tile, resourceTags, encounterTags, currentPath, completedActionCodes) : List.of()
         );
     }
 
@@ -381,7 +414,7 @@ public class WorldMapService {
         };
     }
 
-    private List<TileActionResponse> actions(WorldTile tile, List<String> resourceTags, List<String> encounterTags, CultivationPathResponse currentPath) {
+    private List<TileActionResponse> actions(WorldTile tile, List<String> resourceTags, List<String> encounterTags, CultivationPathResponse currentPath, Set<String> completedActionCodes) {
         List<TileActionResponse> actions = new ArrayList<>();
         actions.add(actionResponse(
                 tile,
@@ -396,7 +429,8 @@ public class WorldMapService {
                 "",
                 true,
                 "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -411,7 +445,8 @@ public class WorldMapService {
                 "",
                 !resourceTags.isEmpty(),
                 resourceTags.isEmpty() ? "此地暂未发现可采集资源" : "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -426,7 +461,8 @@ public class WorldMapService {
                 "",
                 true,
                 "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -441,7 +477,8 @@ public class WorldMapService {
                 encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForTile(tile),
                 !encounterTags.isEmpty(),
                 encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -456,7 +493,8 @@ public class WorldMapService {
                 canBreakArray(tile) ? locationRouteTarget(tile) : "",
                 canBreakArray(tile),
                 canBreakArray(tile) ? "" : "此地没有可破解阵纹",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -471,7 +509,8 @@ public class WorldMapService {
                 "/market",
                 canIdentifyHerb(tile, resourceTags),
                 canIdentifyHerb(tile, resourceTags) ? "" : "此地暂无可辨认药材",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -486,7 +525,8 @@ public class WorldMapService {
                 canNegotiate(tile) ? "/market" : "",
                 canNegotiate(tile),
                 canNegotiate(tile) ? "" : "此地没有稳定交涉对象",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -501,7 +541,8 @@ public class WorldMapService {
                 encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForTile(tile),
                 !encounterTags.isEmpty(),
                 encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -516,7 +557,8 @@ public class WorldMapService {
                 "",
                 true,
                 "",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         actions.add(actionResponse(
                 tile,
@@ -531,7 +573,8 @@ public class WorldMapService {
                 "/sect",
                 canRegister(tile, resourceTags, encounterTags),
                 canRegister(tile, resourceTags, encounterTags) ? "" : "此地暂无可登记发现",
-                currentPath
+                currentPath,
+                completedActionCodes
         ));
         if (tile.getSpecialLocationType() != null && !tile.getSpecialLocationType().isBlank()) {
             actions.add(actionResponse(
@@ -547,7 +590,8 @@ public class WorldMapService {
                     locationRouteTarget(tile),
                     true,
                     "",
-                    currentPath
+                    currentPath,
+                    completedActionCodes
             ));
         }
         return actions;
@@ -566,8 +610,12 @@ public class WorldMapService {
             String routeTarget,
             Boolean enabled,
             String disabledReason,
-            CultivationPathResponse currentPath
+            CultivationPathResponse currentPath,
+            Set<String> completedActionCodes
     ) {
+        String repeatedReason = completedActionCodes.contains(code) ? repeatedActionMessage(code) : "";
+        boolean actionEnabled = Boolean.TRUE.equals(enabled) && repeatedReason.isBlank();
+        String actionDisabledReason = repeatedReason.isBlank() ? (disabledReason == null ? "" : disabledReason) : repeatedReason;
         return new TileActionResponse(
                 code,
                 name,
@@ -578,8 +626,8 @@ public class WorldMapService {
                 rewardHint,
                 routeHint,
                 routeTarget,
-                enabled,
-                disabledReason,
+                actionEnabled,
+                actionDisabledReason,
                 preparationHints(tile, code, currentPath),
                 linkedSystems(tile, code),
                 failureRisks(tile, code),
@@ -612,7 +660,7 @@ public class WorldMapService {
             }
             case "IDENTIFY_HERB" -> {
                 hints.add("丹修和药锄更容易辨认药性");
-                hints.add("药性情报可回流炼丹、坊市求购和宗门灵田");
+                hints.add("药性情报可用于炼丹、坊市求购和宗门灵田");
             }
             case "NEGOTIATE" -> {
                 hints.add("交涉前预留灵石或宗门身份更稳");
@@ -794,6 +842,34 @@ public class WorldMapService {
                 .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.tileId')) = {0}", String.valueOf(tileId))
                 .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.action')) = {0}", actionCode));
         return count != null && count > 0;
+    }
+
+    private Set<String> actedActionCodesToday(Long playerId, Long tileId) {
+        List<PlayerActionLog> rows = playerActionLogMapper.selectList(new LambdaQueryWrapper<PlayerActionLog>()
+                .eq(PlayerActionLog::getPlayerId, playerId)
+                .ge(PlayerActionLog::getCreatedAt, LocalDateTime.now().toLocalDate().atStartOfDay())
+                .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.tileId')) = {0}", String.valueOf(tileId)));
+        if (rows == null || rows.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> actionCodes = new HashSet<>();
+        for (PlayerActionLog row : rows) {
+            String detailJson = row.getDetailJson();
+            if (detailJson == null || detailJson.isBlank()) {
+                continue;
+            }
+            try {
+                Map<String, Object> detail = objectMapper.readValue(detailJson, new TypeReference<Map<String, Object>>() {
+                });
+                Object action = detail.get("action");
+                if (action != null) {
+                    actionCodes.add(String.valueOf(action));
+                }
+            } catch (Exception ignored) {
+                // Ignore malformed historical logs; they should not hide current actions.
+            }
+        }
+        return actionCodes;
     }
 
     private ActionOutcome actionOutcome(WorldTile tile, String actionCode) {
@@ -1218,6 +1294,67 @@ public class WorldMapService {
         return current;
     }
 
+    private Optional<String> settleCompletedTravel(Long playerId, PlayerPosition position) {
+        if (position.getDestinationNodeId() == null || position.getTravelArriveAt() == null) {
+            return Optional.empty();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (now.isBefore(position.getTravelArriveAt())) {
+            return Optional.empty();
+        }
+        MapNode destination = requireNode(position.getDestinationNodeId());
+        WorldTile destinationTile = position.getDestinationTileId() == null
+                ? anchorTileForNode(destination).orElseGet(() -> requireTile(position.getTileId()))
+                : requireTile(position.getDestinationTileId());
+        completeTravel(playerId, position, destination, destinationTile, now);
+        return Optional.of("你抵达" + destination.getName() + "，此地灵机与地图记录已更新。");
+    }
+
+    private void completeTravel(Long playerId, PlayerPosition position, MapNode destination, WorldTile destinationTile, LocalDateTime now) {
+        position.setCurrentNodeId(destination.getId());
+        position.setTileId(destinationTile.getId());
+        position.setDestinationNodeId(null);
+        position.setDestinationTileId(null);
+        position.setTravelStartedAt(null);
+        position.setTravelArriveAt(null);
+        position.setLastMovedAt(now);
+        position.setUpdatedAt(now);
+        playerPositionMapper.updateById(position);
+        Player player = playerMapper.selectById(playerId);
+        if (player != null) {
+            player.setCurrentRegionId(destination.getRegionId());
+            playerMapper.updateById(player);
+        }
+        playerNodeDiscoveryMapper.upsertDiscovery(playerId, destination.getId(), "EXPLORED", 1, "TRAVEL");
+        revealAround(playerId, destinationTile.getId());
+        markDiscovered(destinationTile, playerId);
+    }
+
+    private void ensureNotTraveling(PlayerPosition position) {
+        TravelStatus status = travelStatus(position);
+        if (status.traveling()) {
+            throw new BusinessException("正在赶往" + status.destinationName() + "，尚余 " + status.remainingSeconds() + " 秒", "MAP_NODE_TRAVEL_IN_PROGRESS");
+        }
+    }
+
+    private TravelStatus travelStatus(PlayerPosition position) {
+        if (position.getDestinationNodeId() == null || position.getTravelArriveAt() == null) {
+            return TravelStatus.none();
+        }
+        MapNode destination = mapNodeMapper.selectById(position.getDestinationNodeId());
+        String destinationName = destination == null ? "目标地标" : destination.getName();
+        LocalDateTime now = LocalDateTime.now();
+        long millis = Duration.between(now, position.getTravelArriveAt()).toMillis();
+        int remainingSeconds = Math.max(0, (int) Math.ceil(millis / 1000.0));
+        return new TravelStatus(
+                remainingSeconds > 0,
+                position.getDestinationNodeId(),
+                destinationName,
+                RESPONSE_TIME_FORMATTER.format(position.getTravelArriveAt()),
+                remainingSeconds
+        );
+    }
+
     private Optional<MapNode> defaultNodeForPosition(PlayerPosition position) {
         WorldTile tile = requireTile(position.getTileId());
         List<MapNode> nodes = mapNodeMapper.selectList(new LambdaQueryWrapper<MapNode>()
@@ -1298,7 +1435,19 @@ public class WorldMapService {
         };
     }
 
-    private String travelMessage(MapNode currentNode, MapNode targetNode, MapRoute route) {
+    private String departureMessage(MapNode currentNode, MapNode targetNode, MapRoute route, LocalDateTime arriveAt) {
+        List<String> parts = travelMessageParts(route);
+        parts.add("预计 " + RESPONSE_TIME_FORMATTER.format(arriveAt) + " 抵达");
+        return "你自" + currentNode.getName() + "启程前往" + targetNode.getName() + "（" + String.join("，", parts) + "）。";
+    }
+
+    private String arrivalMessage(MapNode currentNode, MapNode targetNode, MapRoute route) {
+        List<String> parts = travelMessageParts(route);
+        String suffix = parts.isEmpty() ? "" : "（" + String.join("，", parts) + "）";
+        return "你自" + currentNode.getName() + "御气而行，抵达" + targetNode.getName() + suffix + "。";
+    }
+
+    private List<String> travelMessageParts(MapRoute route) {
         List<String> parts = new ArrayList<>();
         if (route.getTravelSeconds() != null && route.getTravelSeconds() > 0) {
             parts.add("路程约 " + route.getTravelSeconds() + " 秒");
@@ -1306,8 +1455,7 @@ public class WorldMapService {
         if (route.getSpiritStoneCost() != null && route.getSpiritStoneCost() > 0) {
             parts.add("消耗灵石 " + route.getSpiritStoneCost());
         }
-        String suffix = parts.isEmpty() ? "" : "（" + String.join("，", parts) + "）";
-        return "你自" + currentNode.getName() + "御气而行，抵达" + targetNode.getName() + suffix + "。";
+        return parts;
     }
 
     private void revealAround(Long playerId, Long centerTileId) {
@@ -1599,6 +1747,18 @@ public class WorldMapService {
     ) {
         private ActionOutcome withMessages(List<String> nextMessages) {
             return new ActionOutcome(nextMessages, rewardJson, goalActionType, chronicleTitle, chronicleSummary, routeTarget);
+        }
+    }
+
+    private record TravelStatus(
+            boolean traveling,
+            Long destinationNodeId,
+            String destinationName,
+            String arriveAt,
+            int remainingSeconds
+    ) {
+        private static TravelStatus none() {
+            return new TravelStatus(false, null, "", "", 0);
         }
     }
 }
