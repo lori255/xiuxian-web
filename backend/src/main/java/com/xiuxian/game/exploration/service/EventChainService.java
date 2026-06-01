@@ -152,6 +152,7 @@ public class EventChainService {
         JsonNode choice = findChoice(step, choiceCode);
         List<String> messages = new ArrayList<>();
         String effect = choice.path("effect").asText("CLUE");
+        String choiceRouteTarget = choice.path("routeTarget").asText("");
         String clue = stepOutcomeClue(step);
         List<String> clues = parseStringList(chain.getDiscoveredCluesJson());
         if (!clue.isBlank()) {
@@ -202,16 +203,19 @@ public class EventChainService {
             messages.add("事件链完成：" + template.getName());
         }
         goalService.recordAction(playerId, "EXPLORE", 1, chainActionDetail(chain, template, step, choiceCode, effect));
+        WorldTile chainTile = chain.getTileId() == null ? null : worldTileMapper.selectById(chain.getTileId());
+        String resultRouteTarget = finish ? completionRouteTarget(choiceRouteTarget, effect) : "/explore";
         if (finish) {
             worldService.recordChronicle(
                     playerId,
                     "EVENT_CHAIN_COMPLETED",
                     "完成" + template.getName(),
                     "有修士完成了" + template.getName() + "的连续线索。",
-                    chainMeta(chain, template, worldTileMapper.selectById(chain.getTileId()), clues)
+                    chainMeta(chain, template, chainTile, clues)
             );
+            recordCompletedChainIntel(playerId, chain, template, chainTile, choice, effect, resultRouteTarget);
         }
-        return toResponse(chain, messages, resultCard(chain, template, worldTileMapper.selectById(chain.getTileId()), String.join("；", messages), "", clues));
+        return toResponse(chain, messages, resultCard(chain, template, chainTile, String.join("；", messages), resultRouteTarget, clues));
     }
 
     private void expireOldChains(Long playerId) {
@@ -471,6 +475,61 @@ public class EventChainService {
         );
     }
 
+    private void recordCompletedChainIntel(
+            Long playerId,
+            PlayerEventChain chain,
+            EventChainTemplate template,
+            WorldTile tile,
+            JsonNode choice,
+            String effect,
+            String routeTarget
+    ) {
+        String summary = completionSummary(template, choice.path("label").asText("线索已处理"), effect);
+        playerIntelService.record(
+                playerId,
+                "EVENT_CHAIN",
+                "EVENT_CHAIN",
+                chain.getId() + ":completed",
+                "完成线索：" + template.getName(),
+                Map.of(
+                        "chainName", template.getName(),
+                        "choiceLabel", choice.path("label").asText(""),
+                        "effect", effect,
+                        "status", chain.getStatus(),
+                        "summary", summary,
+                        "tileId", chain.getTileId() == null ? "" : chain.getTileId(),
+                        "terrainName", tile == null ? "" : terrainName(tile.getTerrainType())
+                ),
+                routeTarget,
+                chain.getExpiresAt()
+        );
+    }
+
+    private String completionSummary(EventChainTemplate template, String choiceLabel, String effect) {
+        String next = switch (effect == null ? "" : effect) {
+            case "MARKET" -> "行情已经入册，可前往坊市查看后续流通。";
+            case "SECT" -> "线索已经交给宗门，可前往宗门接续处理。";
+            case "SECRET_REALM" -> "入口已经稳定，可前往秘境继续推进。";
+            case "BATTLE" -> "敌踪已经坐实，可前往战斗准备应对。";
+            case "REWARD" -> "收获已经归拢，可按线索继续安排修行。";
+            default -> "后续线索已经归档，可继续查看近期情报。";
+        };
+        return template.getName() + "完成：" + choiceLabel + "。" + next;
+    }
+
+    private String completionRouteTarget(String routeTarget, String effect) {
+        if (routeTarget != null && !routeTarget.isBlank()) {
+            return routeTarget.trim();
+        }
+        return switch (effect == null ? "" : effect) {
+            case "MARKET" -> "/market";
+            case "SECT" -> "/sect";
+            case "SECRET_REALM" -> "/secret-realm";
+            case "BATTLE" -> "/battle";
+            default -> "/explore";
+        };
+    }
+
     private List<String> parseStringList(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
@@ -497,6 +556,7 @@ public class EventChainService {
             case "water" -> "碧水泽";
             case "wasteland" -> "炎荒地";
             case "ruins" -> "古遗迹";
+            case "town" -> "修士集镇";
             case "plain" -> "厚土原";
             default -> "未知地形";
         };

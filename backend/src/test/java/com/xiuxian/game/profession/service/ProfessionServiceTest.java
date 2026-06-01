@@ -37,6 +37,14 @@ class ProfessionServiceTest {
     private static final long PLAYER_ID = 1L;
     private static final long HERB_ITEM_ID = 88L;
     private static final long WOLF_FANG_ITEM_ID = 89L;
+    private static final long CORE_LIGHT_FRAGMENT_ITEM_ID = 90L;
+    private static final long RUIN_SWORD_FRAGMENT_ITEM_ID = 91L;
+    private static final long ASH_HEART_CINDER_ITEM_ID = 92L;
+    private static final long BRINE_SPIRIT_INK_ITEM_ID = 93L;
+    private static final long ASH_RESONANCE_BELL_ITEM_ID = 94L;
+    private static final long CORE_PATTERN_TALISMAN_ITEM_ID = 95L;
+    private static final long BLACK_IRON_ORE_ITEM_ID = 96L;
+    private static final long IRON_VEIN_CORE_ITEM_ID = 97L;
 
     private ProfessionTemplateMapper professionTemplateMapper;
     private PlayerProfessionMapper playerProfessionMapper;
@@ -135,23 +143,125 @@ class ProfessionServiceTest {
         assertThat(response.messages()).containsExactly("炼制淬骨散成功：获得 淬骨散 x1，副业经验 +18");
     }
 
+    @Test
+    void goldenCoreArtifactRecipeConsumesCoreMaterialsAndRecordsProgress() {
+        stubCatalog(coreLightSwordRecipe(), coreLightCatalog());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("ARTIFACT", 5, 0L));
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession("ARTIFACT", 5, 90L)));
+        when(playerItemMapper.selectOne(any())).thenReturn(coreLightFragmentItem(2), ruinSwordFragmentItem(1), ashHeartCinderItem(1));
+        when(playerItemMapper.decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(RUIN_SWORD_FRAGMENT_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(ASH_HEART_CINDER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        var response = professionService.craft(PLAYER_ID, "CORE_LIGHT_SWORD_RECIPE");
+
+        verify(playerItemMapper).decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 2);
+        verify(playerItemMapper).decrementQuantity(RUIN_SWORD_FRAGMENT_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).decrementQuantity(ASH_HEART_CINDER_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).upsertQuantity(any(), eq(PLAYER_ID), eq(6115L), eq(1), eq("BOUND"));
+        verify(playerProfessionMapper).addExp(PLAYER_ID, "ARTIFACT", 90L);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), eq("{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}"));
+        assertThat(response.messages()).containsExactly("锻造丹光小剑成功：获得 丹光小剑 x1，副业经验 +90");
+    }
+
+    @Test
+    void mineSwordBlankEdgeRecipeConsumesFoundationMaterialsAndRecordsProgress() {
+        stubCatalog(mineSwordBlankEdgeRecipe(), mineSwordBlankEdgeCatalog());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("ARTIFACT", 3, 0L));
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession("ARTIFACT", 3, 52L)));
+        when(playerItemMapper.selectOne(any())).thenReturn(ruinSwordFragmentItem(1), blackIronOreItem(2), ironVeinCoreItem(1));
+        when(playerItemMapper.decrementQuantity(RUIN_SWORD_FRAGMENT_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(BLACK_IRON_ORE_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(IRON_VEIN_CORE_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        var response = professionService.craft(PLAYER_ID, "MINE_SWORD_BLANK_EDGE_RECIPE");
+
+        verify(playerItemMapper).decrementQuantity(RUIN_SWORD_FRAGMENT_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).decrementQuantity(BLACK_IRON_ORE_ITEM_ID, PLAYER_ID, 2);
+        verify(playerItemMapper).decrementQuantity(IRON_VEIN_CORE_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).upsertQuantity(any(), eq(PLAYER_ID), eq(6118L), eq(1), eq("BOUND"));
+        verify(playerProfessionMapper).addExp(PLAYER_ID, "ARTIFACT", 52L);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), eq("{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}"));
+        assertThat(response.messages()).containsExactly("锻造矿槽温锋剑成功：获得 矿槽温锋剑 x1，副业经验 +52");
+    }
+
+    @Test
+    void goldenCorePatternTalismanRecipeConsumesClueMaterialsAndRecordsProgress() {
+        stubCatalog(corePatternTalismanRecipe(), corePatternCatalog());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("TALISMAN", 5, 0L));
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession("TALISMAN", 5, 86L)));
+        when(playerItemMapper.selectOne(any())).thenReturn(coreLightFragmentItem(1), brineSpiritInkItem(2), ashResonanceBellItem(1));
+        when(playerItemMapper.decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(BRINE_SPIRIT_INK_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(ASH_RESONANCE_BELL_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        var response = professionService.craft(PLAYER_ID, "CORE_PATTERN_TALISMAN_RECIPE");
+
+        verify(playerItemMapper).decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).decrementQuantity(BRINE_SPIRIT_INK_ITEM_ID, PLAYER_ID, 2);
+        verify(playerItemMapper).decrementQuantity(ASH_RESONANCE_BELL_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).upsertQuantity(any(), eq(PLAYER_ID), eq(6116L), eq(1), eq("BOUND"));
+        verify(playerProfessionMapper).addExp(PLAYER_ID, "TALISMAN", 86L);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), eq("{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}"));
+        assertThat(response.messages()).containsExactly("绘制丹纹护符成功：获得 丹纹护符 x1，副业经验 +86");
+    }
+
+    @Test
+    void goldenCorePatternSettledCharmRecipeConsumesCorridorMaterialsAndRecordsProgress() {
+        stubCatalog(corePatternSettledCharmRecipe(), corePatternSettledCatalog());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("TALISMAN", 5, 0L));
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession("TALISMAN", 5, 94L)));
+        when(playerItemMapper.selectOne(any())).thenReturn(corePatternTalismanItem(1), coreLightFragmentItem(2), brineSpiritInkItem(2));
+        when(playerItemMapper.decrementQuantity(CORE_PATTERN_TALISMAN_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.decrementQuantity(BRINE_SPIRIT_INK_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        var response = professionService.craft(PLAYER_ID, "CORE_PATTERN_SETTLED_CHARM_RECIPE");
+
+        verify(playerItemMapper).decrementQuantity(CORE_PATTERN_TALISMAN_ITEM_ID, PLAYER_ID, 1);
+        verify(playerItemMapper).decrementQuantity(CORE_LIGHT_FRAGMENT_ITEM_ID, PLAYER_ID, 2);
+        verify(playerItemMapper).decrementQuantity(BRINE_SPIRIT_INK_ITEM_ID, PLAYER_ID, 2);
+        verify(playerItemMapper).upsertQuantity(any(), eq(PLAYER_ID), eq(6117L), eq(1), eq("BOUND"));
+        verify(playerProfessionMapper).addExp(PLAYER_ID, "TALISMAN", 94L);
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), eq("{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}"));
+        assertThat(response.messages()).containsExactly("重调丹纹定佩成功：获得 丹纹定佩 x1，副业经验 +94");
+    }
+
     private void stubCatalog() {
         stubCatalog(lowHealRecipe());
     }
 
     private void stubCatalog(RecipeTemplate recipe) {
+        stubCatalog(recipe, List.of(spiritHerb(), wolfFang(), healPill(), boneTemperingPowder()));
+    }
+
+    private void stubCatalog(RecipeTemplate recipe, List<ItemTemplate> items) {
         ProfessionTemplate alchemy = new ProfessionTemplate();
         alchemy.setId(12001L);
         alchemy.setCode("ALCHEMY");
         alchemy.setName("炼丹");
         alchemy.setDescription("炼制补给");
         alchemy.setEnabled(1);
+        ProfessionTemplate artifact = new ProfessionTemplate();
+        artifact.setId(12002L);
+        artifact.setCode("ARTIFACT");
+        artifact.setName("炼器");
+        artifact.setDescription("锻造装备");
+        artifact.setEnabled(1);
 
         when(recipeTemplateMapper.selectOne(any())).thenReturn(recipe);
         when(recipeTemplateMapper.selectList(any())).thenReturn(List.of(recipe));
-        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemy);
-        when(professionTemplateMapper.selectList(any())).thenReturn(List.of(alchemy));
-        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(spiritHerb(), wolfFang(), healPill(), boneTemperingPowder()));
+        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemy, artifact);
+        when(professionTemplateMapper.selectList(any())).thenReturn(List.of(alchemy, artifact));
+        when(itemTemplateMapper.selectList(any())).thenReturn(items);
     }
 
     private RecipeTemplate lowHealRecipe() {
@@ -182,11 +292,71 @@ class ProfessionServiceTest {
         return recipe;
     }
 
+    private RecipeTemplate coreLightSwordRecipe() {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(12123L);
+        recipe.setCode("CORE_LIGHT_SWORD_RECIPE");
+        recipe.setProfessionCode("ARTIFACT");
+        recipe.setName("锻造丹光小剑");
+        recipe.setMinLevel(5);
+        recipe.setInputJson("[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1},{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]");
+        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_LIGHT_SWORD\",\"quantity\":1}],\"professionExp\":90}");
+        recipe.setUsageTagsJson("[\"金丹初期\",\"遗迹剑意\",\"丹光炼器\"]");
+        recipe.setSuccessRateJson("{\"base\":100}");
+        return recipe;
+    }
+
+    private RecipeTemplate corePatternTalismanRecipe() {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(12124L);
+        recipe.setCode("CORE_PATTERN_TALISMAN_RECIPE");
+        recipe.setProfessionCode("TALISMAN");
+        recipe.setName("绘制丹纹护符");
+        recipe.setMinLevel(5);
+        recipe.setInputJson("[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1},{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2},{\"code\":\"ASH_RESONANCE_BELL\",\"quantity\":1}]");
+        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}],\"professionExp\":86}");
+        recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹稳压\",\"制符护身\"]");
+        recipe.setSuccessRateJson("{\"base\":100}");
+        return recipe;
+    }
+
+    private RecipeTemplate corePatternSettledCharmRecipe() {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(12125L);
+        recipe.setCode("CORE_PATTERN_SETTLED_CHARM_RECIPE");
+        recipe.setProfessionCode("TALISMAN");
+        recipe.setName("重调丹纹定佩");
+        recipe.setMinLevel(5);
+        recipe.setInputJson("[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2},{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2}]");
+        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_PATTERN_SETTLED_CHARM\",\"quantity\":1}],\"professionExp\":94}");
+        recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹回廊\",\"制符护身\"]");
+        recipe.setSuccessRateJson("{\"base\":100}");
+        return recipe;
+    }
+
+    private RecipeTemplate mineSwordBlankEdgeRecipe() {
+        RecipeTemplate recipe = new RecipeTemplate();
+        recipe.setId(12126L);
+        recipe.setCode("MINE_SWORD_BLANK_EDGE_RECIPE");
+        recipe.setProfessionCode("ARTIFACT");
+        recipe.setName("锻造矿槽温锋剑");
+        recipe.setMinLevel(3);
+        recipe.setInputJson("[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1},{\"code\":\"BLACK_IRON_ORE\",\"quantity\":2},{\"code\":\"IRON_VEIN_CORE\",\"quantity\":1}]");
+        recipe.setOutputJson("{\"items\":[{\"code\":\"MINE_SWORD_BLANK_EDGE\",\"quantity\":1}],\"professionExp\":52}");
+        recipe.setUsageTagsJson("[\"筑基剑器\",\"矿槽锋意\",\"丹光小剑前置\"]");
+        recipe.setSuccessRateJson("{\"base\":100}");
+        return recipe;
+    }
+
     private PlayerProfession playerProfession(int level, long exp) {
+        return playerProfession("ALCHEMY", level, exp);
+    }
+
+    private PlayerProfession playerProfession(String professionCode, int level, long exp) {
         PlayerProfession profession = new PlayerProfession();
         profession.setId(1L);
         profession.setPlayerId(PLAYER_ID);
-        profession.setProfessionCode("ALCHEMY");
+        profession.setProfessionCode(professionCode);
         profession.setLevel(level);
         profession.setExp(exp);
         return profession;
@@ -207,6 +377,86 @@ class ProfessionServiceTest {
         item.setId(WOLF_FANG_ITEM_ID);
         item.setPlayerId(PLAYER_ID);
         item.setItemTemplateId(6004L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem coreLightFragmentItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(CORE_LIGHT_FRAGMENT_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6028L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem ruinSwordFragmentItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(RUIN_SWORD_FRAGMENT_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6009L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem ashHeartCinderItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(ASH_HEART_CINDER_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6025L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem brineSpiritInkItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(BRINE_SPIRIT_INK_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6019L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem ashResonanceBellItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(ASH_RESONANCE_BELL_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6113L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem corePatternTalismanItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(CORE_PATTERN_TALISMAN_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6116L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem blackIronOreItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(BLACK_IRON_ORE_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6012L);
+        item.setQuantity(quantity);
+        item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private PlayerItem ironVeinCoreItem(int quantity) {
+        PlayerItem item = new PlayerItem();
+        item.setId(IRON_VEIN_CORE_ITEM_ID);
+        item.setPlayerId(PLAYER_ID);
+        item.setItemTemplateId(6020L);
         item.setQuantity(quantity);
         item.setBindStatus("BOUND");
         return item;
@@ -260,6 +510,165 @@ class ProfessionServiceTest {
         item.setRarity("UNCOMMON");
         item.setSourceText("石皮山豕、灵田守卫");
         item.setDescription("药性猛烈，能短暂温养筋骨并推动修为。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private List<ItemTemplate> coreLightCatalog() {
+        return List.of(coreLightFragment(), ruinSwordFragment(), ashHeartCinder(), coreLightSword());
+    }
+
+    private List<ItemTemplate> corePatternCatalog() {
+        return List.of(coreLightFragment(), brineSpiritInk(), ashResonanceBell(), corePatternTalisman());
+    }
+
+    private List<ItemTemplate> corePatternSettledCatalog() {
+        return List.of(corePatternTalisman(), coreLightFragment(), brineSpiritInk(), corePatternSettledCharm());
+    }
+
+    private List<ItemTemplate> mineSwordBlankEdgeCatalog() {
+        return List.of(ruinSwordFragment(), blackIronOre(), ironVeinCore(), mineSwordBlankEdge());
+    }
+
+    private ItemTemplate coreLightFragment() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6028L);
+        item.setCode("CORE_LIGHT_FRAGMENT");
+        item.setName("丹光碎片");
+        item.setItemType("MATERIAL");
+        item.setRarity("RARE");
+        item.setSourceText("金丹照影台");
+        item.setDescription("金丹照影台中剥落的细碎丹光。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate ruinSwordFragment() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6009L);
+        item.setCode("RUIN_SWORD_FRAGMENT");
+        item.setName("遗迹剑片");
+        item.setItemType("MATERIAL");
+        item.setRarity("RARE");
+        item.setSourceText("上古遗迹");
+        item.setDescription("断裂剑器残片。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate ashHeartCinder() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6025L);
+        item.setCode("ASH_HEART_CINDER");
+        item.setName("炉心灰晶");
+        item.setItemType("MATERIAL");
+        item.setRarity("RARE");
+        item.setSourceText("灰烬熔窟炉心");
+        item.setDescription("灰烬熔窟深处凝出的暗红灰晶。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate coreLightSword() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6115L);
+        item.setCode("CORE_LIGHT_SWORD");
+        item.setName("丹光小剑");
+        item.setItemType("EQUIPMENT");
+        item.setRarity("EPIC");
+        item.setSourceText("金丹照影台、炼器台锻造");
+        item.setDescription("以丹光碎片贴合残碑剑意重炼的小剑。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate blackIronOre() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6012L);
+        item.setCode("BLACK_IRON_ORE");
+        item.setName("黑铁矿");
+        item.setItemType("MATERIAL");
+        item.setRarity("COMMON");
+        item.setSourceText("黑石矿脉");
+        item.setDescription("矿脉中常见的炼器矿材。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate ironVeinCore() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6020L);
+        item.setCode("IRON_VEIN_CORE");
+        item.setName("铁脉心");
+        item.setItemType("MATERIAL");
+        item.setRarity("UNCOMMON");
+        item.setSourceText("黑石矿脉、护脉残匣");
+        item.setDescription("矿脉深处凝成的铁质灵核。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate mineSwordBlankEdge() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6118L);
+        item.setCode("MINE_SWORD_BLANK_EDGE");
+        item.setName("矿槽温锋剑");
+        item.setItemType("EQUIPMENT");
+        item.setRarity("RARE");
+        item.setSourceText("黑石矿脉、剑坯温养、炼器台锻造");
+        item.setDescription("以矿槽剑坯的锋意碎片、黑铁矿和铁脉心锻成的过渡剑器。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate brineSpiritInk() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6019L);
+        item.setCode("BRINE_SPIRIT_INK");
+        item.setName("咸灵墨");
+        item.setItemType("MATERIAL");
+        item.setRarity("COMMON");
+        item.setSourceText("清溪渡口、潮舟劫修、制符配方");
+        item.setDescription("适合绘制水系护符和补给标记。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate ashResonanceBell() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6113L);
+        item.setCode("ASH_RESONANCE_BELL");
+        item.setName("灰响铃");
+        item.setItemType("EQUIPMENT");
+        item.setRarity("RARE");
+        item.setSourceText("灰烬熔窟、炼器台温炉");
+        item.setDescription("以炉心灰晶和焦骨板炼成的小铃。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate corePatternTalisman() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6116L);
+        item.setCode("CORE_PATTERN_TALISMAN");
+        item.setName("丹纹护符");
+        item.setItemType("EQUIPMENT");
+        item.setRarity("EPIC");
+        item.setSourceText("丹光照影线索、制符台绘制");
+        item.setDescription("以咸灵墨拓下照影台丹纹，再封入丹光碎片。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate corePatternSettledCharm() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(6117L);
+        item.setCode("CORE_PATTERN_SETTLED_CHARM");
+        item.setName("丹纹定佩");
+        item.setItemType("EQUIPMENT");
+        item.setRarity("EPIC");
+        item.setSourceText("丹纹回廊、制符台重调");
+        item.setDescription("以丹纹护符为底重调成的金丹初期护符。");
         item.setEnabled(1);
         return item;
     }

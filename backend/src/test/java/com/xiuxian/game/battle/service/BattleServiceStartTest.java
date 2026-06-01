@@ -143,6 +143,36 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void startNpcBattleSupportsGoldenCoreShadeTemplate() {
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(npcService.requireTemplate(3013L)).thenReturn(coreLightShade());
+
+        BattleRoom room = battleService.startNpcBattle(PLAYER_ID, new StartNpcBattleRequest(3013L));
+
+        assertThat(room.npcTemplateId()).isEqualTo(3013L);
+        assertThat(room.npc().name()).isEqualTo("丹光照影");
+        assertThat(room.npc().realm()).isEqualTo("GOLDEN_CORE");
+        assertThat(room.npc().maxHp()).isEqualTo(520);
+    }
+
+    @Test
+    void startNpcBattleSupportsCorePatternWardenTemplate() {
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(npcService.requireTemplate(3014L)).thenReturn(corePatternWarden());
+
+        BattleRoom room = battleService.startNpcBattle(PLAYER_ID, new StartNpcBattleRequest(3014L));
+
+        assertThat(room.npcTemplateId()).isEqualTo(3014L);
+        assertThat(room.npc().name()).isEqualTo("丹纹守影");
+        assertThat(room.npc().realm()).isEqualTo("GOLDEN_CORE");
+        assertThat(room.npc().maxHp()).isEqualTo(560);
+        assertThat(room.npc().defense()).isEqualTo(38);
+    }
+
+
+    @Test
     void startNpcBattleConsumesSelectedRetreatTalismanIntoRoomSnapshot() {
         when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
         when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
@@ -276,6 +306,34 @@ class BattleServiceStartTest {
         npc.setMaxMp(30);
         npc.setAttack(16);
         npc.setDefense(5);
+        return npc;
+    }
+
+    private NpcTemplate coreLightShade() {
+        NpcTemplate npc = new NpcTemplate();
+        npc.setId(3013L);
+        npc.setCode("CORE_LIGHT_SHADE");
+        npc.setName("丹光照影");
+        npc.setRealm("GOLDEN_CORE");
+        npc.setRealmLevel(1);
+        npc.setMaxHp(520);
+        npc.setMaxMp(210);
+        npc.setAttack(58);
+        npc.setDefense(32);
+        return npc;
+    }
+
+    private NpcTemplate corePatternWarden() {
+        NpcTemplate npc = new NpcTemplate();
+        npc.setId(3014L);
+        npc.setCode("CORE_PATTERN_WARDEN");
+        npc.setName("丹纹守影");
+        npc.setRealm("GOLDEN_CORE");
+        npc.setRealmLevel(1);
+        npc.setMaxHp(560);
+        npc.setMaxMp(230);
+        npc.setAttack(55);
+        npc.setDefense(38);
         return npc;
     }
 

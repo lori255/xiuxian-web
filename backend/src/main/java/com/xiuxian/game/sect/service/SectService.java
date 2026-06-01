@@ -253,6 +253,8 @@ public class SectService {
         rankingService.evict("sect");
         ItemTemplate template = requireItem(item.getItemTemplateId());
         rewardService.addItem(playerId, template, 1);
+        goalService.recordAction(playerId, "SECT_SHOP_PURCHASE", 1,
+                "{\"shopItemId\":\"" + item.getId() + "\",\"itemCode\":\"" + template.getCode() + "\",\"costContribution\":\"" + item.getCostContribution() + "\"}");
         SectMember refreshed = sectMemberMapper.selectById(member.getId());
         notifySectState(playerId);
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());

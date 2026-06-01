@@ -225,6 +225,8 @@ CREATE TABLE IF NOT EXISTS daily_task_template (
     name VARCHAR(64) NOT NULL,
     task_type VARCHAR(32) NOT NULL,
     target_count INT NOT NULL DEFAULT 1,
+    realm_required VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
+    condition_json JSON NULL,
     reward_json JSON NOT NULL,
     enabled TINYINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -370,6 +372,66 @@ VALUES
         JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'SHADOW_RETREAT_TALISMAN', 'quantity', 1)), 'professionExp', 18),
         JSON_ARRAY('战斗补给', '撤退保护', '一次性符箓'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12105, 'WATER_SHELL_MERIDIAN_RECIPE', 'ALCHEMY', '调制水贝通脉丸', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 2), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'MINOR_MERIDIAN_PILL', 'quantity', 1)), 'professionExp', 22),
+        JSON_ARRAY('突破准备', '水系调和', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12106, 'BLACK_IRON_AXE_RECIPE', 'ARTIFACT', '锻造黑铁矿斧', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 3), JSON_OBJECT('code', 'WOLF_FANG', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_AXE', 'quantity', 1)), 'professionExp', 24),
+        JSON_ARRAY('炼器', '矿脉材料', '战斗装备'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12107, 'FLAME_BONE_ARMOR_RECIPE', 'ARTIFACT', '缝炼炎骨甲', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 2), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'FLAME_BONE_ARMOR', 'quantity', 1)), 'professionExp', 32),
+        JSON_ARRAY('筑基护甲', '火系材料', '高风险探索'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12108, 'WARM_JADE_DEW_RECIPE', 'ALCHEMY', '调制温玉露', 1,
+        JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 2), JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'WARM_JADE_DEW', 'quantity', 1)), 'professionExp', 14),
+        JSON_ARRAY('补给调和', '灵露材料', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12109, 'VEIN_STABILIZING_PILL_RECIPE', 'ALCHEMY', '炼制固脉丹', 2,
+        JSON_ARRAY(JSON_OBJECT('code', 'WARM_JADE_DEW', 'quantity', 1), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 2)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'VEIN_STABILIZING_PILL', 'quantity', 1)), 'professionExp', 28),
+        JSON_ARRAY('突破准备', '经脉稳固', '秘境前调息'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12110, 'STREAM_JADE_CHARM_RECIPE', 'TALISMAN', '绘制溪玉符坠', 2,
+        JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1), JSON_OBJECT('code', 'STONE_VEIN_SAND', 'quantity', 2)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'STREAM_JADE_CHARM', 'quantity', 1)), 'professionExp', 26),
+        JSON_ARRAY('探索护身', '水系调和', '坊市流通'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12111, 'FIRE_CALM_POWDER_RECIPE', 'ALCHEMY', '炼制伏火散', 2,
+        JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1), JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_CALM_POWDER', 'quantity', 1)), 'professionExp', 30),
+        JSON_ARRAY('炎荒准备', '火骨材料', '筑基前护持'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12112, 'STONE_VEIN_SAND_RECIPE', 'ARTIFACT', '筛炼脉纹石砂', 2,
+        JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 2)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'STONE_VEIN_SAND', 'quantity', 2)), 'professionExp', 20),
+        JSON_ARRAY('炼器', '矿脉材料', '宗门采集'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12124, 'CORE_PATTERN_TALISMAN_RECIPE', 'TALISMAN', '绘制丹纹护符', 5,
+        JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 2), JSON_OBJECT('code', 'ASH_RESONANCE_BELL', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_PATTERN_TALISMAN', 'quantity', 1)), 'professionExp', 86),
+        JSON_ARRAY('金丹初期', '丹纹稳压', '制符护身'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12125, 'CORE_PATTERN_SETTLED_CHARM_RECIPE', 'TALISMAN', '重调丹纹定佩', 5,
+        JSON_ARRAY(JSON_OBJECT('code', 'CORE_PATTERN_TALISMAN', 'quantity', 1), JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 2), JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 2)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_PATTERN_SETTLED_CHARM', 'quantity', 1)), 'professionExp', 94),
+        JSON_ARRAY('金丹初期', '丹纹回廊', '制符护身'),
         JSON_OBJECT('base', 100),
         1)
 ON DUPLICATE KEY UPDATE
@@ -911,7 +973,13 @@ VALUES
     (9102, 'RUINS_SWORD_ECHO_CHAIN', '遗迹剑鸣', 'RUINS', 'ruins', JSON_ARRAY('剑修', '战斗'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'RUINS', 'encounterTag', '遗迹残影'), JSON_ARRAY('exploration', 'battle', 'chronicle'), 1),
     (9103, 'MINE_VEIN_DISPUTE', '矿脉归属', 'RESOURCE', 'mountain', JSON_ARRAY('炼器', '宗门'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'MINE', 'resourceTag', '矿石'), JSON_ARRAY('exploration', 'sect', 'market'), 1),
     (9104, 'WATER_MARKET_RUMOR', '水泽行商', 'MARKET', 'water', JSON_ARRAY('交涉', '坊市'), 'QI_REFINING', 3, JSON_OBJECT('resourceTag', '水系材料'), JSON_ARRAY('exploration', 'market', 'social'), 1),
-    (9105, 'WASTELAND_BEAST_HUNT', '荒原兽踪', 'BATTLE', 'wasteland', JSON_ARRAY('体修', '战斗'), 'QI_REFINING', 3, JSON_OBJECT('encounterTag', '荒原凶兽'), JSON_ARRAY('exploration', 'battle', 'sect'), 1)
+    (9105, 'WASTELAND_BEAST_HUNT', '荒原兽踪', 'BATTLE', 'wasteland', JSON_ARRAY('体修', '战斗'), 'FOUNDATION', 3, JSON_OBJECT('encounterTag', '荒原凶兽'), JSON_ARRAY('exploration', 'battle', 'sect'), 1),
+    (9106, 'SUPPLY_LEDGER_ROUTE', '补给札记', 'MARKET', 'water', JSON_ARRAY('炼丹', '炼器', '制符'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'FERRY', 'resourceTag', '行商线索'), JSON_ARRAY('exploration', 'crafting', 'market', 'sect'), 1),
+    (9100, 'ASH_VAULT_CLUE', '灰烬熔窟线索', 'SECRET_REALM', 'wasteland', JSON_ARRAY('筑基', '秘境', '灰骨'), 'FOUNDATION', 3, JSON_OBJECT('specialLocation', 'SECRET_REALM', 'resourceTag', '火系材料'), JSON_ARRAY('exploration', 'secretRealm', 'crafting'), 1),
+    (9107, 'CORE_LIGHT_CLUE', '丹光照影线索', 'RUINS', 'ruins', JSON_ARRAY('金丹', '丹光', '秘境'), 'GOLDEN_CORE', 3, JSON_OBJECT('specialLocation', 'RUINS', 'resourceTag', '丹光碎片'), JSON_ARRAY('exploration', 'secretRealm', 'crafting', 'cave'), 1),
+    (9108, 'CORE_PATTERN_CORRIDOR', '丹纹回廊', 'RUINS', 'ruins', JSON_ARRAY('金丹', '丹纹', '护符'), 'GOLDEN_CORE', 3, JSON_OBJECT('specialLocation', 'RUINS', 'resourceTag', '丹纹余痕'), JSON_ARRAY('exploration', 'crafting', 'longTask', 'battle'), 1),
+    (9109, 'MARKET_PATTERN_LEDGER', '青云墨账', 'MARKET', 'town', JSON_ARRAY('坊市', '丹纹', '交易'), 'QI_REFINING', 3, JSON_OBJECT('specialLocation', 'TOWN', 'resourceTag', '丹纹墨价'), JSON_ARRAY('exploration', 'market', 'crafting', 'achievement'), 1),
+    (9122, 'MINE_SWORD_TRIAL_DOSSIER', '矿槽试剑卷宗', 'MARKET', 'town', JSON_ARRAY('筑基', '矿槽', '坊市'), 'FOUNDATION', 2, JSON_OBJECT('specialLocation', 'TOWN', 'resourceTag', '交易'), JSON_ARRAY('exploration', 'market', 'achievement'), 1)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     region_tag = VALUES(region_tag),
@@ -985,6 +1053,76 @@ VALUES
         JSON_OBJECT('code', 'BATTLE_BEAST', 'label', '进入斗法准备', 'risk', 28, 'effect', 'BATTLE', 'routeTarget', '/battle?npc=3004&sourceType=EVENT_CHAIN&sourceName=荒原兽踪'),
         JSON_OBJECT('code', 'SECT_HUNT', 'label', '发布宗门清剿线索', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect', 'reward', JSON_OBJECT('spiritStone', 16))
     ), JSON_OBJECT('clue', '荒原清剿线索已成形', 'linked', JSON_ARRAY('battle', 'sect')))
+    ,
+    (9219, 'ASH_VAULT_CLUE', 1, '灰纹入口', '炎荒地的秘境裂口边缘有灰纹浮动，像是通向更深的熔窟。', JSON_ARRAY(
+        JSON_OBJECT('code', 'READ_ASH_GRAIN', 'label', '辨认灰纹走向', 'risk', 10, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'COLLECT_WARM_DUST', 'label', '收取温热灰粉', 'risk', 16, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 85, 'items', JSON_ARRAY(JSON_OBJECT('code', 'ASH_BONE_DUST', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '灰纹指向炎荒秘境深处', 'linked', JSON_ARRAY('secretRealm', 'crafting'))),
+    (9220, 'ASH_VAULT_CLUE', 2, '残炉听息', '裂口下方传来缓慢炉息，焦骨板在热流里发出细响。', JSON_ARRAY(
+        JSON_OBJECT('code', 'STABILIZE_BREATH', 'label', '稳住炉息节奏', 'risk', 18, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 100, 'spiritStone', 24)),
+        JSON_OBJECT('code', 'PRY_BONE_PLATE', 'label', '撬取焦骨板', 'risk', 28, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 130, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SCORCHED_BONE_PLATE', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '残炉仍能开启一段熔窟通路', 'linked', JSON_ARRAY('secretRealm'))),
+    (9221, 'ASH_VAULT_CLUE', 3, '熔窟开隙', '灰纹和炉息终于对齐，秘境裂口短暂稳定，可以进入灰烬熔窟。', JSON_ARRAY(
+        JSON_OBJECT('code', 'ENTER_ASH_VAULT', 'label', '前往秘境页', 'risk', 0, 'effect', 'SECRET_REALM', 'routeTarget', '/secret-realm', 'reward', JSON_OBJECT('exp', 120, 'spiritStone', 30)),
+        JSON_OBJECT('code', 'MARK_VAULT_ROUTE', 'label', '标记熔窟路线', 'risk', 4, 'effect', 'CLUE', 'routeTarget', '/world', 'reward', JSON_OBJECT('exp', 90, 'items', JSON_ARRAY(JSON_OBJECT('code', 'ASH_GUARD_POWDER', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '灰烬熔窟入口已稳定', 'linked', JSON_ARRAY('secretRealm', 'world')))
+    ,
+    (9216, 'SUPPLY_LEDGER_ROUTE', 1, '渡口听价', '清溪渡口的跑船人正在交换材料价目，你可以先记下最近最缺的补给。', JSON_ARRAY(
+        JSON_OBJECT('code', 'LIST_PRICE', 'label', '记录补给价格', 'risk', 4, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'ASK_NEED', 'label', '问清当前最缺什么', 'risk', 2, 'effect', 'CLUE')
+    ), JSON_OBJECT('clue', '温玉露和水灵贝在坊市都很抢手', 'linked', JSON_ARRAY('crafting', 'market'))),
+    (9217, 'SUPPLY_LEDGER_ROUTE', 2, '匠铺试样', '你把两种常见配方原料交给坊市匠铺试作，换来的反馈决定后续该偏丹修还是炼器。', JSON_ARRAY(
+        JSON_OBJECT('code', 'SHOW_DEW', 'label', '递上温玉露样本', 'risk', 6, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 55, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WARM_JADE_DEW', 'quantity', 1)))),
+        JSON_OBJECT('code', 'SHOW_SAND', 'label', '递上脉纹石砂样本', 'risk', 8, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 60, 'items', JSON_ARRAY(JSON_OBJECT('code', 'STONE_VEIN_SAND', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '匠铺愿意收购补给原料', 'linked', JSON_ARRAY('crafting', 'sect'))),
+    (9218, 'SUPPLY_LEDGER_ROUTE', 3, '补给札记', '样本与价目都整理完毕，接下来可将补给札记带去宗门或坊市换取长期收益。', JSON_ARRAY(
+        JSON_OBJECT('code', 'GO_SECT', 'label', '交给宗门记档', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect', 'reward', JSON_OBJECT('spiritStone', 22)),
+        JSON_OBJECT('code', 'GO_MARKET', 'label', '带回坊市出售', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('exp', 65, 'spiritStone', 18))
+    ), JSON_OBJECT('clue', '补给札记已成册', 'linked', JSON_ARRAY('market', 'sect'))),
+    (9222, 'CORE_LIGHT_CLUE', 1, '丹纹初照', '照影台外侧的断碑浮出一圈金色丹纹，纹路随呼吸明暗起伏。', JSON_ARRAY(
+        JSON_OBJECT('code', 'READ_CORE_PATTERN', 'label', '辨认丹纹起伏', 'risk', 12, 'effect', 'CLUE'),
+        JSON_OBJECT('code', 'COLLECT_LIGHT_DUST', 'label', '收拢细碎金尘', 'risk', 22, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 120, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '丹纹指向照影台内侧的试压石阶', 'linked', JSON_ARRAY('secretRealm', 'crafting'))),
+    (9223, 'CORE_LIGHT_CLUE', 2, '试压石阶', '石阶上的金影压痕会随着金丹灵压变化，稍有急躁就会反震经脉。', JSON_ARRAY(
+        JSON_OBJECT('code', 'STEADY_CORE_LIGHT', 'label', '稳住金丹灵压', 'risk', 18, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 150, 'spiritStone', 34)),
+        JSON_OBJECT('code', 'PRY_LIGHT_FRAGMENT', 'label', '撬取丹光碎片', 'risk', 34, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 190, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '试压石阶能稳定照影台入口', 'linked', JSON_ARRAY('secretRealm', 'cave'))),
+    (9224, 'CORE_LIGHT_CLUE', 3, '照影台门', '丹纹和石阶压痕逐渐对齐，照影台内侧短暂敞开一线金光。', JSON_ARRAY(
+        JSON_OBJECT('code', 'ENTER_CORE_LIGHT_DAIS', 'label', '前往秘境页', 'risk', 0, 'effect', 'SECRET_REALM', 'routeTarget', '/secret-realm', 'reward', JSON_OBJECT('exp', 180, 'spiritStone', 42)),
+        JSON_OBJECT('code', 'MARK_TEMPER_ROUTE', 'label', '标记温养路线', 'risk', 6, 'effect', 'CLUE', 'routeTarget', '/cave', 'reward', JSON_OBJECT('exp', 150, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '金丹照影台入口已可短暂稳定', 'linked', JSON_ARRAY('secretRealm', 'cave'))),
+    (9225, 'CORE_PATTERN_CORRIDOR', 1, '余纹回响', '守影定纹后的护符在照影台外侧轻轻发热，断碑裂缝里残留的丹纹开始彼此应和。', JSON_ARRAY(
+        JSON_OBJECT('code', 'ALIGN_TALISMAN_PATTERN', 'label', '以护符对齐余纹', 'risk', 14, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 150, 'spiritStone', 32)),
+        JSON_OBJECT('code', 'COLLECT_PATTERN_INK', 'label', '收取纹路墨息', 'risk', 24, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 165, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '护符能压住回廊外侧的丹纹回潮', 'linked', JSON_ARRAY('crafting', 'longTask'))),
+    (9226, 'CORE_PATTERN_CORRIDOR', 2, '护纹石龛', '回廊石龛里嵌着一枚暗淡金点，只有把护符纹路压稳后，丹光碎片才不会被震散。', JSON_ARRAY(
+        JSON_OBJECT('code', 'STEADY_WARD_SIGIL', 'label', '稳住护纹石龛', 'risk', 20, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 175, 'spiritStone', 38)),
+        JSON_OBJECT('code', 'PRY_CORE_LIGHT_DUST', 'label', '撬取丹光残片', 'risk', 36, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 215, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '石龛后的丹纹指向更深处的守影残台', 'linked', JSON_ARRAY('battle', 'crafting'))),
+    (9227, 'CORE_PATTERN_CORRIDOR', 3, '残台定影', '回廊尽头的残台还留着丹纹守影散去后的淡影，可以选择继续温养护符，或把路线标记给后续派遣。', JSON_ARRAY(
+        JSON_OBJECT('code', 'MARK_WARDING_ROUTE', 'label', '标记定纹派遣路线', 'risk', 4, 'effect', 'CLUE', 'routeTarget', '/long-tasks', 'reward', JSON_OBJECT('exp', 190, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1)))),
+        JSON_OBJECT('code', 'TEMPER_PATTERN_TALISMAN', 'label', '温养丹纹护符', 'risk', 18, 'effect', 'REWARD', 'routeTarget', '/professions', 'reward', JSON_OBJECT('exp', 230, 'spiritStone', 58, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_PATTERN_TALISMAN', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '丹纹回廊已被重新标记，可反复支撑护符与派遣路线', 'linked', JSON_ARRAY('longTask', 'crafting'))),
+    (9228, 'MARKET_PATTERN_LEDGER', 1, '墨铺听账', '青云坊墨铺门口挂着新改的窄木牌，清溪咸灵墨和照影丹纹残拓被列在同一栏。', JSON_ARRAY(
+        JSON_OBJECT('code', 'COPY_INK_PRICE', 'label', '抄下潮墨价目', 'risk', 0, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 70, 'spiritStone', 12)),
+        JSON_OBJECT('code', 'ASK_PATTERN_DEMAND', 'label', '询问丹纹缺口', 'risk', 0, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 80))
+    ), JSON_OBJECT('clue', '青云坊墨铺正在收集丹纹潮墨行情', 'linked', JSON_ARRAY('market', 'crafting'))),
+    (9229, 'MARKET_PATTERN_LEDGER', 2, '残拓核验', '墨铺掌柜递来一张照影台外围的残拓，要求把墨色、纹路和清溪潮气逐项对照。', JSON_ARRAY(
+        JSON_OBJECT('code', 'VERIFY_RUBBING', 'label', '核验丹纹残拓', 'risk', 4, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 90, 'spiritStone', 18)),
+        JSON_OBJECT('code', 'SET_ASIDE_INK_SAMPLE', 'label', '留下一份墨样', 'risk', 6, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 95, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '残拓确认了丹纹潮墨可用于护符复描', 'linked', JSON_ARRAY('crafting', 'achievement'))),
+    (9230, 'MARKET_PATTERN_LEDGER', 3, '墨账交割', '价目、残拓和墨样已经对齐，墨铺愿把这份墨账记入青云坊小册，供后续修士照价取材。', JSON_ARRAY(
+        JSON_OBJECT('code', 'FILE_PATTERN_LEDGER', 'label', '归档丹纹墨账', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('exp', 115, 'spiritStone', 28, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1)))),
+        JSON_OBJECT('code', 'SEND_TO_TALISMAN_STALL', 'label', '送去符摊试墨', 'risk', 4, 'effect', 'REWARD', 'routeTarget', '/professions', 'reward', JSON_OBJECT('exp', 125, 'spiritStone', 16))
+    ), JSON_OBJECT('clue', '青云坊丹纹墨账已归档，可支撑后续换墨与制符', 'linked', JSON_ARRAY('market', 'crafting'))),
+    (9231, 'MINE_SWORD_TRIAL_DOSSIER', 1, '卷宗核价', '青云坊器摊拿到宗门复核后的试剑记录，正在对照黑铁矿气、遗迹剑片和温锋剑回炉损耗。', JSON_ARRAY(
+        JSON_OBJECT('code', 'COMPARE_ORE_LEDGER', 'label', '核对黑铁矿账', 'risk', 0, 'effect', 'CLUE', 'reward', JSON_OBJECT('exp', 95, 'spiritStone', 20)),
+        JSON_OBJECT('code', 'SET_ASIDE_FRAGMENT_NOTE', 'label', '留下剑片残注', 'risk', 4, 'effect', 'REWARD', 'reward', JSON_OBJECT('exp', 110, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1))))
+    ), JSON_OBJECT('clue', '试剑回炉记录已和坊市矿价对上', 'linked', JSON_ARRAY('market', 'achievement'))),
+    (9232, 'MINE_SWORD_TRIAL_DOSSIER', 2, '试剑成卷', '器摊把宗门复核、矿槽残影和回炉耗材抄成一份薄卷，后续修士可以按卷宗补齐温锋剑材料。', JSON_ARRAY(
+        JSON_OBJECT('code', 'FILE_TRIAL_DOSSIER', 'label', '归档试剑卷宗', 'risk', 0, 'effect', 'MARKET', 'routeTarget', '/market', 'reward', JSON_OBJECT('exp', 125, 'spiritStone', 32, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 1)))),
+        JSON_OBJECT('code', 'SEND_COPY_TO_SECT', 'label', '送回宗门备份', 'risk', 0, 'effect', 'SECT', 'routeTarget', '/sect', 'reward', JSON_OBJECT('exp', 115, 'spiritStone', 24))
+    ), JSON_OBJECT('clue', '矿槽试剑卷宗已归档，可支撑后续材料补给', 'linked', JSON_ARRAY('market', 'sect')))
 ON DUPLICATE KEY UPDATE
     title = VALUES(title),
     content = VALUES(content),
@@ -1038,11 +1176,22 @@ VALUES
         JSON_OBJECT('step', 2, 'type', 'BATTLE', 'title', '残影试剑', 'reward', JSON_OBJECT('exp', 70, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1)))),
         JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '断碑剑痕', 'reward', JSON_OBJECT('exp', 110, 'spiritStone', 35))
     ), JSON_OBJECT('exp', 150, 'items', JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1))), 1),
-    (9303, 'MINE_HEART_REALM', '灵矿心窟', 'QI_REFINING', JSON_OBJECT('specialLocation', 'MINE', 'terrain', 'mountain'), JSON_OBJECT('spiritStone', 18), 3, JSON_ARRAY(
-        JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '听矿辨脉', 'reward', JSON_OBJECT('exp', 45, 'spiritStone', 8)),
-        JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开塌方', 'reward', JSON_OBJECT('exp', 55, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SMALL_SPIRIT_STONE_POUCH', 'quantity', 1)))),
-        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '矿心灵傀', 'reward', JSON_OBJECT('exp', 95, 'spiritStone', 30))
-    ), JSON_OBJECT('exp', 140, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BONE_TEMPERING_POWDER', 'quantity', 1))), 1)
+    (9303, 'MINE_HEART_REALM', '灵矿心窟', 'QI_REFINING', JSON_OBJECT('specialLocation', 'MINE', 'terrain', 'mountain'), JSON_OBJECT('spiritStone', 20), 3, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '听矿辨脉', 'reward', JSON_OBJECT('exp', 50, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 1)))),
+        JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开塌方', 'reward', JSON_OBJECT('exp', 65, 'spiritStone', 18)),
+        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '矿心灵傀', 'reward', JSON_OBJECT('exp', 105, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 2))))
+    ), JSON_OBJECT('exp', 150, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_AXE', 'quantity', 1))), 1),
+    (9304, 'QINGXI_WATER_REALM', '清溪水府', 'QI_REFINING', JSON_OBJECT('terrain', 'water'), JSON_OBJECT('spiritStone', 16), 3, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '听潮入府', 'reward', JSON_OBJECT('exp', 42, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1)))),
+        JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开暗流', 'reward', JSON_OBJECT('exp', 58, 'spiritStone', 14)),
+        JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '礁壳水影', 'reward', JSON_OBJECT('exp', 92, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 2))))
+    ), JSON_OBJECT('exp', 130, 'items', JSON_ARRAY(JSON_OBJECT('code', 'STREAM_CLOUD_BOOTS', 'quantity', 1))), 1),
+    (9305, 'FLAME_BONE_CRYPT', '炎骨窟', 'FOUNDATION', JSON_OBJECT('terrain', 'wasteland'), JSON_OBJECT('spiritStone', 36), 4, JSON_ARRAY(
+        JSON_OBJECT('step', 1, 'type', 'TRAP', 'title', '踏入热砂', 'reward', JSON_OBJECT('exp', 70, 'spiritStone', 18)),
+        JSON_OBJECT('step', 2, 'type', 'GATHER', 'title', '拾取温骨', 'reward', JSON_OBJECT('exp', 82, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 1)))),
+        JSON_OBJECT('step', 3, 'type', 'BATTLE', 'title', '骨火回潮', 'reward', JSON_OBJECT('exp', 96, 'spiritStone', 26)),
+        JSON_OBJECT('step', 4, 'type', 'BOSS', 'title', '炎骨兽影', 'reward', JSON_OBJECT('exp', 135, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 2))))
+    ), JSON_OBJECT('exp', 220, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FLAME_BONE_ARMOR', 'quantity', 1))), 1)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     min_realm = VALUES(min_realm),
@@ -1183,3 +1332,63 @@ CREATE TABLE IF NOT EXISTS player_node_discovery (
     CONSTRAINT fk_player_node_discovery_player FOREIGN KEY (player_id) REFERENCES player(id),
     CONSTRAINT fk_player_node_discovery_node FOREIGN KEY (node_id) REFERENCES map_node(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO map_node (id, code, region_id, anchor_tile_id, name, node_type, parent_code, continent_name, zone_name, danger_level, spirit_density, resource_tags_json, encounter_tags_json, unlock_rule_json, description, sort_order, enabled)
+VALUES
+    (15001, 'QINGYUN_MARKET', 2001, NULL, '青云坊', 'MARKET', '', '东荒', '青云平原', 1, 45, JSON_ARRAY('交易'), JSON_ARRAY(), JSON_OBJECT('default', true), '东荒外围最稳定的散修坊市，适合买卖补给、打听地志和接触委托。', 10, 1),
+    (15002, 'OUTER_SECT_HILL_NODE', 2001, NULL, '外门山坡', 'FIELD', '', '东荒', '青云平原', 1, 52, JSON_ARRAY('杂项材料'), JSON_ARRAY(), JSON_OBJECT('default', true), '新入道者常驻足的山坡，残留旧剑痕和基础修行线索。', 20, 1),
+    (15003, 'SPIRIT_FIELD_NODE', 2002, NULL, '百草灵田', 'HERB_FIELD', '', '东荒', '青云平原', 2, 72, JSON_ARRAY('灵草', '木系材料'), JSON_ARRAY('灵田守卫'), JSON_OBJECT('default', true), '灵气温和的药田，凝露草、药性情报和宗门资源点都从这里展开。', 30, 1),
+    (15004, 'MIST_FOREST_NODE', 2003, NULL, '迷雾林', 'FOREST', '', '东荒', '落日山脉', 4, 64, JSON_ARRAY('灵草', '妖兽材料'), JSON_ARRAY('山林妖兽'), JSON_OBJECT('default', true), '雾气遮蔽神识的林地，适合追踪、采药和验证探索补给。', 40, 1),
+    (15005, 'ANCIENT_RUINS_NODE', 2005, NULL, '断碑遗迹', 'RUINS', '', '东荒', '落日山脉', 5, 58, JSON_ARRAY('遗迹残片'), JSON_ARRAY('遗迹剑影'), JSON_OBJECT('intelRequired', false), '残碑下仍有剑鸣回荡，事件链、秘境入口和战斗试炼会在这里交汇。', 50, 1),
+    (15006, 'CAVE_ABODE_NODE', 2004, NULL, '临时洞府', 'CAVE', '', '东荒', '青云平原', 0, 60, JSON_ARRAY('洞府灵机'), JSON_ARRAY(), JSON_OBJECT('default', true), '可用于闭关、设施整备和派遣回收的临时洞府。', 60, 1),
+    (15007, 'QINGXI_FERRY_NODE', 2006, NULL, '清溪渡口', 'FERRY', '', '东荒', '清溪水路', 3, 62, JSON_ARRAY('水灵贝', '水系材料', '行商线索'), JSON_ARRAY('水泽精怪'), JSON_OBJECT('default', true), '青云坊通往水泽的渡口，行情、护送和水系材料会在这里汇合。', 45, 1),
+    (15008, 'BLACKSTONE_MINE_NODE', 2007, NULL, '黑石矿脉', 'MINE', '', '东荒', '落日山脉', 5, 74, JSON_ARRAY('黑铁矿', '炼器材料'), JSON_ARRAY('矿脉守卫'), JSON_OBJECT('default', true), '低阶炼器材料的主要产地，矿卫、塌方和宗门资源点围绕此处展开。', 55, 1),
+    (15009, 'FLAME_WASTE_EDGE_NODE', 2008, NULL, '炎荒外缘', 'WASTELAND', '', '东荒', '落日山脉', 6, 66, JSON_ARRAY('炎骨片', '火系材料'), JSON_ARRAY('荒原凶兽', '精英敌人'), JSON_OBJECT('minRealm', 'FOUNDATION'), '筑基修士开始接触的灼热荒地，火骨、清剿和高风险探索在这里递进。', 65, 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    region_id = VALUES(region_id),
+    node_type = VALUES(node_type),
+    continent_name = VALUES(continent_name),
+    zone_name = VALUES(zone_name),
+    danger_level = VALUES(danger_level),
+    spirit_density = VALUES(spirit_density),
+    resource_tags_json = VALUES(resource_tags_json),
+    encounter_tags_json = VALUES(encounter_tags_json),
+    unlock_rule_json = VALUES(unlock_rule_json),
+    description = VALUES(description),
+    sort_order = VALUES(sort_order),
+    enabled = VALUES(enabled);
+
+INSERT INTO map_route (id, from_node_id, to_node_id, route_type, travel_seconds, spirit_stone_cost, min_realm, unlock_rule_json, enabled)
+VALUES
+    (15101, 15001, 15002, 'FLYING', 0, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15102, 15002, 15001, 'FLYING', 0, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15103, 15001, 15003, 'FLYING', 15, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15104, 15003, 15001, 'FLYING', 15, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15105, 15003, 15004, 'FLYING', 30, 2, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15106, 15004, 15003, 'FLYING', 30, 2, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15107, 15004, 15005, 'FLYING', 45, 4, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15108, 15005, 15004, 'FLYING', 45, 4, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15109, 15001, 15006, 'FLYING', 0, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15110, 15006, 15001, 'FLYING', 0, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15111, 15006, 15003, 'FLYING', 15, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15112, 15003, 15006, 'FLYING', 15, 0, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15113, 15001, 15007, 'FLYING', 20, 1, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15114, 15007, 15001, 'FLYING', 20, 1, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15115, 15007, 15003, 'FLYING', 25, 2, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15116, 15003, 15007, 'FLYING', 25, 2, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15117, 15007, 15008, 'FLYING', 40, 3, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15118, 15008, 15007, 'FLYING', 40, 3, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15119, 15008, 15005, 'FLYING', 35, 4, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15120, 15005, 15008, 'FLYING', 35, 4, 'QI_REFINING', JSON_OBJECT('default', true), 1),
+    (15121, 15005, 15009, 'FLYING', 55, 8, 'FOUNDATION', JSON_OBJECT('minRealm', 'FOUNDATION'), 1),
+    (15122, 15009, 15005, 'FLYING', 55, 8, 'FOUNDATION', JSON_OBJECT('minRealm', 'FOUNDATION'), 1),
+    (15123, 15008, 15009, 'FLYING', 60, 9, 'FOUNDATION', JSON_OBJECT('minRealm', 'FOUNDATION'), 1),
+    (15124, 15009, 15008, 'FLYING', 60, 9, 'FOUNDATION', JSON_OBJECT('minRealm', 'FOUNDATION'), 1)
+ON DUPLICATE KEY UPDATE
+    route_type = VALUES(route_type),
+    travel_seconds = VALUES(travel_seconds),
+    spirit_stone_cost = VALUES(spirit_stone_cost),
+    min_realm = VALUES(min_realm),
+    unlock_rule_json = VALUES(unlock_rule_json),
+    enabled = VALUES(enabled);

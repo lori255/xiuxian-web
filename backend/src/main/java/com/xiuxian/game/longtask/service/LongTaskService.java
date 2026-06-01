@@ -17,6 +17,7 @@ import com.xiuxian.game.longtask.mapper.PlayerLongTaskMapper;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -37,6 +38,7 @@ public class LongTaskService {
     private final RewardService rewardService;
     private final LongTaskCostParser costParser;
     private final FacilityService facilityService;
+    private final GoalService goalService;
     private final RealtimeEventService realtimeEventService;
 
     public LongTaskService(
@@ -47,6 +49,7 @@ public class LongTaskService {
             RewardService rewardService,
             LongTaskCostParser costParser,
             FacilityService facilityService,
+            GoalService goalService,
             RealtimeEventService realtimeEventService
     ) {
         this.playerService = playerService;
@@ -56,6 +59,7 @@ public class LongTaskService {
         this.rewardService = rewardService;
         this.costParser = costParser;
         this.facilityService = facilityService;
+        this.goalService = goalService;
         this.realtimeEventService = realtimeEventService;
     }
 
@@ -142,6 +146,7 @@ public class LongTaskService {
             throw new BusinessException("长期任务奖励已领取或状态变化");
         }
         RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "LONG_TASK", String.valueOf(taskId));
+        goalService.recordAction(playerId, "LONG_TASK", 1, "{\"taskCode\":\"" + template.getCode() + "\"}");
         PlayerLongTask claimedTask = requireTask(playerId, taskId);
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
         List<String> messages = reward.messages().isEmpty()

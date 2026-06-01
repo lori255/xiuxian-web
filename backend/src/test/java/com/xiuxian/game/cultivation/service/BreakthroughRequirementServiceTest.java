@@ -83,6 +83,29 @@ class BreakthroughRequirementServiceTest {
         verify(itemTemplateMapper, never()).selectOne(any());
     }
 
+    @Test
+    void foundationNinthLayerRequiresAshVaultCoreMaterials() {
+        when(itemTemplateMapper.selectOne(any()))
+                .thenReturn(
+                        item("CORE_SEED_PILL", "凝丹引", 6027L),
+                        item("ASH_HEART_CINDER", "炉心灰晶", 6025L),
+                        item("RUIN_SWORD_FRAGMENT", "遗迹剑片", 6009L)
+                );
+        when(playerItemMapper.selectList(any()))
+                .thenReturn(
+                        List.of(playerItem(21L, 1, 6027L)),
+                        List.of(playerItem(22L, 1, 6025L)),
+                        List.of(playerItem(23L, 0, 6009L))
+                );
+
+        List<BreakthroughMaterialResponse> status = service.materialStatus(PLAYER_ID, player("FOUNDATION", 9));
+
+        assertThat(status).extracting(BreakthroughMaterialResponse::code)
+                .containsExactly("CORE_SEED_PILL", "ASH_HEART_CINDER", "RUIN_SWORD_FRAGMENT");
+        assertThat(status).extracting(BreakthroughMaterialResponse::sufficient)
+                .containsExactly(true, true, false);
+    }
+
     private Player player(String realm, int realmLevel) {
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -104,10 +127,14 @@ class BreakthroughRequirementServiceTest {
     }
 
     private PlayerItem playerItem(Long id, int quantity) {
+        return playerItem(id, quantity, PILL_ID);
+    }
+
+    private PlayerItem playerItem(Long id, int quantity, Long itemTemplateId) {
         PlayerItem item = new PlayerItem();
         item.setId(id);
         item.setPlayerId(PLAYER_ID);
-        item.setItemTemplateId(PILL_ID);
+        item.setItemTemplateId(itemTemplateId);
         item.setQuantity(quantity);
         item.setBindStatus("BOUND");
         return item;

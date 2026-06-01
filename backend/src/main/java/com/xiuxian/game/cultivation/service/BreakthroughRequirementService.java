@@ -67,8 +67,8 @@ public class BreakthroughRequirementService {
                     new MaterialRequirement("BREAKTHROUGH_PILL", 1)
             );
             case "FOUNDATION" -> List.of(
-                    new MaterialRequirement("BREAKTHROUGH_PILL", 1),
-                    new MaterialRequirement("SPIRIT_HERB", 5),
+                    new MaterialRequirement("CORE_SEED_PILL", 1),
+                    new MaterialRequirement("ASH_HEART_CINDER", 1),
                     new MaterialRequirement("RUIN_SWORD_FRAGMENT", 1)
             );
             case "GOLDEN_CORE" -> List.of(

@@ -57,7 +57,12 @@ public class ExplorationController {
     @PostMapping("/start")
     public ApiResponse<ExploreEventResponse> start(@CurrentPlayerId Long playerId, @RequestBody(required = false) ExploreRequest request) {
         Long regionId = request == null ? null : request.regionId();
-        return ApiResponse.ok(explorationService.start(playerId, regionId, request == null ? null : request.supplyCodes()));
+        return ApiResponse.ok(explorationService.start(
+                playerId,
+                regionId,
+                request == null ? null : request.supplyCodes(),
+                request == null ? null : request.eventCode()
+        ));
     }
 
     @PostMapping("/intel")

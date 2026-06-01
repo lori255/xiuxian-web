@@ -35,6 +35,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 @SuppressWarnings("unchecked")
 class GoalServiceTest {
@@ -81,6 +82,10 @@ class GoalServiceTest {
                 BigDecimal.ONE,
                 LocalDateTime.now()
         ));
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player("QI_REFINING"));
+        when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
+        when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
     }
 
     @Test
@@ -157,12 +162,788 @@ class GoalServiceTest {
     }
 
     @Test
+    void recordActionRequiresDailyTaskDetailConditionWhenPresent() {
+        DailyTaskTemplate template = corePatternTracingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TRACING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void recordActionIncrementsDailyTaskWhenDetailConditionMatches() {
+        DailyTaskTemplate template = corePatternTracingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TRACING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_TRACING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordTrialShadeDailyTaskOnlyForMatchingNpc() {
+        DailyTaskTemplate template = mineSwordTrialShadeDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_TRIAL_SHADE");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "BATTLE", 1, "{\"npc\":\"CORE_PATTERN_WARDEN\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "BATTLE", 1, "{\"npc\":\"MINE_SWORD_TRIAL_SHADE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_TRIAL_SHADE",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternWardingDailyTaskOnlyForWardingTask() {
+        DailyTaskTemplate template = corePatternWardingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_WARDING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_WARDING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreLightEdgeTuningDailyTaskOnlyForEdgeTuningTask() {
+        DailyTaskTemplate template = coreLightEdgeTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_EDGE_TUNING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_LIGHT_EDGE_TUNING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreLightTemperingDailyTaskOnlyForCoreLightTemperingTask() {
+        DailyTaskTemplate template = coreLightTemperingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_TEMPERING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_LIGHT_TEMPERING_240M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_LIGHT_TEMPERING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordBlankTemperingDailyTaskOnlyForTemperingTask() {
+        DailyTaskTemplate template = mineSwordBlankTemperingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK_TEMPERING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"ASH_BELL_TUNING_180M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_BLANK_TEMPERING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternCorridorDailyTaskOnlyForCorridorChain() {
+        DailyTaskTemplate template = corePatternCorridorDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_CORRIDOR");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"CORE_LIGHT_CLUE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_CORRIDOR",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreLightClueDailyTaskOnlyForCoreLightClueChain() {
+        DailyTaskTemplate template = coreLightClueDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_CLUE");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"CORE_LIGHT_CLUE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_LIGHT_CLUE",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMarketPatternLedgerDailyTaskOnlyWhenChainCompleted() {
+        DailyTaskTemplate template = marketPatternLedgerDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MARKET_PATTERN_LEDGER");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"effect\":\"CLUE\",\"status\":\"ACTIVE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MARKET_PATTERN_LEDGER",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMarketPatternLedgerReviewDailyTaskOnlyWhenBuyingInkSample() {
+        DailyTaskTemplate template = marketPatternLedgerReviewDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MARKET_PATTERN_LEDGER_REVIEW");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"RECHECK_LEDGER_LINES\",\"success\":\"true\",\"rewardItem\":\"\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"success\":\"true\",\"rewardItem\":\"BRINE_SPIRIT_INK\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MARKET_PATTERN_LEDGER_REVIEW",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsFerryTidewardStockDailyTaskOnlyWhenBuyingPill() {
+        DailyTaskTemplate template = ferryTidewardStockDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_FERRY_TIDEWARD_STOCK");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"CHECK_TIDEWARD_STOCK\",\"success\":\"true\",\"rewardItem\":\"\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"BUY_TIDEWARD_PILL\",\"success\":\"true\",\"rewardItem\":\"TIDEWARD_PILL\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_FERRY_TIDEWARD_STOCK",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineBracerCacheDailyTaskOnlyWhenPryingVeinCore() {
+        DailyTaskTemplate template = mineBracerCacheDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_BRACER_CACHE");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"REFIT_BRACER_LINING\",\"success\":\"true\",\"rewardItem\":\"STONE_VEIN_SAND\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"PRY_VEIN_CORE\",\"success\":\"true\",\"rewardItem\":\"IRON_VEIN_CORE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_BRACER_CACHE",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordBlankDailyTaskOnlyWhenPryingSharpFragment() {
+        DailyTaskTemplate template = mineSwordBlankDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"SORT_SWORD_BLANKS\",\"success\":\"true\",\"rewardItem\":\"BLACK_IRON_ORE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"PRY_SHARP_FRAGMENT\",\"success\":\"true\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_BLANK",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsSectMineSwordBlankDailyTaskOnlyForMatchingSectTask() {
+        DailyTaskTemplate template = sectMineSwordBlankDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_SECT_MINE_SWORD_BLANK");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "SECT_CONTRIBUTION", 54, "{\"taskCode\":\"SECT_CORE_DAIS_PATROL\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "SECT_CONTRIBUTION", 54, "{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_SECT_MINE_SWORD_BLANK",
+                LocalDate.now(),
+                54,
+                54
+        );
+    }
+
+    @Test
+    void recordActionIncrementsWasteBoneCacheDailyTaskOnlyWhenOpeningCache() {
+        DailyTaskTemplate template = wasteBoneCacheDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_WASTE_BONE_CACHE");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"TAKE_ONLY_DUST\",\"success\":\"true\",\"rewardItem\":\"ASH_BONE_DUST\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"OPEN_CACHE\",\"success\":\"true\",\"rewardItem\":\"SCORCHED_BONE_PLATE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_WASTE_BONE_CACHE",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternTuningDailyTaskOnlyForTuningTask() {
+        DailyTaskTemplate template = corePatternTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TUNING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_CORRIDOR_TUNING_240M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_TUNING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsAshBellTuningDailyTaskOnlyForAshBellTask() {
+        DailyTaskTemplate template = ashBellTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_ASH_BELL_TUNING");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"ASH_BELL_TUNING_180M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_ASH_BELL_TUNING",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordDossierSigilReviewDailyTaskOnlyForReviewTask() {
+        DailyTaskTemplate template = mineSwordDossierSigilReviewDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"MINE_SWORD_DOSSIER_PROOFING_180M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsAshHearthStillnessDailyTaskOnlyForHearthTask() {
+        DailyTaskTemplate template = ashHearthStillnessDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_ASH_HEARTH_STILLNESS");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"ASH_BELL_TUNING_180M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_ASH_HEARTH_STILLNESS",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternSettledCharmDailyTaskOnlyForSettledCharmRecipe() {
+        DailyTaskTemplate template = corePatternSettledCharmDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_SETTLED_CHARM");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_SETTLED_CHARM",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreSeedPillDailyTaskOnlyForCoreSeedRecipe() {
+        DailyTaskTemplate template = coreSeedPillDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_SEED_PILL");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"VAULT_STILLNESS_PILL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_SEED_PILL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_SEED_PILL",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePressurePillDailyTaskOnlyForCorePressureRecipe() {
+        DailyTaskTemplate template = corePressurePillDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PRESSURE_PILL");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_SEED_PILL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_PRESSURE_PILL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PRESSURE_PILL",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreLightSwordDailyTaskOnlyForCoreLightSwordRecipe() {
+        DailyTaskTemplate template = coreLightSwordDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_SWORD");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_PRESSURE_PILL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_LIGHT_SWORD",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordBlankEdgeDailyTaskOnlyForEdgeRecipe() {
+        DailyTaskTemplate template = mineSwordBlankEdgeDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK_EDGE");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_BLANK_EDGE",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsMineSwordDossierSigilDailyTaskOnlyForSigilRecipe() {
+        DailyTaskTemplate template = mineSwordDossierSigilDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_DOSSIER_SIGIL");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"MINE_SWORD_DOSSIER_SIGIL_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_MINE_SWORD_DOSSIER_SIGIL",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternTalismanDailyTaskOnlyForCorePatternTalismanRecipe() {
+        DailyTaskTemplate template = corePatternTalismanDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TALISMAN");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_TALISMAN",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsCoreLightFilamentDailyTaskOnlyWhenCollectingFilament() {
+        DailyTaskTemplate template = coreLightFilamentDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_RUINS_CORE_LIGHT_FILAMENT");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"RUINS_CORE_LIGHT_FILAMENT\",\"choice\":\"STEADY_BREATH\",\"success\":\"true\",\"rewardItem\":\"\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"RUINS_CORE_LIGHT_FILAMENT\",\"choice\":\"COLLECT_FILAMENT\",\"success\":\"true\",\"rewardItem\":\"CORE_LIGHT_FRAGMENT\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_RUINS_CORE_LIGHT_FILAMENT",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recordActionIncrementsDaisSwordMarkDailyTaskOnlyWhenTracingSwordMark() {
+        DailyTaskTemplate template = daisSwordMarkDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_RUINS_DAIS_SWORD_MARK");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"RUINS_DAIS_SWORD_MARK\",\"choice\":\"COPY_DAIS_MARK\",\"success\":\"true\",\"rewardItem\":\"BRINE_SPIRIT_INK\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"RUINS_DAIS_SWORD_MARK\",\"choice\":\"TRACE_SWORD_MARK\",\"success\":\"true\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_RUINS_DAIS_SWORD_MARK",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void todaySkipsGoldenCoreDailyTaskBeforeRealm() {
+        DailyTaskTemplate early = template();
+        DailyTaskTemplate core = coreLightDailyTemplate();
+        PlayerDailyTask earlyTask = task(0, 0);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(early, core));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(null, earlyTask);
+
+        var response = goalService.today(PLAYER_ID);
+
+        assertThat(response.tasks()).extracting("code").containsExactly("DAILY_EXPLORE_1");
+        ArgumentCaptor<PlayerDailyTask> taskCaptor = ArgumentCaptor.forClass(PlayerDailyTask.class);
+        verify(playerDailyTaskMapper).insert(taskCaptor.capture());
+        assertThat(taskCaptor.getValue().getTaskCode()).isEqualTo("DAILY_EXPLORE_1");
+    }
+
+    @Test
+    void todayIncludesGoldenCoreDailyTaskForGoldenCorePlayer() {
+        DailyTaskTemplate early = template();
+        DailyTaskTemplate core = coreLightDailyTemplate();
+        PlayerDailyTask earlyTask = task(0, 0);
+        PlayerDailyTask coreTask = task(0, 0);
+        coreTask.setTaskCode("DAILY_CORE_LIGHT_PRACTICE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player("GOLDEN_CORE"));
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(early, core));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(null, null, earlyTask, coreTask);
+
+        var response = goalService.today(PLAYER_ID);
+
+        assertThat(response.tasks()).extracting("code").containsExactly("DAILY_EXPLORE_1", "DAILY_CORE_LIGHT_PRACTICE");
+        ArgumentCaptor<PlayerDailyTask> taskCaptor = ArgumentCaptor.forClass(PlayerDailyTask.class);
+        verify(playerDailyTaskMapper, org.mockito.Mockito.times(2)).insert(taskCaptor.capture());
+        assertThat(taskCaptor.getAllValues()).extracting(PlayerDailyTask::getTaskCode)
+                .containsExactly("DAILY_EXPLORE_1", "DAILY_CORE_LIGHT_PRACTICE");
+    }
+
+    @Test
     void exploreRecommendationPointsToWorldMap() {
         DailyTaskTemplate template = template();
         PlayerDailyTask task = task(0, 0);
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setExp(0L);
+        player.setRealm("QI_REFINING");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
         when(playerService.nextBreakthroughExp(player)).thenReturn(100L);
         when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
@@ -175,6 +956,640 @@ class GoalServiceTest {
         assertThat(response.title()).isEqualTo("前往当前地块");
     }
 
+    @Test
+    void recommendationNamesMarketPatternLedgerDailyTask() {
+        DailyTaskTemplate template = marketPatternLedgerDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MARKET_PATTERN_LEDGER");
+        Player player = player("QI_REFINING");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("追踪青云墨账");
+        assertThat(response.description()).contains("青云坊", "丹纹墨价", "潮墨");
+        assertThat(response.route()).isEqualTo("/explore?chainCode=MARKET_PATTERN_LEDGER");
+    }
+
+    @Test
+    void recommendationNamesCoreLightClueDailyTask() {
+        DailyTaskTemplate template = coreLightClueDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_CLUE");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("追索丹光线索");
+        assertThat(response.description()).contains("丹光照影线索", "断碑遗迹", "照影台门");
+        assertThat(response.route()).isEqualTo("/explore?chainCode=CORE_LIGHT_CLUE");
+    }
+
+    @Test
+    void recommendationNamesCoreLightFilamentDailyTask() {
+        DailyTaskTemplate template = coreLightFilamentDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_RUINS_CORE_LIGHT_FILAMENT");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("收拢丹光细缕");
+        assertThat(response.description()).contains("断碑遗迹", "金丹气机", "丹光碎片");
+        assertThat(response.route()).isEqualTo("/explore?event=RUINS_CORE_LIGHT_FILAMENT");
+    }
+
+    @Test
+    void recommendationNamesDaisSwordMarkDailyTask() {
+        DailyTaskTemplate template = daisSwordMarkDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_RUINS_DAIS_SWORD_MARK");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("追摹台边剑痕");
+        assertThat(response.description()).contains("断碑遗迹", "遗迹剑片", "丹光小剑");
+        assertThat(response.route()).isEqualTo("/explore?event=RUINS_DAIS_SWORD_MARK");
+    }
+
+    @Test
+    void recommendationNamesMarketPatternLedgerReviewDailyTask() {
+        DailyTaskTemplate template = marketPatternLedgerReviewDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MARKET_PATTERN_LEDGER_REVIEW");
+        Player player = player("QI_REFINING");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("复核青云墨账");
+        assertThat(response.description()).contains("墨账复核", "青云坊", "潮墨样本");
+        assertThat(response.route()).isEqualTo("/explore?event=MARKET_PATTERN_LEDGER_REVIEW");
+    }
+
+    @Test
+    void recommendationNamesFerryTidewardStockDailyTask() {
+        DailyTaskTemplate template = ferryTidewardStockDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_FERRY_TIDEWARD_STOCK");
+        Player player = player("QI_REFINING");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("备好避潮丹");
+        assertThat(response.description()).contains("避潮备药", "清溪渡口", "避潮丹");
+        assertThat(response.route()).isEqualTo("/explore?event=FERRY_TIDEWARD_STOCK");
+    }
+
+    @Test
+    void recommendationNamesMineBracerCacheDailyTask() {
+        DailyTaskTemplate template = mineBracerCacheDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_BRACER_CACHE");
+        Player player = player("QI_REFINING");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("整理护脉残匣");
+        assertThat(response.description()).contains("黑石矿脉", "铁脉心", "护脉腕甲");
+        assertThat(response.route()).isEqualTo("/explore?event=MINE_BRACER_CACHE");
+    }
+
+    @Test
+    void recommendationNamesMineSwordBlankDailyTask() {
+        DailyTaskTemplate template = mineSwordBlankDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("撬取剑坯锋意");
+        assertThat(response.description()).contains("黑石矿脉", "锋意碎片", "丹光小剑");
+        assertThat(response.route()).isEqualTo("/explore?event=MINE_SWORD_BLANK_SLOT");
+    }
+
+    @Test
+    void recommendationNamesSectMineSwordBlankDailyTask() {
+        DailyTaskTemplate template = sectMineSwordBlankDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_SECT_MINE_SWORD_BLANK");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("SECT_CONTRIBUTION");
+        assertThat(response.title()).isEqualTo("校验矿槽剑坯");
+        assertThat(response.description()).contains("宗门", "剑坯样本", "丹光小剑");
+        assertThat(response.route()).isEqualTo("/sect");
+    }
+
+    @Test
+    void recommendationNamesSectMineSwordTrialReviewDailyTask() {
+        DailyTaskTemplate template = sectMineSwordTrialReviewDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_SECT_MINE_SWORD_TRIAL_REVIEW");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("SECT_CONTRIBUTION");
+        assertThat(response.title()).isEqualTo("复核矿槽试剑");
+        assertThat(response.description()).contains("矿槽试剑", "试剑回炉记录", "筑基试剑");
+        assertThat(response.route()).isEqualTo("/sect");
+    }
+
+    @Test
+    void recommendationNamesSectMineSwordDossierCopyDailyTask() {
+        DailyTaskTemplate template = sectMineSwordDossierCopyDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_SECT_MINE_SWORD_DOSSIER_COPY");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("SECT_CONTRIBUTION");
+        assertThat(response.title()).isEqualTo("抄录试剑卷宗");
+        assertThat(response.description()).contains("试剑卷宗抄录", "黑铁矿", "遗迹剑片");
+        assertThat(response.route()).isEqualTo("/sect");
+    }
+
+    @Test
+    void recommendationNamesWasteBoneCacheDailyTask() {
+        DailyTaskTemplate template = wasteBoneCacheDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_WASTE_BONE_CACHE");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("EXPLORE");
+        assertThat(response.title()).isEqualTo("破开焦骨藏匣");
+        assertThat(response.description()).contains("炎荒外缘", "焦骨板", "灰骨粉");
+        assertThat(response.route()).isEqualTo("/explore?event=WASTE_BONE_CACHE");
+    }
+
+
+    @Test
+    void longTaskRecommendationPointsToLongTaskPageWhenDailyTaskIsPending() {
+        DailyTaskTemplate template = corePatternTracingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TRACING");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排长期派遣");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesAshBellTuningDailyTask() {
+        DailyTaskTemplate template = ashBellTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_ASH_BELL_TUNING");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排灰响调炉");
+        assertThat(response.description()).contains("灰响铃", "炉心灰晶", "焦骨板");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesAshHearthStillnessDailyTask() {
+        DailyTaskTemplate template = ashHearthStillnessDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_ASH_HEARTH_STILLNESS");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排熔窟定息");
+        assertThat(response.description()).contains("炉心灰晶", "火息", "洞府调息");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesMineSwordBlankTemperingDailyTask() {
+        DailyTaskTemplate template = mineSwordBlankTemperingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK_TEMPERING");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排剑坯温养");
+        assertThat(response.description()).contains("炼器台", "剑坯锋意", "遗迹剑片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesMineSwordDossierProofingDailyTask() {
+        DailyTaskTemplate template = mineSwordDossierProofingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_DOSSIER_PROOFING");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排卷宗校样");
+        assertThat(response.description()).contains("试剑卷宗校样", "黑铁矿账", "遗迹剑片残注");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesMineSwordDossierSigilReviewDailyTask() {
+        DailyTaskTemplate template = mineSwordDossierSigilReviewDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排剑印复校");
+        assertThat(response.description()).contains("黑铁矿账", "咸灵墨痕", "剑印余意");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesMineSwordDossierSigilDailyTask() {
+        DailyTaskTemplate template = mineSwordDossierSigilDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_DOSSIER_SIGIL");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("锻造试剑校样剑印");
+        assertThat(response.description()).contains("黑铁矿", "遗迹剑片", "咸灵墨", "筑基护符");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesCorePatternTuningDailyTask() {
+        DailyTaskTemplate template = corePatternTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TUNING");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排回廊调纹");
+        assertThat(response.description()).contains("丹纹回廊", "炼器台");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesCoreLightEdgeTuningDailyTask() {
+        DailyTaskTemplate template = coreLightEdgeTuningDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_EDGE_TUNING");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排丹光试锋");
+        assertThat(response.description()).contains("丹光小剑", "遗迹剑片", "丹光碎片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesCoreLightTemperingDailyTask() {
+        DailyTaskTemplate template = coreLightTemperingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_TEMPERING");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排照影温养");
+        assertThat(response.description()).contains("初成金丹", "熔窟定息丹", "丹光碎片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesCorePatternSettledCharmDailyTask() {
+        DailyTaskTemplate template = corePatternSettledCharmDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_SETTLED_CHARM");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("重调丹纹定佩");
+        assertThat(response.description()).contains("丹纹护符", "丹光碎片", "潮灵墨");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesCoreSeedPillDailyTask() {
+        DailyTaskTemplate template = coreSeedPillDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_SEED_PILL");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("炼制凝丹引");
+        assertThat(response.description()).contains("炉心灰晶", "熔窟定息丹", "遗迹剑片");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesCorePressurePillDailyTask() {
+        DailyTaskTemplate template = corePressurePillDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PRESSURE_PILL");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("炼制丹压丸");
+        assertThat(response.description()).contains("丹光碎片", "熔窟定息丹", "咸灵墨");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesCoreLightSwordDailyTask() {
+        DailyTaskTemplate template = coreLightSwordDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_LIGHT_SWORD");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("锻造丹光小剑");
+        assertThat(response.description()).contains("丹光碎片", "遗迹剑片", "炉心灰晶");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesMineSwordBlankEdgeDailyTask() {
+        DailyTaskTemplate template = mineSwordBlankEdgeDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_BLANK_EDGE");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("锻造矿槽温锋剑");
+        assertThat(response.description()).contains("遗迹剑片", "黑铁矿", "铁脉心", "筑基过渡武器");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesMineSwordTrialShadeDailyTask() {
+        DailyTaskTemplate template = mineSwordTrialShadeDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_TRIAL_SHADE");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("BATTLE");
+        assertThat(response.title()).isEqualTo("试剑矿槽残影");
+        assertThat(response.description()).contains("矿槽试剑影", "温锋初淬", "筑基战力");
+        assertThat(response.route()).isEqualTo("/battle?npc=3015&sourceType=DAILY_TASK&sourceName=%E7%9F%BF%E6%A7%BD%E8%AF%95%E5%89%91");
+    }
+
+    @Test
+    void recommendationNamesMineSwordTrialReforgeDailyTask() {
+        DailyTaskTemplate template = mineSwordTrialReforgeDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_MINE_SWORD_TRIAL_REFORGE");
+        Player player = player("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排试剑回炉");
+        assertThat(response.description()).contains("矿槽试剑影", "黑铁矿气", "遗迹剑片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recommendationNamesCorePatternTalismanDailyTask() {
+        DailyTaskTemplate template = corePatternTalismanDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_TALISMAN");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("PROFESSION_CRAFT");
+        assertThat(response.title()).isEqualTo("绘制丹纹护符");
+        assertThat(response.description()).contains("丹光碎片", "咸灵墨", "灰响铃");
+        assertThat(response.route()).isEqualTo("/professions");
+    }
+
+    @Test
+    void recommendationNamesCorePatternCharmTemperingDailyTask() {
+        DailyTaskTemplate template = corePatternCharmTemperingDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_CHARM_TEMPERING");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排定佩温养");
+        assertThat(response.description()).contains("丹纹定佩", "潮灵墨", "丹光碎片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
+    @Test
+    void recordActionIncrementsCorePatternCharmPatrolDailyTaskOnlyForPatrolTask() {
+        DailyTaskTemplate template = corePatternCharmPatrolDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_CHARM_PATROL");
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+        when(playerDailyTaskMapper.selectList(any())).thenReturn(List.of(task));
+        when(taskTemplateMapper.selectOne(any())).thenReturn(template);
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M\"}");
+
+        verify(playerDailyTaskMapper, never()).incrementProgress(any(), any(), any(), any(), anyInt(), anyInt());
+
+        goalService.recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_PATROL_360M\"}");
+
+        verify(playerDailyTaskMapper).incrementProgress(
+                task.getId(),
+                PLAYER_ID,
+                "DAILY_CORE_PATTERN_CHARM_PATROL",
+                LocalDate.now(),
+                1,
+                1
+        );
+    }
+
+    @Test
+    void recommendationNamesCorePatternCharmPatrolDailyTask() {
+        DailyTaskTemplate template = corePatternCharmPatrolDailyTemplate();
+        PlayerDailyTask task = task(0, 0);
+        task.setTaskCode("DAILY_CORE_PATTERN_CHARM_PATROL");
+        Player player = player("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
+        when(taskTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerDailyTaskMapper.selectOne(any())).thenReturn(task);
+
+        RecommendationResponse response = goalService.recommendations(PLAYER_ID);
+
+        assertThat(response.type()).isEqualTo("LONG_TASK");
+        assertThat(response.title()).isEqualTo("安排定佩巡纹");
+        assertThat(response.description()).contains("丹纹定佩", "潮灵墨", "丹光碎片");
+        assertThat(response.route()).isEqualTo("/long-tasks");
+    }
+
     private DailyTaskTemplate template() {
         DailyTaskTemplate template = new DailyTaskTemplate();
         template.setId(5001L);
@@ -182,9 +1597,507 @@ class GoalServiceTest {
         template.setName("完成一次区域探索");
         template.setTaskType("EXPLORE");
         template.setTargetCount(1);
+        template.setRealmRequired("QI_REFINING");
         template.setRewardJson("{\"exp\":80,\"spiritStone\":20}");
         template.setEnabled(1);
         return template;
+    }
+
+    private DailyTaskTemplate coreLightDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5010L);
+        template.setCode("DAILY_CORE_LIGHT_PRACTICE");
+        template.setName("完成两次金丹照影修行");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(2);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setRewardJson("{\"exp\":260,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternTracingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5011L);
+        template.setCode("DAILY_CORE_PATTERN_TRACING");
+        template.setName("完成一次丹纹复描");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}}");
+        template.setRewardJson("{\"exp\":220,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternWardingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5012L);
+        template.setCode("DAILY_CORE_PATTERN_WARDING");
+        template.setName("完成一次守影定纹");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}}");
+        template.setRewardJson("{\"exp\":240,\"spiritStone\":62,\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternCorridorDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5013L);
+        template.setCode("DAILY_CORE_PATTERN_CORRIDOR");
+        template.setName("追踪一次丹纹回廊");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}}");
+        template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreLightClueDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5031L);
+        template.setCode("DAILY_CORE_LIGHT_CLUE");
+        template.setName("完成一次丹光照影线索");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_LIGHT_CLUE\"}}");
+        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreLightFilamentDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5032L);
+        template.setCode("DAILY_RUINS_CORE_LIGHT_FILAMENT");
+        template.setName("完成一次丹光细缕收拢");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"event\":\"RUINS_CORE_LIGHT_FILAMENT\",\"choice\":\"COLLECT_FILAMENT\",\"rewardItem\":\"CORE_LIGHT_FRAGMENT\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate daisSwordMarkDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5033L);
+        template.setCode("DAILY_RUINS_DAIS_SWORD_MARK");
+        template.setName("完成一次台边剑痕引光");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"event\":\"RUINS_DAIS_SWORD_MARK\",\"choice\":\"TRACE_SWORD_MARK\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":225,\"spiritStone\":58,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate marketPatternLedgerDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5018L);
+        template.setCode("DAILY_MARKET_PATTERN_LEDGER");
+        template.setName("完成一次青云墨账");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("QI_REFINING");
+        template.setConditionJson("{\"detail\":{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"status\":\"COMPLETED\"}}");
+        template.setRewardJson("{\"exp\":130,\"spiritStone\":34,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate marketPatternLedgerReviewDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5019L);
+        template.setCode("DAILY_MARKET_PATTERN_LEDGER_REVIEW");
+        template.setName("完成一次墨账复核");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("QI_REFINING");
+        template.setConditionJson("{\"detail\":{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"rewardItem\":\"BRINE_SPIRIT_INK\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":120,\"spiritStone\":32,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate ferryTidewardStockDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5020L);
+        template.setCode("DAILY_FERRY_TIDEWARD_STOCK");
+        template.setName("完成一次避潮备药");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("QI_REFINING");
+        template.setConditionJson("{\"detail\":{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"BUY_TIDEWARD_PILL\",\"rewardItem\":\"TIDEWARD_PILL\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":115,\"spiritStone\":30,\"items\":[{\"code\":\"WATER_SPIRIT_SHELL\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineBracerCacheDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5021L);
+        template.setCode("DAILY_MINE_BRACER_CACHE");
+        template.setName("完成一次护脉残匣");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("QI_REFINING");
+        template.setConditionJson("{\"detail\":{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"PRY_VEIN_CORE\",\"rewardItem\":\"IRON_VEIN_CORE\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":125,\"spiritStone\":34,\"items\":[{\"code\":\"STONE_VEIN_SAND\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordBlankDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5034L);
+        template.setCode("DAILY_MINE_SWORD_BLANK");
+        template.setName("完成一次剑坯矿槽引锋");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"PRY_SHARP_FRAGMENT\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":140,\"spiritStone\":36,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate sectMineSwordBlankDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5035L);
+        template.setCode("DAILY_SECT_MINE_SWORD_BLANK");
+        template.setName("完成一次矿槽剑坯宗门校验");
+        template.setTaskType("SECT_CONTRIBUTION");
+        template.setTargetCount(54);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}}");
+        template.setRewardJson("{\"exp\":160,\"spiritStone\":42,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate sectMineSwordTrialReviewDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5040L);
+        template.setCode("DAILY_SECT_MINE_SWORD_TRIAL_REVIEW");
+        template.setName("完成一次矿槽试剑宗门复核");
+        template.setTaskType("SECT_CONTRIBUTION");
+        template.setTargetCount(58);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_TRIAL_REVIEW\"}}");
+        template.setRewardJson("{\"exp\":170,\"spiritStone\":44,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate sectMineSwordDossierCopyDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5042L);
+        template.setCode("DAILY_SECT_MINE_SWORD_DOSSIER_COPY");
+        template.setName("完成一次试剑卷宗抄录");
+        template.setTaskType("SECT_CONTRIBUTION");
+        template.setTargetCount(60);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_DOSSIER_COPY\"}}");
+        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate wasteBoneCacheDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5022L);
+        template.setCode("DAILY_WASTE_BONE_CACHE");
+        template.setName("完成一次焦骨藏匣");
+        template.setTaskType("EXPLORE");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"OPEN_CACHE\",\"rewardItem\":\"SCORCHED_BONE_PLATE\",\"success\":\"true\"}}");
+        template.setRewardJson("{\"exp\":145,\"spiritStone\":38,\"items\":[{\"code\":\"ASH_BONE_DUST\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternTuningDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5014L);
+        template.setCode("DAILY_CORE_PATTERN_TUNING");
+        template.setName("完成一次回廊调纹");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_CORRIDOR_TUNING_240M\"}}");
+        template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreLightEdgeTuningDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5029L);
+        template.setCode("DAILY_CORE_LIGHT_EDGE_TUNING");
+        template.setName("完成一次丹光试锋");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}}");
+        template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreLightTemperingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5030L);
+        template.setCode("DAILY_CORE_LIGHT_TEMPERING");
+        template.setName("完成一次金丹照影温养");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_TEMPERING_240M\"}}");
+        template.setRewardJson("{\"exp\":245,\"spiritStone\":64,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate ashBellTuningDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5023L);
+        template.setCode("DAILY_ASH_BELL_TUNING");
+        template.setName("完成一次灰响调炉");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_BELL_TUNING_180M\"}}");
+        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"SCORCHED_BONE_PLATE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordBlankTemperingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5036L);
+        template.setCode("DAILY_MINE_SWORD_BLANK_TEMPERING");
+        template.setName("完成一次剑坯温养");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}}");
+        template.setRewardJson("{\"exp\":165,\"spiritStone\":44,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordDossierProofingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5043L);
+        template.setCode("DAILY_MINE_SWORD_DOSSIER_PROOFING");
+        template.setName("完成一次试剑卷宗校样");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_PROOFING_180M\"}}");
+        template.setRewardJson("{\"exp\":180,\"spiritStone\":48,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordDossierSigilReviewDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5045L);
+        template.setCode("DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW");
+        template.setName("完成一次试剑剑印复校");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M\"}}");
+        template.setRewardJson("{\"exp\":190,\"spiritStone\":52,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate ashHearthStillnessDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5024L);
+        template.setCode("DAILY_ASH_HEARTH_STILLNESS");
+        template.setName("完成一次熔窟定息");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}}");
+        template.setRewardJson("{\"exp\":185,\"spiritStone\":48,\"items\":[{\"code\":\"ASH_GUARD_POWDER\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreSeedPillDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5025L);
+        template.setCode("DAILY_CORE_SEED_PILL");
+        template.setName("完成一次凝丹引炼制");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_SEED_PILL_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":205,\"spiritStone\":54,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePressurePillDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5026L);
+        template.setCode("DAILY_CORE_PRESSURE_PILL");
+        template.setName("完成一次丹压丸炼制");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PRESSURE_PILL_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate coreLightSwordDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5027L);
+        template.setCode("DAILY_CORE_LIGHT_SWORD");
+        template.setName("完成一次丹光小剑锻造");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordBlankEdgeDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5037L);
+        template.setCode("DAILY_MINE_SWORD_BLANK_EDGE");
+        template.setName("完成一次矿槽温锋剑锻造");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordDossierSigilDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5044L);
+        template.setCode("DAILY_MINE_SWORD_DOSSIER_SIGIL");
+        template.setName("完成一次试剑校样剑印锻造");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_DOSSIER_SIGIL_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordTrialShadeDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5038L);
+        template.setCode("DAILY_MINE_SWORD_TRIAL_SHADE");
+        template.setName("击破一次矿槽试剑影");
+        template.setTaskType("BATTLE");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"npc\":\"MINE_SWORD_TRIAL_SHADE\"}}");
+        template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate mineSwordTrialReforgeDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5039L);
+        template.setCode("DAILY_MINE_SWORD_TRIAL_REFORGE");
+        template.setName("完成一次试剑回炉");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("FOUNDATION");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_TRIAL_REFORGE_120M\"}}");
+        template.setRewardJson("{\"exp\":170,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternTalismanDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5028L);
+        template.setCode("DAILY_CORE_PATTERN_TALISMAN");
+        template.setName("完成一次丹纹护符绘制");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":245,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternSettledCharmDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5015L);
+        template.setCode("DAILY_CORE_PATTERN_SETTLED_CHARM");
+        template.setName("重调一次丹纹定佩");
+        template.setTaskType("PROFESSION_CRAFT");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}}");
+        template.setRewardJson("{\"exp\":265,\"spiritStone\":72,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternCharmTemperingDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5016L);
+        template.setCode("DAILY_CORE_PATTERN_CHARM_TEMPERING");
+        template.setName("完成一次定佩温养");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M\"}}");
+        template.setRewardJson("{\"exp\":280,\"spiritStone\":76,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private DailyTaskTemplate corePatternCharmPatrolDailyTemplate() {
+        DailyTaskTemplate template = new DailyTaskTemplate();
+        template.setId(5017L);
+        template.setCode("DAILY_CORE_PATTERN_CHARM_PATROL");
+        template.setName("完成一次定佩巡纹");
+        template.setTaskType("LONG_TASK");
+        template.setTargetCount(1);
+        template.setRealmRequired("GOLDEN_CORE");
+        template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_PATROL_360M\"}}");
+        template.setRewardJson("{\"exp\":295,\"spiritStone\":82,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private Player player(String realm) {
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setRealm(realm);
+        player.setExp(0L);
+        return player;
     }
 
     private PlayerDailyTask completedTask(int claimed) {

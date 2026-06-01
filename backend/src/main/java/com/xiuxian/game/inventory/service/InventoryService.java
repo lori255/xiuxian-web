@@ -256,6 +256,8 @@ public class InventoryService {
         if (equipment == null) {
             throw new BusinessException("未找到已穿戴装备");
         }
+        ItemTemplate equipmentTemplate = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+        String itemCode = equipmentTemplate == null || equipmentTemplate.getCode() == null ? "" : equipmentTemplate.getCode();
         int level = Math.max(1, equipment.getLevel() == null ? 1 : equipment.getLevel());
         if (level >= PlayerService.MAX_EQUIPMENT_LEVEL) {
             throw new BusinessException("装备已强化至当前上限");
@@ -276,7 +278,7 @@ public class InventoryService {
         }
         var stats = playerService.effectiveStats(player);
         playerMapper.capVitals(playerId, stats.maxHp(), stats.maxMp());
-        goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1, "{\"equipmentId\":\"" + equipmentId + "\"}");
+        goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1, "{\"equipmentId\":\"" + equipmentId + "\",\"itemCode\":\"" + itemCode + "\"}");
         rankingService.evict("power");
         rankingService.evict("wealth");
         notifyPlayerState(playerId);

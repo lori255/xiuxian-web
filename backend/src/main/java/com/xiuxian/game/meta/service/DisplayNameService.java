@@ -182,6 +182,7 @@ public class DisplayNameService {
             case "EQUIP_ITEM" -> "装备";
             case "UPGRADE_EQUIPMENT" -> "淬器";
             case "SECT_CONTRIBUTION" -> "宗门贡献";
+            case "SECT_SHOP_PURCHASE" -> "宗门兑换";
             case "CULTIVATION" -> "闭关";
             case "SECT" -> "宗门";
             default -> "行为";

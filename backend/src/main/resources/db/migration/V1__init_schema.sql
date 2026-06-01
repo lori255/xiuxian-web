@@ -176,6 +176,8 @@ CREATE TABLE IF NOT EXISTS daily_task_template (
     name VARCHAR(64) NOT NULL,
     task_type VARCHAR(32) NOT NULL,
     target_count INT NOT NULL DEFAULT 1,
+    realm_required VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING',
+    condition_json JSON NULL,
     reward_json JSON NOT NULL,
     enabled TINYINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

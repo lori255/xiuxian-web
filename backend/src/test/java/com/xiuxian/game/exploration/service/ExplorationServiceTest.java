@@ -1,6 +1,7 @@
 package com.xiuxian.game.exploration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -250,13 +251,14 @@ class ExplorationServiceTest {
         when(eventTemplateMapper.selectById(EVENT_ID)).thenReturn(event("""
                 [{"code":"MIST","label":"穿过瘴雾","risk":100}]
                 """));
-        when(playerMapper.damageHpFloorOne(PLAYER_ID, 46)).thenReturn(1);
+        when(worldService.today()).thenReturn(highRiskWorldState());
+        when(playerMapper.damageHpFloorOne(PLAYER_ID, 50)).thenReturn(1);
 
         ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "MIST");
 
         assertThat(response.success()).isFalse();
         assertThat(response.messages()).anyMatch(message -> message.contains("探索补给生效"));
-        verify(playerMapper).damageHpFloorOne(PLAYER_ID, 46);
+        verify(playerMapper).damageHpFloorOne(PLAYER_ID, 50);
     }
 
     @Test
@@ -286,6 +288,86 @@ class ExplorationServiceTest {
     }
 
     @Test
+    void startCanRequestSpecificEventCode() {
+        when(mapRegionMapper.selectById(REGION_ID)).thenReturn(region());
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(sessionMapper.insert(any(PlayerExplorationSession.class))).thenReturn(1);
+        when(stateMapper.update(isNull(), any())).thenReturn(1);
+        ExplorationEventTemplate generic = event("""
+                [{"code":"PICK","label":"采摘","risk":5}]
+                """);
+        generic.setCode("FIELD_HERB_PATCH");
+        generic.setWeight(50);
+        ExplorationEventTemplate requested = event("""
+                [{"code":"BUY_LEDGER_INK_SAMPLE","label":"按账价取一份墨样","risk":0}]
+                """);
+        requested.setId(7049L);
+        requested.setCode("MARKET_PATTERN_LEDGER_REVIEW");
+        requested.setName("墨账复核");
+        requested.setRegionId(REGION_ID);
+        requested.setWeight(1);
+        when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(generic, requested));
+
+        ExploreEventResponse response = explorationService.start(PLAYER_ID, REGION_ID, null, "MARKET_PATTERN_LEDGER_REVIEW");
+
+        assertThat(response.code()).isEqualTo("MARKET_PATTERN_LEDGER_REVIEW");
+        assertThat(response.name()).isEqualTo("墨账复核");
+    }
+
+    @Test
+    void startRejectsSpecificEventCodeOutsideCurrentRegion() {
+        when(mapRegionMapper.selectById(REGION_ID)).thenReturn(region());
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(event("""
+                [{"code":"PICK","label":"采摘","risk":5}]
+                """)));
+
+        assertThatThrownBy(() -> explorationService.start(PLAYER_ID, REGION_ID, null, "MARKET_PATTERN_LEDGER_REVIEW"))
+                .isInstanceOf(com.xiuxian.game.common.web.BusinessException.class)
+                .hasMessage("指定探索事件不在当前区域");
+    }
+
+    @Test
+    void ruinsTileWeightsCoreLightRuinEventAboveGenericEvent() {
+        Player goldenCorePlayer = player();
+        goldenCorePlayer.setRealm("GOLDEN_CORE");
+        goldenCorePlayer.setCurrentRegionId(2005L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(goldenCorePlayer);
+        when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
+        when(mapRegionMapper.selectById(2005L)).thenReturn(ancientRuinsRegion());
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(sessionMapper.insert(any(PlayerExplorationSession.class))).thenReturn(1);
+        when(stateMapper.update(isNull(), any())).thenReturn(1);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(coreDaisPosition());
+        when(mapNodeMapper.selectById(15010L)).thenReturn(coreDaisNode());
+        when(worldTileMapper.selectById(9105L)).thenReturn(ruinsTile());
+        ExplorationEventTemplate coreLight = event("""
+                [{"code":"COLLECT_FILAMENT","label":"收拢丹光细缕","risk":26,"reward":{"exp":190,"items":[{"code":"CORE_LIGHT_FRAGMENT","quantity":1}]}}]
+                """);
+        coreLight.setId(7043L);
+        coreLight.setCode("RUINS_CORE_LIGHT_FILAMENT");
+        coreLight.setRegionId(2005L);
+        coreLight.setEventType("GATHER");
+        coreLight.setWeight(2);
+        ExplorationEventTemplate generic = event("""
+                [{"code":"READ","label":"读碑","risk":8}]
+                """);
+        generic.setId(7015L);
+        generic.setCode("OLD_STELE_NOTE");
+        generic.setRegionId(2005L);
+        generic.setEventType("CHANCE");
+        generic.setWeight(2);
+        when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(generic, coreLight));
+
+        ExploreEventResponse response = explorationService.start(PLAYER_ID, 2005L);
+
+        assertThat(response.code()).isEqualTo("RUINS_CORE_LIGHT_FILAMENT");
+        assertThat(response.tileSpecialLocationName()).isEqualTo("古修遗迹");
+        assertThat(response.choices()).extracting("code").contains("COLLECT_FILAMENT");
+    }
+
+    @Test
     void resolveActionDetailIncludesTileContext() {
         when(eventTemplateMapper.selectById(EVENT_ID)).thenReturn(event("""
                 [{"code":"PICK_CAREFULLY","label":"谨慎采摘","risk":0,"reward":{"exp":45,"items":[{"code":"SPIRIT_HERB","quantity":2}]}}]
@@ -295,6 +377,130 @@ class ExplorationServiceTest {
 
         assertThat(response.success()).isTrue();
         verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"TEST_EVENT\",\"eventType\":\"RISK\",\"regionId\":\"2002\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"PICK_CAREFULLY\",\"success\":\"true\",\"rewardItem\":\"SPIRIT_HERB\"}");
+    }
+
+    @Test
+    void resolveMarketPatternInkTradeSpendsStonesAndRecordsInkReward() {
+        PlayerExplorationSession marketSession = session();
+        marketSession.setRegionId(2001L);
+        marketSession.setEventTemplateId(7048L);
+        when(sessionMapper.selectById(SESSION_ID)).thenReturn(marketSession);
+        ExplorationEventTemplate marketEvent = event("""
+                [{"code":"CHECK_PATTERN_INK_QUOTE","label":"核对潮墨行情","risk":0,"reward":{"exp":95,"spiritStone":22}},
+                {"code":"TRADE_FOR_PATTERN_INK","label":"换取一份潮墨","costSpiritStone":32,"risk":0,"reward":{"exp":105,"items":[{"code":"BRINE_SPIRIT_INK","quantity":1}]}}]
+                """);
+        marketEvent.setId(7048L);
+        marketEvent.setCode("MARKET_PATTERN_INK_QUOTE");
+        marketEvent.setRegionId(2001L);
+        marketEvent.setName("丹纹墨价");
+        marketEvent.setEventType("MERCHANT");
+        when(eventTemplateMapper.selectById(7048L)).thenReturn(marketEvent);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 32L)).thenReturn(1);
+
+        ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "TRADE_FOR_PATTERN_INK");
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.messages()).contains("消耗灵石 32");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 32L);
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MARKET_PATTERN_INK_QUOTE\",\"eventType\":\"MERCHANT\",\"regionId\":\"2001\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"TRADE_FOR_PATTERN_INK\",\"success\":\"true\",\"rewardItem\":\"BRINE_SPIRIT_INK\"}");
+    }
+
+    @Test
+    void resolveMarketPatternLedgerReviewSpendsStonesAndRecordsInkReward() {
+        PlayerExplorationSession marketSession = session();
+        marketSession.setRegionId(2001L);
+        marketSession.setEventTemplateId(7049L);
+        when(sessionMapper.selectById(SESSION_ID)).thenReturn(marketSession);
+        ExplorationEventTemplate marketEvent = event("""
+                [{"code":"RECHECK_LEDGER_LINES","label":"复核墨账小票","risk":0,"reward":{"exp":110,"spiritStone":30}},
+                {"code":"BUY_LEDGER_INK_SAMPLE","label":"按账价取一份墨样","costSpiritStone":38,"risk":0,"reward":{"exp":118,"items":[{"code":"BRINE_SPIRIT_INK","quantity":1}]}}]
+                """);
+        marketEvent.setId(7049L);
+        marketEvent.setCode("MARKET_PATTERN_LEDGER_REVIEW");
+        marketEvent.setRegionId(2001L);
+        marketEvent.setName("墨账复核");
+        marketEvent.setEventType("MERCHANT");
+        when(eventTemplateMapper.selectById(7049L)).thenReturn(marketEvent);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 38L)).thenReturn(1);
+
+        ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "BUY_LEDGER_INK_SAMPLE");
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.messages()).contains("消耗灵石 38");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 38L);
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"eventType\":\"MERCHANT\",\"regionId\":\"2001\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"success\":\"true\",\"rewardItem\":\"BRINE_SPIRIT_INK\"}");
+    }
+
+    @Test
+    void resolveFerryTidewardStockSpendsStonesAndRecordsPillReward() {
+        PlayerExplorationSession ferrySession = session();
+        ferrySession.setRegionId(2006L);
+        ferrySession.setEventTemplateId(7051L);
+        when(sessionMapper.selectById(SESSION_ID)).thenReturn(ferrySession);
+        ExplorationEventTemplate ferryEvent = event("""
+                [{"code":"CHECK_TIDEWARD_STOCK","label":"核对避潮药数","risk":0,"reward":{"exp":82,"spiritStone":20}},
+                {"code":"BUY_TIDEWARD_PILL","label":"购入一枚避潮丹","costSpiritStone":46,"risk":0,"reward":{"exp":96,"items":[{"code":"TIDEWARD_PILL","quantity":1}]}}]
+                """);
+        ferryEvent.setId(7051L);
+        ferryEvent.setCode("FERRY_TIDEWARD_STOCK");
+        ferryEvent.setRegionId(2006L);
+        ferryEvent.setName("避潮药篓");
+        ferryEvent.setEventType("MERCHANT");
+        when(eventTemplateMapper.selectById(7051L)).thenReturn(ferryEvent);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 46L)).thenReturn(1);
+
+        ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "BUY_TIDEWARD_PILL");
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.messages()).contains("消耗灵石 46");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 46L);
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"FERRY_TIDEWARD_STOCK\",\"eventType\":\"MERCHANT\",\"regionId\":\"2006\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"BUY_TIDEWARD_PILL\",\"success\":\"true\",\"rewardItem\":\"TIDEWARD_PILL\"}");
+    }
+
+    @Test
+    void resolveMineBracerCacheRecordsVeinCoreReward() {
+        PlayerExplorationSession mineSession = session();
+        mineSession.setRegionId(2007L);
+        mineSession.setEventTemplateId(7050L);
+        when(sessionMapper.selectById(SESSION_ID)).thenReturn(mineSession);
+        ExplorationEventTemplate mineEvent = event("""
+                [{"code":"REFIT_BRACER_LINING","label":"重整护腕内衬","risk":0,"reward":{"exp":105,"spiritStone":24,"items":[{"code":"STONE_VEIN_SAND","quantity":1}]}},
+                {"code":"PRY_VEIN_CORE","label":"撬取铁脉心","risk":0,"reward":{"exp":135,"items":[{"code":"IRON_VEIN_CORE","quantity":1}]}}]
+                """);
+        mineEvent.setId(7050L);
+        mineEvent.setCode("MINE_BRACER_CACHE");
+        mineEvent.setRegionId(2007L);
+        mineEvent.setName("护脉残匣");
+        mineEvent.setEventType("GATHER");
+        when(eventTemplateMapper.selectById(7050L)).thenReturn(mineEvent);
+
+        ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "PRY_VEIN_CORE");
+
+        assertThat(response.success()).isTrue();
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"MINE_BRACER_CACHE\",\"eventType\":\"GATHER\",\"regionId\":\"2007\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"PRY_VEIN_CORE\",\"success\":\"true\",\"rewardItem\":\"IRON_VEIN_CORE\"}");
+    }
+
+    @Test
+    void resolveFieldDewPouchRecordsClearToxinReward() {
+        PlayerExplorationSession fieldSession = session();
+        fieldSession.setRegionId(2002L);
+        fieldSession.setEventTemplateId(7052L);
+        when(sessionMapper.selectById(SESSION_ID)).thenReturn(fieldSession);
+        ExplorationEventTemplate fieldEvent = event("""
+                [{"code":"FILTER_WARM_DEW","label":"滤出温玉露","risk":0,"reward":{"exp":55,"items":[{"code":"WARM_JADE_DEW","quantity":1}]}},
+                {"code":"STABILIZE_CLEAR_PILL","label":"稳火调清灵丹","risk":0,"reward":{"exp":85,"spiritStone":12,"items":[{"code":"CLEAR_TOXIN_PILL","quantity":1}]}}]
+                """);
+        fieldEvent.setId(7052L);
+        fieldEvent.setCode("FIELD_DEW_POUCH");
+        fieldEvent.setRegionId(2002L);
+        fieldEvent.setName("清露药囊");
+        fieldEvent.setEventType("GATHER");
+        when(eventTemplateMapper.selectById(7052L)).thenReturn(fieldEvent);
+
+        ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "STABILIZE_CLEAR_PILL");
+
+        assertThat(response.success()).isTrue();
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"event\":\"FIELD_DEW_POUCH\",\"eventType\":\"GATHER\",\"regionId\":\"2002\",\"tileId\":\"9001\",\"terrainType\":\"forest\",\"choice\":\"STABILIZE_CLEAR_PILL\",\"success\":\"true\",\"rewardItem\":\"CLEAR_TOXIN_PILL\"}");
     }
 
     private PlayerExplorationSession session() {
@@ -354,11 +560,32 @@ class ExplorationServiceTest {
         return region;
     }
 
+    private MapRegion ancientRuinsRegion() {
+        MapRegion region = new MapRegion();
+        region.setId(2005L);
+        region.setCode("ANCIENT_RUINS");
+        region.setName("落日山脉");
+        region.setRegionType("DUNGEON");
+        region.setMinRealm("FOUNDATION");
+        region.setCultivationRate(BigDecimal.valueOf(2.2));
+        region.setRiskLevel(7);
+        region.setDescription("断碑遗迹所在山脉。");
+        return region;
+    }
+
     private PlayerPosition position() {
         PlayerPosition position = new PlayerPosition();
         position.setPlayerId(PLAYER_ID);
         position.setTileId(9001L);
         position.setCurrentNodeId(15003L);
+        return position;
+    }
+
+    private PlayerPosition coreDaisPosition() {
+        PlayerPosition position = new PlayerPosition();
+        position.setPlayerId(PLAYER_ID);
+        position.setTileId(9105L);
+        position.setCurrentNodeId(15010L);
         return position;
     }
 
@@ -370,6 +597,17 @@ class ExplorationServiceTest {
         node.setContinentName("东荒");
         node.setZoneName("青云平原");
         node.setDescription("灵气温和的药田。");
+        return node;
+    }
+
+    private MapNode coreDaisNode() {
+        MapNode node = new MapNode();
+        node.setId(15010L);
+        node.setName("金丹照影台");
+        node.setNodeType("RUINS");
+        node.setContinentName("东荒");
+        node.setZoneName("落日山脉");
+        node.setDescription("断碑遗迹深处的金丹照影台。");
         return node;
     }
 
@@ -385,6 +623,21 @@ class ExplorationServiceTest {
         tile.setSpecialLocationType("HERB_FIELD");
         tile.setResourceTagsJson("[\"灵草\"]");
         tile.setEncounterTagsJson("[\"山林妖兽\"]");
+        return tile;
+    }
+
+    private WorldTile ruinsTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(9105L);
+        tile.setX(18);
+        tile.setY(16);
+        tile.setRegionId(2005L);
+        tile.setTerrainType("ruins");
+        tile.setRiskLevel(8);
+        tile.setSpiritDensity(82);
+        tile.setSpecialLocationType("RUINS");
+        tile.setResourceTagsJson("[\"丹光碎片\",\"遗迹剑意\"]");
+        tile.setEncounterTagsJson("[\"丹光照影\"]");
         return tile;
     }
 
@@ -433,6 +686,21 @@ class ExplorationServiceTest {
                 BigDecimal.ONE,
                 BigDecimal.ONE,
                 BigDecimal.ONE,
+                BigDecimal.ONE,
+                LocalDateTime.now()
+        );
+    }
+
+    private WorldStateResponse highRiskWorldState() {
+        return new WorldStateResponse(
+                LocalDate.now(),
+                "VEIN_RESONANCE",
+                "地脉震鸣",
+                "矿脉深处灵机震动。",
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.ONE,
+                BigDecimal.valueOf(1.20),
                 BigDecimal.ONE,
                 LocalDateTime.now()
         );

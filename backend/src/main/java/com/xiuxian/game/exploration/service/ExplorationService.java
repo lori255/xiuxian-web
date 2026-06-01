@@ -199,7 +199,7 @@ public class ExplorationService {
     }
 
     @Transactional
-    public ExploreEventResponse start(Long playerId, Long regionId, List<String> supplyCodes) {
+    public ExploreEventResponse start(Long playerId, Long regionId, List<String> supplyCodes, String requestedEventCode) {
         Player player = playerService.requirePlayer(playerId);
         playerService.requireNotInCultivation(playerId);
         PlayerExplorationState state = ensureTodayState(playerId);
@@ -219,7 +219,7 @@ public class ExplorationService {
             throw new BusinessException("该区域暂无探索事件");
         }
         TileContext tileContext = currentTileContext(playerId);
-        ExplorationEventTemplate event = weightedPick(events, tileContext);
+        ExplorationEventTemplate event = pickEvent(events, tileContext, requestedEventCode);
         List<ExploreSupply> supplies = reserveExploreSupplies(playerId, supplyCodes);
         PlayerExplorationSession session = new PlayerExplorationSession();
         session.setId(IdWorker.getId());
@@ -239,6 +239,11 @@ public class ExplorationService {
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
         return toResponse(session.getId(), event, state, tileContext, supplies);
+    }
+
+    @Transactional
+    public ExploreEventResponse start(Long playerId, Long regionId, List<String> supplyCodes) {
+        return start(playerId, regionId, supplyCodes, null);
     }
 
     @Transactional
@@ -712,6 +717,17 @@ public class ExplorationService {
             }
         }
         return events.get(0);
+    }
+
+    private ExplorationEventTemplate pickEvent(List<ExplorationEventTemplate> events, TileContext tileContext, String requestedEventCode) {
+        if (requestedEventCode == null || requestedEventCode.isBlank()) {
+            return weightedPick(events, tileContext);
+        }
+        String normalizedCode = requestedEventCode.trim();
+        return events.stream()
+                .filter(event -> normalizedCode.equals(event.getCode()))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("指定探索事件不在当前区域"));
     }
 
     private int eventWeight(ExplorationEventTemplate event, TileContext tileContext) {

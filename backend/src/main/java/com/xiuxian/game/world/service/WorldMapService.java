@@ -144,6 +144,10 @@ public class WorldMapService {
         if (player == null) {
             throw new BusinessException("角色不存在", "PLAYER_NOT_FOUND");
         }
+        String routeDisabledReason = routeDisabledReason(route, player);
+        if (!routeDisabledReason.isBlank()) {
+            throw new BusinessException(routeDisabledReason, "MAP_NODE_REALM_LOCKED");
+        }
         if (route.getSpiritStoneCost() != null && route.getSpiritStoneCost() > 0) {
             int spent = playerMapper.spendSpiritStone(playerId, route.getSpiritStoneCost().longValue());
             if (spent != 1) {
@@ -268,20 +272,21 @@ public class WorldMapService {
         for (MapRoute route : routes) {
             routeByTarget.put(route.getToNodeId(), route);
         }
+        Player player = playerMapper.selectById(playerId);
         List<MapNode> nodes = mapNodeMapper.selectList(new LambdaQueryWrapper<MapNode>()
                         .eq(MapNode::getEnabled, 1)
                         .orderByAsc(MapNode::getSortOrder)
                         .orderByAsc(MapNode::getId));
         List<MapNodeResponse> responses = nodes.stream()
                 .filter(node -> shouldRevealNode(node, discoveryByNode, routeByTarget, currentNode))
-                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), currentTile))
+                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), currentTile, player))
                 .toList();
         List<String> continents = responses.stream().map(MapNodeResponse::continentName).distinct().toList();
         List<String> zones = responses.stream().map(MapNodeResponse::zoneName).distinct().toList();
         MapNodeResponse currentResponse = responses.stream()
                 .filter(MapNodeResponse::current)
                 .findFirst()
-                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, currentTile));
+                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, currentTile, player));
         return new NodeWorldMapResponse(currentResponse, currentTile, responses, continents, zones, messages, resultCard);
     }
 
@@ -312,8 +317,9 @@ public class WorldMapService {
         );
     }
 
-    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, WorldTileResponse currentTile) {
-        boolean reachable = current || route != null;
+    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, WorldTileResponse currentTile, Player player) {
+        String disabledReason = routeDisabledReason(route, player);
+        boolean reachable = current || (route != null && disabledReason.isBlank());
         String discoveryLevel = current ? "EXPLORED" : discovery == null ? "DISCOVERED" : discovery.getDiscoveryLevel();
         List<TileActionResponse> actions = current ? currentTile.actions() : List.of();
         return new MapNodeResponse(
@@ -335,11 +341,22 @@ public class WorldMapService {
                 discovery == null ? 0 : Math.max(0, discovery.getExploreDepth() == null ? 0 : discovery.getExploreDepth()),
                 current,
                 reachable,
-                reachable ? "" : "尚未发现通往此地的路线",
+                reachable ? "" : disabledReason.isBlank() ? "尚未发现通往此地的路线" : disabledReason,
                 route == null ? 0 : route.getTravelSeconds(),
                 route == null ? 0 : route.getSpiritStoneCost(),
                 actions
         );
+    }
+
+    private String routeDisabledReason(MapRoute route, Player player) {
+        if (route == null || player == null) {
+            return "";
+        }
+        String minRealm = route.getMinRealm() == null || route.getMinRealm().isBlank() ? "QI_REFINING" : route.getMinRealm();
+        if (realmIndex(player.getRealm()) < realmIndex(minRealm)) {
+            return "境界不足，需要" + realmName(minRealm) + "后通行";
+        }
+        return "";
     }
 
     private boolean shouldRevealNode(MapNode node, Map<Long, PlayerNodeDiscovery> discoveryByNode, Map<Long, MapRoute> routeByTarget, MapNode currentNode) {
@@ -351,9 +368,12 @@ public class WorldMapService {
     private String nodeTypeName(String nodeType) {
         return switch (nodeType == null ? "" : nodeType) {
             case "MARKET" -> "坊市";
+            case "FERRY" -> "渡口";
             case "FIELD" -> "野外";
             case "HERB_FIELD" -> "灵田";
             case "FOREST" -> "险地";
+            case "MINE" -> "矿脉";
+            case "WASTELAND" -> "荒原";
             case "RUINS" -> "遗迹";
             case "CAVE" -> "洞府";
             case "SECT" -> "宗门";
@@ -696,8 +716,8 @@ public class WorldMapService {
     private String locationSystem(WorldTile tile) {
         return switch (tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType()) {
             case "TOWN" -> "坊市";
-            case "HERB_FIELD", "SECRET_REALM", "RUINS" -> "秘境";
-            case "MINE" -> "资源点";
+            case "FERRY" -> "坊市";
+            case "HERB_FIELD", "SECRET_REALM", "RUINS", "MINE" -> "秘境";
             default -> "地点";
         };
     }
@@ -1067,7 +1087,7 @@ public class WorldMapService {
 
     private boolean isSecretLocation(String specialLocationType) {
         return switch (specialLocationType == null ? "" : specialLocationType) {
-            case "SECRET_REALM", "HERB_FIELD", "RUINS" -> true;
+            case "SECRET_REALM", "HERB_FIELD", "RUINS", "MINE" -> true;
             default -> false;
         };
     }
@@ -1114,8 +1134,8 @@ public class WorldMapService {
     private String locationRouteTarget(WorldTile tile) {
         return switch (tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType()) {
             case "TOWN" -> "/market";
-            case "MINE" -> "/world";
-            case "HERB_FIELD", "SECRET_REALM", "RUINS" -> "/secret-realm";
+            case "FERRY" -> "/market";
+            case "MINE", "HERB_FIELD", "SECRET_REALM", "RUINS" -> "/secret-realm";
             default -> "";
         };
     }
@@ -1267,8 +1287,11 @@ public class WorldMapService {
         String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
         return switch (type) {
             case "MARKET" -> "TOWN".equals(location) || "plain".equals(tile.getTerrainType());
+            case "FERRY" -> "water".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("水") || tag.contains("贝"));
             case "HERB_FIELD" -> "HERB_FIELD".equals(location) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("草"));
             case "FOREST" -> "forest".equals(tile.getTerrainType());
+            case "MINE" -> "MINE".equals(location) || "mountain".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("矿"));
+            case "WASTELAND" -> "wasteland".equals(tile.getTerrainType());
             case "RUINS" -> "RUINS".equals(location) || "ruins".equals(tile.getTerrainType());
             case "CAVE" -> "plain".equals(tile.getTerrainType());
             default -> true;
@@ -1419,6 +1442,9 @@ public class WorldMapService {
         if ("mountain".equals(terrain) && (x * 5 + y) % 29 == 0) {
             return "MINE";
         }
+        if ("water".equals(terrain) && (x * 7 + y * 5) % 31 == 0) {
+            return "FERRY";
+        }
         if ("forest".equals(terrain) && (x + y * 7) % 31 == 0) {
             return "HERB_FIELD";
         }
@@ -1435,11 +1461,14 @@ public class WorldMapService {
             case "mountain" -> tags.addAll(List.of("矿石", "炼器材料"));
             case "water" -> tags.addAll(List.of("水系材料", "灵贝"));
             case "wasteland" -> tags.addAll(List.of("火系材料", "兽骨"));
-            case "ruins" -> tags.addAll(List.of("残页", "古旧器胚"));
+            case "ruins" -> tags.addAll(List.of("残页", "古旧器胚", "丹纹余痕"));
             default -> tags.add("杂项材料");
         }
         if ((x + y) % 5 == 0) {
             tags.add("稀有线索");
+        }
+        if ("water".equals(terrain) && (x * 7 + y * 5) % 31 == 0) {
+            tags.add("行商线索");
         }
         return tags;
     }
@@ -1500,6 +1529,24 @@ public class WorldMapService {
         return "低风险";
     }
 
+    private int realmIndex(String realm) {
+        return switch (realm == null ? "" : realm) {
+            case "FOUNDATION" -> 1;
+            case "GOLDEN_CORE" -> 2;
+            case "NASCHANT_SOUL" -> 3;
+            default -> 0;
+        };
+    }
+
+    private String realmName(String realm) {
+        return switch (realm == null ? "" : realm) {
+            case "FOUNDATION" -> "筑基";
+            case "GOLDEN_CORE" -> "金丹";
+            case "NASCHANT_SOUL" -> "元婴";
+            default -> "练气";
+        };
+    }
+
     private String terrainName(String terrain) {
         return switch (terrain == null ? "" : terrain) {
             case "forest" -> "青木林";
@@ -1516,6 +1563,7 @@ public class WorldMapService {
         return switch (type == null ? "" : type) {
             case "TOWN" -> "修士集镇";
             case "SECRET_REALM" -> "秘境入口";
+            case "FERRY" -> "清溪渡口";
             case "MINE" -> "灵矿脉";
             case "HERB_FIELD" -> "灵草圃";
             case "RUINS" -> "古修遗迹";

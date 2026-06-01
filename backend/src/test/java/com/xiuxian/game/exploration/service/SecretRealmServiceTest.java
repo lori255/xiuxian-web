@@ -1,6 +1,7 @@
 package com.xiuxian.game.exploration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -11,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
 import com.xiuxian.game.exploration.entity.PlayerSecretRun;
 import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
@@ -42,6 +44,7 @@ class SecretRealmServiceTest {
     private PlayerSecretRunMapper runMapper;
     private PlayerService playerService;
     private PlayerMapper playerMapper;
+    private WorldTileMapper worldTileMapper;
     private RewardService rewardService;
     private GoalService goalService;
     private WorldService worldService;
@@ -54,7 +57,7 @@ class SecretRealmServiceTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         PlayerPositionMapper positionMapper = mock(PlayerPositionMapper.class);
-        WorldTileMapper worldTileMapper = mock(WorldTileMapper.class);
+        worldTileMapper = mock(WorldTileMapper.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         worldService = mock(WorldService.class);
@@ -97,6 +100,69 @@ class SecretRealmServiceTest {
     }
 
     @Test
+    void startMatchesMineRealmAndUsesMineEntranceText() {
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(mineTile());
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(), mineTemplate()));
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineTemplate());
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 20L)).thenReturn(1);
+
+        SecretRealmResponse response = service.start(PLAYER_ID, null);
+
+        assertThat(response.realmCode()).isEqualTo("MINE_HEART_REALM");
+        assertThat(response.entranceText()).contains("山岭", "灵矿脉");
+        assertThat(response.messages()).contains("消耗灵石 20");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 20L);
+    }
+
+    @Test
+    void startRejectsFoundationSecretRealmForQiRefiningPlayer() {
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(wastelandTile());
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(flameTemplate());
+        when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
+
+        assertThatThrownBy(() -> service.start(PLAYER_ID, "FLAME_BONE_CRYPT"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("境界不足，暂不能进入该秘境");
+    }
+
+    @Test
+    void startMatchesAshVaultAtWastelandSecretEntrance() {
+        Player foundationPlayer = player();
+        foundationPlayer.setRealm("FOUNDATION");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(foundationPlayer);
+        when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(wastelandSecretTile());
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(ashVaultTemplate());
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 42L)).thenReturn(1);
+
+        SecretRealmResponse response = service.start(PLAYER_ID, "ASH_REFINING_VAULT");
+
+        assertThat(response.realmCode()).isEqualTo("ASH_REFINING_VAULT");
+        assertThat(response.entranceText()).contains("炎荒地");
+        assertThat(response.messages()).contains("消耗灵石 42");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 42L);
+    }
+
+    @Test
+    void startMatchesCoreLightDaisForGoldenCoreAtRuins() {
+        Player goldenCorePlayer = player();
+        goldenCorePlayer.setRealm("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(goldenCorePlayer);
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(ruinsTile());
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(coreLightTemplate());
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 68L)).thenReturn(1);
+
+        SecretRealmResponse response = service.start(PLAYER_ID, "CORE_LIGHT_DAIS");
+
+        assertThat(response.realmCode()).isEqualTo("CORE_LIGHT_DAIS");
+        assertThat(response.realmName()).isEqualTo("金丹照影台");
+        assertThat(response.entranceText()).contains("古遗迹", "遗迹");
+        assertThat(response.messages()).contains("消耗灵石 68");
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 68L);
+    }
+
+    @Test
     void advanceFinishesRunWhenFinalStepReached() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
 
@@ -106,7 +172,7 @@ class SecretRealmServiceTest {
         assertThat(response.currentStep()).isEqualTo(3);
         assertThat(response.canClaim()).isTrue();
         assertThat(response.messages()).contains("秘境已贯通，可结算首通与最终奖励");
-        verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), any());
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("SECRET_REALM"), eq(1), any());
     }
 
     @Test
@@ -145,6 +211,38 @@ class SecretRealmServiceTest {
         return tile;
     }
 
+    private WorldTile mineTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(TILE_ID);
+        tile.setTerrainType("mountain");
+        tile.setSpecialLocationType("MINE");
+        return tile;
+    }
+
+    private WorldTile wastelandTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(TILE_ID);
+        tile.setTerrainType("wasteland");
+        tile.setSpecialLocationType("");
+        return tile;
+    }
+
+    private WorldTile wastelandSecretTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(TILE_ID);
+        tile.setTerrainType("wasteland");
+        tile.setSpecialLocationType("SECRET_REALM");
+        return tile;
+    }
+
+    private WorldTile ruinsTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(TILE_ID);
+        tile.setTerrainType("ruins");
+        tile.setSpecialLocationType("RUINS");
+        return tile;
+    }
+
     private SecretRealmTemplate template() {
         SecretRealmTemplate template = new SecretRealmTemplate();
         template.setId(9301L);
@@ -156,6 +254,66 @@ class SecretRealmServiceTest {
         template.setStepCount(3);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"BOSS\",\"title\":\"药圃灵傀\",\"reward\":{\"exp\":80}}]");
         template.setFirstClearRewardJson("{\"exp\":120}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate mineTemplate() {
+        SecretRealmTemplate template = new SecretRealmTemplate();
+        template.setId(9303L);
+        template.setCode("MINE_HEART_REALM");
+        template.setName("灵矿心窟");
+        template.setMinRealm("QI_REFINING");
+        template.setEntranceTileRuleJson("{\"specialLocation\":\"MINE\",\"terrain\":\"mountain\"}");
+        template.setEntryCostJson("{\"spiritStone\":20}");
+        template.setStepCount(3);
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"听矿辨脉\",\"reward\":{\"exp\":50}}]");
+        template.setFirstClearRewardJson("{\"exp\":150}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate flameTemplate() {
+        SecretRealmTemplate template = new SecretRealmTemplate();
+        template.setId(9305L);
+        template.setCode("FLAME_BONE_CRYPT");
+        template.setName("炎骨窟");
+        template.setMinRealm("FOUNDATION");
+        template.setEntranceTileRuleJson("{\"terrain\":\"wasteland\"}");
+        template.setEntryCostJson("{\"spiritStone\":36}");
+        template.setStepCount(4);
+        template.setDropTableJson("[{\"step\":1,\"type\":\"TRAP\",\"title\":\"踏入热砂\",\"reward\":{\"exp\":70}}]");
+        template.setFirstClearRewardJson("{\"exp\":220}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate ashVaultTemplate() {
+        SecretRealmTemplate template = new SecretRealmTemplate();
+        template.setId(9306L);
+        template.setCode("ASH_REFINING_VAULT");
+        template.setName("灰烬熔窟");
+        template.setMinRealm("FOUNDATION");
+        template.setEntranceTileRuleJson("{\"specialLocation\":\"SECRET_REALM\",\"terrain\":\"wasteland\"}");
+        template.setEntryCostJson("{\"spiritStone\":42}");
+        template.setStepCount(4);
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"拾灰辨脉\",\"reward\":{\"exp\":95}}]");
+        template.setFirstClearRewardJson("{\"exp\":280}");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate coreLightTemplate() {
+        SecretRealmTemplate template = new SecretRealmTemplate();
+        template.setId(9307L);
+        template.setCode("CORE_LIGHT_DAIS");
+        template.setName("金丹照影台");
+        template.setMinRealm("GOLDEN_CORE");
+        template.setEntranceTileRuleJson("{\"specialLocation\":\"RUINS\",\"terrain\":\"ruins\"}");
+        template.setEntryCostJson("{\"spiritStone\":68}");
+        template.setStepCount(4);
+        template.setDropTableJson("[{\"step\":1,\"type\":\"EVENT\",\"title\":\"照见丹影\",\"reward\":{\"exp\":150}}]");
+        template.setFirstClearRewardJson("{\"exp\":360}");
         template.setEnabled(1);
         return template;
     }

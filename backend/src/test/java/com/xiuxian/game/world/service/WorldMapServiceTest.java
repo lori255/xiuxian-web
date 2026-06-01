@@ -1,7 +1,9 @@
 package com.xiuxian.game.world.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -9,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -264,6 +267,57 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void nodeMapMarksRealmLockedRoutesUnreachable() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(CURRENT_TILE_ID, "EXPLORED"));
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(marketNode(), flameWasteNode()));
+        when(mapRouteMapper.selectList(any())).thenReturn(List.of(routeToFlameWaste()));
+        Player player = player();
+        player.setRealm("QI_REFINING");
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        assertThat(response.nodes()).filteredOn(node -> "FLAME_WASTE_EDGE_NODE".equals(node.code()))
+                .first()
+                .satisfies(node -> {
+                    assertThat(node.reachable()).isFalse();
+                    assertThat(node.disabledReason()).isEqualTo("境界不足，需要筑基后通行");
+                });
+    }
+
+    @Test
+    void nodeMapRevealsCoreLightDaisBehindGoldenCoreRoute() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15005L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(playerWorldTileMapper.selectOne(any())).thenReturn(fog(CURRENT_TILE_ID, "EXPLORED"));
+        when(mapNodeMapper.selectById(15005L)).thenReturn(ancientRuinsNode());
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(ancientRuinsNode(), coreLightDaisNode()));
+        when(mapRouteMapper.selectList(any())).thenReturn(List.of(routeToCoreLightDais()));
+        Player player = player();
+        player.setRealm("FOUNDATION");
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        assertThat(response.currentNode().code()).isEqualTo("ANCIENT_RUINS_NODE");
+        assertThat(response.nodes()).filteredOn(node -> "CORE_LIGHT_DAIS_NODE".equals(node.code()))
+                .first()
+                .satisfies(node -> {
+                    assertThat(node.name()).isEqualTo("金丹照影台");
+                    assertThat(node.reachable()).isFalse();
+                    assertThat(node.disabledReason()).isEqualTo("境界不足，需要金丹后通行");
+                    assertThat(node.travelSeconds()).isEqualTo(35);
+                    assertThat(node.spiritStoneCost()).isEqualTo(12);
+                    assertThat(node.resourceTags()).contains("丹光碎片", "金丹材料");
+                    assertThat(node.encounterTags()).contains("丹光照影", "金影试压");
+                });
+    }
+
+    @Test
     void travelToNodeUpdatesNodeAndTilePosition() {
         PlayerPosition position = position(CURRENT_TILE_ID);
         position.setCurrentNodeId(15001L);
@@ -277,6 +331,58 @@ class WorldMapServiceTest {
         verify(playerPositionMapper).updateById(any(PlayerPosition.class));
         verify(playerMapper).updateById(any(Player.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(PLAYER_ID, 15002L, "EXPLORED", 1, "TRAVEL");
+    }
+
+    @Test
+    void travelRejectsRealmLockedRouteBeforeSpendingStones() {
+        PlayerPosition position = position(CURRENT_TILE_ID);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(mapNodeMapper.selectById(15009L)).thenReturn(flameWasteNode());
+        when(mapRouteMapper.selectOne(any())).thenReturn(routeToFlameWaste());
+        Player player = player();
+        player.setRealm("QI_REFINING");
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+
+        assertThatThrownBy(() -> service.travel(PLAYER_ID, 15009L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("境界不足，需要筑基后通行");
+
+        verify(playerMapper, never()).spendSpiritStone(eq(PLAYER_ID), anyLong());
+    }
+
+    @Test
+    void waterFerrySpecialLocationRoutesToMarket() {
+        PlayerPosition position = position(102L);
+        position.setCurrentNodeId(15001L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+
+        WorldTile ferryTile = new WorldTile();
+        ferryTile.setId(102L);
+        ferryTile.setX(12);
+        ferryTile.setY(11);
+        ferryTile.setRegionId(REGION_ID);
+        ferryTile.setTerrainType("water");
+        ferryTile.setSpiritDensity(62);
+        ferryTile.setRiskLevel(3);
+        ferryTile.setResourceTagsJson("[\"水系材料\",\"灵贝\",\"行商线索\"]");
+        ferryTile.setEncounterTagsJson("[\"水泽精怪\"]");
+        ferryTile.setSpecialLocationType("FERRY");
+        ferryTile.setSpecialLocationCode("FERRY_12_11");
+        when(worldTileMapper.selectList(any())).thenReturn(List.of(ferryTile));
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(102L, "EXPLORED")));
+        when(worldTileMapper.selectById(102L)).thenReturn(ferryTile);
+        when(mapNodeMapper.selectList(any())).thenReturn(List.of(marketNode()));
+        when(mapNodeMapper.selectOne(any())).thenReturn(marketNode());
+
+        WorldMapResponse response = service.map(PLAYER_ID);
+
+        assertThat(response.currentTile().id()).isEqualTo(102L);
+        assertThat(response.currentTile().specialLocationType()).isEqualTo("FERRY");
+        assertThat(response.currentTile().actions())
+                .filteredOn(action -> "ENTER_LOCATION".equals(action.code()))
+                .first()
+                .satisfies(action -> assertThat(action.routeTarget()).isEqualTo("/market"));
     }
 
     private WorldTile currentTile() {
@@ -378,6 +484,67 @@ class WorldMapServiceTest {
         return node;
     }
 
+    private MapNode ancientRuinsNode() {
+        MapNode node = new MapNode();
+        node.setId(15005L);
+        node.setCode("ANCIENT_RUINS_NODE");
+        node.setRegionId(2005L);
+        node.setAnchorTileId(CURRENT_TILE_ID);
+        node.setName("断碑遗迹");
+        node.setNodeType("RUINS");
+        node.setContinentName("东荒");
+        node.setZoneName("落日山脉");
+        node.setDangerLevel(5);
+        node.setSpiritDensity(58);
+        node.setResourceTagsJson("[\"遗迹残片\"]");
+        node.setEncounterTagsJson("[\"遗迹剑影\"]");
+        node.setDescription("残碑下仍有剑鸣回荡。");
+        node.setSortOrder(50);
+        node.setEnabled(1);
+        return node;
+    }
+
+    private MapNode coreLightDaisNode() {
+        MapNode node = new MapNode();
+        node.setId(15010L);
+        node.setCode("CORE_LIGHT_DAIS_NODE");
+        node.setRegionId(2005L);
+        node.setName("金丹照影台");
+        node.setNodeType("RUINS");
+        node.setParentCode("ANCIENT_RUINS_NODE");
+        node.setContinentName("东荒");
+        node.setZoneName("落日山脉");
+        node.setDangerLevel(8);
+        node.setSpiritDensity(82);
+        node.setResourceTagsJson("[\"丹光碎片\",\"金丹材料\",\"遗迹剑意\"]");
+        node.setEncounterTagsJson("[\"丹光照影\",\"金影试压\"]");
+        node.setUnlockRuleJson("{\"minRealm\":\"GOLDEN_CORE\",\"realmStage\":\"earlyCore\"}");
+        node.setDescription("断碑遗迹深处的金丹照影台。");
+        node.setSortOrder(70);
+        node.setEnabled(1);
+        return node;
+    }
+
+    private MapNode flameWasteNode() {
+        MapNode node = new MapNode();
+        node.setId(15009L);
+        node.setCode("FLAME_WASTE_EDGE_NODE");
+        node.setRegionId(2008L);
+        node.setAnchorTileId(EAST_TILE_ID);
+        node.setName("炎荒外缘");
+        node.setNodeType("WASTELAND");
+        node.setContinentName("东荒");
+        node.setZoneName("落日山脉");
+        node.setDangerLevel(6);
+        node.setSpiritDensity(66);
+        node.setResourceTagsJson("[\"炎骨片\"]");
+        node.setEncounterTagsJson("[\"荒原凶兽\"]");
+        node.setDescription("测试炎荒");
+        node.setSortOrder(65);
+        node.setEnabled(1);
+        return node;
+    }
+
     private MapRoute routeToField() {
         MapRoute route = new MapRoute();
         route.setId(15101L);
@@ -386,6 +553,32 @@ class WorldMapServiceTest {
         route.setRouteType("FLYING");
         route.setTravelSeconds(15);
         route.setSpiritStoneCost(0);
+        route.setEnabled(1);
+        return route;
+    }
+
+    private MapRoute routeToFlameWaste() {
+        MapRoute route = new MapRoute();
+        route.setId(15121L);
+        route.setFromNodeId(15001L);
+        route.setToNodeId(15009L);
+        route.setRouteType("FLYING");
+        route.setTravelSeconds(55);
+        route.setSpiritStoneCost(8);
+        route.setMinRealm("FOUNDATION");
+        route.setEnabled(1);
+        return route;
+    }
+
+    private MapRoute routeToCoreLightDais() {
+        MapRoute route = new MapRoute();
+        route.setId(15125L);
+        route.setFromNodeId(15005L);
+        route.setToNodeId(15010L);
+        route.setRouteType("FLYING");
+        route.setTravelSeconds(35);
+        route.setSpiritStoneCost(12);
+        route.setMinRealm("GOLDEN_CORE");
         route.setEnabled(1);
         return route;
     }
@@ -424,6 +617,7 @@ class WorldMapServiceTest {
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setCurrentRegionId(REGION_ID);
+        player.setRealm("QI_REFINING");
         return player;
     }
 }

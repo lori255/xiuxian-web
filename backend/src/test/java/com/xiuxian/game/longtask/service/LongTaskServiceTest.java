@@ -24,6 +24,7 @@ import com.xiuxian.game.longtask.mapper.PlayerLongTaskMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.progression.service.GoalService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ class LongTaskServiceTest {
     private PlayerLongTaskMapper playerLongTaskMapper;
     private RewardService rewardService;
     private FacilityService facilityService;
+    private GoalService goalService;
     private LongTaskService longTaskService;
 
     @BeforeEach
@@ -52,6 +54,7 @@ class LongTaskServiceTest {
         playerLongTaskMapper = mock(PlayerLongTaskMapper.class);
         rewardService = mock(RewardService.class);
         facilityService = mock(FacilityService.class);
+        goalService = mock(GoalService.class);
         longTaskService = new LongTaskService(
                 playerService,
                 playerMapper,
@@ -60,6 +63,7 @@ class LongTaskServiceTest {
                 rewardService,
                 new LongTaskCostParser(new com.fasterxml.jackson.databind.ObjectMapper()),
                 facilityService,
+                goalService,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         Player player = player();
@@ -111,6 +115,7 @@ class LongTaskServiceTest {
 
         assertThat(response.task().status()).isEqualTo("CLAIMED");
         verify(rewardService).grant(PLAYER_ID, task.getRewardJson(), "LONG_TASK", String.valueOf(TASK_ID));
+        verify(goalService).recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"DEEP_CULTIVATION_2H\"}");
     }
 
     @Test
@@ -124,6 +129,7 @@ class LongTaskServiceTest {
 
         verify(playerLongTaskMapper, never()).markClaimed(eq(TASK_ID), eq(PLAYER_ID), any(LocalDateTime.class));
         verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("LONG_TASK"), eq(String.valueOf(TASK_ID)));
+        verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("LONG_TASK"), eq(1), any());
     }
 
     @Test
@@ -138,6 +144,7 @@ class LongTaskServiceTest {
                 .hasMessage("长期任务奖励已领取或状态变化");
 
         verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("LONG_TASK"), eq(String.valueOf(TASK_ID)));
+        verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("LONG_TASK"), eq(1), any());
     }
 
     @Test
@@ -157,6 +164,48 @@ class LongTaskServiceTest {
         assertThat(response.tasks().get(1).remainingSeconds()).isZero();
     }
 
+    @Test
+    void listMarksAshVaultAftermathTasksAvailableOnlyThroughFacilities() {
+        LongTaskTemplate stillness = ashStillnessTemplate();
+        LongTaskTemplate bellTuning = ashBellTuningTemplate();
+        LongTaskTemplate swordBlankTempering = mineSwordBlankTemperingTemplate();
+        LongTaskTemplate dossierProofing = mineSwordDossierProofingTemplate();
+        LongTaskTemplate sigilReview = mineSwordDossierSigilReviewTemplate();
+        LongTaskTemplate coreTempering = coreLightTemperingTemplate();
+        LongTaskTemplate coreEdgeTuning = coreLightEdgeTuningTemplate();
+        LongTaskTemplate corePatternTracing = corePatternTracingTemplate();
+        LongTaskTemplate settledCharmTempering = corePatternSettledCharmTemperingTemplate();
+        LongTaskTemplate settledCharmPatrol = corePatternSettledCharmPatrolTemplate();
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(stillness, bellTuning, swordBlankTempering, dossierProofing, sigilReview, coreTempering, coreEdgeTuning, corePatternTracing, settledCharmTempering, settledCharmPatrol));
+        when(playerLongTaskMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(facilityService.hasTaskAccess(PLAYER_ID, "ASH_HEARTH_STILLNESS_180M")).thenReturn(false);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "ASH_BELL_TUNING_180M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_DOSSIER_PROOFING_180M")).thenReturn(false);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "CORE_LIGHT_TEMPERING_240M")).thenReturn(false);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "CORE_LIGHT_EDGE_TUNING_240M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "CORE_PATTERN_TRACING_210M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M")).thenReturn(true);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "CORE_PATTERN_SETTLED_CHARM_PATROL_360M")).thenReturn(true);
+
+        LongTaskListResponse response = longTaskService.list(PLAYER_ID);
+
+        assertThat(response.templates())
+                .extracting(template -> template.code() + ":" + template.available())
+                .containsExactly("ASH_HEARTH_STILLNESS_180M:false", "ASH_BELL_TUNING_180M:true", "MINE_SWORD_BLANK_TEMPERING_150M:true", "MINE_SWORD_DOSSIER_PROOFING_180M:false", "MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M:true", "CORE_LIGHT_TEMPERING_240M:false", "CORE_LIGHT_EDGE_TUNING_240M:true", "CORE_PATTERN_TRACING_210M:true", "CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M:true", "CORE_PATTERN_SETTLED_CHARM_PATROL_360M:true");
+        assertThat(response.templates().get(0).lockedReason()).isEqualTo("请先解锁对应设施");
+        assertThat(response.templates().get(1).lockedReason()).isBlank();
+        assertThat(response.templates().get(2).lockedReason()).isBlank();
+        assertThat(response.templates().get(3).lockedReason()).isEqualTo("请先解锁对应设施");
+        assertThat(response.templates().get(4).lockedReason()).isBlank();
+        assertThat(response.templates().get(5).lockedReason()).isEqualTo("请先解锁对应设施");
+        assertThat(response.templates().get(6).lockedReason()).isBlank();
+        assertThat(response.templates().get(7).lockedReason()).isBlank();
+        assertThat(response.templates().get(8).lockedReason()).isBlank();
+        assertThat(response.templates().get(9).lockedReason()).isBlank();
+    }
+
     private LongTaskTemplate template() {
         LongTaskTemplate template = new LongTaskTemplate();
         template.setId(10001L);
@@ -167,6 +216,146 @@ class LongTaskServiceTest {
         template.setCostJson("{\"spiritStone\":20}");
         template.setRewardJson("{\"exp\":260,\"spiritStone\":20}");
         template.setSlotType("CULTIVATION");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate ashStillnessTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10013L);
+        template.setCode("ASH_HEARTH_STILLNESS_180M");
+        template.setName("熔窟定息");
+        template.setTaskType("CULTIVATION");
+        template.setDurationMinutes(180);
+        template.setCostJson("{\"spiritStone\":58}");
+        template.setRewardJson("{\"exp\":260,\"spiritStone\":36,\"items\":[{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]}");
+        template.setSlotType("CULTIVATION");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate ashBellTuningTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10014L);
+        template.setCode("ASH_BELL_TUNING_180M");
+        template.setName("灰响调炉");
+        template.setTaskType("ARTIFACT");
+        template.setDurationMinutes(180);
+        template.setCostJson("{\"spiritStone\":64}");
+        template.setRewardJson("{\"exp\":250,\"items\":[{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]}");
+        template.setSlotType("ARTIFACT");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate coreLightTemperingTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10015L);
+        template.setCode("CORE_LIGHT_TEMPERING_240M");
+        template.setName("金丹照影温养");
+        template.setTaskType("CULTIVATION");
+        template.setDurationMinutes(240);
+        template.setCostJson("{\"spiritStone\":86}");
+        template.setRewardJson("{\"exp\":360,\"spiritStone\":48,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("CULTIVATION");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate mineSwordBlankTemperingTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10022L);
+        template.setCode("MINE_SWORD_BLANK_TEMPERING_150M");
+        template.setName("剑坯温养");
+        template.setTaskType("ARTIFACT");
+        template.setDurationMinutes(150);
+        template.setCostJson("{\"spiritStone\":48}");
+        template.setRewardJson("{\"exp\":225,\"spiritStone\":24,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("ARTIFACT");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate mineSwordDossierProofingTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10024L);
+        template.setCode("MINE_SWORD_DOSSIER_PROOFING_180M");
+        template.setName("试剑卷宗校样");
+        template.setTaskType("ARTIFACT");
+        template.setDurationMinutes(180);
+        template.setCostJson("{\"spiritStone\":52}");
+        template.setRewardJson("{\"exp\":235,\"spiritStone\":28,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("ARTIFACT");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate mineSwordDossierSigilReviewTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10025L);
+        template.setCode("MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M");
+        template.setName("试剑剑印复校");
+        template.setTaskType("TALISMAN");
+        template.setDurationMinutes(210);
+        template.setCostJson("{\"spiritStone\":56}");
+        template.setRewardJson("{\"exp\":245,\"spiritStone\":30,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
+        template.setSlotType("TALISMAN");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate coreLightEdgeTuningTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10016L);
+        template.setCode("CORE_LIGHT_EDGE_TUNING_240M");
+        template.setName("丹光试锋");
+        template.setTaskType("ARTIFACT");
+        template.setDurationMinutes(240);
+        template.setCostJson("{\"spiritStone\":92}");
+        template.setRewardJson("{\"exp\":345,\"spiritStone\":42,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("ARTIFACT");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate corePatternTracingTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10017L);
+        template.setCode("CORE_PATTERN_TRACING_210M");
+        template.setName("丹纹复描");
+        template.setTaskType("TALISMAN");
+        template.setDurationMinutes(210);
+        template.setCostJson("{\"spiritStone\":78}");
+        template.setRewardJson("{\"exp\":320,\"spiritStone\":38,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("TALISMAN");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate corePatternSettledCharmTemperingTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10020L);
+        template.setCode("CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M");
+        template.setName("定佩温养");
+        template.setTaskType("TALISMAN");
+        template.setDurationMinutes(300);
+        template.setCostJson("{\"spiritStone\":116}");
+        template.setRewardJson("{\"exp\":405,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2}]}");
+        template.setSlotType("TALISMAN");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private LongTaskTemplate corePatternSettledCharmPatrolTemplate() {
+        LongTaskTemplate template = new LongTaskTemplate();
+        template.setId(10021L);
+        template.setCode("CORE_PATTERN_SETTLED_CHARM_PATROL_360M");
+        template.setName("定佩巡纹");
+        template.setTaskType("TALISMAN");
+        template.setDurationMinutes(360);
+        template.setCostJson("{\"spiritStone\":128}");
+        template.setRewardJson("{\"exp\":430,\"spiritStone\":58,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
+        template.setSlotType("TALISMAN");
         template.setEnabled(1);
         return template;
     }

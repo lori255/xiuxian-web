@@ -210,7 +210,7 @@ public class RecordsService {
             case "EXPLORE" -> List.of("/explore", "/world");
             case "BATTLE" -> List.of("/battle");
             case "ITEM_USE", "USE_PILL" -> List.of("/inventory");
-            case "SECT", "SECT_CONTRIBUTION" -> List.of("/sect");
+            case "SECT", "SECT_CONTRIBUTION", "SECT_SHOP_PURCHASE" -> List.of("/sect");
             default -> List.of("/records");
         };
     }

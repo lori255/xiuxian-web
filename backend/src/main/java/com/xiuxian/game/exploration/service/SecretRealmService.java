@@ -156,7 +156,7 @@ public class SecretRealmService {
         } else {
             messages.add("推进至第 " + nextStep + " 层：" + step.path("title").asText("未知层"));
         }
-        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "ADVANCE"));
+        goalService.recordAction(playerId, "SECRET_REALM", 1, actionDetail(run, template, "ADVANCE"));
         return toResponse(run, messages);
     }
 
@@ -172,7 +172,7 @@ public class SecretRealmService {
                 .set("completed_at", LocalDateTime.now()));
         run.setStatus("RETIRED");
         run.setCompletedAt(LocalDateTime.now());
-        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "RETREAT"));
+        goalService.recordAction(playerId, "SECRET_REALM", 1, actionDetail(run, template, "RETREAT"));
         return toResponse(run, List.of("撤出秘境：" + template.getName()));
     }
 
@@ -208,7 +208,7 @@ public class SecretRealmService {
         run.setRewardsJson(writeRewards(rewards));
         messages.add("秘境结算完成：" + template.getName());
         worldService.recordChronicle(playerId, "SECRET_REALM_CLEAR", "通关" + template.getName(), "有修士贯通了" + template.getName() + "。", actionDetail(run, template, "CLAIM"));
-        goalService.recordAction(playerId, "EXPLORE", 1, actionDetail(run, template, "CLAIM"));
+        goalService.recordAction(playerId, "SECRET_REALM", 1, actionDetail(run, template, "CLAIM"));
         return toResponse(run, messages);
     }
 
@@ -366,6 +366,7 @@ public class SecretRealmService {
         if ("ruins".equals(terrainType)) return "古遗迹";
         if ("mountain".equals(terrainType)) return "山岭";
         if ("water".equals(terrainType)) return "水泽";
+        if ("wasteland".equals(terrainType)) return "炎荒地";
         if ("town".equals(terrainType)) return "城镇";
         if ("plain".equals(terrainType)) return "平原";
         return "未知地形";
@@ -376,6 +377,7 @@ public class SecretRealmService {
         if ("RUINS".equals(specialLocationType)) return "断碑遗迹";
         if ("CAVE".equals(specialLocationType)) return "洞穴";
         if ("MARKET_TOWN".equals(specialLocationType)) return "坊市据点";
+        if ("MINE".equals(specialLocationType)) return "灵矿脉";
         return "";
     }
 

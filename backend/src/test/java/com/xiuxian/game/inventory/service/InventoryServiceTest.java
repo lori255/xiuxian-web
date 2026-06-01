@@ -305,6 +305,7 @@ class InventoryServiceTest {
         equipment.setAffixJson("{}");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
         when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3, 6004L));
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
@@ -319,7 +320,7 @@ class InventoryServiceTest {
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 240L);
         verify(playerEquipmentMapper).upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL);
         verify(playerMapper).capVitals(PLAYER_ID, 120, 80);
-        verify(goalService).recordAction(eq(PLAYER_ID), eq("UPGRADE_EQUIPMENT"), eq(1), anyString());
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("UPGRADE_EQUIPMENT"), eq(1), eq("{\"equipmentId\":\"20\",\"itemCode\":\"IRONWOOD_SWORD\"}"));
     }
 
     @Test

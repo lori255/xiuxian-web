@@ -37,7 +37,7 @@ public class SkillController {
     @PostMapping("/learn")
     public ApiResponse<PlayerProfileResponse> learn(@CurrentPlayerId Long playerId, @RequestBody SkillActionRequest request) {
         PlayerProfileResponse response = playerService.learnSkill(playerId, request.skillId());
-        goalService.recordAction(playerId, "LEARN_SKILL", 1, "{\"skillId\":" + request.skillId() + ",\"action\":\"learn\"}");
+        goalService.recordAction(playerId, "LEARN_SKILL", 1, skillActionDetail(response, request.skillId(), "learn"));
         rankingService.evictAll();
         return ApiResponse.ok(response);
     }
@@ -60,8 +60,17 @@ public class SkillController {
     @PostMapping("/upgrade")
     public ApiResponse<PlayerProfileResponse> upgrade(@CurrentPlayerId Long playerId, @RequestBody SkillActionRequest request) {
         PlayerProfileResponse response = playerService.upgradeSkill(playerId, request.skillId());
-        goalService.recordAction(playerId, "LEARN_SKILL", 1, "{\"skillId\":" + request.skillId() + ",\"action\":\"upgrade\"}");
+        goalService.recordAction(playerId, "LEARN_SKILL", 1, skillActionDetail(response, request.skillId(), "upgrade"));
         rankingService.evictAll();
         return ApiResponse.ok(response);
+    }
+
+    private String skillActionDetail(PlayerProfileResponse response, Long skillId, String action) {
+        String skillCode = response.skills().stream()
+                .filter(skill -> skill.id().equals(skillId))
+                .map(SkillResponse::code)
+                .findFirst()
+                .orElse("");
+        return "{\"skillId\":" + skillId + ",\"skillCode\":\"" + skillCode + "\",\"action\":\"" + action + "\"}";
     }
 }
