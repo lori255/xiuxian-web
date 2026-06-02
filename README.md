@@ -40,6 +40,8 @@ npm run dev
 仓库根目录提供单镜像 `Dockerfile`：先用 Node 构建前端，再把 `frontend/dist` 打进 Spring Boot 静态资源，最终镜像只运行后端 jar 并暴露 `8080` 一个端口。构建依赖默认使用国内源：基础镜像走 DaoCloud 镜像地址，NPM 走 `registry.npmmirror.com`，Maven 走阿里云公共仓库。
 
 ```bash
+cp .env.example .env
+# 编辑 .env，至少替换 JWT_SECRET、MYSQL_PASSWORD、MYSQL_ROOT_PASSWORD
 docker compose up -d --build
 ```
 
@@ -54,7 +56,7 @@ docker build -t xiuxian-web:latest .
 - Web/API/WebSocket：`http://localhost:8080`
 - MySQL 和 Redis 仅供容器内访问，不暴露宿主端口。
 
-生产部署前请替换 `docker-compose.yml` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
+`docker-compose.yml` 会读取仓库根目录 `.env`。容器内连接地址会固定覆盖为 `MYSQL_HOST=mysql`、`REDIS_HOST=redis`，数据库名、账号密码、JWT、登录限流和宿主映射端口从 `.env` 读取。生产部署前请替换 `.env` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
 
 ## 主要模块
 

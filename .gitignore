@@ -23,5 +23,6 @@ backend/target-local/
 # Local environment
 .env
 .env.*
+!.env.example
 .tools/
 .antigravitycli/

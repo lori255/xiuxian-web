@@ -5,6 +5,8 @@ services:
       dockerfile: Dockerfile
     image: xiuxian-web:latest
     container_name: xiuxian-web
+    env_file:
+      - .env
     depends_on:
       mysql:
         condition: service_healthy
@@ -13,30 +15,35 @@ services:
     environment:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
-      MYSQL_DATABASE: xiuxian_game
-      MYSQL_USERNAME: xiuxian
-      MYSQL_PASSWORD: xiuxian_pass
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-xiuxian_game}
+      MYSQL_USERNAME: ${MYSQL_USERNAME:-xiuxian}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-xiuxian_pass}
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      JWT_SECRET: xiuxian-docker-secret-please-change-32bytes
-      WEBSOCKET_ALLOWED_ORIGIN_PATTERNS: http://localhost:[*],http://127.0.0.1:[*],http://192.168.*.*:[*]
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env and at least 32 bytes}
+      PASSWORD_BCRYPT_STRENGTH: ${PASSWORD_BCRYPT_STRENGTH:-10}
+      LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-5}
+      LOGIN_FAILURE_WINDOW_SECONDS: ${LOGIN_FAILURE_WINDOW_SECONDS:-300}
+      LOGIN_LOCK_SECONDS: ${LOGIN_LOCK_SECONDS:-900}
+      WEBSOCKET_ALLOWED_ORIGIN_PATTERNS: ${WEBSOCKET_ALLOWED_ORIGIN_PATTERNS:-http://localhost:[*],http://127.0.0.1:[*],http://192.168.*.*:[*]}
     ports:
-      - "8080:8080"
+      - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
 
   mysql:
     image: docker.m.daocloud.io/library/mysql:8.4
     container_name: xiuxian-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: root_pass
-      MYSQL_DATABASE: xiuxian_game
-      MYSQL_USER: xiuxian
-      MYSQL_PASSWORD: xiuxian_pass
-      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_pass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-xiuxian_game}
+      MYSQL_USER: ${MYSQL_USERNAME:-xiuxian}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-xiuxian_pass}
+      TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uxiuxian -pxiuxian_pass --silent"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -45,7 +52,17 @@ services:
   redis:
     image: docker.m.daocloud.io/library/redis:7.4-alpine
     container_name: xiuxian-redis
-    command: ["redis-server", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$REDIS_PASSWORD" ]; then
+          redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"
+        else
+          redis-server --appendonly yes
+        fi
     volumes:
       - redis-data:/data
     restart: unless-stopped
