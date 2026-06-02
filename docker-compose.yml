@@ -1,0 +1,55 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: xiuxian-web:latest
+    container_name: xiuxian-web
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: xiuxian_game
+      MYSQL_USERNAME: xiuxian
+      MYSQL_PASSWORD: xiuxian_pass
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: xiuxian-docker-secret-please-change-32bytes
+      WEBSOCKET_ALLOWED_ORIGIN_PATTERNS: http://localhost:[*],http://127.0.0.1:[*],http://192.168.*.*:[*]
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  mysql:
+    image: docker.m.daocloud.io/library/mysql:8.4
+    container_name: xiuxian-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root_pass
+      MYSQL_DATABASE: xiuxian_game
+      MYSQL_USER: xiuxian
+      MYSQL_PASSWORD: xiuxian_pass
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uxiuxian -pxiuxian_pass --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: docker.m.daocloud.io/library/redis:7.4-alpine
+    container_name: xiuxian-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:

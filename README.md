@@ -35,6 +35,27 @@ npm run dev
 
 前端默认代理 `/api` 和 `/ws` 到 `http://127.0.0.1:8080`。WebSocket STOMP 入口为 `/ws`。
 
+## Docker 打包
+
+仓库根目录提供单镜像 `Dockerfile`：先用 Node 构建前端，再把 `frontend/dist` 打进 Spring Boot 静态资源，最终镜像只运行后端 jar 并暴露 `8080` 一个端口。构建依赖默认使用国内源：基础镜像走 DaoCloud 镜像地址，NPM 走 `registry.npmmirror.com`，Maven 走阿里云公共仓库。
+
+```bash
+docker compose up -d --build
+```
+
+如果本机使用旧版 Compose，也可以将命令替换为 `docker-compose up -d --build`。只构建前后端单镜像时可运行：
+
+```bash
+docker build -t xiuxian-web:latest .
+```
+
+默认 compose 只映射应用端口：
+
+- Web/API/WebSocket：`http://localhost:8080`
+- MySQL 和 Redis 仅供容器内访问，不暴露宿主端口。
+
+生产部署前请替换 `docker-compose.yml` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
+
 ## 主要模块
 
 - 账号与安全：注册、登录、JWT、登录限流、WebSocket 鉴权。
