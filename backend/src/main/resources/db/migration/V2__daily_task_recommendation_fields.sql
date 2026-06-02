@@ -1,7 +1,49 @@
-ALTER TABLE daily_task_template
-    ADD COLUMN IF NOT EXISTS recommendation_title VARCHAR(64) NOT NULL DEFAULT '' AFTER reward_json,
-    ADD COLUMN IF NOT EXISTS route_target VARCHAR(255) NOT NULL DEFAULT '' AFTER reward_json,
-    ADD COLUMN IF NOT EXISTS short_desc VARCHAR(512) NOT NULL DEFAULT '' AFTER route_target;
+SET @schema_name = DATABASE();
+
+SET @sql = (
+    SELECT IF(
+        COUNT(*) = 0,
+        'ALTER TABLE daily_task_template ADD COLUMN recommendation_title VARCHAR(64) NOT NULL DEFAULT '''' AFTER reward_json',
+        'SET @noop = 1'
+    )
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @schema_name
+      AND TABLE_NAME = 'daily_task_template'
+      AND COLUMN_NAME = 'recommendation_title'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = (
+    SELECT IF(
+        COUNT(*) = 0,
+        'ALTER TABLE daily_task_template ADD COLUMN route_target VARCHAR(255) NOT NULL DEFAULT '''' AFTER recommendation_title',
+        'SET @noop = 1'
+    )
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @schema_name
+      AND TABLE_NAME = 'daily_task_template'
+      AND COLUMN_NAME = 'route_target'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+SET @sql = (
+    SELECT IF(
+        COUNT(*) = 0,
+        'ALTER TABLE daily_task_template ADD COLUMN short_desc VARCHAR(512) NOT NULL DEFAULT '''' AFTER route_target',
+        'SET @noop = 1'
+    )
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = @schema_name
+      AND TABLE_NAME = 'daily_task_template'
+      AND COLUMN_NAME = 'short_desc'
+);
+PREPARE stmt FROM @sql;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
 
 UPDATE daily_task_template
 SET recommendation_title = CASE code

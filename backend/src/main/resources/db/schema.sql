@@ -717,6 +717,32 @@ CREATE TABLE IF NOT EXISTS player_sect_task (
     CONSTRAINT fk_player_sect_task_template FOREIGN KEY (task_code) REFERENCES sect_task_template(code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS world_tile (
+    id BIGINT PRIMARY KEY,
+    x INT NOT NULL,
+    y INT NOT NULL,
+    region_id BIGINT NOT NULL,
+    terrain_type VARCHAR(32) NOT NULL,
+    spirit_density INT NOT NULL DEFAULT 50,
+    risk_level INT NOT NULL DEFAULT 1,
+    controlling_sect_id BIGINT NULL,
+    discovered_by_player_id BIGINT NULL,
+    special_location_type VARCHAR(64) NOT NULL DEFAULT '',
+    special_location_code VARCHAR(96) NOT NULL DEFAULT '',
+    resource_tags_json JSON NOT NULL,
+    encounter_tags_json JSON NOT NULL,
+    generated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_world_tile_xy (x, y),
+    INDEX idx_world_tile_region (region_id),
+    INDEX idx_world_tile_terrain (terrain_type),
+    INDEX idx_world_tile_special (special_location_type),
+    CONSTRAINT fk_world_tile_region FOREIGN KEY (region_id) REFERENCES map_region(id),
+    CONSTRAINT fk_world_tile_controlling_sect FOREIGN KEY (controlling_sect_id) REFERENCES sect(id),
+    CONSTRAINT fk_world_tile_discovered_player FOREIGN KEY (discovered_by_player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS sect_resource_point (
     id BIGINT PRIMARY KEY,
     sect_id BIGINT NOT NULL,
@@ -1223,32 +1249,6 @@ CREATE TABLE IF NOT EXISTS player_intel (
     CONSTRAINT fk_player_intel_player FOREIGN KEY (player_id) REFERENCES player(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS world_tile (
-    id BIGINT PRIMARY KEY,
-    x INT NOT NULL,
-    y INT NOT NULL,
-    region_id BIGINT NOT NULL,
-    terrain_type VARCHAR(32) NOT NULL,
-    spirit_density INT NOT NULL DEFAULT 50,
-    risk_level INT NOT NULL DEFAULT 1,
-    controlling_sect_id BIGINT NULL,
-    discovered_by_player_id BIGINT NULL,
-    special_location_type VARCHAR(64) NOT NULL DEFAULT '',
-    special_location_code VARCHAR(96) NOT NULL DEFAULT '',
-    resource_tags_json JSON NOT NULL,
-    encounter_tags_json JSON NOT NULL,
-    generated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uk_world_tile_xy (x, y),
-    INDEX idx_world_tile_region (region_id),
-    INDEX idx_world_tile_terrain (terrain_type),
-    INDEX idx_world_tile_special (special_location_type),
-    CONSTRAINT fk_world_tile_region FOREIGN KEY (region_id) REFERENCES map_region(id),
-    CONSTRAINT fk_world_tile_controlling_sect FOREIGN KEY (controlling_sect_id) REFERENCES sect(id),
-    CONSTRAINT fk_world_tile_discovered_player FOREIGN KEY (discovered_by_player_id) REFERENCES player(id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS player_world_tile (
     id BIGINT PRIMARY KEY,
     player_id BIGINT NOT NULL,
@@ -1341,6 +1341,28 @@ CREATE TABLE IF NOT EXISTS player_node_discovery (
     CONSTRAINT fk_player_node_discovery_player FOREIGN KEY (player_id) REFERENCES player(id),
     CONSTRAINT fk_player_node_discovery_node FOREIGN KEY (node_id) REFERENCES map_node(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO map_region (id, code, parent_id, name, hierarchy_type, region_type, min_realm, cultivation_rate, risk_level, description, sort_order)
+VALUES
+    (1001, 'EASTERN_WILDERNESS', NULL, '东荒', 'CONTINENT', 'CONTINENT', 'QI_REFINING', 1.00, 1, '新入道者最常活动的大洲，宗门、坊市和外围险地交错。', 10),
+    (2001, 'OUTER_SECT_HILL', 1001, '青云平原', 'ZONE', 'SAFE', 'QI_REFINING', 1.00, 1, '青云宗外缘平原，外门弟子、散修坊市和基础修行线索集中于此。', 20),
+    (2002, 'SPIRIT_FIELD', 1001, '百草灵田', 'ZONE', 'RESOURCE', 'QI_REFINING', 1.20, 2, '宗门灵田，偶有低阶妖兽骚扰。', 30),
+    (2003, 'MIST_FOREST', 1001, '迷雾林', 'ZONE', 'WILD', 'QI_REFINING', 1.45, 4, '雾气常年不散，适合采药，也容易遭遇妖兽。', 40),
+    (2004, 'CAVE_ABODE', 1001, '临时洞府', 'ZONE', 'CULTIVATION', 'FOUNDATION', 1.85, 3, '筑基修士租用的静修洞府。', 50),
+    (2005, 'ANCIENT_RUINS', 1001, '落日山脉', 'ZONE', 'DUNGEON', 'FOUNDATION', 2.20, 7, '断碑遗迹所在山脉，危险与机缘并存。', 60),
+    (2006, 'QINGXI_FERRY', 1001, '清溪渡口', 'ZONE', 'MARKET', 'QI_REFINING', 1.28, 3, '坊市水路的低阶集散地，灵贝、药草和护送委托都从这里转运。', 45),
+    (2007, 'BLACKSTONE_MINE', 1001, '黑石矿脉', 'ZONE', 'RESOURCE', 'QI_REFINING', 1.55, 5, '外门弟子能接触到的第一处矿脉，矿气厚重，也常有守矿妖物出没。', 55),
+    (2008, 'FLAME_WASTE_EDGE', 1001, '炎荒外缘', 'ZONE', 'WILD', 'FOUNDATION', 1.78, 6, '落日山脉外围的灼热荒地，适合筑基修士寻找火骨与清剿线索。', 65)
+ON DUPLICATE KEY UPDATE
+    parent_id = VALUES(parent_id),
+    name = VALUES(name),
+    hierarchy_type = VALUES(hierarchy_type),
+    region_type = VALUES(region_type),
+    min_realm = VALUES(min_realm),
+    cultivation_rate = VALUES(cultivation_rate),
+    risk_level = VALUES(risk_level),
+    description = VALUES(description),
+    sort_order = VALUES(sort_order);
 
 INSERT INTO map_node (id, code, region_id, anchor_tile_id, name, node_type, parent_code, continent_name, zone_name, danger_level, spirit_density, resource_tags_json, encounter_tags_json, unlock_rule_json, description, sort_order, enabled)
 VALUES
