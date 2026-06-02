@@ -2,8 +2,10 @@ package com.xiuxian.game.common.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DeadlockLoserDataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -29,6 +31,19 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.CONFLICT)
     public ApiResponse<Void> handleDuplicateKey(DuplicateKeyException exception) {
         return ApiResponse.fail("数据已存在", "DUPLICATE_KEY");
+    }
+
+    @ExceptionHandler(DeadlockLoserDataAccessException.class)
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ApiResponse<Void> handleDeadlock(DeadlockLoserDataAccessException exception) {
+        log.warn("Retryable database transaction conflict: {}", exception.getMessage());
+        return ApiResponse.fail("系统繁忙，请重试", "RETRYABLE_DATABASE_CONFLICT");
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiResponse<Void> handleNoResource(NoResourceFoundException exception) {
+        return ApiResponse.fail("资源不存在", "RESOURCE_NOT_FOUND");
     }
 
     @ExceptionHandler(Exception.class)

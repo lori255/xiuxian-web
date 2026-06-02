@@ -915,9 +915,9 @@ class GoalServiceTest {
         var response = goalService.today(PLAYER_ID);
 
         assertThat(response.tasks()).extracting("code").containsExactly("DAILY_EXPLORE_1");
-        ArgumentCaptor<PlayerDailyTask> taskCaptor = ArgumentCaptor.forClass(PlayerDailyTask.class);
-        verify(playerDailyTaskMapper).insert(taskCaptor.capture());
-        assertThat(taskCaptor.getValue().getTaskCode()).isEqualTo("DAILY_EXPLORE_1");
+        ArgumentCaptor<List<PlayerDailyTask>> taskCaptor = ArgumentCaptor.forClass(List.class);
+        verify(playerDailyTaskMapper).insertIgnoreBatch(taskCaptor.capture());
+        assertThat(taskCaptor.getValue()).extracting(PlayerDailyTask::getTaskCode).containsExactly("DAILY_EXPLORE_1");
     }
 
     @Test
@@ -934,9 +934,9 @@ class GoalServiceTest {
         var response = goalService.today(PLAYER_ID);
 
         assertThat(response.tasks()).extracting("code").containsExactly("DAILY_EXPLORE_1", "DAILY_CORE_LIGHT_PRACTICE");
-        ArgumentCaptor<PlayerDailyTask> taskCaptor = ArgumentCaptor.forClass(PlayerDailyTask.class);
-        verify(playerDailyTaskMapper, org.mockito.Mockito.times(2)).insert(taskCaptor.capture());
-        assertThat(taskCaptor.getAllValues()).extracting(PlayerDailyTask::getTaskCode)
+        ArgumentCaptor<List<PlayerDailyTask>> taskCaptor = ArgumentCaptor.forClass(List.class);
+        verify(playerDailyTaskMapper).insertIgnoreBatch(taskCaptor.capture());
+        assertThat(taskCaptor.getValue()).extracting(PlayerDailyTask::getTaskCode)
                 .containsExactly("DAILY_EXPLORE_1", "DAILY_CORE_LIGHT_PRACTICE");
     }
 

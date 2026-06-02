@@ -30,6 +30,7 @@ import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -243,6 +244,7 @@ public class GoalService {
                 .map(DailyTaskTemplate::getCode)
                 .collect(Collectors.toSet());
         Map<String, PlayerDailyTask> taskByCode = existingTodayTasks(playerId, today, taskCodes);
+        List<PlayerDailyTask> missingTasks = new ArrayList<>();
         for (DailyTaskTemplate template : templates) {
             if (taskByCode.containsKey(template.getCode())) {
                 continue;
@@ -254,11 +256,18 @@ public class GoalService {
             task.setProgress(0);
             task.setClaimed(0);
             task.setTaskDate(today);
-            playerDailyTaskMapper.insert(task);
-            taskByCode.put(template.getCode(), task);
+            missingTasks.add(task);
         }
+        if (!missingTasks.isEmpty()) {
+            playerDailyTaskMapper.insertIgnoreBatch(missingTasks);
+            taskByCode = existingTodayTasks(playerId, today, taskCodes);
+            for (PlayerDailyTask task : missingTasks) {
+                taskByCode.putIfAbsent(task.getTaskCode(), task);
+            }
+        }
+        Map<String, PlayerDailyTask> responseTaskByCode = taskByCode;
         return templates.stream()
-                .map(template -> toResponse(template, taskByCode.get(template.getCode())))
+                .map(template -> toResponse(template, responseTaskByCode.get(template.getCode())))
                 .toList();
     }
 
