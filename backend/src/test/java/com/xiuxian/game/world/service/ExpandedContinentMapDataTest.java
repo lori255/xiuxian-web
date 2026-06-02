@@ -6,14 +6,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 class ExpandedContinentMapDataTest {
 
-    private static final Path MIGRATION = Path.of("src/main/resources/db/migration/V154__expanded_continent_map.sql");
+    private static final Path RELEASE_BASELINE = Path.of("src/main/resources/db/migration/V1__release_baseline.sql");
     private static final Pattern NODE_ROW = Pattern.compile(
             "\\((\\d+), '([^']+)', (\\d+), NULL, '([^']+)', '([^']+)', '([^']*)', '([^']+)', '([^']+)', (\\d+), (\\d+),"
     );
@@ -91,12 +93,16 @@ class ExpandedContinentMapDataTest {
     }
 
     private static List<NodeSeed> nodeSeeds() throws IOException {
-        String sql = Files.readString(MIGRATION);
+        String sql = Files.readString(RELEASE_BASELINE);
         Matcher matcher = NODE_ROW.matcher(sql);
-        List<NodeSeed> rows = new ArrayList<>();
+        Map<Long, NodeSeed> rows = new LinkedHashMap<>();
         while (matcher.find()) {
-            rows.add(new NodeSeed(
-                    Long.parseLong(matcher.group(1)),
+            long id = Long.parseLong(matcher.group(1));
+            if (id < 16001 || id > 16410) {
+                continue;
+            }
+            rows.put(id, new NodeSeed(
+                    id,
                     matcher.group(2),
                     Long.parseLong(matcher.group(3)),
                     matcher.group(4),
@@ -107,19 +113,19 @@ class ExpandedContinentMapDataTest {
                     Integer.parseInt(matcher.group(10))
             ));
         }
-        return rows;
+        return new ArrayList<>(rows.values());
     }
 
     private static List<RouteSeed> routeSeeds() throws IOException {
-        String sql = Files.readString(MIGRATION);
+        String sql = Files.readString(RELEASE_BASELINE);
         Matcher matcher = ROUTE_ROW.matcher(sql);
-        List<RouteSeed> rows = new ArrayList<>();
+        Map<Long, RouteSeed> rows = new LinkedHashMap<>();
         while (matcher.find()) {
             long id = Long.parseLong(matcher.group(1));
             if (id < 16101 || id > 16212) {
                 continue;
             }
-            rows.add(new RouteSeed(
+            rows.put(id, new RouteSeed(
                     id,
                     Long.parseLong(matcher.group(2)),
                     Long.parseLong(matcher.group(3)),
@@ -129,7 +135,7 @@ class ExpandedContinentMapDataTest {
                     matcher.group(7)
             ));
         }
-        return rows;
+        return new ArrayList<>(rows.values());
     }
 
     private record NodeSeed(
