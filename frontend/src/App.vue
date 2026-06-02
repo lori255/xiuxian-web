@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
+import PlayerGiftModal from './components/PlayerGiftModal.vue'
 import { api, authStore, type PlayerLongTask, type PlayerProfile } from './services/api'
 import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
 import { usePlayerStore } from './stores/player'
@@ -277,5 +278,6 @@ onBeforeUnmount(() => {
         </template>
       </Suspense>
     </RouterView>
+    <PlayerGiftModal />
   </MainLayout>
 </template>

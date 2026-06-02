@@ -96,6 +96,10 @@ public class PlayerService {
         return playerMapper.selectOne(new LambdaQueryWrapper<Player>().eq(Player::getUsername, username));
     }
 
+    public Player findByNickname(String nickname) {
+        return playerMapper.selectOne(new LambdaQueryWrapper<Player>().eq(Player::getNickname, nickname));
+    }
+
     public void updatePasswordHash(Long playerId, String passwordHash) {
         Player player = requirePlayer(playerId);
         player.setPasswordHash(passwordHash);

@@ -81,8 +81,22 @@ class AccountServiceTest {
 
         accountService.register(request);
 
+        verify(playerService).findByNickname("青云");
         verify(playerService).createPlayer("tester", "{bcrypt}new", "青云", null);
         verify(auditLogService).record("AUTH_REGISTER_SUCCESS", "tester", "playerId=1");
+    }
+
+    @Test
+    void registerRejectsDuplicateNickname() {
+        RegisterRequest request = new RegisterRequest("tester", "password123", "青云", "RANDOM");
+        when(playerService.findByNickname("青云")).thenReturn(player());
+
+        assertThatThrownBy(() -> accountService.register(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("道号已存在");
+
+        verify(playerService, never()).createPlayer("tester", "{bcrypt}new", "青云", null);
+        verify(auditLogService, never()).record("AUTH_REGISTER_SUCCESS", "tester", "playerId=1");
     }
 
     private Player player() {

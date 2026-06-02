@@ -1,4 +1,5 @@
 import type { RealtimeEvent } from '../services/battleSocket'
+import type { ChatMessage } from '../services/api'
 
 export const xiuxianEvents = {
   authExpired: 'xiuxian:auth-expired',
@@ -14,7 +15,9 @@ export const xiuxianEvents = {
   marketUpdated: 'xiuxian:market-updated',
   rankingUpdated: 'xiuxian:ranking-updated',
   chatPrivateUpdated: 'xiuxian:chat-private-updated',
-  chatPresenceUpdated: 'xiuxian:chat-presence-updated'
+  chatPresenceUpdated: 'xiuxian:chat-presence-updated',
+  playerGiftRequested: 'xiuxian:player-gift-requested',
+  chatGiftSent: 'xiuxian:chat-gift-sent'
 } as const
 
 export type XiuxianEventName = typeof xiuxianEvents[keyof typeof xiuxianEvents]
@@ -34,6 +37,8 @@ export type XiuxianEventPayloads = {
   [xiuxianEvents.rankingUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPrivateUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPresenceUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.playerGiftRequested]: { playerId: string; nickname: string }
+  [xiuxianEvents.chatGiftSent]: ChatMessage
 }
 
 export type XiuxianCustomEvent<K extends XiuxianEventName> = CustomEvent<XiuxianEventPayloads[K]>

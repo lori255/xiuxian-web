@@ -8,6 +8,7 @@ import com.xiuxian.game.common.security.JwtService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,12 +42,21 @@ public class AccountService {
         if (playerService.findByUsername(request.username()) != null) {
             throw new BusinessException("账号已存在");
         }
-        Player player = playerService.createPlayer(
-                request.username(),
-                passwordHashService.hash(request.password()),
-                request.nickname(),
-                null
-        );
+        String nickname = normalizeNickname(request.nickname(), request.username());
+        if (playerService.findByNickname(nickname) != null) {
+            throw new BusinessException("道号已存在");
+        }
+        Player player;
+        try {
+            player = playerService.createPlayer(
+                    request.username(),
+                    passwordHashService.hash(request.password()),
+                    nickname,
+                    null
+            );
+        } catch (DuplicateKeyException exception) {
+            throw new BusinessException("账号或道号已存在");
+        }
         auditLogService.record("AUTH_REGISTER_SUCCESS", request.username(), "playerId=" + player.getId());
         return authResponse(player);
     }
@@ -84,6 +94,11 @@ public class AccountService {
         if (password == null || password.length() < 8) {
             throw new BusinessException("密码至少 8 位");
         }
+    }
+
+    private String normalizeNickname(String nickname, String username) {
+        String normalized = nickname == null ? "" : nickname.trim();
+        return normalized.isBlank() ? username : normalized;
     }
 
 }

@@ -8,6 +8,7 @@ import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
+import PlayerActionName from '../components/PlayerActionName.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
 const DAILY_SECT_TASK_LIMIT = 5
@@ -370,7 +371,9 @@ onUnmounted(() => {
               <div v-for="member in overview.members.slice(0, 8)" :key="member.playerId" class="sect-member-row">
                 <div class="flex-row items-center gap-2">
                   <span class="tag" :class="member.role === 'OWNER' ? 'tag-primary' : ''">{{ roleLabel(member.role) }}</span>
-                  <span class="text-value">{{ member.nickname }}</span>
+                  <span class="text-value">
+                    <PlayerActionName :player-id="member.playerId" :nickname="member.nickname" />
+                  </span>
                 </div>
                 <span class="text-label">贡献 {{ member.contribution }}</span>
               </div>

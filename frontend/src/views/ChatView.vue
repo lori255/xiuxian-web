@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Gift, Inbox, MessageSquare, RefreshCcw, Search, Send, Users } from '@lucide/vue'
-import { api, type ChatContact, type ChatMessage, type InventoryItem } from '../services/api'
+import { useRoute, useRouter } from 'vue-router'
+import PlayerActionName from '../components/PlayerActionName.vue'
+import { api, type ChatContact, type ChatMessage } from '../services/api'
 import { subscribeChat } from '../services/battleSocket'
-import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents, type XiuxianCustomEvent } from '../utils/events'
+import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents, type XiuxianCustomEvent } from '../utils/events'
 import { usePlayerStore } from '../stores/player'
 import { formatRealmWithLevel } from '../utils/format'
 
@@ -14,18 +16,17 @@ const hallMessages = ref<ChatMessage[]>([])
 const privateMessages = ref<ChatMessage[]>([])
 const hallUsers = ref<ChatContact[]>([])
 const privateContacts = ref<ChatContact[]>([])
-const inventory = ref<InventoryItem[]>([])
 const selectedContact = ref<ChatContact | null>(null)
 const hallDraft = ref('')
 const privateDraft = ref('')
 const contactQuery = ref('')
-const selectedGiftTemplateId = ref('')
-const giftQuantity = ref(1)
 const loading = ref(false)
 const sending = ref(false)
 const error = ref('')
 const messageFeed = ref<HTMLElement | null>(null)
 const playerStore = usePlayerStore()
+const route = useRoute()
+const router = useRouter()
 let unsubscribeChat: (() => void) | undefined
 
 const activeMessages = computed(() => activeMode.value === 'HALL' ? hallMessages.value : privateMessages.value)
@@ -35,10 +36,8 @@ const sidebarContacts = computed(() => {
   if (activeMode.value !== 'HALL' || !keyword) return source
   return source.filter(contact => contact.nickname.toLowerCase().includes(keyword) || contact.username.toLowerCase().includes(keyword))
 })
-const selectedGift = computed(() => inventory.value.find(item => String(item.templateId) === selectedGiftTemplateId.value) || null)
 const canSendHall = computed(() => hallDraft.value.trim().length > 0 && !sending.value)
-const canSendPrivate = computed(() => Boolean(selectedContact.value) && !sending.value && (privateDraft.value.trim().length > 0 || Boolean(selectedGift.value)))
-const giftItems = computed(() => inventory.value.filter(item => item.quantity > 0))
+const canSendPrivate = computed(() => Boolean(selectedContact.value) && !sending.value && privateDraft.value.trim().length > 0)
 
 const scrollToBottom = async () => {
   await nextTick()
@@ -59,10 +58,6 @@ const pushMessage = (target: ChatMessage[], message: ChatMessage) => {
 const loadHall = async () => {
   hallMessages.value = await api.chatHall()
   void scrollToBottom()
-}
-
-const loadInventory = async () => {
-  inventory.value = await api.inventory()
 }
 
 const loadHallUsers = async () => {
@@ -90,7 +85,7 @@ const load = async () => {
   loading.value = true
   error.value = ''
   try {
-    await Promise.all([loadHall(), loadHallUsers(), loadPrivateContacts(), loadInventory()])
+    await Promise.all([loadHall(), loadHallUsers(), loadPrivateContacts()])
   } catch (err) {
     error.value = err instanceof Error ? err.message : '聊天加载失败'
   } finally {
@@ -142,24 +137,47 @@ const sendPrivate = async () => {
   sending.value = true
   error.value = ''
   try {
-    const gift = selectedGift.value
-    const sent = await api.sendPrivateChat(
-      selectedContact.value.playerId,
-      privateDraft.value.trim(),
-      gift ? gift.templateId : null,
-      gift ? giftQuantity.value : null
-    )
+    const sent = await api.sendPrivateChat(selectedContact.value.playerId, privateDraft.value.trim())
     privateDraft.value = ''
-    selectedGiftTemplateId.value = ''
-    giftQuantity.value = 1
     pushMessage(privateMessages.value, sent)
-    if (gift) {
-      await loadInventory()
-    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '私聊发送失败'
   } finally {
     sending.value = false
+  }
+}
+
+const queryString = (value: unknown) => {
+  if (Array.isArray(value)) return value[0] ? String(value[0]) : ''
+  return value ? String(value) : ''
+}
+
+const applyRouteTarget = async () => {
+  const playerId = queryString(route.query.playerId)
+  if (!playerId || String(playerStore.player.value?.id || '') === playerId) return
+  const nickname = queryString(route.query.nickname) || '未知修士'
+  selectedContact.value = {
+    playerId,
+    username: '',
+    nickname,
+    realm: '',
+    realmLevel: 0,
+    online: false,
+    lastMessage: '',
+    lastMessageAt: null,
+    unread: false
+  }
+  activeMode.value = 'PRIVATE'
+  contactQuery.value = ''
+  const intent = queryString(route.query.intent)
+  try {
+    await Promise.all([loadPrivate(), loadPrivateContacts()])
+    if (intent === 'gift') {
+      emitXiuxianEvent(xiuxianEvents.playerGiftRequested, { playerId, nickname })
+      await router.replace({ path: '/chat', query: { playerId, nickname, intent: 'chat' } })
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '私聊加载失败'
   }
 }
 
@@ -180,6 +198,14 @@ const handlePrivateSocket = (message: ChatMessage) => {
   void loadPrivateContacts()
 }
 
+const handleChatGiftSent = (event: XiuxianCustomEvent<typeof xiuxianEvents.chatGiftSent>) => {
+  const message = event.detail
+  if (involvesSelectedContact(message)) {
+    pushMessage(privateMessages.value, message)
+  }
+  void loadPrivateContacts()
+}
+
 const handleChatPresence = (_event?: XiuxianCustomEvent<typeof xiuxianEvents.chatPresenceUpdated>) => {
   void loadHallUsers()
   void loadPrivateContacts()
@@ -191,14 +217,6 @@ const formatTime = (value: string) => new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit'
 }).format(new Date(value))
-
-const messageTitle = (message: ChatMessage) => {
-  const mine = isMine(message)
-  if (message.channelType === 'PRIVATE' && message.receiverName) {
-    return mine ? `你 -> ${message.receiverName}` : `${message.senderName} -> 你`
-  }
-  return message.senderName
-}
 
 const isMine = (message: ChatMessage) => String(message.senderPlayerId) === String(playerStore.player.value?.id || '')
 
@@ -216,14 +234,6 @@ const handleComposerKeydown = (event: KeyboardEvent, send: () => Promise<void>) 
   void send()
 }
 
-watch(selectedGift, (gift) => {
-  if (!gift) {
-    giftQuantity.value = 1
-    return
-  }
-  giftQuantity.value = Math.min(Math.max(1, giftQuantity.value), gift.quantity)
-})
-
 watch(activeMode, () => {
   contactQuery.value = ''
   if (activeMode.value === 'HALL') {
@@ -234,19 +244,23 @@ watch(activeMode, () => {
   void scrollToBottom()
 })
 
+watch(() => [route.query.playerId, route.query.nickname, route.query.intent], () => {
+  void applyRouteTarget()
+})
+
 onMounted(() => {
-  void load()
+  void load().then(() => applyRouteTarget())
   unsubscribeChat = subscribeChat(handleHallSocket, handlePrivateSocket)
-  addXiuxianEventListener(xiuxianEvents.inventoryUpdated, loadInventory)
   addXiuxianEventListener(xiuxianEvents.chatPresenceUpdated, handleChatPresence)
+  addXiuxianEventListener(xiuxianEvents.chatGiftSent, handleChatGiftSent)
 })
 
 onBeforeUnmount(() => {
   if (unsubscribeChat) {
     unsubscribeChat()
   }
-  removeXiuxianEventListener(xiuxianEvents.inventoryUpdated, loadInventory)
   removeXiuxianEventListener(xiuxianEvents.chatPresenceUpdated, handleChatPresence)
+  removeXiuxianEventListener(xiuxianEvents.chatGiftSent, handleChatGiftSent)
 })
 </script>
 
@@ -288,19 +302,21 @@ onBeforeUnmount(() => {
             type="button"
             @click="activeMode === 'PRIVATE' ? selectContact(contact) : undefined"
           >
-            <span class="chat-avatar" :class="{ online: contact.online }">{{ contact.nickname.slice(0, 1) }}</span>
-            <span class="chat-contact__text">
-              <span class="chat-contact__line">
-                <strong>{{ contact.nickname }}</strong>
-                <small v-if="contact.online" class="chat-online">在线</small>
-                <small v-else>离线</small>
+            <PlayerActionName :player-id="contact.playerId" :nickname="contact.nickname" block>
+              <span class="chat-avatar" :class="{ online: contact.online }">{{ contact.nickname.slice(0, 1) }}</span>
+              <span class="chat-contact__text">
+                <span class="chat-contact__line">
+                  <strong>{{ contact.nickname }}</strong>
+                  <small v-if="contact.online" class="chat-online">在线</small>
+                  <small v-else>离线</small>
+                </span>
+                <small v-if="activeMode === 'HALL'">{{ formatRealmWithLevel(contact.realm, contact.realmLevel) }}</small>
+                <small v-else class="chat-last">{{ contact.lastMessage || formatRealmWithLevel(contact.realm, contact.realmLevel) }}</small>
               </span>
-              <small v-if="activeMode === 'HALL'">{{ formatRealmWithLevel(contact.realm, contact.realmLevel) }}</small>
-              <small v-else class="chat-last">{{ contact.lastMessage || formatRealmWithLevel(contact.realm, contact.realmLevel) }}</small>
-            </span>
-            <span v-if="activeMode === 'PRIVATE'" class="chat-contact__time">
-              {{ formatLastTime(contact.lastMessageAt) }}
-            </span>
+              <span v-if="activeMode === 'PRIVATE'" class="chat-contact__time">
+                {{ formatLastTime(contact.lastMessageAt) }}
+              </span>
+            </PlayerActionName>
           </button>
 
           <div v-if="sidebarContacts.length === 0" class="chat-empty chat-empty--compact">
@@ -314,7 +330,11 @@ onBeforeUnmount(() => {
         <header class="chat-header">
           <div>
             <span class="text-label">{{ activeMode === 'HALL' ? '公共频道' : '私密传音' }}</span>
-            <strong>{{ activeMode === 'HALL' ? '大厅聊天' : (selectedContact?.nickname || '选择修士') }}</strong>
+            <strong v-if="activeMode === 'HALL'">大厅聊天</strong>
+            <strong v-else-if="selectedContact">
+              <PlayerActionName :player-id="selectedContact.playerId" :nickname="selectedContact.nickname" />
+            </strong>
+            <strong v-else>选择修士</strong>
           </div>
           <button class="icon-button" type="button" title="刷新" :disabled="loading" @click="activeMode === 'HALL' ? loadHall() : loadPrivate()">
             <RefreshCcw :size="18" />
@@ -329,7 +349,13 @@ onBeforeUnmount(() => {
             :class="{ mine: isMine(message), gift: message.giftQuantity > 0 }"
           >
             <div class="chat-message__meta">
-              <strong>{{ messageTitle(message) }}</strong>
+              <strong>
+                <template v-if="message.channelType === 'PRIVATE'">
+                  <span v-if="isMine(message)">你</span>
+                  <PlayerActionName v-else :player-id="message.senderPlayerId" :nickname="message.senderName" />
+                </template>
+                <PlayerActionName v-else :player-id="message.senderPlayerId" :nickname="message.senderName" />
+              </strong>
               <span>{{ formatTime(message.createdAt) }}</span>
             </div>
             <p v-if="message.content">{{ message.content }}</p>
@@ -353,22 +379,7 @@ onBeforeUnmount(() => {
           </button>
         </footer>
 
-        <footer v-else class="chat-composer chat-composer--private">
-          <div class="chat-gift-picker">
-            <label>
-              <span class="text-label">赠物</span>
-              <select v-model="selectedGiftTemplateId" :disabled="!selectedContact">
-                <option value="">不赠送</option>
-                <option v-for="item in giftItems" :key="item.templateId" :value="String(item.templateId)">
-                  {{ item.name }} x{{ item.quantity }}
-                </option>
-              </select>
-            </label>
-            <label>
-              <span class="text-label">数量</span>
-              <input v-model.number="giftQuantity" type="number" min="1" :max="selectedGift?.quantity || 1" :disabled="!selectedGift" />
-            </label>
-          </div>
+        <footer v-else class="chat-composer">
           <textarea v-model="privateDraft" rows="2" maxlength="500" :placeholder="selectedContact ? '输入私聊消息' : '先选择私聊对象'" :disabled="!selectedContact" @keydown="handleComposerKeydown($event, sendPrivate)"></textarea>
           <button class="btn btn-primary" type="button" :disabled="!canSendPrivate" @click="sendPrivate">
             <Send :size="16" />
@@ -416,8 +427,7 @@ onBeforeUnmount(() => {
 .chat-mode-tabs,
 .chat-search,
 .chat-header,
-.chat-composer,
-.chat-gift-picker {
+.chat-composer {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -622,7 +632,8 @@ onBeforeUnmount(() => {
 }
 
 .chat-message {
-  width: min(680px, 82%);
+  width: fit-content;
+  max-width: min(680px, 82%);
   padding: 9px 11px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
@@ -689,35 +700,6 @@ onBeforeUnmount(() => {
   flex: 0 0 auto;
 }
 
-.chat-composer--private {
-  display: grid;
-  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr) auto;
-}
-
-.chat-gift-picker {
-  align-items: stretch;
-  min-width: 0;
-}
-
-.chat-gift-picker label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.chat-gift-picker label:first-child {
-  flex: 1;
-}
-
-.chat-gift-picker label:last-child {
-  width: 74px;
-}
-
-.chat-gift-picker select,
-.chat-gift-picker input {
-  width: 100%;
-}
-
 .chat-empty {
   display: flex;
   min-height: 180px;
@@ -748,8 +730,7 @@ onBeforeUnmount(() => {
     max-height: 250px;
   }
 
-  .chat-composer,
-  .chat-composer--private {
+  .chat-composer {
     grid-template-columns: 1fr;
   }
 }

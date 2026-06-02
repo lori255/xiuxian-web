@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, type Ranking } from '../services/api'
+import PlayerActionName from '../components/PlayerActionName.vue'
 import { formatRealm } from '../utils/format'
 
 const rankingTypes = [
@@ -73,7 +74,9 @@ onMounted(() => load())
             :class="{ 'ranking-entry-card--top': entry.rank <= 3 }">
             <strong class="ranking-entry-rank">#{{ entry.rank }}</strong>
             <div class="ranking-entry-main">
-              <strong>{{ entry.nickname }}</strong>
+              <strong>
+                <PlayerActionName :player-id="entry.playerId" :nickname="entry.nickname" />
+              </strong>
               <small>{{ realmLabel(entry.realm) }} {{ entry.realmLevel }}层</small>
             </div>
             <div class="ranking-entry-metric">
