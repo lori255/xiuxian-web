@@ -56,7 +56,7 @@ docker build -t xiuxian-web:latest .
 - Web/API/WebSocket：`http://localhost:8080`
 - MySQL 和 Redis 仅供容器内访问，不暴露宿主端口。
 
-`docker-compose.yml` 会读取仓库根目录 `.env`。容器内连接地址会固定覆盖为 `MYSQL_HOST=mysql`、`REDIS_HOST=redis`，数据库名、账号密码、JWT、登录限流和宿主映射端口从 `.env` 读取。生产部署前请替换 `.env` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
+`docker-compose.yml` 会读取仓库根目录 `.env`。数据库地址、Redis 地址、账号密码、JWT、登录限流和宿主映射端口都从 `.env` 读取；使用 compose 内置 MySQL/Redis 时，`MYSQL_HOST` 应为 `mysql`，`REDIS_HOST` 应为 `redis`。生产部署前请替换 `.env` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
 
 ## 主要模块
 
