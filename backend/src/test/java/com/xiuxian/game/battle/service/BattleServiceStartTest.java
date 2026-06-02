@@ -189,7 +189,7 @@ class BattleServiceStartTest {
     }
 
     @Test
-    void startNpcBattleDeletesCreatedRoomWhenActiveSlotIsAlreadyClaimed() {
+    void startNpcBattleDoesNotCreateRoomWhenActiveSlotIsAlreadyClaimed() {
         when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
         when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(false);
 
@@ -197,11 +197,7 @@ class BattleServiceStartTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("已有进行中的战斗");
 
-        ArgumentCaptor<String> deletedKey = ArgumentCaptor.forClass(String.class);
-        verify(redisTemplate).delete(deletedKey.capture());
-        assertThat(deletedKey.getValue())
-                .startsWith("battle:")
-                .isNotEqualTo("battle:active:" + PLAYER_ID);
+        verify(redisTemplate, never()).delete(any(String.class));
         verify(messagingTemplate, never()).convertAndSendToUser(any(String.class), any(String.class), any(Object.class));
     }
 
@@ -393,6 +389,7 @@ class BattleServiceStartTest {
                 java.util.Map.of(),
                 java.util.Map.of(),
                 winnerId,
+                null,
                 null,
                 List.of(
                         "战斗开始：" + sourceName + "：测试修士 遭遇 灰鬃狼妖",

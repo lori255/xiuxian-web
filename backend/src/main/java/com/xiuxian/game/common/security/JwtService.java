@@ -29,7 +29,7 @@ public class JwtService {
         this.accessTokenTtl = Duration.ofMinutes(accessTokenMinutes);
         byte[] rawSecret = secret.getBytes(StandardCharsets.UTF_8);
         if (rawSecret.length < 32) {
-            rawSecret = (secret + "0123456789abcdef0123456789abcdef").getBytes(StandardCharsets.UTF_8);
+            throw new IllegalArgumentException("JWT_SECRET must be at least 32 bytes");
         }
         this.secretKey = Keys.hmacShaKeyFor(rawSecret);
     }

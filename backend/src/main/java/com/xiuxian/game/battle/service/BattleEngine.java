@@ -2,6 +2,7 @@ package com.xiuxian.game.battle.service;
 
 import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.model.BattleStats;
 import com.xiuxian.game.player.entity.Skill;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ final class BattleEngine {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
+        BattleStats stats = BattleStats.from(room.stats());
         String normalizedStance = normalizeStance(stance);
         if (playerTimeout) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
@@ -25,6 +27,7 @@ final class BattleEngine {
             RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), normalizedStance, playerSkill.level());
             player = playerResult.attacker();
             npc = playerResult.defender();
+            stats = stats.recordPlayerAction(playerResult.damage(), playerResult.healing(), playerResult.mpCost(), room.roundNumber());
             player = applyStanceAfterAction(player, normalizedStance);
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 使用 " + playerSkill.skill().getName() + "，" + stanceLabel(normalizedStance) + "，" + playerResult.message());
         }
@@ -33,6 +36,7 @@ final class BattleEngine {
             RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", 1);
             npc = npcResult.attacker();
             player = npcResult.defender();
+            stats = stats.recordNpcAction(npcResult.damage());
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 使用 " + npcSkill.getName() + "，" + npcResult.message());
         } else if (npc.hp() > 0) {
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 灵力不足，未能出手");
@@ -73,6 +77,7 @@ final class BattleEngine {
                     playerCooldowns,
                     npcCooldowns,
                     winnerId,
+                    stats,
                     null,
                     logs
             );
@@ -94,6 +99,7 @@ final class BattleEngine {
                 playerCooldowns,
                 npcCooldowns,
                 null,
+                stats,
                 null,
                 logs
         );
@@ -114,16 +120,17 @@ final class BattleEngine {
     }
 
     private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level) {
-        int nextMp = Math.max(0, attacker.mp() - Math.max(0, skill.getMpCost()));
+        int mpCost = Math.max(0, skill.getMpCost() == null ? 0 : skill.getMpCost());
+        int nextMp = Math.max(0, attacker.mp() - mpCost);
         if ("SUPPORT".equals(skill.getType()) || skill.getDamage() < 0) {
             int heal = SkillGrowth.activeValue(skill.getDamage(), level);
             BattleFighter nextAttacker = attacker.withHpMp(Math.min(attacker.maxHp(), attacker.hp() + heal), nextMp);
-            return new RoundResult(nextAttacker, defender, "恢复 " + heal + " 点体力");
+            return new RoundResult(nextAttacker, defender, 0, heal, mpCost, "恢复 " + heal + " 点体力");
         }
         if ("DEFENSE".equals(skill.getType())) {
             int shieldRounds = SkillGrowth.shieldRounds(level);
             BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp).withBuff("SHIELD", shieldRounds);
-            return new RoundResult(nextAttacker, defender, "进入护身状态，持续 " + shieldRounds + " 回合");
+            return new RoundResult(nextAttacker, defender, 0, 0, mpCost, "进入护身状态，持续 " + shieldRounds + " 回合");
         }
         int shieldReduction = defender.hasBuff("SHIELD") ? 12 : 0;
         int skillDamage = SkillGrowth.activeValue(Math.max(0, skill.getDamage()), level);
@@ -147,7 +154,7 @@ final class BattleEngine {
         damage = elemental.damage();
         prefix.append(elemental.prefix());
         BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
-        return new RoundResult(nextAttacker, nextDefender, prefix + "造成 " + damage + " 点影响");
+        return new RoundResult(nextAttacker, nextDefender, damage, 0, mpCost, prefix + "造成 " + damage + " 点影响");
     }
 
     private static BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
@@ -202,6 +209,6 @@ final class BattleEngine {
     record PlayerSkillAction(Skill skill, int level) {
     }
 
-    private record RoundResult(BattleFighter attacker, BattleFighter defender, String message) {
+    private record RoundResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, int mpCost, String message) {
     }
 }

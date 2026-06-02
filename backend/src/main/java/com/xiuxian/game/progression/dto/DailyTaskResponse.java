@@ -8,6 +8,9 @@ public record DailyTaskResponse(
         Integer targetCount,
         Boolean completed,
         Boolean claimed,
-        String rewardJson
+        String rewardJson,
+        String recommendationTitle,
+        String routeTarget,
+        String shortDesc
 ) {
 }

@@ -28,6 +28,10 @@ import com.xiuxian.game.player.mapper.SkillMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -131,9 +135,10 @@ public class PlayerService {
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(
                 new LambdaQueryWrapper<PlayerSkill>().eq(PlayerSkill::getPlayerId, player.getId())
         );
+        Map<Long, Skill> skillById = skillsById(playerSkills);
         List<SkillResponse> skills = new ArrayList<>();
         for (PlayerSkill playerSkill : playerSkills) {
-            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
+            Skill skill = skillById.get(playerSkill.getSkillId());
             if (skill != null) {
                 skills.add(toSkillResponse(skill, playerSkill));
             }
@@ -194,17 +199,15 @@ public class PlayerService {
         Player player = requirePlayer(playerId);
         List<PlayerSkill> learned = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId));
+        Map<Long, PlayerSkill> learnedBySkillId = learned.stream()
+                .collect(Collectors.toMap(PlayerSkill::getSkillId, Function.identity(), (left, right) -> left));
         List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
                 .orderByAsc(Skill::getRealmRequired)
                 .orderByAsc(Skill::getId));
         return skills.stream()
                 .filter(this::isPlayerLearnable)
                 .map(skill -> {
-                    PlayerSkill playerSkill = learned.stream()
-                            .filter(item -> item.getSkillId().equals(skill.getId()))
-                            .findFirst()
-                            .orElse(null);
-                    int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
+                    PlayerSkill playerSkill = learnedBySkillId.get(skill.getId());
                     return toSkillResponse(skill, playerSkill);
                 })
                 .toList();
@@ -364,19 +367,23 @@ public class PlayerService {
     }
 
     public List<EquipmentResponse> equipment(Long playerId) {
-        return playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
-                        .eq(PlayerEquipment::getPlayerId, playerId)
-                        .orderByAsc(PlayerEquipment::getSlot))
+        List<PlayerEquipment> equipment = playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getPlayerId, playerId)
+                .orderByAsc(PlayerEquipment::getSlot));
+        Map<Long, ItemTemplate> templateById = itemTemplatesById(equipment);
+        return equipment
                 .stream()
-                .map(this::toEquipmentResponse)
+                .map(item -> toEquipmentResponse(item, templateById.get(item.getItemTemplateId())))
                 .toList();
     }
 
     public EquipmentEffect totalEquipmentEffect(Long playerId) {
         EquipmentEffect total = EquipmentEffect.empty("");
-        for (PlayerEquipment equipment : playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
-                .eq(PlayerEquipment::getPlayerId, playerId))) {
-            ItemTemplate template = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+        List<PlayerEquipment> equipmentList = playerEquipmentMapper.selectList(new LambdaQueryWrapper<PlayerEquipment>()
+                .eq(PlayerEquipment::getPlayerId, playerId));
+        Map<Long, ItemTemplate> templateById = itemTemplatesById(equipmentList);
+        for (PlayerEquipment equipment : equipmentList) {
+            ItemTemplate template = templateById.get(equipment.getItemTemplateId());
             if (template != null && "EQUIPMENT".equals(template.getItemType()) && Integer.valueOf(1).equals(template.getEnabled())) {
                 total = total.plus(instanceEquipmentEffect(equipment, template));
             }
@@ -386,13 +393,22 @@ public class PlayerService {
 
     public EquipmentEffect totalTitleEffect(Long playerId) {
         EquipmentEffect total = EquipmentEffect.empty("");
-        for (PlayerTitle title : playerTitleMapper.selectList(new LambdaQueryWrapper<PlayerTitle>()
+        List<PlayerTitle> titles = playerTitleMapper.selectList(new LambdaQueryWrapper<PlayerTitle>()
                 .eq(PlayerTitle::getPlayerId, playerId)
-                .eq(PlayerTitle::getEquipped, 1))) {
-            TitleTemplate template = titleTemplateMapper.selectOne(new LambdaQueryWrapper<TitleTemplate>()
-                    .eq(TitleTemplate::getCode, title.getTitleCode())
-                    .eq(TitleTemplate::getEnabled, 1)
-                    .last("LIMIT 1"));
+                .eq(PlayerTitle::getEquipped, 1));
+        Set<String> titleCodes = titles.stream()
+                .map(PlayerTitle::getTitleCode)
+                .filter(code -> code != null && !code.isBlank())
+                .collect(Collectors.toSet());
+        Map<String, TitleTemplate> templateByCode = titleCodes.isEmpty()
+                ? Map.of()
+                : titleTemplateMapper.selectList(new LambdaQueryWrapper<TitleTemplate>()
+                        .in(TitleTemplate::getCode, titleCodes)
+                        .eq(TitleTemplate::getEnabled, 1))
+                .stream()
+                .collect(Collectors.toMap(TitleTemplate::getCode, Function.identity(), (left, right) -> left));
+        for (PlayerTitle title : titles) {
+            TitleTemplate template = templateByCode.get(title.getTitleCode());
             if (template != null) {
                 total = total.plus(parseTitleEffect(template.getAttrJson()));
             }
@@ -409,7 +425,10 @@ public class PlayerService {
     }
 
     private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment) {
-        ItemTemplate template = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+        return toEquipmentResponse(equipment, itemTemplateMapper.selectById(equipment.getItemTemplateId()));
+    }
+
+    private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment, ItemTemplate template) {
         if (template == null) {
             return new EquipmentResponse(String.valueOf(equipment.getId()), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", "{}");
         }
@@ -706,15 +725,41 @@ public class PlayerService {
 
     private List<SkillPassiveEffect> equippedSkillPassiveEffects(Long playerId) {
         List<SkillPassiveEffect> effects = new ArrayList<>();
-        for (PlayerSkill playerSkill : playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+        List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId)
-                .eq(PlayerSkill::getEquipped, 1))) {
-            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
+                .eq(PlayerSkill::getEquipped, 1));
+        Map<Long, Skill> skillById = skillsById(playerSkills);
+        for (PlayerSkill playerSkill : playerSkills) {
+            Skill skill = skillById.get(playerSkill.getSkillId());
             if (isPassiveSkill(skill)) {
                 effects.add(parsePassiveEffect(skill, safeSkillLevel(playerSkill)));
             }
         }
         return effects;
+    }
+
+    private Map<Long, Skill> skillsById(List<PlayerSkill> playerSkills) {
+        Set<Long> skillIds = playerSkills.stream()
+                .map(PlayerSkill::getSkillId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        if (skillIds.isEmpty()) {
+            return Map.of();
+        }
+        return skillMapper.selectBatchIds(skillIds).stream()
+                .collect(Collectors.toMap(Skill::getId, Function.identity(), (left, right) -> left));
+    }
+
+    private Map<Long, ItemTemplate> itemTemplatesById(List<PlayerEquipment> equipmentList) {
+        Set<Long> templateIds = equipmentList.stream()
+                .map(PlayerEquipment::getItemTemplateId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        if (templateIds.isEmpty()) {
+            return Map.of();
+        }
+        return itemTemplateMapper.selectBatchIds(templateIds).stream()
+                .collect(Collectors.toMap(ItemTemplate::getId, Function.identity(), (left, right) -> left));
     }
 
     private SkillPassiveEffect parsePassiveEffect(Skill skill, int level) {

@@ -21,6 +21,7 @@ public record BattleRoom(
         Map<String, Integer> playerCooldowns,
         Map<String, Integer> npcCooldowns,
         Long winnerId,
+        BattleStats stats,
         BattleSummary summary,
         List<String> battleLog
 ) {

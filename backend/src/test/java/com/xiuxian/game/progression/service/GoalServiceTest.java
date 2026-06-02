@@ -12,10 +12,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.service.AchievementService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
@@ -65,10 +67,12 @@ class GoalServiceTest {
                 playerDailyTaskMapper,
                 actionLogMapper,
                 rewardService,
-                mock(InventoryService.class),
+                mock(PlayerItemMapper.class),
+                mock(ItemTemplateMapper.class),
                 worldService,
                 mock(AchievementService.class),
-                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                new ObjectMapper()
         );
         when(worldService.today()).thenReturn(new WorldStateResponse(
                 LocalDate.now(),
@@ -1600,6 +1604,7 @@ class GoalServiceTest {
         template.setRealmRequired("QI_REFINING");
         template.setRewardJson("{\"exp\":80,\"spiritStone\":20}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1613,6 +1618,7 @@ class GoalServiceTest {
         template.setRealmRequired("GOLDEN_CORE");
         template.setRewardJson("{\"exp\":260,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1627,6 +1633,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}}");
         template.setRewardJson("{\"exp\":220,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1641,6 +1648,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}}");
         template.setRewardJson("{\"exp\":240,\"spiritStone\":62,\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1655,6 +1663,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}}");
         template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1669,6 +1678,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_LIGHT_CLUE\"}}");
         template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1683,6 +1693,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"RUINS_CORE_LIGHT_FILAMENT\",\"choice\":\"COLLECT_FILAMENT\",\"rewardItem\":\"CORE_LIGHT_FRAGMENT\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1697,6 +1708,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"RUINS_DAIS_SWORD_MARK\",\"choice\":\"TRACE_SWORD_MARK\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":225,\"spiritStone\":58,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1711,6 +1723,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"status\":\"COMPLETED\"}}");
         template.setRewardJson("{\"exp\":130,\"spiritStone\":34,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1725,6 +1738,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"rewardItem\":\"BRINE_SPIRIT_INK\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":120,\"spiritStone\":32,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1739,6 +1753,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"BUY_TIDEWARD_PILL\",\"rewardItem\":\"TIDEWARD_PILL\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":115,\"spiritStone\":30,\"items\":[{\"code\":\"WATER_SPIRIT_SHELL\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1753,6 +1768,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"PRY_VEIN_CORE\",\"rewardItem\":\"IRON_VEIN_CORE\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":125,\"spiritStone\":34,\"items\":[{\"code\":\"STONE_VEIN_SAND\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1767,6 +1783,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"PRY_SHARP_FRAGMENT\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":140,\"spiritStone\":36,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1781,6 +1798,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}}");
         template.setRewardJson("{\"exp\":160,\"spiritStone\":42,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1795,6 +1813,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_TRIAL_REVIEW\"}}");
         template.setRewardJson("{\"exp\":170,\"spiritStone\":44,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1809,6 +1828,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_DOSSIER_COPY\"}}");
         template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1823,6 +1843,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"OPEN_CACHE\",\"rewardItem\":\"SCORCHED_BONE_PLATE\",\"success\":\"true\"}}");
         template.setRewardJson("{\"exp\":145,\"spiritStone\":38,\"items\":[{\"code\":\"ASH_BONE_DUST\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1837,6 +1858,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_CORRIDOR_TUNING_240M\"}}");
         template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1851,6 +1873,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}}");
         template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1865,6 +1888,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_TEMPERING_240M\"}}");
         template.setRewardJson("{\"exp\":245,\"spiritStone\":64,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1879,6 +1903,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_BELL_TUNING_180M\"}}");
         template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"SCORCHED_BONE_PLATE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1893,6 +1918,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}}");
         template.setRewardJson("{\"exp\":165,\"spiritStone\":44,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1907,6 +1933,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_PROOFING_180M\"}}");
         template.setRewardJson("{\"exp\":180,\"spiritStone\":48,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1921,6 +1948,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M\"}}");
         template.setRewardJson("{\"exp\":190,\"spiritStone\":52,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1935,6 +1963,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}}");
         template.setRewardJson("{\"exp\":185,\"spiritStone\":48,\"items\":[{\"code\":\"ASH_GUARD_POWDER\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1949,6 +1978,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_SEED_PILL_RECIPE\"}}");
         template.setRewardJson("{\"exp\":205,\"spiritStone\":54,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1963,6 +1993,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PRESSURE_PILL_RECIPE\"}}");
         template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1977,6 +2008,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}}");
         template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -1991,6 +2023,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}}");
         template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2005,6 +2038,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_DOSSIER_SIGIL_RECIPE\"}}");
         template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2019,6 +2053,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"npc\":\"MINE_SWORD_TRIAL_SHADE\"}}");
         template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2033,6 +2068,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_TRIAL_REFORGE_120M\"}}");
         template.setRewardJson("{\"exp\":170,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2047,6 +2083,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}}");
         template.setRewardJson("{\"exp\":245,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2061,6 +2098,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}}");
         template.setRewardJson("{\"exp\":265,\"spiritStone\":72,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2075,6 +2113,7 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M\"}}");
         template.setRewardJson("{\"exp\":280,\"spiritStone\":76,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
     }
 
@@ -2089,7 +2128,102 @@ class GoalServiceTest {
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_PATROL_360M\"}}");
         template.setRewardJson("{\"exp\":295,\"spiritStone\":82,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
+        applyRecommendationFields(template);
         return template;
+    }
+
+    private void applyRecommendationFields(DailyTaskTemplate template) {
+        template.setRecommendationTitle(switch (template.getCode()) {
+            case "DAILY_MARKET_PATTERN_LEDGER" -> "追踪青云墨账";
+            case "DAILY_MARKET_PATTERN_LEDGER_REVIEW" -> "复核青云墨账";
+            case "DAILY_FERRY_TIDEWARD_STOCK" -> "备好避潮丹";
+            case "DAILY_MINE_BRACER_CACHE" -> "整理护脉残匣";
+            case "DAILY_MINE_SWORD_BLANK" -> "撬取剑坯锋意";
+            case "DAILY_WASTE_BONE_CACHE" -> "破开焦骨藏匣";
+            case "DAILY_CORE_LIGHT_CLUE" -> "追索丹光线索";
+            case "DAILY_RUINS_CORE_LIGHT_FILAMENT" -> "收拢丹光细缕";
+            case "DAILY_RUINS_DAIS_SWORD_MARK" -> "追摹台边剑痕";
+            case "DAILY_ASH_BELL_TUNING" -> "安排灰响调炉";
+            case "DAILY_ASH_HEARTH_STILLNESS" -> "安排熔窟定息";
+            case "DAILY_MINE_SWORD_BLANK_TEMPERING" -> "安排剑坯温养";
+            case "DAILY_MINE_SWORD_TRIAL_REFORGE" -> "安排试剑回炉";
+            case "DAILY_MINE_SWORD_DOSSIER_PROOFING" -> "安排卷宗校样";
+            case "DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW" -> "安排剑印复校";
+            case "DAILY_CORE_LIGHT_TEMPERING" -> "安排照影温养";
+            case "DAILY_CORE_LIGHT_EDGE_TUNING" -> "安排丹光试锋";
+            case "DAILY_CORE_PATTERN_TUNING" -> "安排回廊调纹";
+            case "DAILY_CORE_PATTERN_CHARM_TEMPERING" -> "安排定佩温养";
+            case "DAILY_CORE_PATTERN_CHARM_PATROL" -> "安排定佩巡纹";
+            case "DAILY_SECT_MINE_SWORD_BLANK" -> "校验矿槽剑坯";
+            case "DAILY_SECT_MINE_SWORD_TRIAL_REVIEW" -> "复核矿槽试剑";
+            case "DAILY_SECT_MINE_SWORD_DOSSIER_COPY" -> "抄录试剑卷宗";
+            case "DAILY_MINE_SWORD_TRIAL_SHADE" -> "试剑矿槽残影";
+            case "DAILY_CORE_SEED_PILL" -> "炼制凝丹引";
+            case "DAILY_CORE_PRESSURE_PILL" -> "炼制丹压丸";
+            case "DAILY_CORE_LIGHT_SWORD" -> "锻造丹光小剑";
+            case "DAILY_MINE_SWORD_BLANK_EDGE" -> "锻造矿槽温锋剑";
+            case "DAILY_MINE_SWORD_DOSSIER_SIGIL" -> "锻造试剑校样剑印";
+            case "DAILY_CORE_PATTERN_TALISMAN" -> "绘制丹纹护符";
+            case "DAILY_CORE_PATTERN_SETTLED_CHARM" -> "重调丹纹定佩";
+            default -> "";
+        });
+        template.setRouteTarget(switch (template.getCode()) {
+            case "DAILY_MARKET_PATTERN_LEDGER" -> "/explore?chainCode=MARKET_PATTERN_LEDGER";
+            case "DAILY_MARKET_PATTERN_LEDGER_REVIEW" -> "/explore?event=MARKET_PATTERN_LEDGER_REVIEW";
+            case "DAILY_FERRY_TIDEWARD_STOCK" -> "/explore?event=FERRY_TIDEWARD_STOCK";
+            case "DAILY_MINE_BRACER_CACHE" -> "/explore?event=MINE_BRACER_CACHE";
+            case "DAILY_MINE_SWORD_BLANK" -> "/explore?event=MINE_SWORD_BLANK_SLOT";
+            case "DAILY_WASTE_BONE_CACHE" -> "/explore?event=WASTE_BONE_CACHE";
+            case "DAILY_CORE_LIGHT_CLUE" -> "/explore?chainCode=CORE_LIGHT_CLUE";
+            case "DAILY_RUINS_CORE_LIGHT_FILAMENT" -> "/explore?event=RUINS_CORE_LIGHT_FILAMENT";
+            case "DAILY_RUINS_DAIS_SWORD_MARK" -> "/explore?event=RUINS_DAIS_SWORD_MARK";
+            case "DAILY_ASH_BELL_TUNING", "DAILY_ASH_HEARTH_STILLNESS", "DAILY_MINE_SWORD_BLANK_TEMPERING",
+                    "DAILY_MINE_SWORD_TRIAL_REFORGE", "DAILY_MINE_SWORD_DOSSIER_PROOFING",
+                    "DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW", "DAILY_CORE_LIGHT_TEMPERING",
+                    "DAILY_CORE_LIGHT_EDGE_TUNING", "DAILY_CORE_PATTERN_TUNING",
+                    "DAILY_CORE_PATTERN_CHARM_TEMPERING", "DAILY_CORE_PATTERN_CHARM_PATROL" -> "/long-tasks";
+            case "DAILY_SECT_MINE_SWORD_BLANK", "DAILY_SECT_MINE_SWORD_TRIAL_REVIEW",
+                    "DAILY_SECT_MINE_SWORD_DOSSIER_COPY" -> "/sect";
+            case "DAILY_MINE_SWORD_TRIAL_SHADE" -> "/battle?npc=3015&sourceType=DAILY_TASK&sourceName=%E7%9F%BF%E6%A7%BD%E8%AF%95%E5%89%91";
+            case "DAILY_CORE_SEED_PILL", "DAILY_CORE_PRESSURE_PILL", "DAILY_CORE_LIGHT_SWORD",
+                    "DAILY_MINE_SWORD_BLANK_EDGE", "DAILY_MINE_SWORD_DOSSIER_SIGIL",
+                    "DAILY_CORE_PATTERN_TALISMAN", "DAILY_CORE_PATTERN_SETTLED_CHARM" -> "/professions";
+            default -> "";
+        });
+        template.setShortDesc(switch (template.getCode()) {
+            case "DAILY_MARKET_PATTERN_LEDGER" -> "今日目标需要完成青云墨账，去青云坊核对丹纹墨价，把潮墨价目、残拓和墨样归入坊市小册。";
+            case "DAILY_MARKET_PATTERN_LEDGER_REVIEW" -> "今日目标需要完成墨账复核，去青云坊按新归档的丹纹墨账取一份潮墨样本，接回坊市与制符循环。";
+            case "DAILY_FERRY_TIDEWARD_STOCK" -> "今日目标需要完成避潮备药，去清溪渡口按潮位价购入一枚避潮丹，把水路补给接回炼丹和探索循环。";
+            case "DAILY_MINE_BRACER_CACHE" -> "今日目标需要处理护脉残匣，去黑石矿脉撬取铁脉心，补上护脉腕甲与矿脉炼器材料循环。";
+            case "DAILY_MINE_SWORD_BLANK" -> "今日目标需要处理剑坯矿槽，去黑石矿脉撬出锋意碎片，把黑铁矿气与遗迹剑片接回丹光小剑前置循环。";
+            case "DAILY_WASTE_BONE_CACHE" -> "今日目标需要处理焦骨藏匣，去炎荒外缘破开旧匣取焦骨板，再把灰骨粉接回筑基火行炼制循环。";
+            case "DAILY_CORE_LIGHT_CLUE" -> "今日目标需要完成丹光照影线索，去断碑遗迹追索丹纹初照、试压石阶和照影台门的金丹线索。";
+            case "DAILY_RUINS_CORE_LIGHT_FILAMENT" -> "今日目标需要在断碑遗迹收拢丹光细缕，稳住金丹气机后带回丹光碎片，接上照影台材料循环。";
+            case "DAILY_RUINS_DAIS_SWORD_MARK" -> "今日目标需要循剑痕引光，去断碑遗迹追摹台边剑痕，把遗迹剑片与丹光炼器路线接回丹光小剑。";
+            case "DAILY_ASH_BELL_TUNING" -> "今日目标需要完成灰响调炉，去炼器台温养灰响铃余韵，把炉心灰晶与焦骨板接回筑基符器循环。";
+            case "DAILY_ASH_HEARTH_STILLNESS" -> "今日目标需要完成熔窟定息，去洞府稳住炉心灰晶与火息，把补给炼制和洞府调息接回筑基中段循环。";
+            case "DAILY_MINE_SWORD_BLANK_TEMPERING" -> "今日目标需要完成剑坯温养，去炼器台把黑石矿脉带回的剑坯锋意温稳，为后续丹光小剑准备遗迹剑片。";
+            case "DAILY_MINE_SWORD_TRIAL_REFORGE" -> "今日目标需要完成试剑回炉，去炼器台复核矿槽试剑影留下的剑痕，把黑铁矿气和遗迹剑片循环接稳。";
+            case "DAILY_MINE_SWORD_DOSSIER_PROOFING" -> "今日目标需要完成试剑卷宗校样，去炼器台复核宗门抄录的黑铁矿账和遗迹剑片残注，把卷宗样本整理成可重复校验的筑基材料循环。";
+            case "DAILY_MINE_SWORD_DOSSIER_SIGIL_REVIEW" -> "今日目标需要完成试剑剑印复校，去炼器台把佩印后的黑铁矿账、咸灵墨痕和剑印余意重新对齐。";
+            case "DAILY_CORE_LIGHT_TEMPERING" -> "今日目标需要完成金丹照影温养，去洞府收束初成金丹的外放灵压，把熔窟定息丹和丹光碎片循环接稳。";
+            case "DAILY_CORE_LIGHT_EDGE_TUNING" -> "今日目标需要完成丹光试锋，去炼器台温养丹光小剑，把遗迹剑片与丹光碎片接回金丹初期炼器循环。";
+            case "DAILY_CORE_PATTERN_TUNING" -> "今日目标需要完成回廊调纹，先去炼器台把丹纹回廊余痕调成可重复派遣的稳纹路线。";
+            case "DAILY_CORE_PATTERN_CHARM_TEMPERING" -> "今日目标需要完成定佩温养，去炼器台把丹纹定佩、潮灵墨和丹光碎片接成稳定的金丹期护身循环。";
+            case "DAILY_CORE_PATTERN_CHARM_PATROL" -> "今日目标需要完成定佩巡纹，去炼器台复核丹纹定佩的回压痕路，维持潮灵墨与丹光碎片的后续循环。";
+            case "DAILY_SECT_MINE_SWORD_BLANK" -> "今日目标需要完成矿槽剑坯宗门校验，去宗门领取校验差事，把剑坯样本接回宗门贡献与丹光小剑前置循环。";
+            case "DAILY_SECT_MINE_SWORD_TRIAL_REVIEW" -> "今日目标需要完成矿槽试剑宗门复核，去宗门提交试剑回炉记录，把温锋剑的筑基试剑结果归档。";
+            case "DAILY_SECT_MINE_SWORD_DOSSIER_COPY" -> "今日目标需要完成试剑卷宗抄录，去宗门把矿槽试剑卷宗备份成册，接稳黑铁矿和遗迹剑片的后续材料循环。";
+            case "DAILY_MINE_SWORD_TRIAL_SHADE" -> "今日目标需要击破矿槽试剑影，去斗法页挑战黑石矿脉旧剑槽残影，把温锋初淬后的筑基战力校验完。";
+            case "DAILY_CORE_SEED_PILL" -> "今日目标需要炼制凝丹引，先确认炉心灰晶、熔窟定息丹和遗迹剑片是否齐备。";
+            case "DAILY_CORE_PRESSURE_PILL" -> "今日目标需要炼制丹压丸，先确认丹光碎片、熔窟定息丹和咸灵墨是否齐备。";
+            case "DAILY_CORE_LIGHT_SWORD" -> "今日目标需要锻造丹光小剑，先确认丹光碎片、遗迹剑片和炉心灰晶是否齐备。";
+            case "DAILY_MINE_SWORD_BLANK_EDGE" -> "今日目标需要锻造矿槽温锋剑，先确认遗迹剑片、黑铁矿和铁脉心是否齐备，把剑坯温养接成筑基过渡武器。";
+            case "DAILY_MINE_SWORD_DOSSIER_SIGIL" -> "今日目标需要锻造试剑校样剑印，先确认黑铁矿、遗迹剑片和咸灵墨是否齐备，把卷宗校样接成筑基护符循环。";
+            case "DAILY_CORE_PATTERN_TALISMAN" -> "今日目标需要绘制丹纹护符，先确认丹光碎片、咸灵墨和灰响铃是否齐备。";
+            case "DAILY_CORE_PATTERN_SETTLED_CHARM" -> "今日目标需要重调丹纹定佩，先确认丹纹护符、丹光碎片和潮灵墨是否齐备。";
+            default -> "";
+        });
     }
 
     private Player player(String realm) {

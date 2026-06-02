@@ -20,6 +20,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -106,8 +109,15 @@ public class RankingService {
             default -> List.of();
         };
         List<RankingEntryResponse> entries = new ArrayList<>();
+        Set<Long> playerIds = rows.stream()
+                .map(RankingMetricRow::playerId)
+                .collect(Collectors.toSet());
+        Map<Long, Player> playerById = playerIds.isEmpty()
+                ? Map.of()
+                : playerMapper.selectBatchIds(playerIds).stream()
+                .collect(Collectors.toMap(Player::getId, Function.identity(), (left, right) -> left));
         for (RankingMetricRow row : rows) {
-            Player player = playerMapper.selectById(row.playerId());
+            Player player = playerById.get(row.playerId());
             if (player != null && !Integer.valueOf(1).equals(player.getDeleted())) {
                 entries.add(toEntry(0, player, row.updatedAt(), row.metricValue(), rankingType.metricLabel()));
             }
@@ -137,7 +147,7 @@ public class RankingService {
     }
 
     private RankingEntryResponse toEntry(Integer rank, Player player, LocalDateTime updatedAt, Long metricValue, String metricLabel) {
-        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        EffectivePlayerStats stats = cachedEffectiveStats(player);
         return new RankingEntryResponse(
                 rank,
                 player.getId(),
@@ -151,6 +161,25 @@ public class RankingService {
                 metricLabel,
                 updatedAt == null ? null : updatedAt.toString()
         );
+    }
+
+    private EffectivePlayerStats cachedEffectiveStats(Player player) {
+        String cacheKey = "ranking:player-stats:" + player.getId();
+        try {
+            String raw = redisTemplate.opsForValue().get(cacheKey);
+            if (raw != null && !raw.isBlank()) {
+                return objectMapper.readValue(raw, EffectivePlayerStats.class);
+            }
+        } catch (Exception ignored) {
+            // Stats cache is best-effort; fall through to recompute.
+        }
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        try {
+            redisTemplate.opsForValue().set(cacheKey, objectMapper.writeValueAsString(stats), Duration.ofSeconds(60));
+        } catch (Exception ignored) {
+            // Ranking can still be built without the per-player stats cache.
+        }
+        return stats;
     }
 
     private RankingResponse readCache(String cacheKey) {

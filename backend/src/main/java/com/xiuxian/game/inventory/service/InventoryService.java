@@ -37,7 +37,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -76,7 +75,7 @@ public class InventoryService {
             ObjectMapper objectMapper,
             ItemEffectParser itemEffectParser,
             EquipmentEffectParser equipmentEffectParser,
-            @Lazy GoalService goalService,
+            GoalService goalService,
             DisplayNameService displayNameService,
             RankingService rankingService,
             RealtimeEventService realtimeEventService

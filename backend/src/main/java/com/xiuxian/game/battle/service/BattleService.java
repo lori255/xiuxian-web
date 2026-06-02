@@ -15,6 +15,7 @@ import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRecord;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.model.BattleStats;
 import com.xiuxian.game.battle.model.BattleSummary;
 import com.xiuxian.game.battle.model.BattleSupply;
 import com.xiuxian.game.common.web.BusinessException;
@@ -47,8 +48,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -140,6 +139,7 @@ public class BattleService {
                 """, Long.class);
     }
 
+    @Transactional
     public BattleRoom startNpcBattle(Long playerId, StartNpcBattleRequest request) {
         Player player = playerService.requirePlayer(playerId);
         playerService.requireNotInCultivation(playerId);
@@ -147,65 +147,66 @@ public class BattleService {
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         String sourceType = normalizeSourceType(request.sourceType());
         String sourceName = normalizeSourceName(request.sourceName(), npc);
-        List<BattleSupply> supplies = reserveBattleSupplies(playerId, request.supplyCodes());
         String roomId = UUID.randomUUID().toString();
-        BattleRoom room = new BattleRoom(
-                roomId,
-                0,
-                playerId,
-                npc.getId(),
-                sourceType,
-                request.sourceId(),
-                sourceName,
-                "ACTIVE",
-                1,
-                Instant.now().plusSeconds(roundSeconds),
-                new BattleFighter(
-                        "player:" + player.getId(),
-                        player.getNickname(),
-                        "PLAYER",
-                        player.getId(),
-                        player.getRealm(),
-                        player.getRealmLevel(),
-                        stats.hp(),
-                        stats.maxHp(),
-                        stats.mp(),
-                        stats.maxMp(),
-                        stats.attack(),
-                        stats.defense(),
-                        List.of()
-                ),
-                new BattleFighter(
-                        "npc:" + npc.getId(),
-                        npc.getName(),
-                        "NPC",
-                        npc.getId(),
-                        npc.getRealm(),
-                        npc.getRealmLevel(),
-                        npc.getMaxHp(),
-                        npc.getMaxHp(),
-                        npc.getMaxMp(),
-                        npc.getMaxMp(),
-                        npc.getAttack(),
-                        npc.getDefense(),
-                        List.of()
-                ),
-                supplies,
-                Map.of(),
-                Map.of(),
-                null,
-                null,
-                List.of("战斗开始：" + sourceName + "：" + player.getNickname() + " 遭遇 " + npc.getName())
-        );
-        createRoom(room);
+        reserveActiveBattleSlot(playerId, roomId);
         try {
-            reserveActiveBattleSlot(playerId, roomId);
+            List<BattleSupply> supplies = reserveBattleSupplies(playerId, request.supplyCodes());
+            BattleRoom room = new BattleRoom(
+                    roomId,
+                    0,
+                    playerId,
+                    npc.getId(),
+                    sourceType,
+                    request.sourceId(),
+                    sourceName,
+                    "ACTIVE",
+                    1,
+                    Instant.now().plusSeconds(roundSeconds),
+                    new BattleFighter(
+                            "player:" + player.getId(),
+                            player.getNickname(),
+                            "PLAYER",
+                            player.getId(),
+                            player.getRealm(),
+                            player.getRealmLevel(),
+                            stats.hp(),
+                            stats.maxHp(),
+                            stats.mp(),
+                            stats.maxMp(),
+                            stats.attack(),
+                            stats.defense(),
+                            List.of()
+                    ),
+                    new BattleFighter(
+                            "npc:" + npc.getId(),
+                            npc.getName(),
+                            "NPC",
+                            npc.getId(),
+                            npc.getRealm(),
+                            npc.getRealmLevel(),
+                            npc.getMaxHp(),
+                            npc.getMaxHp(),
+                            npc.getMaxMp(),
+                            npc.getMaxMp(),
+                            npc.getAttack(),
+                            npc.getDefense(),
+                            List.of()
+                    ),
+                    supplies,
+                    Map.of(),
+                    Map.of(),
+                    null,
+                    null,
+                    null,
+                    List.of("战斗开始：" + sourceName + "：" + player.getNickname() + " 遭遇 " + npc.getName())
+            );
+            createRoom(room);
+            publish(room);
+            return room;
         } catch (RuntimeException exception) {
-            redisTemplate.delete(roomKey(roomId));
+            redisTemplate.delete(activeBattleKey(playerId));
             throw exception;
         }
-        publish(room);
-        return room;
     }
 
     public BattlePrepareResponse prepareNpcBattle(Long playerId, Long npcTemplateId, String sourceType, String sourceName) {
@@ -458,6 +459,7 @@ public class BattleService {
                 outcomeRoom.playerCooldowns(),
                 outcomeRoom.npcCooldowns(),
                 outcomeRoom.winnerId(),
+                outcomeRoom.stats(),
                 summary,
                 logs
         );
@@ -468,36 +470,12 @@ public class BattleService {
     }
 
     private BattleSummary buildBattleSummary(BattleRoom room, NpcTemplate npcTemplate, RewardSummary reward, BattleSourceOutcome sourceOutcome) {
-        int damageDealt = 0;
-        int damageTaken = 0;
-        int healing = 0;
-        int mpCost = 0;
-        int keyRound = room.roundNumber();
-        int maxRoundDamage = 0;
-        Map<String, Integer> playerSkillCosts = playerSkillCostByName(room.playerId());
-
-        Pattern roundPattern = Pattern.compile("第 (\\d+) 回合：");
-        Pattern damagePattern = Pattern.compile("造成 (\\d+) 点影响");
-        Pattern healPattern = Pattern.compile("恢复 (\\d+) 点体力");
-
-        for (String log : room.battleLog()) {
-            boolean playerLine = log.contains("：" + room.player().name() + " 使用 ");
-            boolean npcLine = log.contains("：" + room.npc().name() + " 使用 ");
-            int round = extractNumber(roundPattern, log, room.roundNumber());
-            int damage = extractNumber(damagePattern, log, 0);
-            int heal = extractNumber(healPattern, log, 0);
-            if (playerLine) {
-                damageDealt += damage;
-                healing += heal;
-                mpCost += playerSkillCosts.getOrDefault(extractSkillName(log), 0);
-                if (damage > maxRoundDamage) {
-                    maxRoundDamage = damage;
-                    keyRound = round;
-                }
-            } else if (npcLine) {
-                damageTaken += damage;
-            }
-        }
+        BattleStats stats = BattleStats.from(room.stats());
+        int damageDealt = stats.damageDealt();
+        int damageTaken = stats.damageTaken();
+        int healing = stats.healing();
+        int mpCost = stats.mpCost();
+        int keyRound = stats.keyRound();
 
         List<String> narrative = new ArrayList<>();
         if (room.winnerId() != null) {
@@ -550,6 +528,7 @@ public class BattleService {
                 room.playerCooldowns(),
                 room.npcCooldowns(),
                 room.winnerId(),
+                room.stats(),
                 room.summary(),
                 room.battleLog()
         );
@@ -763,36 +742,6 @@ public class BattleService {
             case "WORLD_TILE" -> List.of("世界地图", "记录", "纪事");
             default -> List.of("战斗记录", "纪事");
         };
-    }
-
-    private Map<String, Integer> playerSkillCostByName(Long playerId) {
-        Map<String, Integer> costs = new HashMap<>();
-        List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
-                .eq(PlayerSkill::getPlayerId, playerId));
-        for (PlayerSkill playerSkill : playerSkills) {
-            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
-            if (skill != null) {
-                costs.put(skill.getName(), Math.max(0, skill.getMpCost()));
-            }
-        }
-        return costs;
-    }
-
-    private String extractSkillName(String log) {
-        int start = log.indexOf(" 使用 ");
-        int end = log.indexOf("，", start);
-        if (start < 0 || end <= start) {
-            return "";
-        }
-        return log.substring(start + " 使用 ".length(), end);
-    }
-
-    private int extractNumber(Pattern pattern, String text, int fallback) {
-        Matcher matcher = pattern.matcher(text);
-        if (!matcher.find()) {
-            return fallback;
-        }
-        return Integer.parseInt(matcher.group(1));
     }
 
     private int roomVersion(BattleRoom room) {

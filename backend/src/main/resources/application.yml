@@ -58,7 +58,7 @@ game:
     offline-settlement-max-hours: 24
   jwt:
     issuer: xiuxian-game
-    secret: ${JWT_SECRET:change-me-to-a-strong-secret-before-production}
+    secret: ${JWT_SECRET}
     access-token-minutes: 120
   auth:
     password:

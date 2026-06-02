@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AccountService {
+    private static final String USERNAME_PATTERN = "[A-Za-z0-9_]{3,20}";
 
     private final PlayerService playerService;
     private final JwtService jwtService;
@@ -77,8 +78,11 @@ public class AccountService {
     }
 
     private void validateCredentials(String username, String password) {
-        if (username == null || username.length() < 3 || password == null || password.length() < 6) {
-            throw new BusinessException("账号至少 3 位，密码至少 6 位");
+        if (username == null || !username.matches(USERNAME_PATTERN)) {
+            throw new BusinessException("账号只能包含 3-20 位字母、数字或下划线");
+        }
+        if (password == null || password.length() < 8) {
+            throw new BusinessException("密码至少 8 位");
         }
     }
 

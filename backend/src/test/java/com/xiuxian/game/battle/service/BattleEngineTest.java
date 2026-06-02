@@ -89,6 +89,7 @@ class BattleEngineTest {
                 Map.of(),
                 null,
                 null,
+                null,
                 List.of("战斗开始：测试修士 遭遇 灰鬃狼妖")
         );
     }
