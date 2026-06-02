@@ -3,9 +3,11 @@ package com.xiuxian.game.common.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.chat.service.ChatPresenceService;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,7 @@ class WebSocketAuthChannelInterceptorTest {
     private JwtService jwtService;
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
+    private ChatPresenceService chatPresenceService;
     private WebSocketAuthChannelInterceptor interceptor;
 
     @SuppressWarnings("unchecked")
@@ -33,8 +36,9 @@ class WebSocketAuthChannelInterceptorTest {
         jwtService = new JwtService("xiuxian-game", "test-secret-for-websocket-auth-interceptor", 120);
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
+        chatPresenceService = mock(ChatPresenceService.class);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        interceptor = new WebSocketAuthChannelInterceptor(jwtService, redisTemplate, new ObjectMapper());
+        interceptor = new WebSocketAuthChannelInterceptor(jwtService, redisTemplate, new ObjectMapper(), chatPresenceService);
     }
 
     @Test
@@ -51,6 +55,7 @@ class WebSocketAuthChannelInterceptorTest {
                 .isInstanceOf(WebSocketPlayerPrincipal.class)
                 .extracting(user -> ((WebSocketPlayerPrincipal) user).playerId())
                 .isEqualTo(PLAYER_ID);
+        verify(chatPresenceService).connected(PLAYER_ID);
     }
 
     @Test
@@ -67,6 +72,7 @@ class WebSocketAuthChannelInterceptorTest {
                 .isInstanceOf(WebSocketPlayerPrincipal.class)
                 .extracting(user -> ((WebSocketPlayerPrincipal) user).playerId())
                 .isEqualTo(PLAYER_ID);
+        verify(chatPresenceService).connected(PLAYER_ID);
     }
 
     @Test

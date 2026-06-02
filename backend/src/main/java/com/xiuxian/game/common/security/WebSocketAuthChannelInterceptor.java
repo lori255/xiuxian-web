@@ -2,6 +2,7 @@ package com.xiuxian.game.common.security;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.chat.service.ChatPresenceService;
 import com.xiuxian.game.common.web.BusinessException;
 import java.security.Principal;
 import java.util.Map;
@@ -22,15 +23,18 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
     private final JwtService jwtService;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final ChatPresenceService chatPresenceService;
 
     public WebSocketAuthChannelInterceptor(
             JwtService jwtService,
             StringRedisTemplate redisTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            ChatPresenceService chatPresenceService
     ) {
         this.jwtService = jwtService;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.chatPresenceService = chatPresenceService;
     }
 
     @Override
@@ -60,6 +64,7 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             }
         }
         accessor.setUser(new WebSocketPlayerPrincipal(playerId));
+        chatPresenceService.connected(playerId);
     }
 
     private Long playerIdFromSession(StompHeaderAccessor accessor) {

@@ -12,7 +12,9 @@ export const xiuxianEvents = {
   exploreUpdated: 'xiuxian:explore-updated',
   facilityUpdated: 'xiuxian:facility-updated',
   marketUpdated: 'xiuxian:market-updated',
-  rankingUpdated: 'xiuxian:ranking-updated'
+  rankingUpdated: 'xiuxian:ranking-updated',
+  chatPrivateUpdated: 'xiuxian:chat-private-updated',
+  chatPresenceUpdated: 'xiuxian:chat-presence-updated'
 } as const
 
 export type XiuxianEventName = typeof xiuxianEvents[keyof typeof xiuxianEvents]
@@ -30,6 +32,8 @@ export type XiuxianEventPayloads = {
   [xiuxianEvents.facilityUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.marketUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.rankingUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.chatPrivateUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.chatPresenceUpdated]: RealtimeEvent | undefined
 }
 
 export type XiuxianCustomEvent<K extends XiuxianEventName> = CustomEvent<XiuxianEventPayloads[K]>

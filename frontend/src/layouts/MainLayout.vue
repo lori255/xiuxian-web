@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   Bell, CheckCircle2, ChevronDown, Compass, Database, History,
-  LayoutDashboard, LogOut, MapPinned, MoonStar, PackageCheck,
+  LayoutDashboard, LogOut, MapPinned, MessageCircle, MoonStar, PackageCheck,
   RefreshCcw, ShieldCheck, Sparkles, Sun, X,
   type LucideIcon
 } from '@lucide/vue'
@@ -14,6 +14,7 @@ const props = defineProps<{
   theme: 'work' | 'game'
   player: PlayerProfile | null
   readyLongTasks: PlayerLongTask[]
+  unreadChat: boolean
 }>()
 
 const emit = defineEmits<{
@@ -60,7 +61,8 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
     { label: '技能', to: '/skills' },
     { label: '副业', to: '/professions' },
     { label: '坊市', to: '/market' },
-    { label: '宗门', to: '/sect' }
+    { label: '宗门', to: '/sect' },
+    { label: '互助', to: '/social' }
   ],
   homekeeping: [
     { label: '设施', to: '/facilities' },
@@ -97,6 +99,7 @@ const activityStatusText = computed(() => {
 const toggleNotifications = () => { notificationsOpen.value = !notificationsOpen.value }
 const closeNotifications = () => { notificationsOpen.value = false }
 const openLongTasks = async () => { closeNotifications(); await router.push('/long-tasks') }
+const openChat = async () => { closeNotifications(); await router.push('/chat') }
 const logout = async () => { emit('logout'); await router.push('/login') }
 const refreshPage = () => window.location.reload()
 
@@ -131,6 +134,10 @@ watch(() => route.path, () => {
           {{ activityStatusText }}
         </div>
         <button class="topbar-btn" title="刷新" @click="refreshPage"><RefreshCcw :size="16" /></button>
+        <button class="topbar-btn" title="传音" @click="openChat">
+          <MessageCircle :size="16" />
+          <span v-if="props.unreadChat" class="chat-dot"></span>
+        </button>
         <button class="topbar-btn" :title="readyLongTaskCount > 0 ? `${readyLongTaskCount} 个派遣可领取` : '通知'" @click="toggleNotifications">
           <Bell :size="16" />
           <span v-if="readyLongTaskCount > 0" class="notification-badge">{{ readyLongTaskCount }}</span>
@@ -576,6 +583,17 @@ watch(() => route.path, () => {
   top: 1px;
   right: 1px;
   padding: 0 4px;
+}
+
+.chat-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--color-surface);
+  border-radius: 999px;
+  background: var(--color-danger);
 }
 
 .nav-sub {

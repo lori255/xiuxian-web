@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
 import { api, authStore, type PlayerLongTask, type PlayerProfile } from './services/api'
@@ -27,6 +27,8 @@ type RealtimeEventType =
   | 'FACILITY_UPDATED'
   | 'MARKET_UPDATED'
   | 'RANKING_UPDATED'
+  | 'CHAT_PRIVATE_UPDATED'
+  | 'CHAT_PRESENCE_UPDATED'
 
 const LONG_TASK_POLL_INTERVAL_MS = 60000
 
@@ -37,6 +39,7 @@ const playerStore = usePlayerStore()
 const player = playerStore.player
 const globalMessage = ref('')
 const readyLongTasks = ref<PlayerLongTask[]>([])
+const unreadChat = ref(false)
 const readyLongTaskCount = computed(() => readyLongTasks.value.length)
 const isLoginRoute = computed(() => route.name === 'login')
 let messageTimer: number | undefined
@@ -60,6 +63,7 @@ const logout = () => {
   authStore.clear()
   playerStore.clearPlayer()
   readyLongTasks.value = []
+  unreadChat.value = false
   setRuntimeCodeLabels({})
   disconnectRealtime()
 }
@@ -158,7 +162,9 @@ const localEventName = (event: RealtimeEvent): XiuxianEventName | '' => {
     EXPLORE_UPDATED: xiuxianEvents.exploreUpdated,
     FACILITY_UPDATED: xiuxianEvents.facilityUpdated,
     MARKET_UPDATED: xiuxianEvents.marketUpdated,
-    RANKING_UPDATED: xiuxianEvents.rankingUpdated
+    RANKING_UPDATED: xiuxianEvents.rankingUpdated,
+    CHAT_PRIVATE_UPDATED: xiuxianEvents.chatPrivateUpdated,
+    CHAT_PRESENCE_UPDATED: xiuxianEvents.chatPresenceUpdated
   }
   return names[event.type as RealtimeEventType] || ''
 }
@@ -173,6 +179,9 @@ const handleRealtimeEvent = async (event: RealtimeEvent) => {
   }
   if (event.type === 'LONG_TASK_UPDATED') {
     void refreshLongTaskReminder(true)
+  }
+  if (event.type === 'CHAT_PRIVATE_UPDATED' && route.path !== '/chat') {
+    unreadChat.value = true
   }
 }
 
@@ -201,6 +210,12 @@ const handleVisibilityChange = () => {
   void refreshPlayerState()
 }
 
+watch(() => route.path, (path) => {
+  if (path === '/chat') {
+    unreadChat.value = false
+  }
+})
+
 onMounted(() => {
   applyTheme('work')
   window.addEventListener('keydown', handleShortcut)
@@ -215,6 +230,7 @@ onMounted(() => {
       authStore.clear()
       playerStore.clearPlayer()
       readyLongTasks.value = []
+      unreadChat.value = false
       disconnectRealtime()
     })
     refreshLongTaskReminder(false)
@@ -252,7 +268,7 @@ onBeforeUnmount(() => {
       </template>
     </Suspense>
   </RouterView>
-  <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" @toggle-theme="toggleTheme" @logout="logout">
+  <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" :unread-chat="unreadChat" @toggle-theme="toggleTheme" @logout="logout">
     <RouterView v-slot="{ Component }">
       <Suspense>
         <component :is="Component" @profile-updated="updatePlayer" />

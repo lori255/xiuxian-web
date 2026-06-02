@@ -14,6 +14,7 @@ const ProfessionsView = () => import('../views/ProfessionsView.vue')
 const SkillsView = () => import('../views/SkillsView.vue')
 const SectView = () => import('../views/SectView.vue')
 const SocialView = () => import('../views/SocialView.vue')
+const ChatView = () => import('../views/ChatView.vue')
 const AchievementsView = () => import('../views/AchievementsView.vue')
 const RecordsView = () => import('../views/RecordsView.vue')
 const ChronicleView = () => import('../views/ChronicleView.vue')
@@ -132,6 +133,12 @@ const router = createRouter({
       name: 'social',
       component: SocialView,
       meta: { title: '传闻互助', requiresAuth: true }
+    },
+    {
+      path: '/chat',
+      name: 'chat',
+      component: ChatView,
+      meta: { title: '传音聊天', requiresAuth: true }
     },
     {
       path: '/secret-realm',

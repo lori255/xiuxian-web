@@ -404,6 +404,33 @@ export interface InventoryItem {
   quantity: number
 }
 
+export interface ChatMessage {
+  id: ApiId
+  channelType: 'HALL' | 'PRIVATE' | string
+  senderPlayerId: ApiId
+  senderName: string
+  receiverPlayerId: ApiId | null
+  receiverName: string
+  content: string
+  giftItemTemplateId: ApiId | null
+  giftItemName: string
+  giftQuantity: number
+  mine: boolean
+  createdAt: string
+}
+
+export interface ChatContact {
+  playerId: ApiId
+  username: string
+  nickname: string
+  realm: string
+  realmLevel: number
+  online: boolean
+  lastMessage: string
+  lastMessageAt: string | null
+  unread: boolean
+}
+
 export interface Profession {
   code: string
   name: string
@@ -1208,6 +1235,24 @@ export const api = {
   sectTasks: () => request<SectTask[]>('/api/sects/tasks'),
   sectResourcePoints: () => request<SectResourcePoint[]>('/api/sects/resource-points'),
   socialCards: () => request<SocialCard[]>('/api/social/cards'),
+  chatHall: (limit = 50) => request<ChatMessage[]>(`/api/chat/hall?limit=${limit}`),
+  sendHallChat: (content: string) => request<ChatMessage>('/api/chat/hall', {
+    method: 'POST',
+    body: JSON.stringify({ content })
+  }),
+  chatPrivate: (otherPlayerId: ApiId | number, limit = 50) => request<ChatMessage[]>(`/api/chat/private?otherPlayerId=${String(otherPlayerId)}&limit=${limit}`),
+  sendPrivateChat: (receiverPlayerId: ApiId | number, content: string, giftItemTemplateId?: ApiId | number | null, giftQuantity?: number | null) => request<ChatMessage>('/api/chat/private', {
+    method: 'POST',
+    body: JSON.stringify({
+      receiverPlayerId: String(receiverPlayerId),
+      content,
+      giftItemTemplateId: giftItemTemplateId == null ? null : String(giftItemTemplateId),
+      giftQuantity: giftQuantity == null ? null : giftQuantity
+    })
+  }),
+  chatContacts: (query = '') => request<ChatContact[]>(`/api/chat/contacts?query=${encodeURIComponent(query)}`),
+  chatHallUsers: () => request<ChatContact[]>('/api/chat/hall/users'),
+  chatConversations: (query = '') => request<ChatContact[]>(`/api/chat/conversations?query=${encodeURIComponent(query)}`),
   completeSectTask: (taskCode: string) => request<SectTaskComplete>(`/api/sects/tasks/${taskCode}/complete`, { method: 'POST' }),
   sectShop: () => request<SectShopItem[]>('/api/sects/shop'),
   buySectShopItem: (shopItemId: number) => request<SectShopBuy>('/api/sects/shop/buy', {

@@ -1,5 +1,5 @@
 import { Client, type IMessage } from '@stomp/stompjs'
-import { authStore, type BattleRoom, type MarketListing } from './api'
+import { authStore, type BattleRoom, type ChatMessage, type MarketListing } from './api'
 
 const socketUrl = (token: string) => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -62,6 +62,25 @@ export function subscribeRealtime(onMessage: (event: RealtimeEvent) => void) {
       })
       client.subscribe('/topic/events', (message: IMessage) => {
         onMessage(JSON.parse(message.body) as RealtimeEvent)
+      })
+    }
+  })
+  client.activate()
+  return () => client.deactivate()
+}
+
+export function subscribeChat(onHallMessage: (message: ChatMessage) => void, onPrivateMessage: (message: ChatMessage) => void) {
+  const token = authStore.token ?? ''
+  const client = new Client({
+    brokerURL: socketUrl(token),
+    connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
+    reconnectDelay: 3000,
+    onConnect: () => {
+      client.subscribe('/topic/chat/hall', (message: IMessage) => {
+        onHallMessage(JSON.parse(message.body) as ChatMessage)
+      })
+      client.subscribe('/user/queue/chat', (message: IMessage) => {
+        onPrivateMessage(JSON.parse(message.body) as ChatMessage)
       })
     }
   })
