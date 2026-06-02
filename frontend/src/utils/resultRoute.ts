@@ -1,4 +1,5 @@
 import type { GameResultCard } from '../services/api'
+import { formatSystemLabel } from './format'
 
 export type ResultNextAction = {
   actionType?: string
@@ -192,7 +193,8 @@ export const resultRoutePriorityFor = (
   const base = resultRouteBase(action.routeTarget)
   const type = resultType(card)
   const severity = resultSeverity(card)
-  const linkedSystems = (card?.linkedSystems || []).join(' ')
+  const rawLinkedSystems = card?.linkedSystems || []
+  const linkedSystems = [...rawLinkedSystems, ...rawLinkedSystems.map(formatSystemLabel)].join(' ')
   let priority = (resultRoutePriority[base] ?? 100) + resultOriginPriority[origin]
 
   if (origin === 'fallback' && !hasRoute(card, base)) {

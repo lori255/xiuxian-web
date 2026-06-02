@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { GameResultCard } from '../services/api'
+import { formatSystemLabel } from '../utils/format'
 import { defaultResultFallbackRoutes, resultActionLabel } from '../utils/resultRoute'
 import NextActions from './NextActions.vue'
 
@@ -24,7 +25,7 @@ const toneClass = computed(() => {
 })
 
 const flowSystems = computed(() => {
-  if (props.card.linkedSystems.length) return props.card.linkedSystems.slice(0, 2).join(' / ')
+  if (props.card.linkedSystems.length) return props.card.linkedSystems.slice(0, 2).map(formatSystemLabel).join(' / ')
   return '洞府 / 背包'
 })
 
@@ -66,7 +67,7 @@ const nextActionLabel = computed(() => {
 
     <div v-if="card.linkedSystems.length" class="result-card__chips">
       <span class="result-card__chips-label">关联到</span>
-      <span v-for="system in card.linkedSystems.slice(0, 4)" :key="system" class="tag">{{ system }}</span>
+      <span v-for="system in card.linkedSystems.slice(0, 4)" :key="system" class="tag">{{ formatSystemLabel(system) }}</span>
     </div>
 
     <footer class="result-flow-card__footer">

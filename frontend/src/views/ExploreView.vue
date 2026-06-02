@@ -4,7 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, type ApiId, type EventChain, type EventChainChoice, type ExploreChoice, type ExploreEvent, type ExploreStatus, type GameResultCard, type InventoryItem, type MapRegion, type PlayerIntel } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatCode, formatDetailValue } from '../utils/format'
+import { formatCode, formatDetailValue, formatSystemLabel } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import { resultActionRoute } from '../utils/resultRoute'
 import CompactLog from '../components/CompactLog.vue'
@@ -191,24 +191,7 @@ const chainEffectLabel = (effect: string) => {
   return labels[effect] || formatDetailValue('effect', effect)
 }
 
-const displaySystem = (system: string) => {
-  const labels: Record<string, string> = {
-    exploration: '探索',
-    crafting: '副业',
-    market: '坊市',
-    secretRealm: '秘境',
-    cave: '洞府',
-    sect: '宗门',
-    social: '传闻',
-    battle: '斗法',
-    inventory: '背包',
-    records: '记录',
-    EVENT_CHAIN: '事件链',
-    WORLD_TILE: '世界地块',
-    WORLD_NODE: '世界地标'
-  }
-  return labels[system] || labels[system.toUpperCase()] || formatCode(system, system)
-}
+const displaySystem = formatSystemLabel
 
 const displayIntelType = (intel: PlayerIntel) => {
   return intel.intelTypeName || formatDetailValue('intelType', intel.intelType)

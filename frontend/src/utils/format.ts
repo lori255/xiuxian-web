@@ -137,6 +137,46 @@ const sourceTypeLabels: Record<string, string> = {
   GOAL: '目标'
 }
 
+const systemLabels: Record<string, string> = {
+  exploration: '探索',
+  EXPLORE: '探索',
+  CRAFT: '副业',
+  crafting: '副业',
+  profession: '副业',
+  professions: '副业',
+  MARKET: '坊市',
+  market: '坊市',
+  SECRET_REALM: '秘境',
+  secretRealm: '秘境',
+  secret_realm: '秘境',
+  CAVE: '洞府',
+  cave: '洞府',
+  FACILITY: '设施',
+  facilities: '设施',
+  SECT: '宗门',
+  sect: '宗门',
+  SOCIAL: '传闻',
+  social: '传闻',
+  BATTLE: '斗法',
+  battle: '斗法',
+  INVENTORY: '背包',
+  inventory: '背包',
+  RECORDS: '记录',
+  records: '记录',
+  ACHIEVEMENT: '成就',
+  achievement: '成就',
+  ACHIEVEMENTS: '名望',
+  achievements: '名望',
+  EVENT_CHAIN: '事件链',
+  WORLD_TILE: '世界地块',
+  WORLD_NODE: '世界地标',
+  WORLD: '世界',
+  world: '世界',
+  LONG_TASK: '派遣',
+  longTask: '派遣',
+  long_tasks: '派遣'
+}
+
 const eventTypeLabels: Record<string, string> = {
   WORLD_STATE: '天象',
   BREAKTHROUGH_SUCCESS: '破境',
@@ -687,6 +727,11 @@ export const formatSkillType = (type: OptionalCode) => fromMap(type, skillTypeLa
 export const formatTaskType = (type: OptionalCode) => fromMap(type, taskTypeLabels, '未知任务')
 export const formatStatus = (status: OptionalCode) => fromMap(status, statusLabels, '未知状态')
 export const formatSourceType = (type: OptionalCode) => fromMap(type, sourceTypeLabels, '未知来源')
+export const formatSystemLabel = (system: OptionalCode) => {
+  const value = readCode(system)
+  if (!value) return '未知系统'
+  return systemLabels[value] || systemLabels[value.toUpperCase()] || formatCode(value, value)
+}
 export const formatEventType = (type: OptionalCode) => fromMap(type, eventTypeLabels, '未知事件')
 export const formatRegionType = (type: OptionalCode) => fromMap(type, regionTypeLabels, '未知区域')
 export const formatSlotType = (type: OptionalCode) => fromMap(type, slotTypeLabels, '未知槽位')
