@@ -25,6 +25,7 @@ public class SpaController {
             "/facilities",
             "/market",
             "/social",
+            "/chat",
             "/secret-realm",
             "/admin/resources"
     })
