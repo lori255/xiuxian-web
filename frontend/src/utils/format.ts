@@ -132,6 +132,7 @@ const sourceTypeLabels: Record<string, string> = {
   ACHIEVEMENT: '成就',
   EVENT_CHAIN: '事件链',
   WORLD_TILE: '世界地块',
+  WORLD_NODE: '世界地标',
   SECRET_REALM: '秘境',
   GOAL: '目标'
 }
@@ -209,11 +210,48 @@ const effectTypeLabels: Record<string, string> = {
   ADD_EXP: '增长修为'
 }
 
+const terrainTypeLabels: Record<string, string> = {
+  forest: '青木林',
+  mountain: '金锋山',
+  water: '碧水泽',
+  wasteland: '炎荒地',
+  ruins: '古遗迹',
+  town: '修士集镇',
+  plain: '厚土原',
+  UNKNOWN: '未知地形'
+}
+
+const specialLocationLabels: Record<string, string> = {
+  HERB_FIELD: '灵草圃',
+  SECRET_REALM: '秘境入口',
+  RUINS: '古遗迹',
+  MINE: '矿脉',
+  TOWN: '修士集镇',
+  FERRY: '渡口'
+}
+
+const actionTypeLabels: Record<string, string> = {
+  SCOUT: '侦查',
+  GATHER: '采集',
+  SEARCH: '搜索',
+  TRACK: '追踪',
+  BREAK_ARRAY: '破阵',
+  IDENTIFY_HERB: '辨药',
+  NEGOTIATE: '交涉',
+  CHALLENGE: '挑战',
+  CAMP: '扎营',
+  REGISTER: '登记',
+  ENTER_LOCATION: '进入地点'
+}
+
 const detailKeyLabels: Record<string, string> = {
   action: '行为',
+  actionCode: '行动',
+  actionName: '行动',
   actionType: '行为',
   achievement: '成就',
   battleType: '战斗类型',
+  chainCode: '线索',
   choice: '选择',
   event: '事件',
   eventType: '事件类型',
@@ -224,14 +262,23 @@ const detailKeyLabels: Record<string, string> = {
   npc: '对手',
   regionId: '区域',
   rewardItem: '奖励',
+  risk: '风险',
+  riskLevel: '风险',
   skillId: '功法',
   sourceId: '来源',
   sourceType: '来源类型',
+  specialLocation: '特殊地点',
+  status: '状态',
+  step: '步骤',
   success: '结果',
   taskCode: '任务',
+  terrain: '地形',
+  terrainType: '地形',
   title: '称号',
+  tileId: '地块',
   toLevel: '新层数',
-  toRealm: '新境界'
+  toRealm: '新境界',
+  effect: '效果'
 }
 
 const knownCodeLabels: Record<string, string> = {
@@ -665,12 +712,16 @@ export const formatDetailValue = (key: OptionalCode, raw: unknown) => {
   if (lowerKey.includes('status')) return formatStatus(value)
   if (lowerKey === 'sourceid') return formatCode(value, '系统记录')
   if (lowerKey.includes('sourcetype')) return formatSourceType(value)
+  if (lowerKey.includes('terrain')) return fromMap(value, terrainTypeLabels, '未知地形')
+  if (lowerKey.includes('speciallocation')) return fromMap(value, specialLocationLabels, '未知地点')
   if (lowerKey.includes('event')) return formatEventType(value)
   if (lowerKey.includes('choice')) return formatCode(value, '已决断')
   if (lowerKey.includes('item') || lowerKey.includes('reward')) return formatItemCode(value)
+  if (lowerKey.includes('effect')) return formatTaskType(value)
   if (lowerKey === 'taskcode' || lowerKey === 'task_code') return formatCode(value, '未知任务')
   if (lowerKey.includes('achievement')) return formatCode(value, '未知成就')
-  if (lowerKey.includes('action') || lowerKey.includes('task')) return formatTaskType(value)
+  if (lowerKey.includes('action')) return fromMap(value, actionTypeLabels, '未知行动')
+  if (lowerKey.includes('task')) return formatTaskType(value)
   if (lowerKey.includes('battle')) return formatBattleType(value)
   if (lowerKey.includes('title')) return formatCode(value, '未知称号')
   if (lowerKey.includes('npc')) return formatCode(value, '未知对手')

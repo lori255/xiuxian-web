@@ -14,6 +14,7 @@ public class PlayerProfession {
     private String professionCode;
     private Integer level;
     private Long exp;
+    private Integer selected;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

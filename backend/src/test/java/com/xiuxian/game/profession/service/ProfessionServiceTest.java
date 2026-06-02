@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.entity.CraftSession;
 import com.xiuxian.game.profession.entity.PlayerProfession;
@@ -53,6 +54,7 @@ class ProfessionServiceTest {
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemMapper playerItemMapper;
     private InventoryService inventoryService;
+    private PlayerService playerService;
     private GoalService goalService;
     private ProfessionService professionService;
 
@@ -65,7 +67,13 @@ class ProfessionServiceTest {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
         inventoryService = mock(InventoryService.class);
+        playerService = mock(PlayerService.class);
         goalService = mock(GoalService.class);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
+        when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
+        when(playerService.realmIndex("NASCHANT_SOUL")).thenReturn(3);
         professionService = new ProfessionService(
                 professionTemplateMapper,
                 playerProfessionMapper,
@@ -73,7 +81,7 @@ class ProfessionServiceTest {
                 craftSessionMapper,
                 itemTemplateMapper,
                 playerItemMapper,
-                mock(PlayerService.class),
+                playerService,
                 inventoryService,
                 new ObjectMapper(),
                 goalService,
@@ -121,6 +129,28 @@ class ProfessionServiceTest {
         verify(playerItemMapper, never()).upsertQuantity(any(), eq(PLAYER_ID), eq(6001L), eq(1), eq("BOUND"));
         verify(craftSessionMapper, never()).insert(any(CraftSession.class));
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), any());
+    }
+
+    @Test
+    void craftRejectsWhenProfessionIsNotSelected() {
+        stubCatalog();
+        when(playerProfessionMapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> professionService.craft(PLAYER_ID, "LOW_HEAL_PILL_RECIPE"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("请先选择副业");
+
+        verify(playerItemMapper, never()).decrementQuantity(any(), eq(PLAYER_ID), any(Integer.class));
+    }
+
+    @Test
+    void selectRejectsChangingProfessionAfterChoice() {
+        stubCatalog();
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("ALCHEMY", 1, 0L));
+
+        assertThatThrownBy(() -> professionService.select(PLAYER_ID, "ARTIFACT"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("已选择副业，不能更改");
     }
 
     @Test
@@ -359,7 +389,16 @@ class ProfessionServiceTest {
         profession.setProfessionCode(professionCode);
         profession.setLevel(level);
         profession.setExp(exp);
+        profession.setSelected(1);
         return profession;
+    }
+
+    private Player player() {
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setRealm("QI_REFINING");
+        player.setRealmLevel(10);
+        return player;
     }
 
     private PlayerItem playerItem(int quantity) {

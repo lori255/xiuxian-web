@@ -22,6 +22,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
 
 class WorldServiceTest {
 
@@ -88,7 +89,7 @@ class WorldServiceTest {
                 .thenReturn(todayState("CORE_LIGHT_RIPPLE"));
         when(worldStateTemplateMapper.selectList(any())).thenReturn(List.of(coreLightRipple()));
         when(worldStateTemplateMapper.selectOne(any())).thenReturn(coreLightRipple());
-        doThrow(new RuntimeException("duplicate state")).when(worldStateDailyMapper).insert(any(WorldStateDaily.class));
+        doThrow(new DuplicateKeyException("duplicate state")).when(worldStateDailyMapper).insert(any(WorldStateDaily.class));
 
         var response = worldService.today();
 

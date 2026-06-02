@@ -22,11 +22,17 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class WorldService {
+    private static final Logger log = LoggerFactory.getLogger(WorldService.class);
     private static final String GLOBAL_SCOPE = "GLOBAL";
     private static final int TODAY_STATE_RACE_RETRY_COUNT = 5;
     private static final long TODAY_STATE_RACE_RETRY_MILLIS = 40L;
@@ -70,7 +76,7 @@ public class WorldService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED, propagation = Propagation.REQUIRES_NEW)
     public WorldStateResponse today() {
         WorldStateDaily daily = ensureTodayState();
         WorldStateTemplate template = templateByCode(daily.getStateCode());
@@ -169,20 +175,28 @@ public class WorldService {
         daily.setGeneratedAt(LocalDateTime.now());
         try {
             worldStateDailyMapper.insert(daily);
-            recordChronicle(
-                    null,
-                    "WORLD_STATE",
-                    template.getName(),
-                    template.getSummary(),
-                    template.getModifierJson()
-            );
-            return daily;
-        } catch (Exception exception) {
+        } catch (DuplicateKeyException exception) {
             WorldStateDaily raced = waitForRacedTodayState(today);
             if (raced != null) {
                 return raced;
             }
             throw new BusinessException("今日世界状态生成失败");
+        }
+        recordChronicleSafely(
+                null,
+                "WORLD_STATE",
+                template.getName(),
+                template.getSummary(),
+                template.getModifierJson()
+        );
+        return daily;
+    }
+
+    private void recordChronicleSafely(Long playerId, String eventType, String title, String content, String payloadJson) {
+        try {
+            recordChronicle(playerId, eventType, title, content, payloadJson);
+        } catch (BusinessException exception) {
+            log.warn("World chronicle write skipped: {}", exception.getMessage());
         }
     }
 

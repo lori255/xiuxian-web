@@ -22,10 +22,13 @@ const messages = ref<string[]>([])
 const error = ref('')
 const loading = ref(true)
 const craftingCode = ref<string | null>(null)
+const selectingProfessionCode = ref<string | null>(null)
 
 const professions = computed(() => overview.value?.professions ?? [])
+const chosenProfession = computed(() => professions.value.find((item) => item.selected) || null)
 const selectedProfession = computed(() => professions.value.find((item) => item.code === selectedProfessionCode.value) || professions.value[0] || null)
-const recipes = computed(() => (overview.value?.recipes ?? []).filter((recipe) => recipe.professionCode === selectedProfessionCode.value))
+const activeProfessionCode = computed(() => chosenProfession.value?.code || selectedProfessionCode.value)
+const recipes = computed(() => (overview.value?.recipes ?? []).filter((recipe) => recipe.professionCode === activeProfessionCode.value))
 const selectedRecipe = computed(() => recipes.value.find((recipe) => recipe.code === selectedRecipeCode.value) || recipes.value[0] || null)
 const craftableCount = computed(() => (overview.value?.recipes ?? []).filter((recipe) => recipe.canCraft).length)
 const craftableRecipes = computed(() => (overview.value?.recipes ?? []).filter((recipe) => recipe.canCraft))
@@ -67,6 +70,17 @@ const primaryProfessionAction = computed(() => {
       action: '回洞府',
       command: 'route',
       route: { path: '/' } as RouteLocationRaw
+    }
+  }
+  if (!chosenProfession.value) {
+    const target = selectedProfession.value
+    return {
+      label: target?.selectable ? '可选择' : '尚未开放',
+      title: target?.selectable ? `选择${target.name}为本命副业` : '练气 10 层后开启副业选择',
+      description: target?.selectable ? '副业一经选择就不能更改，之后只能完成已选择副业的配方。' : (target?.lockedReason || '继续修炼至练气 10 层后，可从副业中选择一项。'),
+      action: selectingProfessionCode.value ? '选择中' : '确认选择',
+      command: 'select',
+      route: { path: '/professions' } as RouteLocationRaw
     }
   }
   if (primaryMissingMaterial.value) {
@@ -122,7 +136,7 @@ const recipeMaterialSummary = (recipe: Recipe) => {
 
 const selectProfession = (code: string) => {
   selectedProfessionCode.value = code
-  const recipe = recipes.value[0]
+  const recipe = (overview.value?.recipes ?? []).find((item) => item.professionCode === code)
   selectedRecipeCode.value = recipe?.code || null
 }
 
@@ -146,13 +160,33 @@ const load = async () => {
     playerStore.setPlayer(profile)
     inventory.value = bag
     overview.value = data
-    const professionCode = data.professions.find((item) => item.code === selectedProfessionCode.value)?.code || data.professions[0]?.code || 'ALCHEMY'
+    const professionCode = data.professions.find((item) => item.selected)?.code
+      || data.professions.find((item) => item.code === selectedProfessionCode.value)?.code
+      || data.professions[0]?.code
+      || 'ALCHEMY'
     selectedProfessionCode.value = professionCode
     selectedRecipeCode.value = data.recipes.find((recipe) => recipe.professionCode === professionCode)?.code || data.recipes[0]?.code || null
   } catch (err) {
     error.value = err instanceof Error ? err.message : '副业界面加载失败'
   } finally {
     loading.value = false
+  }
+}
+
+const chooseProfession = async (code: string) => {
+  if (selectingProfessionCode.value) return
+  selectingProfessionCode.value = code
+  try {
+    overview.value = await api.selectProfession(code)
+    const chosen = overview.value.professions.find((item) => item.selected)
+    if (chosen) {
+      selectedProfessionCode.value = chosen.code
+      selectedRecipeCode.value = overview.value.recipes.find((recipe) => recipe.professionCode === chosen.code)?.code || null
+    }
+  } catch (err) {
+    messages.value.unshift(err instanceof Error ? err.message : '副业选择失败')
+  } finally {
+    selectingProfessionCode.value = null
   }
 }
 
@@ -184,6 +218,10 @@ const handlePrimaryProfessionAction = async () => {
     await craftRecipe(nextCraftableRecipe.value)
     return
   }
+  if (command.command === 'select' && selectedProfession.value?.selectable) {
+    await chooseProfession(selectedProfession.value.code)
+    return
+  }
   await router.push(command.route)
 }
 
@@ -196,7 +234,8 @@ onMounted(load)
       <div class="flex-col gap-2">
         <InfoRow label="已开放副业" :value="`${professions.length} 项`" />
         <InfoRow label="可立即炼制" :value="`${craftableCount} 个配方`" value-color="var(--color-success)" />
-        <InfoRow v-if="selectedProfession" label="当前副业" :value="`${selectedProfession.name} Lv.${selectedProfession.level}`" />
+        <InfoRow v-if="chosenProfession" label="已选副业" :value="`${chosenProfession.name} Lv.${chosenProfession.level}`" />
+        <InfoRow v-else-if="selectedProfession" label="候选副业" :value="selectedProfession.selectable ? '可确认选择' : selectedProfession.lockedReason" />
       </div>
 
       <div class="profession-material-snapshot-head">
@@ -223,7 +262,7 @@ onMounted(load)
         :chips="professionFlowChips"
         :primary-action="primaryProfessionAction.action"
         :busy="Boolean(craftingCode)"
-        :disabled="loading"
+        :disabled="loading || (primaryProfessionAction.command === 'select' && !selectedProfession?.selectable)"
         @primary="handlePrimaryProfessionAction">
         <template #actions>
           <button class="btn btn-ghost" type="button" :disabled="loading || Boolean(craftingCode)" @click="router.push(materialRecoveryRoute)">
@@ -251,11 +290,12 @@ onMounted(load)
             v-for="profession in professions"
             :key="profession.code"
             class="profession-switch"
-            :class="{ active: profession.code === selectedProfessionCode }"
+            :class="{ active: profession.code === activeProfessionCode, chosen: profession.selected, locked: chosenProfession && !profession.selected }"
             type="button"
+            :disabled="Boolean(chosenProfession && !profession.selected)"
             @click="selectProfession(profession.code)">
             <span>{{ profession.name }}</span>
-            <strong>Lv.{{ profession.level }}</strong>
+            <strong>{{ profession.selected ? '已选择' : profession.selectable ? '可选择' : profession.lockedReason || `Lv.${profession.level}` }}</strong>
             <small>{{ profession.description }}</small>
           </button>
         </section>
@@ -414,18 +454,26 @@ onMounted(load)
   display: grid;
   min-width: 0;
   gap: 3px;
-  padding: 10px 12px;
+  padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--color-bg-accent);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 4%, transparent), transparent 56%),
+    var(--color-surface);
   color: var(--color-text);
   text-align: left;
 }
 
 .profession-switch:hover,
-.profession-switch.active {
+.profession-switch.active,
+.profession-switch.chosen {
   border-color: var(--color-primary);
   background: color-mix(in srgb, var(--color-primary) 9%, var(--color-bg-accent));
+}
+
+.profession-switch.locked {
+  cursor: not-allowed;
+  opacity: 0.62;
 }
 
 .profession-switch span,
@@ -466,10 +514,12 @@ onMounted(load)
   min-width: 0;
   width: 100%;
   min-height: 88px;
-  padding: 8px;
+  padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--color-surface);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 4%, transparent), transparent 56%),
+    var(--color-surface);
   color: var(--color-text);
   text-align: left;
 }

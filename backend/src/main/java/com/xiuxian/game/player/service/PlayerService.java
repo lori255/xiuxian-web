@@ -84,6 +84,14 @@ public class PlayerService {
         return player;
     }
 
+    public Player lockPlayerForUpdate(Long playerId) {
+        Player player = playerMapper.selectByIdForUpdate(playerId);
+        if (player == null || Integer.valueOf(1).equals(player.getDeleted())) {
+            throw new BusinessException("角色不存在");
+        }
+        return player;
+    }
+
     public Player findByUsername(String username) {
         return playerMapper.selectOne(new LambdaQueryWrapper<Player>().eq(Player::getUsername, username));
     }

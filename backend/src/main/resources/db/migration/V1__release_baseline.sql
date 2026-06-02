@@ -308,6 +308,7 @@ CREATE TABLE IF NOT EXISTS player_profession (
     profession_code VARCHAR(64) NOT NULL,
     level INT NOT NULL DEFAULT 1,
     exp BIGINT NOT NULL DEFAULT 0,
+    selected TINYINT NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uk_player_profession (player_id, profession_code),

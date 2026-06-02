@@ -259,16 +259,39 @@ public class GoalService {
             missingTasks.add(task);
         }
         if (!missingTasks.isEmpty()) {
+            taskByCode = createMissingTodayTasks(playerId, today, taskCodes, templates);
+        }
+        Map<String, PlayerDailyTask> responseTaskByCode = taskByCode;
+        return templates.stream()
+                .map(template -> toResponse(template, responseTaskByCode.get(template.getCode())))
+                .toList();
+    }
+
+    private Map<String, PlayerDailyTask> createMissingTodayTasks(Long playerId, LocalDate today, Set<String> taskCodes, List<DailyTaskTemplate> templates) {
+        playerService.lockPlayerForUpdate(playerId);
+        Map<String, PlayerDailyTask> taskByCode = existingTodayTasks(playerId, today, taskCodes);
+        List<PlayerDailyTask> missingTasks = new ArrayList<>();
+        for (DailyTaskTemplate template : templates) {
+            if (taskByCode.containsKey(template.getCode())) {
+                continue;
+            }
+            PlayerDailyTask task = new PlayerDailyTask();
+            task.setId(IdWorker.getId());
+            task.setPlayerId(playerId);
+            task.setTaskCode(template.getCode());
+            task.setProgress(0);
+            task.setClaimed(0);
+            task.setTaskDate(today);
+            missingTasks.add(task);
+        }
+        if (!missingTasks.isEmpty()) {
             playerDailyTaskMapper.insertIgnoreBatch(missingTasks);
             taskByCode = existingTodayTasks(playerId, today, taskCodes);
             for (PlayerDailyTask task : missingTasks) {
                 taskByCode.putIfAbsent(task.getTaskCode(), task);
             }
         }
-        Map<String, PlayerDailyTask> responseTaskByCode = taskByCode;
-        return templates.stream()
-                .map(template -> toResponse(template, responseTaskByCode.get(template.getCode())))
-                .toList();
+        return taskByCode;
     }
 
     private Map<String, PlayerDailyTask> existingTodayTasks(Long playerId, LocalDate today, Set<String> taskCodes) {

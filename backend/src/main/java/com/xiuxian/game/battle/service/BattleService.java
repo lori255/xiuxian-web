@@ -591,7 +591,7 @@ public class BattleService {
                         List.of(new BattleFollowUpAction("CHARACTER", "查看路线", "回到角色页查看路线和试炼准备。", "/character", sourceType))
                 );
             }
-            case "WORLD_TILE" -> new BattleSourceOutcome(
+            case "WORLD_TILE", "WORLD_NODE" -> new BattleSourceOutcome(
                     List.of(victory ? "世界：当前地块敌踪已清理，可继续探索或登记结果。" : "世界：敌踪仍会保留，建议先调息或请求援助。"),
                     List.of(new BattleFollowUpAction("WORLD", "返回地块", "回到世界地图处理敌踪、资源点或后续登记。", "/world", sourceType))
             );
@@ -720,7 +720,7 @@ public class BattleService {
             case "EVENT_CHAIN" -> List.of("事件链进入受伤或撤退分支", "可能丢失部分已收集线索");
             case "SECRET_REALM" -> List.of("秘境 run 增加伤势", "可撤退保留部分奖励");
             case "SECT_EVENT" -> List.of("宗门目标进度不增加", "可向宗门成员求援");
-            case "WORLD_TILE" -> List.of("返回当前地块调息", "敌踪仍会保留一段时间");
+            case "WORLD_TILE", "WORLD_NODE" -> List.of("返回当前地块调息", "敌踪仍会保留一段时间");
             default -> List.of("战斗失败会保留战报", "气血最低保留 1 点并退回调息");
         };
     }
@@ -739,7 +739,7 @@ public class BattleService {
             case "EVENT_CHAIN" -> List.of("事件链", "记录", "纪事");
             case "SECRET_REALM" -> List.of("秘境", "记录", "纪事");
             case "SECT_EVENT" -> List.of("宗门", "通知", "纪事");
-            case "WORLD_TILE" -> List.of("世界地图", "记录", "纪事");
+            case "WORLD_TILE", "WORLD_NODE" -> List.of("世界地图", "记录", "纪事");
             default -> List.of("战斗记录", "纪事");
         };
     }

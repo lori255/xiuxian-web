@@ -11,12 +11,25 @@ import org.apache.ibatis.annotations.Update;
 public interface PlayerProfessionMapper extends BaseMapper<PlayerProfession> {
 
     @Insert("""
-            INSERT INTO player_profession (id, player_id, profession_code, level, exp)
-            VALUES (#{id}, #{playerId}, #{professionCode}, 1, 0)
+            INSERT INTO player_profession (id, player_id, profession_code, level, exp, selected)
+            VALUES (#{id}, #{playerId}, #{professionCode}, 1, 0, 0)
             ON DUPLICATE KEY UPDATE
                 updated_at = CURRENT_TIMESTAMP
             """)
     int upsertInitial(
+            @Param("id") Long id,
+            @Param("playerId") Long playerId,
+            @Param("professionCode") String professionCode
+    );
+
+    @Insert("""
+            INSERT INTO player_profession (id, player_id, profession_code, level, exp, selected)
+            VALUES (#{id}, #{playerId}, #{professionCode}, 1, 0, 1)
+            ON DUPLICATE KEY UPDATE
+                selected = 1,
+                updated_at = CURRENT_TIMESTAMP
+            """)
+    int upsertSelected(
             @Param("id") Long id,
             @Param("playerId") Long playerId,
             @Param("professionCode") String professionCode

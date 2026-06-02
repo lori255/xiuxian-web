@@ -411,6 +411,9 @@ export interface Profession {
   level: number
   exp: number
   enabled: boolean
+  selected: boolean
+  selectable: boolean
+  lockedReason: string
 }
 
 export interface RecipeMaterial {
@@ -1161,6 +1164,10 @@ export const api = {
     body: JSON.stringify({ itemId, quantity })
   }),
   professions: () => request<ProfessionOverview>('/api/professions'),
+  selectProfession: (professionCode: string) => request<ProfessionOverview>('/api/professions/select', {
+    method: 'POST',
+    body: JSON.stringify({ professionCode })
+  }),
   craftRecipe: (recipeCode: string) => request<CraftResult>('/api/professions/craft', {
     method: 'POST',
     body: JSON.stringify({ recipeCode })

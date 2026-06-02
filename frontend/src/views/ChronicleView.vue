@@ -190,20 +190,22 @@ onMounted(load)
           </div>
         </div>
 
-        <div class="scroll-area item-list">
-          <article v-for="item in filteredChronicles" :key="item.id" class="item-row item-row--stack">
-            <div class="item-icon">
+        <div class="scroll-area chronicle-list">
+          <article v-for="item in filteredChronicles" :key="item.id" class="chronicle-card">
+            <div class="chronicle-card__icon">
               <component :is="typeIcon(item.eventType)" :size="20" />
             </div>
-            <div class="item-row__main">
-              <div class="item-row__title justify-between">
-                <span class="text-value">{{ item.title }}</span>
-                <span class="tag">{{ typeLabel(item.eventType) }}</span>
-                <span class="text-label">{{ formatTime(item.createdAt) }}</span>
+            <div class="chronicle-card__main">
+              <div class="chronicle-card__head">
+                <strong>{{ item.title }}</strong>
+                <div class="chronicle-card__meta">
+                  <span class="tag">{{ typeLabel(item.eventType) }}</span>
+                  <span class="text-label">{{ formatTime(item.createdAt) }}</span>
+                </div>
               </div>
-              <span class="text-label">{{ item.content }}</span>
+              <p>{{ item.content }}</p>
 
-              <div v-if="payloadLines(item.payloadJson).length" class="flex-row flex-wrap gap-2">
+              <div v-if="payloadLines(item.payloadJson).length" class="chronicle-card__facts">
                 <span v-for="line in payloadLines(item.payloadJson)" :key="line" class="tag text-strong">
                   {{ line }}
                 </span>
@@ -226,3 +228,99 @@ onMounted(load)
     </div>
   </div>
 </template>
+
+<style scoped>
+.chronicle-list {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+}
+
+.chronicle-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.chronicle-card__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-muted));
+  color: var(--color-primary);
+}
+
+.chronicle-card__main {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.chronicle-card__head,
+.chronicle-card__meta,
+.chronicle-card__facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chronicle-card__head {
+  justify-content: space-between;
+}
+
+.chronicle-card__head strong,
+.chronicle-card p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chronicle-card__head strong {
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.chronicle-card p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.chronicle-card__meta,
+.chronicle-card__facts {
+  flex-wrap: wrap;
+}
+
+.chronicle-card__facts {
+  gap: 5px;
+}
+
+.chronicle-card__facts .tag {
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .chronicle-card {
+    grid-template-columns: 1fr;
+  }
+
+  .chronicle-card__head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+</style>

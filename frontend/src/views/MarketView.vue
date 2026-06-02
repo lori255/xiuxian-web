@@ -12,6 +12,7 @@ import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
+import Tabs from '../components/Tabs.vue'
 
 const playerStore = usePlayerStore()
 const router = useRouter()
@@ -35,6 +36,7 @@ const buyOrderIntentText = ref('炼丹缺药材')
 const messages = ref<string[]>([])
 const error = ref('')
 const activeIntent = ref('ALL')
+const activeMarketTab = ref('listings')
 const showSellPanel = ref(false)
 const showBuyOrderPanel = ref(false)
 const pendingCancelListing = ref<MarketListing | null>(null)
@@ -68,6 +70,12 @@ const activeIntentFilter = computed(() => intentFilters.find((intent) => intent.
 const activeMarketCount = computed(() => listedItems.value.length + openBuyOrders.value.length)
 const activeMyListings = computed(() => myListings.value.filter((listing) => listing.status === 'LISTED'))
 const activeMyBuyOrders = computed(() => myBuyOrders.value.filter((order) => order.status === 'OPEN'))
+const marketTabs = computed(() => [
+  { key: 'listings', label: `现货 ${listedItems.value.length}` },
+  { key: 'orders', label: `求购 ${openBuyOrders.value.length}` },
+  { key: 'mine', label: `我的 ${activeMyListings.value.length + activeMyBuyOrders.value.length}` },
+  { key: 'ledger', label: `账本 ${messages.value.length}` }
+])
 const estimatedUnitPrice = computed(() => selectedItem.value ? estimateUnitPrice(selectedItem.value) : 20)
 const maxUnitPrice = computed(() => Math.max(50, estimatedUnitPrice.value * 5))
 const buyOrderMaxUnitPrice = computed(() => buyOrderItem.value?.maxUnitPrice || 50)
@@ -623,13 +631,16 @@ onUnmounted(() => {
         </div>
 
         <template v-else>
-          <section class="market-board-section">
+          <div class="market-tabs-bar">
+            <Tabs v-model="activeMarketTab" :tabs="marketTabs" :border="false" />
+          </div>
+
+          <section v-if="activeMarketTab === 'listings'" class="market-board-section">
             <div class="compact-panel__head">
               <div>
                 <h2>在售现货</h2>
                 <span class="text-label">{{ listedItems.length }} 单可采购 · 按用途筛选后保留现货列表</span>
               </div>
-              <button class="btn btn-small btn-ghost" type="button" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
             </div>
             <div class="scroll-area item-list market-board-list">
               <div class="item-row" v-for="listing in listedItems" :key="listing.id">
@@ -660,13 +671,12 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section class="market-board-section">
+          <section v-else-if="activeMarketTab === 'orders'" class="market-board-section">
             <div class="compact-panel__head">
               <div>
                 <h2>求购委托</h2>
                 <span class="text-label">{{ openBuyOrders.length }} 单可交付 · 背包有货时直接换灵石</span>
               </div>
-              <button class="btn btn-small btn-ghost" type="button" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
             </div>
             <div class="scroll-area item-list market-board-list">
               <div class="item-row" v-for="order in openBuyOrders" :key="order.id">
@@ -697,14 +707,13 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section class="market-owned-grid">
+          <section v-else-if="activeMarketTab === 'mine'" class="market-owned-grid">
             <div class="market-board-section">
               <div class="compact-panel__head">
                 <div>
                   <h2>我的摊位</h2>
                   <span class="text-label">{{ activeMyListings.length }} 单上架中</span>
                 </div>
-                <button class="btn btn-small btn-ghost" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
               </div>
               <div class="market-owned-list">
                 <div v-for="listing in activeMyListings" :key="listing.id" class="text-row">
@@ -729,7 +738,6 @@ onUnmounted(() => {
                   <h2>我的求购</h2>
                   <span class="text-label">{{ activeMyBuyOrders.length }} 单托管中</span>
                 </div>
-                <button class="btn btn-small btn-ghost" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
               </div>
               <div class="market-owned-list">
                 <div v-for="order in activeMyBuyOrders" :key="order.id" class="text-row">
@@ -749,7 +757,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section class="market-board-section">
+          <section v-else-if="activeMarketTab === 'ledger'" class="market-board-section">
             <div class="compact-panel__head">
               <div>
                 <h2>交易账本</h2>
@@ -1023,6 +1031,13 @@ onUnmounted(() => {
 .market-section-stack {
   display: grid;
   gap: 14px;
+}
+
+.market-tabs-bar {
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
 }
 
 .market-board-control--single {

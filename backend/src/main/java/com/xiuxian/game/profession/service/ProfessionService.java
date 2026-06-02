@@ -11,6 +11,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.dto.CraftResponse;
 import com.xiuxian.game.profession.dto.ProfessionOverviewResponse;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProfessionService {
+    private static final int PROFESSION_UNLOCK_REALM_LEVEL = 10;
 
     private final ProfessionTemplateMapper professionTemplateMapper;
     private final PlayerProfessionMapper playerProfessionMapper;
@@ -81,7 +83,7 @@ public class ProfessionService {
     }
 
     public ProfessionOverviewResponse overview(Long playerId) {
-        playerService.requirePlayer(playerId);
+        Player player = playerService.requirePlayer(playerId);
         List<ProfessionTemplate> templates = professionTemplateMapper.selectList(new LambdaQueryWrapper<ProfessionTemplate>()
                 .eq(ProfessionTemplate::getEnabled, 1)
                 .orderByAsc(ProfessionTemplate::getId));
@@ -91,6 +93,9 @@ public class ProfessionService {
                         .eq(PlayerProfession::getPlayerId, playerId))
                 .stream()
                 .collect(Collectors.toMap(PlayerProfession::getProfessionCode, Function.identity(), (left, right) -> left));
+        PlayerProfession selectedProfession = selectedProfession(playerId);
+        String selectedProfessionCode = selectedProfession == null ? "" : selectedProfession.getProfessionCode();
+        boolean canSelectProfession = canSelectProfession(player);
         List<PlayerItem> playerItems = playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, playerId)
                 .gt(PlayerItem::getQuantity, 0));
@@ -102,7 +107,7 @@ public class ProfessionService {
                 .collect(Collectors.toMap(ItemTemplate::getCode, Function.identity(), (left, right) -> left));
 
         List<ProfessionResponse> professions = templates.stream()
-                .map(template -> toProfessionResponse(template, playerProfessionByCode.get(template.getCode())))
+                .map(template -> toProfessionResponse(template, playerProfessionByCode.get(template.getCode()), selectedProfessionCode, canSelectProfession))
                 .toList();
         List<RecipeResponse> recipes = recipeTemplateMapper.selectList(new LambdaQueryWrapper<RecipeTemplate>()
                         .eq(RecipeTemplate::getEnabled, 1)
@@ -114,11 +119,40 @@ public class ProfessionService {
                         recipe,
                         templateByCode.get(recipe.getProfessionCode()),
                         playerProfessionByCode.get(recipe.getProfessionCode()),
+                        selectedProfessionCode,
                         itemByCode,
                         ownedByTemplateId
                 ))
                 .toList();
         return new ProfessionOverviewResponse(professions, recipes);
+    }
+
+    @Transactional
+    public ProfessionOverviewResponse select(Long playerId, String professionCode) {
+        if (professionCode == null || professionCode.isBlank()) {
+            throw new BusinessException("请选择副业");
+        }
+        Player player = playerService.requirePlayer(playerId);
+        if (!canSelectProfession(player)) {
+            throw new BusinessException("练气 10 层后才能选择副业");
+        }
+        ProfessionTemplate profession = professionTemplateMapper.selectOne(new LambdaQueryWrapper<ProfessionTemplate>()
+                .eq(ProfessionTemplate::getCode, professionCode)
+                .eq(ProfessionTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (profession == null) {
+            throw new BusinessException("副业不存在或尚未开放");
+        }
+        PlayerProfession selected = selectedProfession(playerId);
+        if (selected != null) {
+            if (professionCode.equals(selected.getProfessionCode())) {
+                return overview(playerId);
+            }
+            throw new BusinessException("已选择副业，不能更改");
+        }
+        playerProfessionMapper.upsertSelected(IdWorker.getId(), playerId, professionCode);
+        notifyPlayer(playerId);
+        return overview(playerId);
     }
 
     @Transactional
@@ -140,6 +174,13 @@ public class ProfessionService {
                 .last("LIMIT 1"));
         if (profession == null) {
             throw new BusinessException("副业尚未开放");
+        }
+        PlayerProfession selected = selectedProfession(playerId);
+        if (selected == null) {
+            throw new BusinessException("请先选择副业");
+        }
+        if (!recipe.getProfessionCode().equals(selected.getProfessionCode())) {
+            throw new BusinessException("只能完成已选择的副业");
         }
         ensureProfession(playerId, recipe.getProfessionCode());
         PlayerProfession playerProfession = playerProfessionMapper.selectOne(new LambdaQueryWrapper<PlayerProfession>()
@@ -191,14 +232,25 @@ public class ProfessionService {
         return new CraftResponse(overview(playerId), inventory, messages);
     }
 
-    private ProfessionResponse toProfessionResponse(ProfessionTemplate template, PlayerProfession progress) {
+    private ProfessionResponse toProfessionResponse(ProfessionTemplate template, PlayerProfession progress, String selectedProfessionCode, boolean canSelectProfession) {
+        boolean selected = template.getCode().equals(selectedProfessionCode);
+        boolean anySelected = selectedProfessionCode != null && !selectedProfessionCode.isBlank();
+        String lockedReason = "";
+        if (!canSelectProfession) {
+            lockedReason = "练气 10 层后可选择";
+        } else if (anySelected && !selected) {
+            lockedReason = "已选择其他副业";
+        }
         return new ProfessionResponse(
                 template.getCode(),
                 template.getName(),
                 template.getDescription(),
                 progress == null || progress.getLevel() == null ? 1 : progress.getLevel(),
                 progress == null || progress.getExp() == null ? 0L : progress.getExp(),
-                Integer.valueOf(1).equals(template.getEnabled())
+                Integer.valueOf(1).equals(template.getEnabled()),
+                selected,
+                canSelectProfession && !anySelected,
+                lockedReason
         );
     }
 
@@ -206,11 +258,13 @@ public class ProfessionService {
             RecipeTemplate recipe,
             ProfessionTemplate profession,
             PlayerProfession playerProfession,
+            String selectedProfessionCode,
             Map<String, ItemTemplate> itemByCode,
             Map<Long, Integer> ownedByTemplateId
     ) {
         int level = playerProfession == null || playerProfession.getLevel() == null ? 1 : playerProfession.getLevel();
-        boolean unlocked = level >= recipe.getMinLevel();
+        boolean professionSelected = recipe.getProfessionCode().equals(selectedProfessionCode);
+        boolean unlocked = professionSelected && level >= recipe.getMinLevel();
         List<RecipeMaterialResponse> requirements = parseItemArray(recipe.getInputJson()).stream()
                 .map(item -> toRequirement(item, itemByCode.get(item.code()), ownedByTemplateId))
                 .toList();
@@ -218,7 +272,7 @@ public class ProfessionService {
                 .map(item -> toOutput(item, itemByCode.get(item.code())))
                 .toList();
         boolean hasMaterials = requirements.stream().allMatch(RecipeMaterialResponse::sufficient);
-        String disabledReason = disabledReason(unlocked, hasMaterials, recipe.getMinLevel());
+        String disabledReason = disabledReason(professionSelected, unlocked, hasMaterials, recipe.getMinLevel());
         return new RecipeResponse(
                 recipe.getCode(),
                 recipe.getProfessionCode(),
@@ -260,7 +314,10 @@ public class ProfessionService {
         );
     }
 
-    private String disabledReason(boolean unlocked, boolean hasMaterials, int minLevel) {
+    private String disabledReason(boolean professionSelected, boolean unlocked, boolean hasMaterials, int minLevel) {
+        if (!professionSelected) {
+            return "只能完成已选择的副业";
+        }
         if (!unlocked) {
             return "副业等级不足，需要 Lv." + minLevel;
         }
@@ -272,6 +329,23 @@ public class ProfessionService {
 
     private void ensureProfession(Long playerId, String professionCode) {
         playerProfessionMapper.upsertInitial(IdWorker.getId(), playerId, professionCode);
+    }
+
+    private PlayerProfession selectedProfession(Long playerId) {
+        return playerProfessionMapper.selectOne(new LambdaQueryWrapper<PlayerProfession>()
+                .eq(PlayerProfession::getPlayerId, playerId)
+                .eq(PlayerProfession::getSelected, 1)
+                .last("LIMIT 1"));
+    }
+
+    private boolean canSelectProfession(Player player) {
+        int realmIndex = playerService.realmIndex(player.getRealm());
+        if (realmIndex > playerService.realmIndex("QI_REFINING")) {
+            return true;
+        }
+        return realmIndex == playerService.realmIndex("QI_REFINING")
+                && player.getRealmLevel() != null
+                && player.getRealmLevel() >= PROFESSION_UNLOCK_REALM_LEVEL;
     }
 
     private void validateRecipeItems(List<ItemQuantity> requirements, List<ItemQuantity> outputs) {

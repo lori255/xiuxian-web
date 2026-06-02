@@ -21,6 +21,10 @@ const actingTitleCode = ref('')
 const highlightedCode = computed(() => typeof route.query.achievement === 'string' ? route.query.achievement : '')
 let refreshQueued = false
 
+type ReputationRow =
+  | { kind: 'achievement'; achievement: Achievement }
+  | { kind: 'title'; title: Title }
+
 const acquiredTitleCount = computed(() => titles.value.filter((t) => t.acquired).length)
 const equippedTitle = computed(() => titles.value.find((t) => t.equipped) ?? null)
 
@@ -39,6 +43,17 @@ const filteredAchievements = computed(() => {
 })
 
 const activeAchievementMode = computed(() => achievementViewModes.find((mode) => mode.key === activeView.value) || achievementViewModes[0])
+const achievementTitleCodes = computed(() => new Set(achievements.value.map((achievement) => achievement.title?.code).filter(Boolean)))
+const standaloneTitles = computed(() => titles.value.filter((title) => !achievementTitleCodes.value.has(title.code)))
+const reputationRows = computed<ReputationRow[]>(() => {
+  const achievementRows = filteredAchievements.value.map((achievement) => ({ kind: 'achievement' as const, achievement }))
+  if (activeView.value === 'ACTIVE' || standaloneTitles.value.length === 0) return achievementRows
+  const titleRows = standaloneTitles.value
+    .filter((title) => activeView.value !== 'DONE' || title.acquired)
+    .map((title) => ({ kind: 'title' as const, title }))
+  return [...achievementRows, ...titleRows]
+})
+const visibleReputationCount = computed(() => reputationRows.value.length)
 
 const rarityLabel = (rarity: string) => formatRarity(rarity)
 
@@ -61,6 +76,18 @@ const formatTime = (value: string | null) => {
 
 const progressPercent = (achievement: Achievement) => {
   return Math.min(100, Math.round((achievement.progress / Math.max(1, achievement.targetCount)) * 100))
+}
+
+const titleStatusLabel = (title: Title) => {
+  if (title.equipped) return '已装配'
+  if (title.acquired) return '已获得'
+  return '未获得'
+}
+
+const titleButtonText = (title: Title) => {
+  if (title.equipped) return '已装配'
+  if (actingTitleCode.value === title.code) return '装配中'
+  return '装配'
 }
 
 const load = async () => {
@@ -97,7 +124,9 @@ const equipTitle = async (titleCode: string) => {
     const profile = await api.equipTitle(titleCode)
     playerStore.setPlayer(profile)
     emit('profile-updated', profile)
-    titles.value = await api.titles()
+    const [achievementList, titleList] = await Promise.all([api.achievements(), api.titles()])
+    achievements.value = achievementList
+    titles.value = titleList
   } catch (err) {
     error.value = err instanceof Error ? err.message : '称号装配失败'
   } finally {
@@ -119,13 +148,25 @@ onUnmounted(() => {
   <div class="view-container">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
-    <div class="split-view">
-      <!-- 左侧：成就列表 -->
-      <main class="split-pane">
+    <div class="reputation-page">
+      <section class="surface-note surface-note--primary reputation-summary">
+        <div>
+          <span class="text-label">当前装配</span>
+          <strong>{{ equippedTitle?.name || '暂无称号' }}</strong>
+          <small>{{ equippedTitle ? titleAttrText(equippedTitle) : '达成带称号的成就后可装配属性加持。' }}</small>
+        </div>
+        <div>
+          <span class="text-label">称号获得</span>
+          <strong>{{ acquiredTitleCount }} / {{ titles.length }}</strong>
+          <small>{{ activeAchievementMode.label }} · {{ visibleReputationCount }} 项</small>
+        </div>
+      </section>
+
+      <main class="reputation-list-panel">
         <div class="achievement-view-control">
           <div>
             <span class="text-label">名望视角</span>
-            <strong>{{ activeAchievementMode.label }} · {{ filteredAchievements.length }} 项</strong>
+            <strong>{{ activeAchievementMode.label }} · {{ visibleReputationCount }} 项</strong>
             <small>{{ activeAchievementMode.description }}</small>
           </div>
           <label class="achievement-mode-select">
@@ -137,88 +178,246 @@ onUnmounted(() => {
         </div>
         <hr />
 
-        <div class="scroll-area item-list">
-          <div v-for="achievement in filteredAchievements" :key="achievement.code"
-               :id="`achievement-${achievement.code}`"
-               class="item-row item-row--stack"
-               :class="{ 'is-highlighted': highlightedCode === achievement.code }">
+        <div class="scroll-area reputation-grid">
+          <div v-for="row in reputationRows" :key="row.kind === 'achievement' ? `achievement-${row.achievement.code}` : `title-${row.title.code}`"
+               :id="row.kind === 'achievement' ? `achievement-${row.achievement.code}` : undefined"
+               class="reputation-card"
+               :class="{ 'is-highlighted': row.kind === 'achievement' && highlightedCode === row.achievement.code }">
 
-            <div class="item-row__main">
-              <div class="item-row__title justify-between">
-                <span class="text-value">{{ achievement.name }}</span>
-                <span class="tag">{{ formatAchievementType(achievement.achievementType) }}</span>
-                <span class="tag" :class="achievement.completed ? 'tag-success' : ''">{{ achievement.completed ? '已达成' : '修行中' }}</span>
+            <div v-if="row.kind === 'achievement'" class="reputation-card__body">
+              <div class="reputation-card__head">
+                <strong>{{ row.achievement.name }}</strong>
+                <div class="reputation-card__tags">
+                  <span class="tag">{{ formatAchievementType(row.achievement.achievementType) }}</span>
+                  <span class="tag" :class="row.achievement.completed ? 'tag-success' : ''">{{ row.achievement.completed ? '已达成' : '修行中' }}</span>
+                </div>
               </div>
-              <span class="text-label">{{ rewardText(achievement.rewardJson) }}</span>
+              <span class="text-label reputation-card__line">{{ rewardText(row.achievement.rewardJson) }}</span>
 
-              <div v-if="achievement.title" class="text-row">
-                <span class="text-label">解锁称号:</span>
-                <span class="tag">{{ rarityLabel(achievement.title.rarity) }}</span>
-                <span class="text-value">{{ achievement.title.name }}</span>
-                <span class="text-label">({{ titleAttrText(achievement.title) }})</span>
+              <div v-if="row.achievement.title" class="reputation-title-inline">
+                <div>
+                  <span class="text-label">解锁称号</span>
+                  <div class="reputation-card__tags">
+                    <span class="tag">{{ rarityLabel(row.achievement.title.rarity) }}</span>
+                    <span class="text-value reputation-title-name">{{ row.achievement.title.name }}</span>
+                    <span class="tag" :class="row.achievement.title.equipped ? 'tag-success' : ''">{{ titleStatusLabel(row.achievement.title) }}</span>
+                  </div>
+                  <span class="text-label reputation-card__line">{{ titleAttrText(row.achievement.title) }}</span>
+                </div>
+                <button class="btn btn-small" :class="row.achievement.title.equipped ? 'btn-ghost' : 'btn-primary'"
+                        :disabled="!row.achievement.title.acquired || row.achievement.title.equipped || actingTitleCode === row.achievement.title.code"
+                        @click="equipTitle(row.achievement.title.code)">
+                  {{ titleButtonText(row.achievement.title) }}
+                </button>
               </div>
 
               <div class="mini-progress">
                 <div class="mini-progress__head">
-                  <span class="text-label">{{ achievement.completed ? formatTime(achievement.completedAt) : '进度' }}</span>
-                  <span class="text-value">{{ achievement.progress }} / {{ achievement.targetCount }}</span>
+                  <span class="text-label">{{ row.achievement.completed ? formatTime(row.achievement.completedAt) : '进度' }}</span>
+                  <span class="text-value">{{ row.achievement.progress }} / {{ row.achievement.targetCount }}</span>
                 </div>
                 <div class="mini-progress__track">
-                  <span class="mini-progress__fill" :style="{ width: `${progressPercent(achievement)}%` }"></span>
+                  <span class="mini-progress__fill" :style="{ width: `${progressPercent(row.achievement)}%` }"></span>
                 </div>
               </div>
             </div>
+
+            <div v-else class="reputation-card__body">
+              <div class="reputation-card__head">
+                <strong :class="row.title.acquired ? 'text-strong' : 'text-muted'">{{ row.title.name }}</strong>
+                <div class="reputation-card__tags">
+                  <span class="tag">{{ rarityLabel(row.title.rarity) }}</span>
+                  <span class="tag" :class="row.title.equipped ? 'tag-success' : ''">{{ titleStatusLabel(row.title) }}</span>
+                </div>
+              </div>
+              <span class="text-label reputation-card__line">{{ row.title.sourceText }}</span>
+              <span class="text-label text-sm text-warning reputation-card__line">{{ titleAttrText(row.title) }}</span>
+              <button class="btn btn-small self-start" :class="row.title.equipped ? 'btn-ghost' : 'btn-primary'"
+                      :disabled="!row.title.acquired || row.title.equipped || actingTitleCode === row.title.code"
+                      @click="equipTitle(row.title.code)">
+                {{ titleButtonText(row.title) }}
+              </button>
+            </div>
           </div>
-          <div v-if="filteredAchievements.length === 0" class="empty-block">
-            暂无成就。
+          <div v-if="reputationRows.length === 0" class="empty-block">
+            暂无名望记录。
           </div>
         </div>
       </main>
-
-      <!-- 右侧：称号库 -->
-      <aside class="split-pane text-flow">
-        <div class="flex-row items-center justify-between">
-          <h2>名扬四海</h2>
-          <span class="text-label">称号获得 {{ acquiredTitleCount }} / {{ titles.length }}</span>
-        </div>
-        <hr />
-
-        <div v-if="equippedTitle" class="surface-note surface-note--primary surface-note--loose">
-          <span class="text-label">当前装配</span>
-          <div class="flex-row items-center gap-2">
-            <span class="tag tag-primary">{{ rarityLabel(equippedTitle.rarity) }}</span>
-            <span class="text-value text-strong">{{ equippedTitle.name }}</span>
-          </div>
-          <span class="text-label">属性加持: {{ titleAttrText(equippedTitle) }}</span>
-        </div>
-
-        <section class="title-catalog">
-          <header class="title-catalog__head">
-            <span class="text-label">称号名录</span>
-            <span class="tag">{{ acquiredTitleCount }} / {{ titles.length }}</span>
-          </header>
-        <div class="scroll-area item-list title-catalog__list">
-          <div v-for="title in titles" :key="title.code" class="item-row">
-            <div class="item-row__main">
-              <div class="item-row__title">
-                <span class="text-value" :class="title.acquired ? 'text-strong' : 'text-muted'">{{ title.name }}</span>
-                <span class="tag">{{ rarityLabel(title.rarity) }}</span>
-                <span v-if="title.equipped" class="tag tag-success">已装配</span>
-                <span v-else-if="title.acquired" class="tag">已获得</span>
-              </div>
-              <span class="text-label">{{ title.sourceText }}</span>
-              <span class="text-label text-sm text-warning">{{ titleAttrText(title) }}</span>
-            </div>
-
-            <button class="btn btn-small" :class="title.equipped ? 'btn-ghost' : 'btn-primary'"
-                    :disabled="!title.acquired || title.equipped || actingTitleCode === title.code"
-                    @click="equipTitle(title.code)">
-              {{ title.equipped ? '已装配' : actingTitleCode === title.code ? '装配中' : '装配' }}
-            </button>
-          </div>
-        </div>
-        </section>
-      </aside>
     </div>
   </div>
 </template>
+
+<style scoped>
+.reputation-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+  height: 100%;
+}
+
+.reputation-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 220px);
+  gap: 12px;
+  min-width: 0;
+}
+
+.reputation-summary > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.reputation-summary strong,
+.reputation-summary small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reputation-list-panel {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.reputation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 360px));
+  align-content: start;
+  justify-content: start;
+  gap: 10px;
+  min-height: 0;
+  min-width: 0;
+  overflow-x: hidden;
+  padding-right: 6px;
+}
+
+.reputation-card {
+  display: grid;
+  min-width: 0;
+  min-height: 270px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.reputation-card.is-highlighted {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-primary) 28%, transparent);
+}
+
+.reputation-card__body {
+  display: grid;
+  grid-template-rows: auto auto minmax(118px, auto) auto;
+  align-content: stretch;
+  gap: 10px;
+  height: 100%;
+  min-width: 0;
+}
+
+.reputation-card__head {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reputation-card__head strong {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 15px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reputation-card__tags {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.reputation-card__tags .tag {
+  max-width: min(100%, 142px);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reputation-card__line {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reputation-title-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reputation-title-inline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  align-self: start;
+  min-width: 0;
+  min-height: 112px;
+  max-width: 100%;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+}
+
+.reputation-title-inline > div {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.reputation-title-inline .btn,
+.reputation-card__body > .btn {
+  justify-self: start;
+  max-width: min(100%, 160px);
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 8px;
+  padding-left: 8px;
+  text-overflow: ellipsis;
+}
+
+.reputation-card .mini-progress {
+  align-self: end;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .reputation-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .reputation-title-inline {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .reputation-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

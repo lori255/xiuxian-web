@@ -201,6 +201,39 @@
   gap: 8px;
 }
 
+.inventory-item-card,
+.skill-card,
+.profession-switch,
+.profession-recipe-card,
+.compact-info-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 4%, transparent), transparent 56%),
+    var(--color-surface);
+  box-shadow: none;
+  transition: border-color var(--motion-fast), background var(--motion-fast), transform var(--motion-fast);
+}
+
+.inventory-item-card:hover,
+.skill-card:hover,
+.profession-switch:hover,
+.profession-recipe-card:hover,
+.compact-info-card:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 7%, transparent), transparent 56%),
+    var(--color-surface);
+  transform: translateY(-1px);
+}
+
+.inventory-item-card,
+.skill-card,
+.profession-recipe-card,
+.compact-info-card {
+  padding: 12px;
+}
+
 @keyframes toast-slide-down {
   from {
     top: -20px;

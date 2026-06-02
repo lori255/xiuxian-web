@@ -351,6 +351,10 @@ onUnmounted(() => {
           <div class="utility-title">洞府</div>
           <div class="utility-main">{{ unlockedFacilities.length }}/{{ facilities.length }} 处设施已开</div>
           <div class="utility-actions">
+            <button class="utility-btn" :class="{ urgent: inCultivation }" @click="inCultivation ? previewExitCultivation() : startCultivation()">
+              <span>{{ inCultivation ? '出关' : '闭关' }}</span>
+              <strong>{{ inCultivation ? `+${cultivation.gainedExp}` : '入定' }}</strong>
+            </button>
             <button class="utility-btn" @click="router.push('/facilities')">
               <span>设施</span>
               <strong>修缮</strong>
@@ -777,7 +781,7 @@ onUnmounted(() => {
 
 .utility-actions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
   gap: 6px;
 }
 

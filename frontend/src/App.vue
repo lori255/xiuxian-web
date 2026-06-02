@@ -129,6 +129,7 @@ const handleAuthExpired = async (event: XiuxianCustomEvent<typeof xiuxianEvents.
   playerStore.clearPlayer()
   readyLongTasks.value = []
   setRuntimeCodeLabels({})
+  disconnectRealtime()
   showGlobalMessage(message)
   if (route.name !== 'login') {
     await router.push({ name: 'login', query: { redirect: route.fullPath } })

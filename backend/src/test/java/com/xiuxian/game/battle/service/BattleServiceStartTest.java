@@ -260,6 +260,22 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void finishedWorldNodeBattleAddsWorldSourceOutcomeAndKeepsSourceId() throws Exception {
+        BattleRoom finishedRoom = finishedRoom("WORLD_NODE", "2001", "青云渡", null);
+
+        Method method = BattleService.class.getDeclaredMethod("applyFinishedBattleEffects", Long.class, BattleRoom.class, NpcTemplate.class);
+        method.setAccessible(true);
+        BattleRoom enriched = (BattleRoom) method.invoke(battleService, PLAYER_ID, finishedRoom, npc());
+
+        assertThat(enriched.summary()).isNotNull();
+        assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("世界：敌踪仍会保留"));
+        assertThat(enriched.summary().followUpActions())
+                .extracting(BattleFollowUpAction::routeTarget)
+                .contains("/world");
+        verify(worldService).recordChronicle(eq(PLAYER_ID), eq("BATTLE_LOSE"), any(String.class), any(String.class), contains("\"sourceId\":\"2001\""));
+    }
+
+    @Test
     void finishedDirectBattleAllowsNullSourceIdInChronicleDetail() throws Exception {
         BattleRoom finishedRoom = finishedRoom("DIRECT", null, "主动挑战", null);
 

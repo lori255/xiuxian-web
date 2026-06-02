@@ -296,7 +296,6 @@ public class WorldMapService {
                         .orderByAsc(MapNode::getSortOrder)
                         .orderByAsc(MapNode::getId));
         List<MapNodeResponse> responses = nodes.stream()
-                .filter(node -> shouldRevealNode(node, discoveryByNode, routeByTarget, currentNode))
                 .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), currentTile, player))
                 .toList();
         List<String> continents = responses.stream().map(MapNodeResponse::continentName).distinct().toList();
@@ -390,12 +389,6 @@ public class WorldMapService {
             return "境界不足，需要" + realmName(minRealm) + "后通行";
         }
         return "";
-    }
-
-    private boolean shouldRevealNode(MapNode node, Map<Long, PlayerNodeDiscovery> discoveryByNode, Map<Long, MapRoute> routeByTarget, MapNode currentNode) {
-        return node.getId().equals(currentNode.getId())
-                || discoveryByNode.containsKey(node.getId())
-                || routeByTarget.containsKey(node.getId());
     }
 
     private String nodeTypeName(String nodeType) {

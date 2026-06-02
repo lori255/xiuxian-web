@@ -5,10 +5,20 @@ import com.xiuxian.game.player.entity.Player;
 import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface PlayerMapper extends BaseMapper<Player> {
+
+    @Select("""
+            SELECT *
+            FROM player
+            WHERE id = #{playerId}
+              AND deleted = 0
+            FOR UPDATE
+            """)
+    Player selectByIdForUpdate(@Param("playerId") Long playerId);
 
     @Update("""
             UPDATE player
@@ -73,6 +83,7 @@ public interface PlayerMapper extends BaseMapper<Player> {
     @Update("""
             UPDATE player
             SET exp = exp + #{exp},
+                hp = LEAST(max_hp, hp + #{healHp}),
                 last_online_at = #{settledAt},
                 cultivation_status = 'IDLE',
                 cultivation_started_at = NULL,
@@ -85,6 +96,7 @@ public interface PlayerMapper extends BaseMapper<Player> {
     int settleCultivation(
             @Param("playerId") Long playerId,
             @Param("exp") long exp,
+            @Param("healHp") int healHp,
             @Param("startedAt") LocalDateTime startedAt,
             @Param("settledAt") LocalDateTime settledAt
     );

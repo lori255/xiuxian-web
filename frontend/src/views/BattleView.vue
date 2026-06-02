@@ -57,6 +57,7 @@ const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIV
 const currentNode = computed(() => world.value?.currentNode || null)
 const currentNodeHasEncounters = computed(() => Boolean(currentNode.value && (currentNode.value.encounterTags.length > 0 || currentNode.value.dangerLevel >= 3)))
 const routeSourceType = computed(() => typeof route.query.sourceType === 'string' ? route.query.sourceType : null)
+const routeSourceId = computed(() => typeof route.query.sourceId === 'string' ? route.query.sourceId : null)
 const routeSourceName = computed(() => typeof route.query.sourceName === 'string' ? route.query.sourceName : null)
 const battleContextTitle = computed(() => currentNode.value ? `${currentNode.value.name} · ${currentNode.value.nodeTypeName}` : '当前位置未定位')
 const battleContextDescription = computed(() => {
@@ -71,6 +72,7 @@ const battleEntryDescription = computed(() => {
   return `由${routeSourceName.value || '目标推荐'}带入斗法准备；系统会按该来源记录战报、目标进度和后续去向。`
 })
 const battleSourceType = computed(() => routeSourceType.value || (currentNode.value ? 'WORLD_NODE' : null))
+const battleSourceId = computed(() => routeSourceId.value || (currentNode.value ? String(currentNode.value.id) : null))
 const battleSourceName = computed(() => routeSourceName.value || currentNode.value?.name || null)
 const localNpcTargets = computed(() => {
   if (!currentNode.value) return npcs.value
@@ -358,7 +360,7 @@ const startBattle = async (npcTemplateId: number, sourceType: string | null = nu
   error.value = ''
   startingNpcId.value = npcTemplateId
   try {
-    room.value = await api.startNpcBattle(npcTemplateId, sourceType || battleSourceType.value, null, sourceName || battleSourceName.value, selectedSupplyCodes.value)
+    room.value = await api.startNpcBattle(npcTemplateId, sourceType || battleSourceType.value, battleSourceId.value, sourceName || battleSourceName.value, selectedSupplyCodes.value)
     selectedStance.value = 'BALANCED'
     inventory.value = await api.inventory()
     selectedSupplyCodes.value = []

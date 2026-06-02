@@ -380,10 +380,12 @@ onUnmounted(() => {
   gap: 7px;
   min-width: 0;
   min-height: 154px;
-  padding: 10px;
+  padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: var(--color-surface);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 4%, transparent), transparent 56%),
+    var(--color-surface);
 }
 
 .skill-card__head {

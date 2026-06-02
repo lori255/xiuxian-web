@@ -6,6 +6,9 @@ public record ProfessionResponse(
         String description,
         Integer level,
         Long exp,
-        Boolean enabled
+        Boolean enabled,
+        Boolean selected,
+        Boolean selectable,
+        String lockedReason
 ) {
 }
