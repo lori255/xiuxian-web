@@ -127,7 +127,7 @@ onMounted(load)
           </div>
         </article>
 
-        <div v-if="filteredCards.length === 0" class="notification-empty">
+        <div v-if="filteredCards.length === 0" class="social-empty">
           <MessageSquare :size="22" />
           <strong>{{ loading ? '整理消息中' : '暂无消息' }}</strong>
           <span>暂无情报、求援或竞拍建议。</span>
@@ -144,6 +144,26 @@ onMounted(load)
   gap: 12px;
   height: 100%;
   min-height: 0;
+}
+
+.social-empty {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.social-empty strong {
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.social-empty span {
+  font-size: 12px;
 }
 
 .social-toolbar {

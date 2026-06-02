@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { Flag, LogOut, MapPinned, RefreshCcw, Route, Sparkles } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type NodeWorldMap, type SecretRealm } from '../services/api'
+import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
 import CompactLog from '../components/CompactLog.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
@@ -203,7 +204,7 @@ const claim = async () => {
     const result = await api.claimSecretRealm()
     realm.value = result
     pushMessages(result)
-    window.dispatchEvent(new CustomEvent('xiuxian:player-updated'))
+    emitXiuxianEvent(xiuxianEvents.playerUpdated)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '秘境结算失败'
   } finally {

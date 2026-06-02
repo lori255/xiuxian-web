@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { api, type CultivationPath, type Equipment, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRarity, formatRealmWithLevel, formatSkillPath, formatSpiritRoot } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
@@ -162,11 +163,11 @@ const errorMessage = (err: unknown, fallback: string) => err instanceof Error ? 
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:player-updated', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 </script>
 

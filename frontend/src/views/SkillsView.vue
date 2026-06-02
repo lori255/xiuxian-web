@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatElement, formatRealm, formatSkillPath, formatSkillType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -216,11 +217,11 @@ const queueRefresh = () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:player-updated', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 </script>
 

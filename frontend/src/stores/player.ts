@@ -93,6 +93,13 @@ const refreshRecentRewards = async (force = false): Promise<RewardRecord[]> => {
   return rewardsInflight
 }
 
+/**
+ * Module-scoped singleton store.
+ *
+ * Keep the returned refs intact when consuming this store. Do not destructure
+ * and unwrap values into local constants, otherwise updates after login/logout
+ * can stop flowing through the component tree.
+ */
 export const usePlayerStore = () => ({
   player,
   todayGoals,

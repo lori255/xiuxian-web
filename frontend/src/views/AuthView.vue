@@ -150,12 +150,17 @@ const submit = async () => {
   color: var(--color-text);
   font-size: 15px;
   transition: all 0.2s ease;
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
 }
 
 .auth-input:focus {
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+.auth-input:focus-visible {
+  outline-color: color-mix(in srgb, var(--color-primary) 42%, transparent);
 }
 
 .spirit-root-roll {

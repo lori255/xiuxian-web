@@ -5,9 +5,30 @@ import MainLayout from './layouts/MainLayout.vue'
 import { api, authStore, type PlayerLongTask, type PlayerProfile } from './services/api'
 import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
 import { usePlayerStore } from './stores/player'
+import {
+  addXiuxianEventListener,
+  emitXiuxianEvent,
+  removeXiuxianEventListener,
+  xiuxianEvents,
+  type XiuxianCustomEvent,
+  type XiuxianEventName
+} from './utils/events'
 import { setRuntimeCodeLabels } from './utils/format'
 
 type ThemeName = 'work' | 'game'
+type RealtimeEventType =
+  | 'PLAYER_UPDATED'
+  | 'INVENTORY_UPDATED'
+  | 'LONG_TASK_UPDATED'
+  | 'GOALS_UPDATED'
+  | 'ACHIEVEMENTS_UPDATED'
+  | 'SECT_UPDATED'
+  | 'EXPLORE_UPDATED'
+  | 'FACILITY_UPDATED'
+  | 'MARKET_UPDATED'
+  | 'RANKING_UPDATED'
+
+const LONG_TASK_POLL_INTERVAL_MS = 60000
 
 const theme = ref<ThemeName>('work')
 const route = useRoute()
@@ -102,8 +123,8 @@ const refreshPlayerState = async () => {
   }
 }
 
-const handleAuthExpired = async (event: Event) => {
-  const message = (event as CustomEvent<{ message?: string }>).detail?.message || '登录已失效'
+const handleAuthExpired = async (event: XiuxianCustomEvent<typeof xiuxianEvents.authExpired>) => {
+  const message = event.detail?.message || '登录已失效'
   authStore.clear()
   playerStore.clearPlayer()
   readyLongTasks.value = []
@@ -114,8 +135,8 @@ const handleAuthExpired = async (event: Event) => {
   }
 }
 
-const handleApiError = (event: Event) => {
-  const message = (event as CustomEvent<{ message?: string }>).detail?.message
+const handleApiError = (event: XiuxianCustomEvent<typeof xiuxianEvents.apiError>) => {
+  const message = event.detail?.message
   if (message) {
     showGlobalMessage(message)
   }
@@ -125,20 +146,20 @@ const handleLongTaskChanged = () => {
   refreshLongTaskReminder(false)
 }
 
-const localEventName = (event: RealtimeEvent) => {
-  const names: Record<string, string> = {
-    PLAYER_UPDATED: 'xiuxian:player-updated',
-    INVENTORY_UPDATED: 'xiuxian:inventory-updated',
-    LONG_TASK_UPDATED: 'xiuxian:long-task-changed',
-    GOALS_UPDATED: 'xiuxian:goals-updated',
-    ACHIEVEMENTS_UPDATED: 'xiuxian:achievements-updated',
-    SECT_UPDATED: 'xiuxian:sect-updated',
-    EXPLORE_UPDATED: 'xiuxian:explore-updated',
-    FACILITY_UPDATED: 'xiuxian:facility-updated',
-    MARKET_UPDATED: 'xiuxian:market-updated',
-    RANKING_UPDATED: 'xiuxian:ranking-updated'
+const localEventName = (event: RealtimeEvent): XiuxianEventName | '' => {
+  const names: Record<RealtimeEventType, XiuxianEventName> = {
+    PLAYER_UPDATED: xiuxianEvents.playerUpdated,
+    INVENTORY_UPDATED: xiuxianEvents.inventoryUpdated,
+    LONG_TASK_UPDATED: xiuxianEvents.longTaskChanged,
+    GOALS_UPDATED: xiuxianEvents.goalsUpdated,
+    ACHIEVEMENTS_UPDATED: xiuxianEvents.achievementsUpdated,
+    SECT_UPDATED: xiuxianEvents.sectUpdated,
+    EXPLORE_UPDATED: xiuxianEvents.exploreUpdated,
+    FACILITY_UPDATED: xiuxianEvents.facilityUpdated,
+    MARKET_UPDATED: xiuxianEvents.marketUpdated,
+    RANKING_UPDATED: xiuxianEvents.rankingUpdated
   }
-  return names[event.type] || ''
+  return names[event.type as RealtimeEventType] || ''
 }
 
 const handleRealtimeEvent = async (event: RealtimeEvent) => {
@@ -147,7 +168,7 @@ const handleRealtimeEvent = async (event: RealtimeEvent) => {
   }
   const name = localEventName(event)
   if (name) {
-    window.dispatchEvent(new CustomEvent(name, { detail: event }))
+    emitXiuxianEvent(name, event)
   }
   if (event.type === 'LONG_TASK_UPDATED') {
     void refreshLongTaskReminder(true)
@@ -173,12 +194,19 @@ const handleShortcut = (event: KeyboardEvent) => {
   }
 }
 
+const handleVisibilityChange = () => {
+  if (document.visibilityState !== 'visible') return
+  void refreshLongTaskReminder(true)
+  void refreshPlayerState()
+}
+
 onMounted(() => {
   applyTheme('work')
   window.addEventListener('keydown', handleShortcut)
-  window.addEventListener('xiuxian:auth-expired', handleAuthExpired)
-  window.addEventListener('xiuxian:api-error', handleApiError)
-  window.addEventListener('xiuxian:long-task-changed', handleLongTaskChanged)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  addXiuxianEventListener(xiuxianEvents.authExpired, handleAuthExpired)
+  addXiuxianEventListener(xiuxianEvents.apiError, handleApiError)
+  addXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTaskChanged)
   if (authStore.token) {
     connectRealtime()
     refreshCodeLabels()
@@ -191,15 +219,18 @@ onMounted(() => {
     refreshLongTaskReminder(false)
   }
   longTaskTimer = window.setInterval(() => {
-    refreshLongTaskReminder(true)
-  }, 30000)
+    if (document.visibilityState === 'visible') {
+      refreshLongTaskReminder(true)
+    }
+  }, LONG_TASK_POLL_INTERVAL_MS)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleShortcut)
-  window.removeEventListener('xiuxian:auth-expired', handleAuthExpired)
-  window.removeEventListener('xiuxian:api-error', handleApiError)
-  window.removeEventListener('xiuxian:long-task-changed', handleLongTaskChanged)
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
+  removeXiuxianEventListener(xiuxianEvents.authExpired, handleAuthExpired)
+  removeXiuxianEventListener(xiuxianEvents.apiError, handleApiError)
+  removeXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTaskChanged)
   if (messageTimer) {
     window.clearTimeout(messageTimer)
   }

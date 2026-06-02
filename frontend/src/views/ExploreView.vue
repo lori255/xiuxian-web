@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, type ApiId, type EventChain, type EventChainChoice, type ExploreChoice, type ExploreEvent, type ExploreStatus, type GameResultCard, type InventoryItem, type MapRegion, type PlayerIntel } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { readMaterialIntent } from '../utils/materialIntent'
 import { resultActionRoute } from '../utils/resultRoute'
 import CompactLog from '../components/CompactLog.vue'
@@ -372,13 +373,13 @@ const choose = async (choiceCode: string) => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:explore-updated', queueRefresh)
-  window.addEventListener('xiuxian:player-updated', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.exploreUpdated, queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:explore-updated', queueRefresh)
-  window.removeEventListener('xiuxian:player-updated', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.exploreUpdated, queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
 })
 </script>
 

@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, type Achievement, type PlayerProfile, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatAchievementType, formatRarity, formatRewardJson } from '../utils/format'
 
 const emit = defineEmits<{
@@ -106,11 +107,11 @@ const equipTitle = async (titleCode: string) => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:achievements-updated', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.achievementsUpdated, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:achievements-updated', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.achievementsUpdated, queueRefresh)
 })
 </script>
 

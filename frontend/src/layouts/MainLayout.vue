@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
-  Bell, CheckCircle2, Compass, Database, History,
+  Bell, CheckCircle2, ChevronDown, Compass, Database, History,
   LayoutDashboard, LogOut, MapPinned, MoonStar, PackageCheck,
   RefreshCcw, ShieldCheck, Sparkles, Sun, X,
   type LucideIcon
@@ -26,7 +26,7 @@ const router = useRouter()
 const readyLongTaskCount = computed(() => props.readyLongTasks.length)
 const isAdmin = computed(() => props.player?.role === 'ADMIN')
 const notificationsOpen = ref(false)
-const hoveredKey = ref<string | null>(null)
+const expandedKey = ref<string | null>(null)
 
 type NavItem = {
   key: string
@@ -77,6 +77,11 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
 const visibleItems = computed(() => navItems.filter(item => !item.adminOnly || isAdmin.value))
 const pageTitle = computed(() => String(route.meta.title || '洞府'))
 const isActive = (item: NavItem) => item.paths.some(p => route.path === p || (p !== '/' && route.path.startsWith(p + '/')))
+const hasSubMenu = (item: NavItem) => Boolean(subMenus[item.key])
+const isExpanded = (item: NavItem) => hasSubMenu(item) && (expandedKey.value === item.key || (expandedKey.value === null && isActive(item)))
+const toggleSubMenu = (item: NavItem) => {
+  expandedKey.value = isExpanded(item) && expandedKey.value === item.key ? null : item.key
+}
 const safePercent = (value: number, max: number) => max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0
 const hpPercent = computed(() => props.player ? safePercent(props.player.hp, props.player.maxHp) : 0)
 const mpPercent = computed(() => props.player ? safePercent(props.player.mp, props.player.maxMp) : 0)
@@ -101,6 +106,10 @@ const formatTime = (value: string | null) => {
 }
 const rewardText = (task: PlayerLongTask) => formatRewardJson(task.rewardJson, '待领取')
 const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), formatSlotType(task.slotType)].filter(Boolean).join(' · ')
+
+watch(() => route.path, () => {
+  expandedKey.value = null
+})
 </script>
 
 <template>
@@ -163,22 +172,34 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
           v-for="item in visibleItems"
           :key="item.key"
           class="nav-entry"
-          :class="{ active: isActive(item) }"
-          @mouseenter="hoveredKey = item.key"
-          @mouseleave="hoveredKey = null"
+          :class="{ active: isActive(item), expanded: isExpanded(item) }"
         >
-          <RouterLink class="nav-item" :to="item.to">
+          <button
+            v-if="hasSubMenu(item)"
+            class="nav-item nav-item--accordion"
+            type="button"
+            :aria-expanded="isExpanded(item)"
+            :aria-controls="`nav-sub-${item.key}`"
+            @click="toggleSubMenu(item)"
+          >
+            <component :is="item.icon" :size="16" class="nav-icon" />
+            <span>{{ item.label }}</span>
+            <span v-if="item.badge && item.badge() > 0" class="nav-badge">{{ item.badge() }}</span>
+            <ChevronDown :size="14" class="nav-chevron" />
+          </button>
+          <RouterLink v-else class="nav-item" :to="item.to">
             <component :is="item.icon" :size="16" class="nav-icon" />
             <span>{{ item.label }}</span>
             <span v-if="item.badge && item.badge() > 0" class="nav-badge">{{ item.badge() }}</span>
           </RouterLink>
-          <div v-if="subMenus[item.key] && hoveredKey === item.key" class="nav-sub">
+          <div v-if="subMenus[item.key]" :id="`nav-sub-${item.key}`" class="nav-sub">
             <RouterLink
               v-for="sub in subMenus[item.key]"
               :key="sub.to"
               :to="sub.to"
               class="nav-sub-item"
               :class="{ active: route.path === sub.to }"
+              @click="expandedKey = null"
             >{{ sub.label }}</RouterLink>
           </div>
         </div>
@@ -478,6 +499,7 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
 .nav-item {
   position: relative;
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 10px;
   min-height: 36px;
@@ -490,6 +512,10 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
   line-height: 1;
   word-break: keep-all;
   writing-mode: horizontal-tb;
+}
+
+.nav-item--accordion {
+  text-align: left;
 }
 
 .nav-item span:not(.nav-badge) {
@@ -535,6 +561,16 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
   padding: 0 5px;
 }
 
+.nav-chevron {
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: transform var(--motion-fast);
+}
+
+.nav-entry.expanded .nav-chevron {
+  transform: rotate(180deg);
+}
+
 .notification-badge {
   position: absolute;
   top: 1px;
@@ -543,18 +579,25 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
 }
 
 .nav-sub {
-  position: absolute;
-  top: 0;
-  left: calc(100% - 8px);
-  z-index: 60;
   display: grid;
-  min-width: 96px;
-  gap: 1px;
-  padding: 5px;
-  border: 0.5px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--paper-solid);
-  box-shadow: var(--shadow-panel);
+  max-height: 0;
+  gap: 2px;
+  overflow: hidden;
+  padding: 0 8px 0 38px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    max-height var(--motion-smooth),
+    opacity var(--motion-fast),
+    padding var(--motion-smooth);
+}
+
+.nav-entry.expanded .nav-sub {
+  max-height: 220px;
+  padding-top: 3px;
+  padding-bottom: 7px;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .nav-sub-item {
@@ -766,8 +809,7 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
   .sidebar {
     grid-row: 2;
     grid-column: 1;
-    flex-direction: row;
-    align-items: stretch;
+    flex-direction: column;
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
   }
@@ -778,21 +820,23 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
   }
 
   .nav-area {
-    display: flex;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
-    overflow-x: auto;
-    overflow-y: hidden;
+    max-height: 42vh;
+    overflow-x: hidden;
+    overflow-y: auto;
     padding: 6px;
+    gap: 2px;
   }
 
-  .nav-section-title,
-  .nav-sub {
+  .nav-section-title {
     display: none;
   }
 
   .nav-item {
-    min-width: 64px;
-    justify-content: center;
+    min-width: 0;
+    justify-content: flex-start;
     border-left: 0;
     border-bottom: 2px solid transparent;
     padding: 0 10px;
@@ -802,9 +846,19 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
     border-bottom-color: var(--color-primary);
   }
 
+  .nav-sub {
+    padding-left: 30px;
+  }
+
   .content {
     grid-row: 3;
     grid-column: 1;
+  }
+}
+
+@media (max-width: 560px) {
+  .nav-area {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

@@ -4,6 +4,7 @@ import { Play, RefreshCcw } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRewardJson, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import CompactLog from '../components/CompactLog.vue'
@@ -184,7 +185,7 @@ const refreshAfterAction = async (player: PlayerProfile, actionMessages: string[
   messages.value.unshift(...actionMessages)
   data.value = await api.longTasks()
   lastLoadedAt.value = Date.now()
-  window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
+  emitXiuxianEvent(xiuxianEvents.longTaskChanged)
 }
 
 const refreshReadyTasks = async () => {
@@ -194,7 +195,7 @@ const refreshReadyTasks = async () => {
   readyRefreshInFlight = true
   try {
     await load()
-    window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
+    emitXiuxianEvent(xiuxianEvents.longTaskChanged)
   } finally {
     readyRefreshInFlight = false
   }
@@ -275,7 +276,7 @@ const startIntentDispatch = async () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:long-task-changed', handleLongTasksUpdated)
+  addXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTasksUpdated)
   timer = window.setInterval(() => {
     tick.value = Date.now()
     void refreshReadyTasks()
@@ -283,7 +284,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:long-task-changed', handleLongTasksUpdated)
+  removeXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTasksUpdated)
   if (timer) window.clearInterval(timer)
 })
 </script>

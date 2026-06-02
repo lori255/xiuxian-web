@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type InventoryItem, type MarketBuyOrder, type MarketCatalogItem, type MarketListing, type MarketPriceSignal } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatItemType, formatRarity } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import SplitLayout from '../components/SplitLayout.vue'
@@ -501,11 +502,11 @@ const handleMarketUpdated = () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:market-updated', handleMarketUpdated)
+  addXiuxianEventListener(xiuxianEvents.marketUpdated, handleMarketUpdated)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:market-updated', handleMarketUpdated)
+  removeXiuxianEventListener(xiuxianEvents.marketUpdated, handleMarketUpdated)
 })
 </script>
 

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type InventoryItem } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatEffectType, formatItemType, formatRarity, formatRealm } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
@@ -316,11 +317,11 @@ const handleInventoryUpdated = () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:inventory-updated', handleInventoryUpdated)
+  addXiuxianEventListener(xiuxianEvents.inventoryUpdated, handleInventoryUpdated)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:inventory-updated', handleInventoryUpdated)
+  removeXiuxianEventListener(xiuxianEvents.inventoryUpdated, handleInventoryUpdated)
 })
 </script>
 

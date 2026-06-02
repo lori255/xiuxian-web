@@ -4,6 +4,7 @@ import { Hammer, Home, Leaf, RefreshCcw, Sparkles, Wrench } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type Facility, type FacilityOverview, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatCode, formatFacilityType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import CompactLog from '../components/CompactLog.vue'
@@ -182,11 +183,11 @@ const handleFacilityUpdated = () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:facility-updated', handleFacilityUpdated)
+  addXiuxianEventListener(xiuxianEvents.facilityUpdated, handleFacilityUpdated)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:facility-updated', handleFacilityUpdated)
+  removeXiuxianEventListener(xiuxianEvents.facilityUpdated, handleFacilityUpdated)
 })
 </script>
 

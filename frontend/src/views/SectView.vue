@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type Sect, type SectOverview, type SectResourcePoint, type SectShopItem, type SectTask } from '../services/api'
+import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
@@ -324,11 +325,11 @@ const applyPrimarySectAction = async () => {
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:sect-updated', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.sectUpdated, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:sect-updated', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.sectUpdated, queueRefresh)
 })
 </script>
 

@@ -1,3 +1,5 @@
+import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
+
 export interface ApiResponse<T> {
   success: boolean
   data: T
@@ -1072,9 +1074,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
     if (response.status === 401 || authExpiredCodes.has(code) || authExpiredMessages.has(message)) {
       authStore.clear()
-      window.dispatchEvent(new CustomEvent('xiuxian:auth-expired', { detail: { message } }))
+      emitXiuxianEvent(xiuxianEvents.authExpired, { message })
     } else {
-      window.dispatchEvent(new CustomEvent('xiuxian:api-error', { detail: { message } }))
+      emitXiuxianEvent(xiuxianEvents.apiError, { message })
     }
     throw new ApiError(message, response.status, code)
   }

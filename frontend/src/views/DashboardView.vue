@@ -15,9 +15,16 @@ import {
   type WorldState
 } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import {
+  addXiuxianEventListener,
+  emitXiuxianEvent,
+  removeXiuxianEventListener,
+  xiuxianEvents
+} from '../utils/events'
 import { formatRealmWithLevel, formatSpiritRoot } from '../utils/format'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const router = useRouter()
 const emit = defineEmits<{ 'profile-updated': [player: PlayerProfile] }>()
@@ -32,6 +39,7 @@ const longTasks = ref<LongTaskList>({ templates: [], tasks: [] })
 const chronicles = ref<WorldChronicle[]>([])
 const objectives = ref<GameObjective[]>([])
 const error = ref('')
+const isLoading = ref(false)
 const actingLongTaskId = ref('')
 const breakthroughResult = ref<{ success: boolean; event: string; narrative: string[] } | null>(null)
 const showOfflinePreview = ref(false)
@@ -60,6 +68,7 @@ const primaryObjective = computed(() => objectives.value[0] || null)
 const load = async () => {
   error.value = ''
   if (!authStore.token) { await router.push('/login'); return }
+  isLoading.value = true
   try {
     const [profile, cultivationStatus, todayGoals, todayWorldState, worldChronicles, objectiveList, facilitiesData, longTaskData] = await Promise.all([
       playerStore.refreshPlayer(),
@@ -83,6 +92,8 @@ const load = async () => {
     emit('profile-updated', profile)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -154,7 +165,7 @@ const claimReadyLongTasks = async () => {
   }
   actingLongTaskId.value = ''
   longTasks.value = await api.longTasks()
-  window.dispatchEvent(new CustomEvent('xiuxian:long-task-changed'))
+  emitXiuxianEvent(xiuxianEvents.longTaskChanged)
 }
 
 const multiplierLabel = (v: number) => {
@@ -230,27 +241,59 @@ const loopCards = computed(() => [
 
 onMounted(() => {
   load()
-  window.addEventListener('xiuxian:player-updated', queueRefresh)
-  window.addEventListener('xiuxian:goals-updated', queueRefresh)
-  window.addEventListener('xiuxian:explore-updated', queueRefresh)
-  window.addEventListener('xiuxian:facility-updated', queueRefresh)
-  window.addEventListener('xiuxian:long-task-changed', queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.goalsUpdated, queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.exploreUpdated, queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.facilityUpdated, queueRefresh)
+  addXiuxianEventListener(xiuxianEvents.longTaskChanged, queueRefresh)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('xiuxian:player-updated', queueRefresh)
-  window.removeEventListener('xiuxian:goals-updated', queueRefresh)
-  window.removeEventListener('xiuxian:explore-updated', queueRefresh)
-  window.removeEventListener('xiuxian:facility-updated', queueRefresh)
-  window.removeEventListener('xiuxian:long-task-changed', queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.playerUpdated, queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.goalsUpdated, queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.exploreUpdated, queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.facilityUpdated, queueRefresh)
+  removeXiuxianEventListener(xiuxianEvents.longTaskChanged, queueRefresh)
 })
 </script>
 
 <template>
-  <div v-if="player && cultivation" class="dash">
-    <div v-if="error" class="dash-error">{{ error }}</div>
+  <div class="dash">
+    <main v-if="error && (!player || !cultivation)" class="dash-main dash-state-main">
+      <section class="dash-state dash-state--error">
+        <span class="section-label">洞府数据</span>
+        <h1>载入失败</h1>
+        <p>{{ error }}</p>
+        <button class="btn btn-primary" type="button" @click="load">重新载入</button>
+      </section>
+    </main>
 
-    <main class="dash-main">
+    <main v-else-if="isLoading && (!player || !cultivation)" class="dash-main dash-state-main" aria-busy="true">
+      <section class="dash-skeleton">
+        <SkeletonBlock height="36px" width="42%" radius="8px" />
+        <SkeletonBlock height="110px" radius="8px" />
+        <div class="dash-skeleton-grid">
+          <SkeletonBlock v-for="idx in 5" :key="idx" height="126px" radius="8px" />
+        </div>
+        <div class="dash-skeleton-grid dash-skeleton-grid--three">
+          <SkeletonBlock v-for="idx in 3" :key="idx" height="168px" radius="8px" />
+        </div>
+      </section>
+    </main>
+
+    <main v-else-if="!player || !cultivation" class="dash-main dash-state-main">
+      <section class="dash-state">
+        <span class="section-label">洞府数据</span>
+        <h1>暂无角色数据</h1>
+        <p>当前无法读取角色或修炼状态。</p>
+        <button class="btn btn-primary" type="button" @click="load">重新载入</button>
+      </section>
+    </main>
+
+    <template v-else>
+      <div v-if="error" class="dash-error">{{ error }}</div>
+
+      <main class="dash-main">
       <section v-if="worldState" class="world-state-banner">
         <span class="world-state-icon">天</span>
         <div class="world-state-copy">
@@ -373,7 +416,8 @@ onUnmounted(() => {
           </div>
         </article>
       </section>
-    </main>
+      </main>
+    </template>
   </div>
 
   <Modal
@@ -444,6 +488,50 @@ onUnmounted(() => {
   gap: 16px;
   overflow-y: auto;
   padding: 20px;
+}
+
+.dash-state-main {
+  justify-content: center;
+}
+
+.dash-state,
+.dash-skeleton {
+  display: grid;
+  width: min(760px, 100%);
+  gap: 14px;
+  align-self: center;
+  padding: 22px;
+  border: 0.5px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.dash-state h1 {
+  font-size: 24px;
+}
+
+.dash-state p {
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.dash-state .btn {
+  justify-self: start;
+}
+
+.dash-state--error {
+  border-color: color-mix(in srgb, var(--color-danger) 34%, var(--color-border));
+}
+
+.dash-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dash-skeleton-grid--three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .world-state-banner {
@@ -851,9 +939,14 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1120px) {
+  .dash-skeleton-grid,
   .loop-grid,
   .utility-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dash-skeleton-grid--three {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -870,6 +963,8 @@ onUnmounted(() => {
   }
 
   .world-state-banner,
+  .dash-skeleton-grid,
+  .dash-skeleton-grid--three,
   .loop-grid,
   .utility-grid {
     grid-template-columns: 1fr;
