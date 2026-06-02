@@ -10,6 +10,7 @@ import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const items = ref<InventoryItem[]>([])
 const playerStore = usePlayerStore()
@@ -384,9 +385,17 @@ onUnmounted(() => {
         <hr />
 
         <div class="scroll-area inventory-card-scroll">
-          <div v-if="loading" class="state-panel">
-            <strong>正在整理储物袋</strong>
-            <span>读取物品、装备和可用状态。</span>
+          <div v-if="loading" class="loading-skeleton" aria-busy="true" aria-label="储物袋数据加载中">
+            <SkeletonBlock height="28px" width="32%" />
+            <div class="loading-skeleton__grid" style="--skeleton-columns: 3">
+              <SkeletonBlock height="132px" />
+              <SkeletonBlock height="132px" />
+              <SkeletonBlock height="132px" />
+            </div>
+            <div class="loading-skeleton__grid" style="--skeleton-columns: 2">
+              <SkeletonBlock height="96px" />
+              <SkeletonBlock height="96px" />
+            </div>
           </div>
 
           <template v-else>

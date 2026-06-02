@@ -11,6 +11,7 @@ import ResultFlowCard from '../components/ResultFlowCard.vue'
 import NextActions from '../components/NextActions.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 import SideDrawer from '../components/SideDrawer.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -21,6 +22,7 @@ const inventory = ref<InventoryItem[]>([])
 const room = ref<BattleRoom | null>(null)
 const prepare = ref<BattlePrepare | null>(null)
 const world = ref<NodeWorldMap | null>(null)
+const loading = ref(true)
 const error = ref('')
 const now = ref(Date.now())
 const actingSkillId = ref<number | null>(null)
@@ -320,6 +322,7 @@ const load = async () => {
     await router.push('/login')
     return
   }
+  loading.value = true
   try {
     const [profile, npcList, bag, nodeMap] = await Promise.all([playerStore.refreshPlayer(), api.npcs(), api.inventory(), api.nodeWorldMap()])
     playerStore.setPlayer(profile)
@@ -332,6 +335,8 @@ const load = async () => {
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
+  } finally {
+    loading.value = false
   }
 }
 
@@ -431,8 +436,31 @@ onBeforeUnmount(() => {
   <div class="full-height">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
+    <div v-if="error && loading === false && !player && npcs.length === 0" class="view-container">
+      <section class="state-panel state-panel--tall">
+        <strong>斗法数据载入失败</strong>
+        <span>{{ error }}</span>
+        <button class="btn btn-primary btn-small" type="button" @click="load">重新载入</button>
+      </section>
+    </div>
+
+    <div v-else-if="loading && !room" class="view-container">
+      <section class="loading-skeleton loading-skeleton--loose" aria-busy="true" aria-label="斗法数据加载中">
+        <SkeletonBlock height="34px" width="36%" />
+        <div class="loading-skeleton__row">
+          <SkeletonBlock height="108px" />
+          <SkeletonBlock height="108px" />
+        </div>
+        <div class="loading-skeleton__grid" style="--skeleton-columns: 3">
+          <SkeletonBlock height="148px" />
+          <SkeletonBlock height="148px" />
+          <SkeletonBlock height="148px" />
+        </div>
+      </section>
+    </div>
+
     <!-- 非战斗状态：妖兽试炼/切磋列表 -->
-    <SplitLayout v-if="!room" narrow-title="论道与试炼">
+    <SplitLayout v-else-if="!room" narrow-title="论道与试炼">
       <template #aside>
         <div v-if="player" class="flex-col gap-2">
           <InfoRow label="你的战力" :value="player.powerScore" value-color="var(--color-warning)" />

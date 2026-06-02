@@ -11,6 +11,7 @@ import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const playerStore = usePlayerStore()
 const router = useRouter()
@@ -611,9 +612,14 @@ onUnmounted(() => {
       <hr />
 
       <div class="market-section-stack">
-        <div v-if="loading" class="state-panel">
-          <strong>正在巡视坊市</strong>
-          <span>读取在售物品、求购单和你的灵石状态。</span>
+        <div v-if="loading" class="loading-skeleton" aria-busy="true" aria-label="坊市数据加载中">
+          <SkeletonBlock height="28px" width="34%" />
+          <div class="loading-skeleton__grid" style="--skeleton-columns: 3">
+            <SkeletonBlock height="92px" />
+            <SkeletonBlock height="92px" />
+            <SkeletonBlock height="92px" />
+          </div>
+          <SkeletonBlock height="156px" />
         </div>
 
         <template v-else>

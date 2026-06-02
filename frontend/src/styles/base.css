@@ -2,24 +2,6 @@
 
 /* ================= Page Styles ================= */
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 .battle-result-panel {
   display: grid;
   gap: 12px;
@@ -35,7 +17,8 @@
   min-width: 0;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .battle-target-head h3 {
@@ -64,14 +47,6 @@
   color: var(--color-text);
   font-size: 15px;
   font-weight: 600;
-}
-
-.battle-target-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
 }
 
 .battle-target-details {

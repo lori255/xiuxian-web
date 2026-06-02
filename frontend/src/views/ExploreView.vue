@@ -10,6 +10,7 @@ import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
+import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const regions = ref<MapRegion[]>([])
 const router = useRouter()
@@ -18,6 +19,7 @@ const selectedRegionId = ref<ApiId>('2002')
 const event = ref<ExploreEvent | null>(null)
 const playerStore = usePlayerStore()
 const player = playerStore.player
+const bootLoading = ref(true)
 const status = ref<ExploreStatus | null>(null)
 const chains = ref<EventChain[]>([])
 const intelRecords = ref<PlayerIntel[]>([])
@@ -208,6 +210,9 @@ const toggleSupply = (code: string) => {
 
 const load = async () => {
   error.value = ''
+  if (!status.value) {
+    bootLoading.value = true
+  }
   try {
     const [profile, regionList, exploreStatus, eventChains, recentIntel, items] = await Promise.all([playerStore.refreshPlayer(), api.regions(), api.exploreStatus(), api.eventChains(), api.intelRecords(), api.inventory()])
     playerStore.setPlayer(profile)
@@ -223,6 +228,8 @@ const load = async () => {
       || '2002'
   } catch (err) {
     error.value = err instanceof Error ? err.message : '探索初始化失败'
+  } finally {
+    bootLoading.value = false
   }
 }
 
@@ -386,6 +393,27 @@ onUnmounted(() => {
 <template>
   <div class="view-container explore-view-container">
     <div v-if="error" class="global-toast">{{ error }}</div>
+
+    <section v-if="error && !status" class="state-panel state-panel--tall">
+      <strong>探索数据载入失败</strong>
+      <span>{{ error }}</span>
+      <button class="btn btn-primary btn-small" type="button" @click="load">重新载入</button>
+    </section>
+
+    <section v-else-if="bootLoading && !status" class="loading-skeleton loading-skeleton--loose" aria-busy="true" aria-label="探索数据加载中">
+      <SkeletonBlock height="34px" width="38%" />
+      <SkeletonBlock height="92px" />
+      <div class="loading-skeleton__grid" style="--skeleton-columns: 2">
+        <SkeletonBlock height="180px" />
+        <SkeletonBlock height="180px" />
+      </div>
+      <div class="loading-skeleton__row">
+        <SkeletonBlock height="44px" />
+        <SkeletonBlock height="44px" />
+      </div>
+    </section>
+
+    <template v-else>
 
     <section class="explore-command-panel">
       <MaterialIntentStrip
@@ -607,5 +635,6 @@ onUnmounted(() => {
         </section>
       </aside>
     </div>
+    </template>
   </div>
 </template>
