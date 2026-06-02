@@ -45,7 +45,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.time.temporal.TemporalAdjusters;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -81,7 +80,7 @@ public class SectService {
             PlayerMapper playerMapper,
             PlayerService playerService,
             RewardService rewardService,
-            @Lazy GoalService goalService,
+            GoalService goalService,
             RankingService rankingService,
             ObjectMapper objectMapper,
             RealtimeEventService realtimeEventService

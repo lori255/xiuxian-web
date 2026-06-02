@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,9 +62,9 @@ public class ProfessionService {
             ItemTemplateMapper itemTemplateMapper,
             PlayerItemMapper playerItemMapper,
             PlayerService playerService,
-            @Lazy InventoryService inventoryService,
+            InventoryService inventoryService,
             ObjectMapper objectMapper,
-            @Lazy GoalService goalService,
+            GoalService goalService,
             RealtimeEventService realtimeEventService
     ) {
         this.professionTemplateMapper = professionTemplateMapper;
