@@ -26,3 +26,6 @@ backend/target-local/
 !.env.example
 .tools/
 .antigravitycli/
+.claude
+.codex
+.agents
