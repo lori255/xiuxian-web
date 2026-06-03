@@ -165,7 +165,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketActionResponse createListing(Long playerId, CreateMarketListingRequest request) {        playerService.requirePlayer(playerId);
+    public MarketActionResponse createListing(Long playerId, CreateMarketListingRequest request) {
+        playerService.requirePlayer(playerId);
         Long itemTemplateId = request == null ? null : request.itemTemplateId();
         int quantity = Math.max(1, request == null || request.quantity() == null ? 1 : request.quantity());
         long unitPrice = request == null || request.unitPrice() == null ? 0 : request.unitPrice();
@@ -217,7 +218,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketBuyOrderActionResponse createBuyOrder(Long playerId, CreateMarketBuyOrderRequest request) {        playerService.requirePlayer(playerId);
+    public MarketBuyOrderActionResponse createBuyOrder(Long playerId, CreateMarketBuyOrderRequest request) {
+        playerService.requirePlayer(playerId);
         Long itemTemplateId = request == null ? null : request.itemTemplateId();
         int quantity = Math.max(1, request == null || request.quantity() == null ? 1 : request.quantity());
         long unitPrice = request == null || request.unitPrice() == null ? 0 : request.unitPrice();
@@ -265,7 +267,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketBuyOrderActionResponse fulfillBuyOrder(Long sellerPlayerId, Long orderId) {        playerService.requirePlayer(sellerPlayerId);
+    public MarketBuyOrderActionResponse fulfillBuyOrder(Long sellerPlayerId, Long orderId) {
+        playerService.requirePlayer(sellerPlayerId);
         MarketBuyOrder order = requireBuyOrder(orderId);
         if (!"OPEN".equals(order.getStatus())) {
             throw new BusinessException("该求购已关闭");
@@ -320,7 +323,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketBuyOrderActionResponse cancelBuyOrder(Long buyerPlayerId, Long orderId) {        playerService.requirePlayer(buyerPlayerId);
+    public MarketBuyOrderActionResponse cancelBuyOrder(Long buyerPlayerId, Long orderId) {
+        playerService.requirePlayer(buyerPlayerId);
         MarketBuyOrder order = requireBuyOrder(orderId);
         if (!order.getBuyerPlayerId().equals(buyerPlayerId)) {
             throw new BusinessException("只能撤销自己的求购");
@@ -347,7 +351,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketActionResponse buy(Long buyerPlayerId, Long listingId) {        Player buyer = playerService.requirePlayer(buyerPlayerId);
+    public MarketActionResponse buy(Long buyerPlayerId, Long listingId) {
+        Player buyer = playerService.requirePlayer(buyerPlayerId);
         MarketListing listing = requireListing(listingId);
         if (!"LISTED".equals(listing.getStatus())) {
             throw new BusinessException("该商品已下架或成交");
@@ -393,7 +398,8 @@ public class MarketService {
     }
 
     @Transactional
-    public MarketActionResponse cancel(Long sellerPlayerId, Long listingId) {        playerService.requirePlayer(sellerPlayerId);
+    public MarketActionResponse cancel(Long sellerPlayerId, Long listingId) {
+        playerService.requirePlayer(sellerPlayerId);
         MarketListing listing = requireListing(listingId);
         if (!listing.getSellerPlayerId().equals(sellerPlayerId)) {
             throw new BusinessException("只能下架自己的商品");

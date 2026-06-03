@@ -343,7 +343,8 @@ public class BattleService {
     }
 
     @Transactional
-    public BattleRoom useSkill(Long playerId, String roomId, BattleActionRequest request) {        String lockKey = battleLockKey(roomId);
+    public BattleRoom useSkill(Long playerId, String roomId, BattleActionRequest request) {
+        String lockKey = battleLockKey(roomId);
         Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(5));
         if (!Boolean.TRUE.equals(locked)) {
             throw new BusinessException("战斗处理中，请稍后");

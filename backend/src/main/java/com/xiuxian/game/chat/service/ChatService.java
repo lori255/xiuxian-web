@@ -189,7 +189,8 @@ public class ChatService {
         return senderResponse;
     }
 
-    private GiftSnapshot transferGift(Long senderPlayerId, Long receiverPlayerId, Long itemTemplateId, int quantity) {        if (quantity <= 0) {
+    private GiftSnapshot transferGift(Long senderPlayerId, Long receiverPlayerId, Long itemTemplateId, int quantity) {
+        if (quantity <= 0) {
             throw new BusinessException("赠送数量必须大于 0");
         }
         ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);

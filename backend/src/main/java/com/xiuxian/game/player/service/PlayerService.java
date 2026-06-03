@@ -310,7 +310,8 @@ public class PlayerService {
     }
 
     @Transactional
-    public PlayerProfileResponse equipSkill(Long playerId, Long skillId) {        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+    public PlayerProfileResponse equipSkill(Long playerId, Long skillId) {
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
         }
@@ -331,7 +332,8 @@ public class PlayerService {
     }
 
     @Transactional
-    public PlayerProfileResponse unequipSkill(Long playerId, Long skillId) {        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+    public PlayerProfileResponse unequipSkill(Long playerId, Long skillId) {
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
         }
@@ -343,7 +345,8 @@ public class PlayerService {
     }
 
     @Transactional
-    public PlayerProfileResponse upgradeSkill(Long playerId, Long skillId) {        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+    public PlayerProfileResponse upgradeSkill(Long playerId, Long skillId) {
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
         }
