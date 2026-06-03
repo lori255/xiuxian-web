@@ -16,7 +16,6 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +28,6 @@ class ChatServiceTest {
     private PlayerMapper playerMapper;
     private PlayerItemMapper playerItemMapper;
     private ItemTemplateMapper itemTemplateMapper;
-    private PlayerService playerService;
     private RealtimeEventService realtimeEventService;
     private SimpMessagingTemplate messagingTemplate;
     private ChatPresenceService chatPresenceService;
@@ -41,7 +39,6 @@ class ChatServiceTest {
         playerMapper = mock(PlayerMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
-        playerService = mock(PlayerService.class);
         realtimeEventService = mock(RealtimeEventService.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
         chatPresenceService = mock(ChatPresenceService.class);
@@ -50,7 +47,6 @@ class ChatServiceTest {
                 playerMapper,
                 playerItemMapper,
                 itemTemplateMapper,
-                playerService,
                 realtimeEventService,
                 messagingTemplate,
                 chatPresenceService
@@ -97,7 +93,6 @@ class ChatServiceTest {
         assertThat(response.channelType()).isEqualTo("PRIVATE");
         assertThat(response.giftItemName()).isEqualTo("小还丹");
         assertThat(response.giftQuantity()).isEqualTo(2);
-        verify(playerService).requireNotInCultivation(1L);
         verify(playerItemMapper).decrementQuantity(9001L, 1L, 2);
         verify(playerItemMapper).upsertQuantity(any(Long.class), eq(2L), eq(6001L), eq(2), eq("BOUND"));
         verify(realtimeEventService).sendToPlayer(1L, RealtimeEventService.INVENTORY_UPDATED);

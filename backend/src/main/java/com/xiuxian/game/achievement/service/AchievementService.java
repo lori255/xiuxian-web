@@ -87,9 +87,7 @@ public class AchievementService {
     }
 
     @Transactional
-    public PlayerProfileResponse equipTitle(Long playerId, String titleCode) {
-        playerService.requireNotInCultivation(playerId);
-        TitleTemplate template = requireTitle(titleCode);
+    public PlayerProfileResponse equipTitle(Long playerId, String titleCode) {        TitleTemplate template = requireTitle(titleCode);
         PlayerTitle title = playerTitleMapper.selectOne(new LambdaQueryWrapper<PlayerTitle>()
                 .eq(PlayerTitle::getPlayerId, playerId)
                 .eq(PlayerTitle::getTitleCode, titleCode)

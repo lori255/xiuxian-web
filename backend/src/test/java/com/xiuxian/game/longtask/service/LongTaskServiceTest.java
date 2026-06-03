@@ -82,7 +82,6 @@ class LongTaskServiceTest {
 
         assertThat(response.task().status()).isEqualTo("RUNNING");
         assertThat(response.task().templateCode()).isEqualTo(TEMPLATE_CODE);
-        verify(playerService).requireNotInCultivation(PLAYER_ID);
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 20L);
         verify(playerLongTaskMapper).insert(any(PlayerLongTask.class));
     }

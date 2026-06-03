@@ -141,9 +141,7 @@ public class BattleService {
 
     @Transactional
     public BattleRoom startNpcBattle(Long playerId, StartNpcBattleRequest request) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
+        Player player = playerService.requirePlayer(playerId);        NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         String sourceType = normalizeSourceType(request.sourceType());
         String sourceName = normalizeSourceName(request.sourceName(), npc);
@@ -310,9 +308,7 @@ public class BattleService {
     }
 
     public TrainingSimulationResponse simulateTraining(Long playerId, StartNpcBattleRequest request) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
+        Player player = playerService.requirePlayer(playerId);        NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         int playerPower = stats.powerScore();
         int npcPower = playerService.combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
@@ -347,9 +343,7 @@ public class BattleService {
     }
 
     @Transactional
-    public BattleRoom useSkill(Long playerId, String roomId, BattleActionRequest request) {
-        playerService.requireNotInCultivation(playerId);
-        String lockKey = battleLockKey(roomId);
+    public BattleRoom useSkill(Long playerId, String roomId, BattleActionRequest request) {        String lockKey = battleLockKey(roomId);
         Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", Duration.ofSeconds(5));
         if (!Boolean.TRUE.equals(locked)) {
             throw new BusinessException("战斗处理中，请稍后");

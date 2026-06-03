@@ -110,9 +110,7 @@ public class InventoryService {
 
     @Transactional
     public UseItemResponse useItem(Long playerId, Long itemId, int quantity) {
-        int useQuantity = Math.max(1, quantity);
-        playerService.requireNotInCultivation(playerId);
-        PlayerItem playerItem = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+        int useQuantity = Math.max(1, quantity);        PlayerItem playerItem = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, playerId)
                 .eq(PlayerItem::getItemTemplateId, itemId)
                 .gt(PlayerItem::getQuantity, 0)
@@ -187,9 +185,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public PlayerProfileResponse equipItem(Long playerId, Long itemTemplateId) {
-        playerService.requireNotInCultivation(playerId);
-        Player player = playerService.requirePlayer(playerId);
+    public PlayerProfileResponse equipItem(Long playerId, Long itemTemplateId) {        Player player = playerService.requirePlayer(playerId);
         ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
         if (template == null || !"EQUIPMENT".equals(template.getItemType()) || !Integer.valueOf(1).equals(template.getEnabled())) {
             throw new BusinessException("该物品不能穿戴");
@@ -241,9 +237,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public PlayerProfileResponse upgradeEquipment(Long playerId, UpgradeEquipmentRequest request) {
-        playerService.requireNotInCultivation(playerId);
-        Player player = playerService.requirePlayer(playerId);
+    public PlayerProfileResponse upgradeEquipment(Long playerId, UpgradeEquipmentRequest request) {        Player player = playerService.requirePlayer(playerId);
         Long equipmentId = request == null ? null : request.equipmentId();
         if (equipmentId == null) {
             throw new BusinessException("缺少装备实例");
@@ -310,9 +304,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public PlayerProfileResponse repairEquipment(Long playerId, Long equipmentId) {
-        playerService.requireNotInCultivation(playerId);
-        playerService.requirePlayer(playerId);
+    public PlayerProfileResponse repairEquipment(Long playerId, Long equipmentId) {        playerService.requirePlayer(playerId);
         PlayerEquipment equipment = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
                 .eq(PlayerEquipment::getId, equipmentId)
                 .eq(PlayerEquipment::getPlayerId, playerId)
@@ -367,9 +359,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public PlayerProfileResponse unequipItem(Long playerId, Long itemTemplateId) {
-        playerService.requireNotInCultivation(playerId);
-        playerService.requirePlayer(playerId);
+    public PlayerProfileResponse unequipItem(Long playerId, Long itemTemplateId) {        playerService.requirePlayer(playerId);
         PlayerEquipment equipment = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
                 .eq(PlayerEquipment::getPlayerId, playerId)
                 .eq(PlayerEquipment::getItemTemplateId, itemTemplateId)
@@ -388,9 +378,7 @@ public class InventoryService {
     }
 
     @Transactional
-    public PlayerProfileResponse autoEquip(Long playerId) {
-        playerService.requireNotInCultivation(playerId);
-        Player player = playerService.requirePlayer(playerId);
+    public PlayerProfileResponse autoEquip(Long playerId) {        Player player = playerService.requirePlayer(playerId);
         List<PlayerItem> equipmentItems = playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, playerId)
                 .gt(PlayerItem::getQuantity, 0));
@@ -426,9 +414,7 @@ public class InventoryService {
 
     @Transactional
     public SellItemResponse sellItem(Long playerId, Long itemTemplateId, int quantity) {
-        int sellQuantity = Math.max(1, quantity);
-        playerService.requireNotInCultivation(playerId);
-        playerService.requirePlayer(playerId);
+        int sellQuantity = Math.max(1, quantity);        playerService.requirePlayer(playerId);
         ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
         if (template == null || !"EQUIPMENT".equals(template.getItemType())) {
             throw new BusinessException("只能出售未穿戴装备");

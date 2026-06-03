@@ -154,9 +154,7 @@ public class ExplorationService {
 
     @Transactional
     public ExploreIntelResponse buyIntel(Long playerId, Long regionId) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        Long targetRegionId = targetRegionId(player, regionId);
+        Player player = playerService.requirePlayer(playerId);        Long targetRegionId = targetRegionId(player, regionId);
         MapRegion region = mapRegionMapper.selectById(targetRegionId);
         if (region == null) {
             throw new BusinessException("探索区域不存在");
@@ -200,9 +198,7 @@ public class ExplorationService {
 
     @Transactional
     public ExploreEventResponse start(Long playerId, Long regionId, List<String> supplyCodes, String requestedEventCode) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        PlayerExplorationState state = ensureTodayState(playerId);
+        Player player = playerService.requirePlayer(playerId);        PlayerExplorationState state = ensureTodayState(playerId);
         validateStartAvailability(playerId, state);
         Long targetRegionId = targetRegionId(player, regionId);
         MapRegion region = mapRegionMapper.selectById(targetRegionId);
@@ -248,9 +244,7 @@ public class ExplorationService {
 
     @Transactional
     public ExploreResolveResponse resolve(Long playerId, Long sessionId, String choiceCode) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        PlayerExplorationSession session = resolveSessionForChoice(playerId, sessionId);
+        Player player = playerService.requirePlayer(playerId);        PlayerExplorationSession session = resolveSessionForChoice(playerId, sessionId);
         if (session == null || !session.getPlayerId().equals(playerId)) {
             throw new BusinessException("探索会话不存在");
         }

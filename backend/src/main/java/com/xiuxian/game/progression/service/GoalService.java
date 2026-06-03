@@ -91,9 +91,7 @@ public class GoalService {
     }
 
     @Transactional
-    public ClaimTaskResponse claim(Long playerId, String taskCode) {
-        playerService.requireNotInCultivation(playerId);
-        List<DailyTaskResponse> tasks = ensureTodayTasks(playerId);
+    public ClaimTaskResponse claim(Long playerId, String taskCode) {        List<DailyTaskResponse> tasks = ensureTodayTasks(playerId);
         PlayerDailyTask task = requireTodayTask(playerId, taskCode);
         DailyTaskTemplate template = requireTemplate(taskCode);
         if (task.getProgress() < template.getTargetCount()) {

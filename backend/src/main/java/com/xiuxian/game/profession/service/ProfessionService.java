@@ -159,9 +159,7 @@ public class ProfessionService {
     public CraftResponse craft(Long playerId, String recipeCode) {
         if (recipeCode == null || recipeCode.isBlank()) {
             throw new BusinessException("请选择要炼制的配方");
-        }
-        playerService.requireNotInCultivation(playerId);
-        RecipeTemplate recipe = recipeTemplateMapper.selectOne(new LambdaQueryWrapper<RecipeTemplate>()
+        }        RecipeTemplate recipe = recipeTemplateMapper.selectOne(new LambdaQueryWrapper<RecipeTemplate>()
                 .eq(RecipeTemplate::getCode, recipeCode)
                 .eq(RecipeTemplate::getEnabled, 1)
                 .last("LIMIT 1"));

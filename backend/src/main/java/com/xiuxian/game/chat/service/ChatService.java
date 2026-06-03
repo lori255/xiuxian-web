@@ -13,7 +13,6 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -40,7 +39,6 @@ public class ChatService {
     private final PlayerMapper playerMapper;
     private final PlayerItemMapper playerItemMapper;
     private final ItemTemplateMapper itemTemplateMapper;
-    private final PlayerService playerService;
     private final RealtimeEventService realtimeEventService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatPresenceService chatPresenceService;
@@ -50,7 +48,6 @@ public class ChatService {
             PlayerMapper playerMapper,
             PlayerItemMapper playerItemMapper,
             ItemTemplateMapper itemTemplateMapper,
-            PlayerService playerService,
             RealtimeEventService realtimeEventService,
             SimpMessagingTemplate messagingTemplate,
             ChatPresenceService chatPresenceService
@@ -59,7 +56,6 @@ public class ChatService {
         this.playerMapper = playerMapper;
         this.playerItemMapper = playerItemMapper;
         this.itemTemplateMapper = itemTemplateMapper;
-        this.playerService = playerService;
         this.realtimeEventService = realtimeEventService;
         this.messagingTemplate = messagingTemplate;
         this.chatPresenceService = chatPresenceService;
@@ -193,9 +189,7 @@ public class ChatService {
         return senderResponse;
     }
 
-    private GiftSnapshot transferGift(Long senderPlayerId, Long receiverPlayerId, Long itemTemplateId, int quantity) {
-        playerService.requireNotInCultivation(senderPlayerId);
-        if (quantity <= 0) {
+    private GiftSnapshot transferGift(Long senderPlayerId, Long receiverPlayerId, Long itemTemplateId, int quantity) {        if (quantity <= 0) {
             throw new BusinessException("赠送数量必须大于 0");
         }
         ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);

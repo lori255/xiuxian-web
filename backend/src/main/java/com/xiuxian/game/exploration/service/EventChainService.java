@@ -130,9 +130,7 @@ public class EventChainService {
     }
 
     @Transactional
-    public EventChainResponse choose(Long playerId, Long chainId, String choiceCode, Integer expectedStep) {
-        playerService.requireNotInCultivation(playerId);
-        PlayerEventChain chain = playerEventChainMapper.selectById(chainId);
+    public EventChainResponse choose(Long playerId, Long chainId, String choiceCode, Integer expectedStep) {        PlayerEventChain chain = playerEventChainMapper.selectById(chainId);
         if (chain == null || !chain.getPlayerId().equals(playerId)) {
             throw new BusinessException("事件链不存在");
         }

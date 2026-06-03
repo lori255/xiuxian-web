@@ -83,9 +83,7 @@ public class LongTaskService {
     }
 
     @Transactional
-    public LongTaskActionResponse start(Long playerId, String templateCode) {
-        playerService.requireNotInCultivation(playerId);
-        if (templateCode == null || templateCode.isBlank()) {
+    public LongTaskActionResponse start(Long playerId, String templateCode) {        if (templateCode == null || templateCode.isBlank()) {
             throw new BusinessException("请选择长期任务");
         }
         LongTaskTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<LongTaskTemplate>()
@@ -130,9 +128,7 @@ public class LongTaskService {
     }
 
     @Transactional
-    public LongTaskActionResponse claim(Long playerId, Long taskId) {
-        playerService.requireNotInCultivation(playerId);
-        PlayerLongTask task = requireTask(playerId, taskId);
+    public LongTaskActionResponse claim(Long playerId, Long taskId) {        PlayerLongTask task = requireTask(playerId, taskId);
         LongTaskTemplate template = templateByCode(task.getTemplateCode());
         LocalDateTime now = LocalDateTime.now();
         if (!"RUNNING".equals(task.getStatus())) {
@@ -158,9 +154,7 @@ public class LongTaskService {
     }
 
     @Transactional
-    public LongTaskActionResponse cancel(Long playerId, Long taskId) {
-        playerService.requireNotInCultivation(playerId);
-        PlayerLongTask task = requireTask(playerId, taskId);
+    public LongTaskActionResponse cancel(Long playerId, Long taskId) {        PlayerLongTask task = requireTask(playerId, taskId);
         LongTaskTemplate template = templateByCode(task.getTemplateCode());
         if (!"RUNNING".equals(task.getStatus())) {
             throw new BusinessException("该长期任务不能取消");

@@ -83,9 +83,7 @@ public class SecretRealmService {
 
     @Transactional
     public SecretRealmResponse start(Long playerId, String requestedCode) {
-        Player player = playerService.requirePlayer(playerId);
-        playerService.requireNotInCultivation(playerId);
-        ensureNoActiveRun(playerId);
+        Player player = playerService.requirePlayer(playerId);        ensureNoActiveRun(playerId);
         WorldTile tile = requireCurrentTile(playerId);
         SecretRealmTemplate template = requestedCode == null || requestedCode.isBlank()
                 ? matchTemplate(tile, player)

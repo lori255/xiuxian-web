@@ -74,9 +74,7 @@ public class FacilityService {
     }
 
     @Transactional
-    public FacilityActionResponse unlock(Long playerId, String facilityCode) {
-        playerService.requireNotInCultivation(playerId);
-        FacilityTemplate template = requireTemplate(facilityCode);
+    public FacilityActionResponse unlock(Long playerId, String facilityCode) {        FacilityTemplate template = requireTemplate(facilityCode);
         PlayerFacility existing = playerFacility(playerId, template.getCode());
         if (existing != null) {
             throw new BusinessException("设施已解锁");
@@ -98,9 +96,7 @@ public class FacilityService {
     }
 
     @Transactional
-    public FacilityActionResponse upgrade(Long playerId, String facilityCode) {
-        playerService.requireNotInCultivation(playerId);
-        FacilityTemplate template = requireTemplate(facilityCode);
+    public FacilityActionResponse upgrade(Long playerId, String facilityCode) {        FacilityTemplate template = requireTemplate(facilityCode);
         PlayerFacility facility = playerFacility(playerId, template.getCode());
         if (facility == null) {
             throw new BusinessException("请先解锁设施");
