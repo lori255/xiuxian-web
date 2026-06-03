@@ -185,7 +185,10 @@ const refreshAfterAction = async (player: PlayerProfile, actionMessages: string[
   messages.value.unshift(...actionMessages)
   data.value = await api.longTasks()
   lastLoadedAt.value = Date.now()
+  await playerStore.refreshRecentRewards(true)
   emitXiuxianEvent(xiuxianEvents.longTaskChanged)
+  emitXiuxianEvent(xiuxianEvents.goalsUpdated)
+  emitXiuxianEvent(xiuxianEvents.inventoryUpdated)
 }
 
 const refreshReadyTasks = async () => {

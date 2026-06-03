@@ -346,6 +346,7 @@ public class SectService {
         boolean available = withinWeeklyLimit
                 && sect.getLevel() >= item.getSectLevelRequired()
                 && member.getContribution() >= item.getCostContribution();
+        String unavailableReason = shopUnavailableReason(item, sect, member, remainingThisWeek);
         return new SectShopItemResponse(
                 item.getId(),
                 template.getId(),
@@ -353,12 +354,27 @@ public class SectService {
                 template.getName(),
                 template.getRarity(),
                 template.getRealmRequired(),
+                item.getSectLevelRequired(),
                 item.getCostContribution(),
                 item.getWeeklyLimit(),
                 Math.max(0, purchasedThisWeek),
                 remainingThisWeek,
-                available
+                available,
+                unavailableReason
         );
+    }
+
+    private String shopUnavailableReason(SectShopItem item, Sect sect, SectMember member, Integer remainingThisWeek) {
+        if (remainingThisWeek != null && remainingThisWeek <= 0) {
+            return "本周兑换次数已用完";
+        }
+        if (sect.getLevel() < item.getSectLevelRequired()) {
+            return "宗门等级不足，需要 Lv." + item.getSectLevelRequired();
+        }
+        if (member.getContribution() < item.getCostContribution()) {
+            return "贡献不足，还差 " + (item.getCostContribution() - member.getContribution()) + " 贡献";
+        }
+        return "";
     }
 
     private void claimWeeklyShopQuota(Long playerId, Long sectId, SectShopItem item) {

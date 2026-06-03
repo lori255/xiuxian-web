@@ -778,11 +778,13 @@ export interface SectShopItem {
   name: string
   rarity: string
   realmRequired: string
+  sectLevelRequired: number
   costContribution: number
   weeklyLimit: number
   purchasedThisWeek: number
   remainingThisWeek: number | null
   available: boolean
+  unavailableReason: string
 }
 
 export interface SectShopBuy {

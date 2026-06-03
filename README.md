@@ -18,7 +18,7 @@
 
 ## 本地启动
 
-后端需要 Java 17、Maven、MySQL 8、Redis。后端启动时会读取仓库根目录 `.env` 或 `backend/.env`，用于覆盖 `MYSQL_*`、`REDIS_*`、`JWT_SECRET` 等配置。
+后端需要 Java 17、Maven、MySQL 8、Redis。后端启动时会读取仓库根目录 `.env` 或 `backend/.env`，用于覆盖 `MYSQL_*`、`REDIS_*`、`JWT_SECRET`、`JWT_ACCESS_TOKEN_MINUTES` 等配置。
 
 ```bash
 cd backend
@@ -56,7 +56,7 @@ docker build -t xiuxian-web:latest .
 - Web/API/WebSocket：`http://localhost:8080`
 - MySQL 和 Redis 仅供容器内访问，不暴露宿主端口。
 
-`docker-compose.yml` 会读取仓库根目录 `.env`。数据库地址、Redis 地址、账号密码、JWT、登录限流和宿主映射端口都从 `.env` 读取；使用 compose 内置 MySQL/Redis 时，`MYSQL_HOST` 应为 `mysql`，`REDIS_HOST` 应为 `redis`。生产部署前请替换 `.env` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节。
+`docker-compose.yml` 会读取仓库根目录 `.env`。数据库地址、Redis 地址、账号密码、JWT、登录限流和宿主映射端口都从 `.env` 读取；使用 compose 内置 MySQL/Redis 时，`MYSQL_HOST` 应为 `mysql`，`REDIS_HOST` 应为 `redis`。生产部署前请替换 `.env` 里的 `JWT_SECRET`、`MYSQL_PASSWORD` 和 `MYSQL_ROOT_PASSWORD`。`JWT_SECRET` 至少需要 32 字节；`JWT_ACCESS_TOKEN_MINUTES` 可覆盖访问令牌有效期，默认 10080 分钟。
 
 ## 主要模块
 

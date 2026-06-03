@@ -845,13 +845,14 @@ watch(() => route.path, () => {
 
 .chat-dot {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--color-surface);
+  top: 2px;
+  right: 2px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--paper-solid);
   border-radius: 999px;
   background: var(--color-danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-danger) 20%, transparent);
 }
 
 .nav-sub {

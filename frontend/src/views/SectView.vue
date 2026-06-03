@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type Sect, type SectOverview, type SectResourcePoint, type SectShopItem, type SectTask } from '../services/api'
-import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
+import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
@@ -193,6 +193,15 @@ const shopButtonText = (item: SectShopItem) => {
   return item.available ? '兑换' : '不可兑换'
 }
 
+const shopUnavailableReason = (item: SectShopItem) => {
+  if (item.available) return '可兑换'
+  if (item.unavailableReason) return item.unavailableReason
+  if (item.weeklyLimit && item.remainingThisWeek === 0) return '本周兑换次数已用完'
+  if ((overview.value.sect?.level || 0) < item.sectLevelRequired) return `宗门等级不足，需要 Lv.${item.sectLevelRequired}`
+  if (contribution.value < item.costContribution) return `贡献不足，还差 ${item.costContribution - contribution.value} 贡献`
+  return '当前条件未满足'
+}
+
 const load = async () => {
   loading.value = true
   error.value = ''
@@ -280,6 +289,8 @@ const completeTask = async (task: SectTask) => {
     messages.value.unshift(...result.reward.messages, `宗门贡献 +${task.contribution}`)
     messages.value = messages.value.slice(0, 12)
     await load()
+    emitXiuxianEvent(xiuxianEvents.sectUpdated)
+    emitXiuxianEvent(xiuxianEvents.goalsUpdated)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '宗门任务失败'
   } finally {
@@ -295,6 +306,8 @@ const buyItem = async (item: SectShopItem) => {
     const result = await api.buySectShopItem(item.id)
     messages.value.unshift(...result.messages)
     await load()
+    emitXiuxianEvent(xiuxianEvents.sectUpdated)
+    emitXiuxianEvent(xiuxianEvents.inventoryUpdated)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '兑换失败'
   } finally {
@@ -369,13 +382,13 @@ onUnmounted(() => {
             </header>
             <div class="sect-members__list">
               <div v-for="member in overview.members.slice(0, 8)" :key="member.playerId" class="sect-member-row">
-                <div class="flex-row items-center gap-2">
+                <div class="sect-member-row__identity">
                   <span class="tag" :class="member.role === 'OWNER' ? 'tag-primary' : ''">{{ roleLabel(member.role) }}</span>
-                  <span class="text-value">
+                  <span class="text-value sect-member-row__name">
                     <PlayerActionName :player-id="member.playerId" :nickname="member.nickname" />
                   </span>
                 </div>
-                <span class="text-label">贡献 {{ member.contribution }}</span>
+                <span class="text-label sect-member-row__contribution">贡献 {{ member.contribution }}</span>
               </div>
             </div>
           </section>
@@ -466,9 +479,16 @@ onUnmounted(() => {
                   </div>
                   <div class="item-row__actions">
                     <strong class="text-warning text-sm">{{ item.costContribution }} 贡献</strong>
-                    <button class="btn-link" :class="{ 'text-muted': !item.available }" :disabled="loading || !item.available" @click="buyItem(item)">
-                      [{{ shopButtonText(item) }}]
-                    </button>
+                    <span class="sect-shop-action" :title="shopUnavailableReason(item)">
+                      <button
+                        class="btn-link"
+                        :class="{ 'text-muted': !item.available }"
+                        :disabled="loading || !item.available"
+                        @click="buyItem(item)"
+                      >
+                        [{{ shopButtonText(item) }}]
+                      </button>
+                    </span>
                   </div>
               </div>
               <div v-if="shopItems.length === 0" class="empty-block empty-block--compact">珍宝阁暂无可兑换物品。</div>
@@ -665,17 +685,34 @@ onUnmounted(() => {
 }
 
 .sect-member-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
   min-height: 24px;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   font-size: 12px;
   line-height: 1.45;
 }
 
+.sect-member-row__identity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.sect-member-row__name {
+  min-width: 0;
+}
+
+.sect-member-row__contribution {
+  flex-shrink: 0;
+  text-align: right;
+}
+
 .sect-member-row .text-value,
-.sect-member-row .text-label {
+.sect-member-row .text-label,
+.sect-member-row__name :deep(.player-action-name) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -727,6 +764,11 @@ onUnmounted(() => {
 
 .sect-shop-scroll {
   scrollbar-gutter: stable;
+}
+
+.sect-shop-action {
+  display: inline-flex;
+  align-items: center;
 }
 
 .sect-list-head {

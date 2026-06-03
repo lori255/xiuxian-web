@@ -59,7 +59,7 @@ game:
   jwt:
     issuer: xiuxian-game
     secret: ${JWT_SECRET}
-    access-token-minutes: 120
+    access-token-minutes: ${JWT_ACCESS_TOKEN_MINUTES:10080}
   auth:
     password:
       bcrypt-strength: ${PASSWORD_BCRYPT_STRENGTH:10}

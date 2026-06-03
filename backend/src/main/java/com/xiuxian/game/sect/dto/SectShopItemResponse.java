@@ -7,10 +7,12 @@ public record SectShopItemResponse(
         String name,
         String rarity,
         String realmRequired,
+        Integer sectLevelRequired,
         Long costContribution,
         Integer weeklyLimit,
         Integer purchasedThisWeek,
         Integer remainingThisWeek,
-        boolean available
+        boolean available,
+        String unavailableReason
 ) {
 }

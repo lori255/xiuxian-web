@@ -146,6 +146,8 @@ const claimGoal = async (taskCode: string) => {
     playerStore.setPlayer(result.player)
     emit('profile-updated', result.player)
     await playerStore.refreshTodayGoals(true)
+    await playerStore.refreshRecentRewards(true)
+    emitXiuxianEvent(xiuxianEvents.goalsUpdated)
   } catch (err) { error.value = err instanceof Error ? err.message : '领取失败' }
 }
 
@@ -161,11 +163,14 @@ const claimReadyLongTasks = async () => {
       const result = await api.claimLongTask(task.id)
       playerStore.setPlayer(result.player)
       emit('profile-updated', result.player)
+      await playerStore.refreshRecentRewards(true)
     } catch (err) { error.value = err instanceof Error ? err.message : '领取派遣失败'; break }
   }
   actingLongTaskId.value = ''
   longTasks.value = await api.longTasks()
   emitXiuxianEvent(xiuxianEvents.longTaskChanged)
+  emitXiuxianEvent(xiuxianEvents.goalsUpdated)
+  emitXiuxianEvent(xiuxianEvents.inventoryUpdated)
 }
 
 const multiplierLabel = (v: number) => {
