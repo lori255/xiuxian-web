@@ -226,7 +226,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div>
+  <div class="skills-view">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
     <template v-if="player">
@@ -263,84 +263,86 @@ onUnmounted(() => {
 
         <!-- 右侧：功法库 -->
         <template #default>
-          <PrimaryActionPanel
-            eyebrow="功法主行动"
-            :title="primarySkillAction.title"
-            :description="primarySkillAction.description"
-            :chips="skillFlowChips"
-            :primary-action="primarySkillAction.action"
-            :busy="actingSkillId !== null"
-            :disabled="loading"
-            @primary="applyPrimarySkillAction" />
+          <div class="skills-main">
+            <PrimaryActionPanel
+              eyebrow="功法主行动"
+              :title="primarySkillAction.title"
+              :description="primarySkillAction.description"
+              :chips="skillFlowChips"
+              :primary-action="primarySkillAction.action"
+              :busy="actingSkillId !== null"
+              :disabled="loading"
+              @primary="applyPrimarySkillAction" />
 
-          <div class="skill-view-control">
-            <div>
-              <span class="text-label">构筑视角</span>
-              <strong>{{ activeSkillViewMode.label }} · {{ filteredSkills.length }} 门</strong>
-              <small>{{ activeSkillViewMode.description }}</small>
+            <div class="skill-view-control">
+              <div>
+                <span class="text-label">构筑视角</span>
+                <strong>{{ activeSkillViewMode.label }} · {{ filteredSkills.length }} 门</strong>
+                <small>{{ activeSkillViewMode.description }}</small>
+              </div>
+              <div class="skill-view-control__actions">
+                <label class="skill-mode-select">
+                  <span class="text-label">切换</span>
+                  <select v-model="selectedSkillView" aria-label="切换功法视角">
+                    <option v-for="mode in skillViewModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
+                  </select>
+                </label>
+              </div>
             </div>
-            <div class="skill-view-control__actions">
-              <label class="skill-mode-select">
-                <span class="text-label">切换</span>
-                <select v-model="selectedSkillView" aria-label="切换功法视角">
-                  <option v-for="mode in skillViewModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
-                </select>
-              </label>
-            </div>
-          </div>
-          <hr />
+            <hr />
 
-          <div class="scroll-area skill-card-scroll">
-            <div v-if="filteredSkills.length" class="skill-card-grid">
-              <article v-for="skill in filteredSkills" :key="skill.id" class="skill-card">
-                <header class="skill-card__head">
-                  <div>
-                    <strong>{{ skill.name }}</strong>
-                    <small>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</small>
+            <div class="scroll-area skill-card-scroll">
+              <div v-if="filteredSkills.length" class="skill-card-grid">
+                <article v-for="skill in filteredSkills" :key="skill.id" class="skill-card">
+                  <header class="skill-card__head">
+                    <div>
+                      <strong>{{ skill.name }}</strong>
+                      <small>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</small>
+                    </div>
+                    <span class="tag" :class="skill.equipped ? 'tag-success' : (skill.learned ? 'tag-primary' : '')">
+                      {{ skill.equipped ? '已装配' : (skill.learned ? `Lv.${skill.level}` : '未掌握') }}
+                    </span>
+                  </header>
+
+                  <div class="skill-card__tags">
+                    <span class="tag">{{ elementLabel(skill.element) }}</span>
+                    <span class="tag">{{ pathLabel(skill.pathType || skill.type) }}</span>
+                    <span class="tag">{{ realmLabel(skill.realmRequired) }}</span>
+                    <span class="tag">{{ skill.type === 'PASSIVE' ? '常驻' : `${skill.mpCost}灵 / ${skill.cooldown}回` }}</span>
                   </div>
-                  <span class="tag" :class="skill.equipped ? 'tag-success' : (skill.learned ? 'tag-primary' : '')">
-                    {{ skill.equipped ? '已装配' : (skill.learned ? `Lv.${skill.level}` : '未掌握') }}
-                  </span>
-                </header>
 
-                <div class="skill-card__tags">
-                  <span class="tag">{{ elementLabel(skill.element) }}</span>
-                  <span class="tag">{{ pathLabel(skill.pathType || skill.type) }}</span>
-                  <span class="tag">{{ realmLabel(skill.realmRequired) }}</span>
-                  <span class="tag">{{ skill.type === 'PASSIVE' ? '常驻' : `${skill.mpCost}灵 / ${skill.cooldown}回` }}</span>
-                </div>
+                  <p>{{ skill.description }}</p>
 
-                <p>{{ skill.description }}</p>
+                  <div class="skill-card__next">
+                    <span>下级</span>
+                    <strong>{{ skill.nextLevelSummary }}</strong>
+                  </div>
 
-                <div class="skill-card__next">
-                  <span>下级</span>
-                  <strong>{{ skill.nextLevelSummary }}</strong>
-                </div>
+                  <footer class="skill-card__actions">
+                    <template v-if="!skill.learned">
+                      <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
+                        领悟
+                      </button>
+                      <small>需 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
+                    </template>
 
-                <footer class="skill-card__actions">
-                  <template v-if="!skill.learned">
-                    <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
-                      领悟
-                    </button>
-                    <small>需 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
-                  </template>
-
-                  <template v-else>
-                    <button v-if="!skill.equipped" class="btn btn-small btn-ghost" :disabled="Boolean(disabledReason(skill, 'equip'))" :title="disabledReason(skill, 'equip')" @click="runSkillAction(skill, 'equip')">
-                      装配
-                    </button>
-                    <button v-else class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">
-                      卸下
-                    </button>
-                    <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'upgrade'))" :title="disabledReason(skill, 'upgrade')" @click="runSkillAction(skill, 'upgrade')">
-                      升级
-                    </button>
-                    <small>耗 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
-                  </template>
-                </footer>
-              </article>
+                    <template v-else>
+                      <button v-if="!skill.equipped" class="btn btn-small btn-ghost" :disabled="Boolean(disabledReason(skill, 'equip'))" :title="disabledReason(skill, 'equip')" @click="runSkillAction(skill, 'equip')">
+                        装配
+                      </button>
+                      <button v-else class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">
+                        卸下
+                      </button>
+                      <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'upgrade'))" :title="disabledReason(skill, 'upgrade')" @click="runSkillAction(skill, 'upgrade')">
+                        升级
+                      </button>
+                      <small>耗 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
+                    </template>
+                  </footer>
+                </article>
+              </div>
+              <div v-if="filteredSkills.length === 0" class="empty-block">当前分类暂无功法。</div>
             </div>
-            <div v-if="filteredSkills.length === 0" class="empty-block">当前分类暂无功法。</div>
           </div>
         </template>
       </SplitLayout>
@@ -352,6 +354,24 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.skills-view {
+  height: 100%;
+  min-height: 0;
+}
+
+.skills-main {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skills-main hr {
+  flex-shrink: 0;
+  width: 100%;
+}
+
 .skill-equipped-head {
   display: flex;
   align-items: center;
@@ -366,7 +386,9 @@ onUnmounted(() => {
 }
 
 .skill-card-scroll {
+  flex: 1;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .skill-card-grid {
