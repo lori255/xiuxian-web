@@ -16,7 +16,7 @@ import {
 } from './utils/events'
 import { setRuntimeCodeLabels } from './utils/format'
 
-type ThemeName = 'work' | 'game'
+type ThemeName = 'work' | 'game' | 'office'
 type RealtimeEventType =
   | 'PLAYER_UPDATED'
   | 'INVENTORY_UPDATED'
@@ -32,6 +32,8 @@ type RealtimeEventType =
   | 'CHAT_PRESENCE_UPDATED'
 
 const LONG_TASK_POLL_INTERVAL_MS = 60000
+const THEME_STORAGE_KEY = 'xiuxian.theme'
+const themeOrder: ThemeName[] = ['work', 'game', 'office']
 
 const theme = ref<ThemeName>('work')
 const route = useRoute()
@@ -51,13 +53,21 @@ let codeLabelsInFlight = false
 
 provide('currentPlayer', player)
 
-const applyTheme = (nextTheme: ThemeName) => {
-  theme.value = nextTheme
-  document.documentElement.dataset.theme = nextTheme
+const isThemeName = (value: string | null): value is ThemeName => {
+  return Boolean(value && themeOrder.includes(value as ThemeName))
 }
 
-const toggleTheme = () => {
-  applyTheme(theme.value === 'work' ? 'game' : 'work')
+const readStoredTheme = () => {
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY)
+  return isThemeName(stored) ? stored : 'work'
+}
+
+const applyTheme = (nextTheme: ThemeName, persist = true) => {
+  theme.value = nextTheme
+  document.documentElement.dataset.theme = nextTheme
+  if (persist) {
+    window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme)
+  }
 }
 
 const logout = () => {
@@ -199,9 +209,19 @@ const disconnectRealtime = () => {
 }
 
 const handleShortcut = (event: KeyboardEvent) => {
-  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'g') {
+  if (!event.ctrlKey || !event.shiftKey) return
+  const key = event.key.toLowerCase()
+  if (key === 'o') {
     event.preventDefault()
-    toggleTheme()
+    applyTheme('office')
+  }
+  if (key === 'g') {
+    event.preventDefault()
+    applyTheme('game')
+  }
+  if (key === 'w') {
+    event.preventDefault()
+    applyTheme('work')
   }
 }
 
@@ -218,7 +238,7 @@ watch(() => route.path, (path) => {
 })
 
 onMounted(() => {
-  applyTheme('work')
+  applyTheme(readStoredTheme(), false)
   window.addEventListener('keydown', handleShortcut)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   addXiuxianEventListener(xiuxianEvents.authExpired, handleAuthExpired)
@@ -269,7 +289,7 @@ onBeforeUnmount(() => {
       </template>
     </Suspense>
   </RouterView>
-  <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" :unread-chat="unreadChat" @toggle-theme="toggleTheme" @logout="logout">
+  <MainLayout v-else :theme="theme" :player="player" :ready-long-tasks="readyLongTasks" :unread-chat="unreadChat" @select-theme="applyTheme" @logout="logout">
     <RouterView v-slot="{ Component }">
       <Suspense>
         <component :is="Component" @profile-updated="updatePlayer" />

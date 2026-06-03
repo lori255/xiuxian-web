@@ -10,15 +10,17 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { PlayerLongTask, PlayerProfile } from '../services/api'
 import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatSpiritRoot, formatTaskType } from '../utils/format'
 
+type ThemeName = 'work' | 'game' | 'office'
+
 const props = defineProps<{
-  theme: 'work' | 'game'
+  theme: ThemeName
   player: PlayerProfile | null
   readyLongTasks: PlayerLongTask[]
   unreadChat: boolean
 }>()
 
 const emit = defineEmits<{
-  'toggle-theme': []
+  'select-theme': [theme: ThemeName]
   logout: []
 }>()
 
@@ -28,6 +30,8 @@ const readyLongTaskCount = computed(() => props.readyLongTasks.length)
 const isAdmin = computed(() => props.player?.role === 'ADMIN')
 const notificationsOpen = ref(false)
 const expandedKey = ref<string | null>(null)
+const themeMenuOpen = ref(false)
+const isOfficeTheme = computed(() => props.theme === 'office')
 
 type NavItem = {
   key: string
@@ -76,8 +80,114 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
   ]
 }
 
+const officeNavLabels: Record<string, string> = {
+  dashboard: '概览',
+  world: '区域',
+  explore: '任务',
+  return: '资产',
+  homekeeping: '流程',
+  records: '报表',
+  admin: '资源'
+}
+
+const officeSubLabels: Record<string, string> = {
+  '/explore': '任务处理',
+  '/battle': '风险处理',
+  '/secret-realm': '专项项目',
+  '/character': '账户',
+  '/inventory': '库存',
+  '/skills': '能力',
+  '/professions': '生产',
+  '/market': '交易',
+  '/sect': '组织',
+  '/social': '协作',
+  '/facilities': '设施',
+  '/long-tasks': '流程',
+  '/records': '记录',
+  '/chronicle': '日志',
+  '/rankings': '排行',
+  '/achievements': '绩效'
+}
+
+const officePageTitles: Record<string, string> = {
+  '/': '工作台',
+  '/world': '区域看板',
+  '/explore': '任务中心',
+  '/battle': '风险处理',
+  '/secret-realm': '专项项目',
+  '/character': '账户资产',
+  '/inventory': '库存管理',
+  '/skills': '能力配置',
+  '/professions': '生产管理',
+  '/market': '交易市场',
+  '/sect': '组织协作',
+  '/social': '协作消息',
+  '/facilities': '设施管理',
+  '/long-tasks': '流程任务',
+  '/records': '操作记录',
+  '/chronicle': '系统日志',
+  '/rankings': '数据排行',
+  '/achievements': '绩效指标',
+  '/admin/resources': '资源管理',
+  '/chat': '消息中心'
+}
+
+const themeOptions: Array<{
+  key: ThemeName
+  label: string
+  description: string
+  officeLabel: string
+  officeDescription: string
+  icon: LucideIcon
+}> = [
+  { key: 'work', label: '绢纸', description: '浅色修行界面', officeLabel: '标准', officeDescription: '标准显示模式', icon: Sun },
+  { key: 'game', label: '玄夜', description: '暗色沉浸界面', officeLabel: '深色', officeDescription: '低亮度显示模式', icon: MoonStar },
+  { key: 'office', label: '办公', description: '运营后台伪装', officeLabel: '办公', officeDescription: '管理后台显示', icon: Database }
+]
+
 const visibleItems = computed(() => navItems.filter(item => !item.adminOnly || isAdmin.value))
-const pageTitle = computed(() => String(route.meta.title || '洞府'))
+const pageTitle = computed(() => {
+  if (isOfficeTheme.value) {
+    return officePageTitles[route.path] || String(route.meta.title || '工作台')
+  }
+  return String(route.meta.title || '洞府')
+})
+const brandGlyph = computed(() => isOfficeTheme.value ? 'OPS' : '仙')
+const brandName = computed(() => isOfficeTheme.value ? '运营数据平台' : '修仙无涯')
+const navSectionTitle = computed(() => isOfficeTheme.value ? '工作模块' : '五行轮转')
+const characterName = computed(() => {
+  if (isOfficeTheme.value) return props.player?.nickname || '未登录用户'
+  return props.player?.nickname || '未名修士'
+})
+const characterMeta = computed(() => {
+  if (isOfficeTheme.value) return props.player ? `账户在线 · ${props.player.role === 'ADMIN' ? '管理员' : '标准权限'}` : '等待登录'
+  return `${realmText.value} · ${spiritRootText.value}`
+})
+const footerText = computed(() => {
+  if (isOfficeTheme.value) return props.player ? '运行正常' : '待登录'
+  return props.player ? realmText.value : '静候入局'
+})
+const hpLabel = computed(() => isOfficeTheme.value ? '健康' : '气血')
+const mpLabel = computed(() => isOfficeTheme.value ? '资源' : '灵力')
+const expLabel = computed(() => isOfficeTheme.value ? '进度' : '破境')
+const chatButtonTitle = computed(() => isOfficeTheme.value ? '消息' : '传音')
+const notificationButtonTitle = computed(() => {
+  if (readyLongTaskCount.value <= 0) return '通知'
+  return `${readyLongTaskCount.value} 个${isOfficeTheme.value ? '流程待处理' : '派遣可领取'}`
+})
+const notificationTitle = computed(() => readyLongTaskCount.value > 0
+  ? `${readyLongTaskCount.value} 条${isOfficeTheme.value ? '流程提醒' : '修行提醒'}`
+  : '暂无提醒')
+const notificationEmptyText = computed(() => isOfficeTheme.value ? '暂无已完成流程提醒' : '暂无已完成派遣提醒')
+const notificationActionText = computed(() => isOfficeTheme.value ? '查看流程' : '前往领取')
+const activeThemeOption = computed(() => themeOptions.find(option => option.key === props.theme) || themeOptions[0])
+const themeMenuOptions = computed(() => themeOptions.map(option => ({
+  ...option,
+  displayLabel: isOfficeTheme.value ? option.officeLabel : option.label,
+  displayDescription: isOfficeTheme.value ? option.officeDescription : option.description
+})))
+const displayNavLabel = (item: NavItem) => isOfficeTheme.value ? officeNavLabels[item.key] || item.label : item.label
+const displaySubLabel = (sub: { label: string; to: string }) => isOfficeTheme.value ? officeSubLabels[sub.to] || sub.label : sub.label
 const isActive = (item: NavItem) => item.paths.some(p => route.path === p || (p !== '/' && route.path.startsWith(p + '/')))
 const hasSubMenu = (item: NavItem) => Boolean(subMenus[item.key])
 const isExpanded = (item: NavItem) => hasSubMenu(item) && (expandedKey.value === item.key || (expandedKey.value === null && isActive(item)))
@@ -93,11 +203,24 @@ const spiritRootText = computed(() => props.player ? formatSpiritRoot(props.play
 const inCultivation = computed(() => props.player?.cultivationStatus === 'CULTIVATING' || Boolean(props.player?.cultivationStartedAt))
 const activityStatusText = computed(() => {
   if (!props.player) return '未登录'
+  if (isOfficeTheme.value) return inCultivation.value ? '处理中' : '在线'
   return inCultivation.value ? '闭关中' : '在线'
 })
+const themeButtonTitle = computed(() => isOfficeTheme.value ? '显示模式' : '选择主题')
 
-const toggleNotifications = () => { notificationsOpen.value = !notificationsOpen.value }
+const toggleNotifications = () => {
+  themeMenuOpen.value = false
+  notificationsOpen.value = !notificationsOpen.value
+}
 const closeNotifications = () => { notificationsOpen.value = false }
+const toggleThemeMenu = () => {
+  notificationsOpen.value = false
+  themeMenuOpen.value = !themeMenuOpen.value
+}
+const selectTheme = (nextTheme: ThemeName) => {
+  emit('select-theme', nextTheme)
+  themeMenuOpen.value = false
+}
 const openLongTasks = async () => { closeNotifications(); await router.push('/long-tasks') }
 const openChat = async () => { closeNotifications(); await router.push('/chat') }
 const logout = async () => { emit('logout'); await router.push('/login') }
@@ -112,6 +235,7 @@ const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), forma
 
 watch(() => route.path, () => {
   expandedKey.value = null
+  themeMenuOpen.value = false
 })
 </script>
 
@@ -119,8 +243,8 @@ watch(() => route.path, () => {
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
-        <span class="brand-glyph">仙</span>
-        <span>修仙无涯</span>
+        <span class="brand-glyph">{{ brandGlyph }}</span>
+        <span>{{ brandName }}</span>
       </div>
 
       <div class="topbar-center">
@@ -134,39 +258,66 @@ watch(() => route.path, () => {
           {{ activityStatusText }}
         </div>
         <button class="topbar-btn" title="刷新" @click="refreshPage"><RefreshCcw :size="16" /></button>
-        <button class="topbar-btn" title="传音" @click="openChat">
+        <button class="topbar-btn" :title="chatButtonTitle" @click="openChat">
           <MessageCircle :size="16" />
           <span v-if="props.unreadChat" class="chat-dot"></span>
         </button>
-        <button class="topbar-btn" :title="readyLongTaskCount > 0 ? `${readyLongTaskCount} 个派遣可领取` : '通知'" @click="toggleNotifications">
+        <button class="topbar-btn" :title="notificationButtonTitle" @click="toggleNotifications">
           <Bell :size="16" />
           <span v-if="readyLongTaskCount > 0" class="notification-badge">{{ readyLongTaskCount }}</span>
         </button>
-        <button class="topbar-btn" :title="props.theme === 'work' ? '切到玄夜主题' : '切到绢纸主题'" @click="emit('toggle-theme')">
-          <MoonStar v-if="props.theme === 'work'" :size="16" />
-          <Sun v-else :size="16" />
-        </button>
+        <div class="theme-picker">
+          <button
+            class="topbar-btn"
+            :title="themeButtonTitle"
+            type="button"
+            aria-haspopup="menu"
+            :aria-expanded="themeMenuOpen"
+            @click="toggleThemeMenu"
+          >
+            <component :is="activeThemeOption.icon" :size="16" />
+          </button>
+          <div v-if="themeMenuOpen" class="theme-menu" role="menu" aria-label="选择主题">
+            <button
+              v-for="option in themeMenuOptions"
+              :key="option.key"
+              class="theme-option"
+              :class="{ active: props.theme === option.key }"
+              type="button"
+              role="menuitemradio"
+              :aria-checked="props.theme === option.key"
+              @click="selectTheme(option.key)"
+            >
+              <component :is="option.icon" :size="15" />
+              <span>
+                <strong>{{ option.displayLabel }}</strong>
+                <small>{{ option.displayDescription }}</small>
+              </span>
+              <CheckCircle2 v-if="props.theme === option.key" :size="15" />
+            </button>
+          </div>
+        </div>
         <button v-if="props.player" class="topbar-btn" title="退出登录" @click="logout"><LogOut :size="16" /></button>
       </div>
     </header>
 
     <aside class="sidebar">
       <section class="char-block">
-        <div class="char-name">{{ props.player?.nickname || '未名修士' }}</div>
-        <div class="char-realm">{{ realmText }} · {{ spiritRootText }}</div>
+        <div class="char-name">{{ characterName }}</div>
+        <div class="char-realm">{{ characterMeta }}</div>
         <div class="stat-bars">
           <div class="stat-row">
-            <span class="stat-label">气血</span>
+            <span class="stat-label">{{ hpLabel }}</span>
             <span class="bar-track"><span class="bar-fill hp" :style="{ width: `${hpPercent}%` }"></span></span>
             <span class="stat-val">{{ hpPercent }}%</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">灵力</span>
+            <span class="stat-label">{{ mpLabel }}</span>
             <span class="bar-track"><span class="bar-fill mp" :style="{ width: `${mpPercent}%` }"></span></span>
             <span class="stat-val">{{ mpPercent }}%</span>
           </div>
           <div class="stat-row">
-            <span class="stat-label">破境</span>
+            <span class="stat-label">{{ expLabel }}</span>
             <span class="bar-track"><span class="bar-fill exp" :style="{ width: `${expPercent}%` }"></span></span>
             <span class="stat-val">{{ expPercent }}%</span>
           </div>
@@ -174,7 +325,7 @@ watch(() => route.path, () => {
       </section>
 
       <nav class="nav-area" aria-label="主导航">
-        <div class="nav-section-title">五行轮转</div>
+        <div class="nav-section-title">{{ navSectionTitle }}</div>
         <div
           v-for="item in visibleItems"
           :key="item.key"
@@ -190,13 +341,13 @@ watch(() => route.path, () => {
             @click="toggleSubMenu(item)"
           >
             <component :is="item.icon" :size="16" class="nav-icon" />
-            <span>{{ item.label }}</span>
+            <span>{{ displayNavLabel(item) }}</span>
             <span v-if="item.badge && item.badge() > 0" class="nav-badge">{{ item.badge() }}</span>
             <ChevronDown :size="14" class="nav-chevron" />
           </button>
           <RouterLink v-else class="nav-item" :to="item.to">
             <component :is="item.icon" :size="16" class="nav-icon" />
-            <span>{{ item.label }}</span>
+            <span>{{ displayNavLabel(item) }}</span>
             <span v-if="item.badge && item.badge() > 0" class="nav-badge">{{ item.badge() }}</span>
           </RouterLink>
           <div v-if="subMenus[item.key]" :id="`nav-sub-${item.key}`" class="nav-sub">
@@ -207,14 +358,14 @@ watch(() => route.path, () => {
               class="nav-sub-item"
               :class="{ active: route.path === sub.to }"
               @click="expandedKey = null"
-            >{{ sub.label }}</RouterLink>
+            >{{ displaySubLabel(sub) }}</RouterLink>
           </div>
         </div>
       </nav>
 
       <footer class="sidebar-footer">
         <span class="avatar"><Sparkles :size="14" /></span>
-        <span class="footer-name">{{ props.player ? realmText : '静候入局' }}</span>
+        <span class="footer-name">{{ footerText }}</span>
       </footer>
     </aside>
 
@@ -225,7 +376,7 @@ watch(() => route.path, () => {
         <header class="notification-drawer__header">
           <div>
             <span class="text-label">通知</span>
-            <h2>{{ readyLongTaskCount > 0 ? `${readyLongTaskCount} 条修行提醒` : '暂无提醒' }}</h2>
+            <h2>{{ notificationTitle }}</h2>
           </div>
           <button class="icon-button" @click="closeNotifications"><X :size="16" /></button>
         </header>
@@ -234,7 +385,7 @@ watch(() => route.path, () => {
           <div v-if="readyLongTaskCount === 0" class="notification-empty">
             <Bell :size="20" />
             <strong>暂无通知</strong>
-            <span>暂无已完成派遣提醒</span>
+            <span>{{ notificationEmptyText }}</span>
           </div>
           <button v-for="task in props.readyLongTasks" :key="task.id" class="notification-item" @click="openLongTasks">
             <span class="notification-item__icon"><CheckCircle2 :size="15" /></span>
@@ -247,7 +398,7 @@ watch(() => route.path, () => {
         </div>
 
         <footer class="notification-drawer__footer">
-          <button class="btn btn-primary" :disabled="readyLongTaskCount === 0" @click="openLongTasks">前往领取</button>
+          <button class="btn btn-primary" :disabled="readyLongTaskCount === 0" @click="openLongTasks">{{ notificationActionText }}</button>
         </footer>
       </section>
     </div>
@@ -277,6 +428,14 @@ watch(() => route.path, () => {
   pointer-events: none;
 }
 
+:global(:root[data-theme='office']) .app-shell::before {
+  background:
+    linear-gradient(180deg, rgba(226, 232, 240, 0.66), transparent 220px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: auto, 28px 28px, 28px 28px;
+}
+
 .topbar {
   position: relative;
   z-index: 40;
@@ -302,6 +461,12 @@ watch(() => route.path, () => {
   color: var(--color-text);
 }
 
+:global(:root[data-theme='office']) .brand {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 .brand-glyph {
   display: grid;
   width: 28px;
@@ -314,6 +479,12 @@ watch(() => route.path, () => {
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
+}
+
+:global(:root[data-theme='office']) .brand-glyph {
+  width: 36px;
+  border-radius: 5px;
+  font-size: 11px;
 }
 
 .topbar-center {
@@ -337,6 +508,11 @@ watch(() => route.path, () => {
   font-size: 10px;
   font-weight: 500;
   letter-spacing: 3px;
+}
+
+:global(:root[data-theme='office']) .section-label,
+:global(:root[data-theme='office']) .nav-section-title {
+  letter-spacing: 0.5px;
 }
 
 .topbar-right {
@@ -368,6 +544,12 @@ watch(() => route.path, () => {
   border-color: color-mix(in srgb, var(--color-warning) 28%, transparent);
   background: var(--gold-soft);
   color: var(--color-warning);
+}
+
+:global(:root[data-theme='office']) .status-pill.online {
+  border-color: color-mix(in srgb, var(--color-success) 28%, transparent);
+  background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  color: var(--color-success);
 }
 
 .status-dot {
@@ -402,6 +584,67 @@ watch(() => route.path, () => {
   color: var(--color-text);
 }
 
+.theme-picker {
+  position: relative;
+}
+
+.theme-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 80;
+  display: grid;
+  min-width: 190px;
+  gap: 4px;
+  padding: 6px;
+  border: 0.5px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--paper-solid);
+  box-shadow: var(--shadow-panel);
+}
+
+.theme-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: var(--color-muted);
+  text-align: left;
+}
+
+.theme-option span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.theme-option strong,
+.theme-option small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-option strong {
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.theme-option small {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.theme-option:hover,
+.theme-option.active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
 .sidebar {
   position: relative;
   z-index: 30;
@@ -430,12 +673,23 @@ watch(() => route.path, () => {
   color: var(--color-text);
 }
 
+:global(:root[data-theme='office']) .char-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 .char-realm {
   margin-top: -6px;
   color: var(--color-primary);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 1px;
+}
+
+:global(:root[data-theme='office']) .char-realm,
+:global(:root[data-theme='office']) .nav-item {
+  letter-spacing: 0;
 }
 
 .stat-bars {
@@ -534,6 +788,10 @@ watch(() => route.path, () => {
 .nav-item:hover {
   background: rgba(90, 70, 40, 0.06);
   color: var(--color-text);
+}
+
+:global(:root[data-theme='office']) .nav-item:hover {
+  background: rgba(15, 23, 42, 0.055);
 }
 
 .nav-entry.active > .nav-item {
