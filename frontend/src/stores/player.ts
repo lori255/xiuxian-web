@@ -1,4 +1,4 @@
-import { readonly, ref } from 'vue'
+import { computed, readonly, ref, watch } from 'vue'
 import { api, type PlayerProfile, type RewardRecord, type TodayGoals } from '../services/api'
 
 const player = ref<PlayerProfile | null>(null)
@@ -10,6 +10,48 @@ const rewardsLoading = ref(false)
 let inflight: Promise<PlayerProfile> | null = null
 let goalsInflight: Promise<TodayGoals> | null = null
 let rewardsInflight: Promise<RewardRecord[]> | null = null
+
+// 脱战自然（呼吸）恢复：与后端 NATURAL_*_RECOVERY_PER_HOUR_RATIO 保持一致。
+// 服务端值为权威整数；前端仅在其之上叠加一个随时间平滑增长的“小数预判”，
+// 让血/蓝条肉眼可见地持续回升，真实值在任意接口返回时校正（不额外打接口）。
+const NATURAL_HP_RATE_PER_HOUR = 0.1
+const NATURAL_MP_RATE_PER_HOUR = 0.15
+const REGEN_TICK_MS = 250
+const hpLead = ref(0)
+const mpLead = ref(0)
+
+// 真实档案一旦更新（恢复结算 / 受伤 / 消耗），清零预判，以服务端值为准。
+watch(player, () => {
+  hpLead.value = 0
+  mpLead.value = 0
+})
+
+const advanceLead = () => {
+  const p = player.value
+  if (!p || p.cultivationStatus === 'CULTIVATING') return
+  if (p.maxHp > 0 && p.hp + hpLead.value < p.maxHp) {
+    hpLead.value += (p.maxHp * NATURAL_HP_RATE_PER_HOUR / 3600) * (REGEN_TICK_MS / 1000)
+  }
+  if (p.maxMp > 0 && p.mp + mpLead.value < p.maxMp) {
+    mpLead.value += (p.maxMp * NATURAL_MP_RATE_PER_HOUR / 3600) * (REGEN_TICK_MS / 1000)
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.setInterval(advanceLead, REGEN_TICK_MS)
+}
+
+// 平滑显示值：服务端权威值 + 预判，封顶到上限。
+const breathHp = computed(() => {
+  const p = player.value
+  if (!p) return 0
+  return p.cultivationStatus !== 'CULTIVATING' ? Math.min(p.maxHp, p.hp + hpLead.value) : p.hp
+})
+const breathMp = computed(() => {
+  const p = player.value
+  if (!p) return 0
+  return p.cultivationStatus !== 'CULTIVATING' ? Math.min(p.maxMp, p.mp + mpLead.value) : p.mp
+})
 
 const setPlayer = (nextPlayer: PlayerProfile | null) => {
   player.value = nextPlayer
@@ -104,6 +146,8 @@ export const usePlayerStore = () => ({
   player,
   todayGoals,
   recentRewards,
+  breathHp,
+  breathMp,
   readonlyPlayer: readonly(player),
   readonlyTodayGoals: readonly(todayGoals),
   readonlyRecentRewards: readonly(recentRewards),

@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CultivationService {
 
     private static final double HP_RECOVERY_PER_HOUR_RATIO = 0.25;
+    private static final double MP_RECOVERY_PER_HOUR_RATIO = 0.35;
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -75,7 +76,8 @@ public class CultivationService {
         CultivationRateContext rateContext = cultivationRateContext(player);
         long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
         int recoveredHp = calculateHpRecovery(player, offlineSeconds);
-        return toStatusResponse(player, offlineSeconds, gain, recoveredHp, false, rateContext);
+        int recoveredMp = calculateMpRecovery(player, offlineSeconds);
+        return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, false, rateContext);
     }
 
     @Transactional
@@ -86,7 +88,8 @@ public class CultivationService {
             CultivationRateContext rateContext = cultivationRateContext(player);
             long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
             int recoveredHp = calculateHpRecovery(player, offlineSeconds);
-            return toStatusResponse(player, offlineSeconds, gain, recoveredHp, false, rateContext);
+            int recoveredMp = calculateMpRecovery(player, offlineSeconds);
+            return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, false, rateContext);
         }
         LocalDateTime startedAt = LocalDateTime.now();
         int updated = playerMapper.startCultivation(playerId, startedAt);
@@ -96,7 +99,7 @@ public class CultivationService {
         player.setCultivationStatus("CULTIVATING");
         player.setCultivationStartedAt(startedAt);
         notifyPlayerState(playerId);
-        return toStatusResponse(player, 0, 0, 0, false, cultivationRateContext(player));
+        return toStatusResponse(player, 0, 0, 0, 0, false, cultivationRateContext(player));
     }
 
     @Transactional
@@ -109,20 +112,22 @@ public class CultivationService {
         CultivationRateContext rateContext = cultivationRateContext(player);
         long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
         int recoveredHp = calculateHpRecovery(player, offlineSeconds);
+        int recoveredMp = calculateMpRecovery(player, offlineSeconds);
         LocalDateTime startedAt = player.getCultivationStartedAt();
         LocalDateTime settledAt = LocalDateTime.now();
-        int updated = playerMapper.settleCultivation(playerId, gain, recoveredHp, startedAt, settledAt);
+        int updated = playerMapper.settleCultivation(playerId, gain, recoveredHp, recoveredMp, startedAt, settledAt);
         if (updated != 1) {
             throw new BusinessException("修炼状态已变化，请重试");
         }
         player.setExp(player.getExp() + gain);
         player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoveredHp));
+        player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoveredMp));
         player.setLastOnlineAt(settledAt);
         player.setCultivationStatus("IDLE");
         player.setCultivationStartedAt(null);
         rankingService.evict("exp");
         notifyPlayerState(playerId);
-        return toStatusResponse(player, offlineSeconds, gain, recoveredHp, true, rateContext);
+        return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, true, rateContext);
     }
 
     @Transactional
@@ -331,7 +336,21 @@ public class CultivationService {
         return Math.min(missingHp, Math.max(0, recoveredHp));
     }
 
-    private CultivationStatusResponse toStatusResponse(Player player, long offlineSeconds, long gain, int recoveredHp, boolean settled, CultivationRateContext rateContext) {
+    private int calculateMpRecovery(Player player, long seconds) {
+        if (seconds < 60) {
+            return 0;
+        }
+        int maxMp = Math.max(1, player.getMaxMp());
+        int currentMp = Math.max(0, player.getMp());
+        int missingMp = Math.max(0, maxMp - currentMp);
+        if (missingMp <= 0) {
+            return 0;
+        }
+        int recoveredMp = (int) Math.floor(maxMp * MP_RECOVERY_PER_HOUR_RATIO * seconds / 3600.0);
+        return Math.min(missingMp, Math.max(0, recoveredMp));
+    }
+
+    private CultivationStatusResponse toStatusResponse(Player player, long offlineSeconds, long gain, int recoveredHp, int recoveredMp, boolean settled, CultivationRateContext rateContext) {
         String eventType = cultivationEventType(player, offlineSeconds, gain, rateContext.toxicityPenaltyPercent());
         return new CultivationStatusResponse(
                 playerService.toProfile(player),
@@ -342,10 +361,12 @@ public class CultivationService {
                 rateContext.toxicityPenaltyPercent(),
                 breakthroughRequirementService.materialStatus(player.getId(), player),
                 eventType,
-                buildCultivationNarrative(player, offlineSeconds, gain, recoveredHp, eventType, settled, rateContext.ratePerHour()),
+                buildCultivationNarrative(player, offlineSeconds, gain, recoveredHp, recoveredMp, eventType, settled, rateContext.ratePerHour()),
                 settled,
                 playerService.isInCultivation(player),
-                player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString()
+                player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString(),
+                recoveredHp,
+                recoveredMp
         );
     }
 
@@ -366,7 +387,7 @@ public class CultivationService {
         return "NORMAL";
     }
 
-    private List<String> buildCultivationNarrative(Player player, long offlineSeconds, long gain, int recoveredHp, String eventType, boolean settled, double ratePerHour) {
+    private List<String> buildCultivationNarrative(Player player, long offlineSeconds, long gain, int recoveredHp, int recoveredMp, String eventType, boolean settled, double ratePerHour) {
         List<String> narrative = new ArrayList<>();
         if (!playerService.isInCultivation(player) && !settled) {
             narrative.add("你尚未开始闭关。点击闭关后，修为会从入定时刻开始累积。");
@@ -377,6 +398,9 @@ public class CultivationService {
         narrative.add("当前修炼速率为每时辰 " + ratePerHour + " 点修为，本次可" + (settled ? "获得" : "预期获得") + "修为 " + gain + " 点。");
         if (recoveredHp > 0) {
             narrative.add("静养调息令气血回稳，本次可" + (settled ? "恢复" : "预期恢复") + "气血 " + recoveredHp + " 点。");
+        }
+        if (recoveredMp > 0) {
+            narrative.add("吐纳间灵力缓缓充盈经脉，本次可" + (settled ? "恢复" : "预期恢复") + "灵力 " + recoveredMp + " 点。");
         }
         narrative.add(switch (eventType) {
             case "INSIGHT" -> "静坐至深处时，一缕明悟从识海浮现。你没有急着破境，而是将这份感悟沉入道基。";

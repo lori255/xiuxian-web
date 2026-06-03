@@ -145,6 +145,8 @@ export interface CultivationStatus {
   settled: boolean
   inCultivation: boolean
   cultivationStartedAt: string | null
+  recoveredHp: number
+  recoveredMp: number
 }
 
 export interface BreakthroughMaterial {

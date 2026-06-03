@@ -2,8 +2,13 @@ package com.xiuxian.game.player.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.time.LocalDateTime;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -95,6 +100,66 @@ class PlayerServiceTest {
         assertThat(stats.powerScore()).isGreaterThan(playerService.combatPower(120, 80, 18, 8, "GOLDEN_CORE", 1));
         assertThat(playerService.spiritRootCultivationRatePercent(player)).isEqualTo(9);
         assertThat(playerService.spiritRootBreakthroughRatePercent(player)).isEqualTo(5);
+    }
+
+    @Test
+    void naturalRecoveryRestoresHpAndMpWhenNotCultivating() {
+        Player player = idlePlayer();
+        player.setLastOnlineAt(LocalDateTime.now().minusHours(1));
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        // 1 小时真实流逝：气血 floor(120*0.10*1)=12，灵力 floor(80*0.15*1)=12。
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(12), eq(12), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(1);
+
+        playerService.profileWithNaturalRecovery(PLAYER_ID);
+
+        assertThat(player.getHp()).isEqualTo(72);
+        assertThat(player.getMp()).isEqualTo(22);
+        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(12), eq(12), any(LocalDateTime.class), any(LocalDateTime.class));
+    }
+
+    @Test
+    void naturalRecoveryCapsAtMissingVitals() {
+        Player player = idlePlayer();
+        player.setHp(118);
+        player.setMp(78);
+        // 离线很久：缺失气血 2、灵力 2，结算只补到上限差额，不会溢出。
+        player.setLastOnlineAt(LocalDateTime.now().minusDays(10));
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(2), eq(2), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(1);
+
+        playerService.profileWithNaturalRecovery(PLAYER_ID);
+
+        assertThat(player.getHp()).isEqualTo(120);
+        assertThat(player.getMp()).isEqualTo(80);
+    }
+
+    @Test
+    void naturalRecoverySkippedDuringCultivation() {
+        Player player = idlePlayer();
+        player.setCultivationStatus("CULTIVATING");
+        player.setLastOnlineAt(LocalDateTime.now().minusHours(1));
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+
+        playerService.profileWithNaturalRecovery(PLAYER_ID);
+
+        assertThat(player.getHp()).isEqualTo(60);
+        assertThat(player.getMp()).isEqualTo(10);
+        verify(playerMapper, never()).recoverIdleVitals(any(), any(Integer.class), any(Integer.class), any(), any());
+    }
+
+    private Player idlePlayer() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("METAL");
+        player.setHp(60);
+        player.setMaxHp(120);
+        player.setMp(10);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+        player.setCultivationStatus("IDLE");
+        return player;
     }
 
     private Player goldenCorePlayer() {

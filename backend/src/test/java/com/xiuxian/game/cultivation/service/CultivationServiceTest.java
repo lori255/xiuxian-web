@@ -86,6 +86,7 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
                 eq(0),
+                eq(56),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
@@ -98,6 +99,7 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
                 eq(0),
+                eq(56),
                 eq(startedAt),
                 any(LocalDateTime.class)
         );
@@ -117,6 +119,7 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
                 eq(60),
+                eq(56),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
@@ -125,11 +128,14 @@ class CultivationServiceTest {
 
         assertThat(response.settled()).isTrue();
         assertThat(player.getHp()).isEqualTo(120);
+        assertThat(player.getMp()).isEqualTo(66);
         assertThat(response.narrative()).anySatisfy(line -> assertThat(line).contains("恢复气血 60 点"));
+        assertThat(response.narrative()).anySatisfy(line -> assertThat(line).contains("恢复灵力 56 点"));
         verify(playerMapper).settleCultivation(
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
                 eq(60),
+                eq(56),
                 eq(startedAt),
                 any(LocalDateTime.class)
         );
@@ -147,6 +153,7 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 longThat(gain -> gain > 0),
                 eq(0),
+                anyInt(),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(0);

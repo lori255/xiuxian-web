@@ -8,6 +8,7 @@ import {
 } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { PlayerLongTask, PlayerProfile } from '../services/api'
+import { usePlayerStore } from '../stores/player'
 import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatSpiritRoot, formatTaskType } from '../utils/format'
 
 type ThemeName = 'work' | 'game' | 'office'
@@ -26,6 +27,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const router = useRouter()
+const playerStore = usePlayerStore()
 const readyLongTaskCount = computed(() => props.readyLongTasks.length)
 const isAdmin = computed(() => props.player?.role === 'ADMIN')
 const notificationsOpen = ref(false)
@@ -195,8 +197,12 @@ const toggleSubMenu = (item: NavItem) => {
   expandedKey.value = isExpanded(item) && expandedKey.value === item.key ? null : item.key
 }
 const safePercent = (value: number, max: number) => max > 0 ? Math.min(100, Math.max(0, Math.round((value / max) * 100))) : 0
-const hpPercent = computed(() => props.player ? safePercent(props.player.hp, props.player.maxHp) : 0)
-const mpPercent = computed(() => props.player ? safePercent(props.player.mp, props.player.maxMp) : 0)
+// 条宽用平滑（呼吸）值，保留小数 + CSS 过渡，肉眼可见地持续回升；百分比文字取整。
+const safePercentFloat = (value: number, max: number) => max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0
+const hpBarWidth = computed(() => props.player ? safePercentFloat(playerStore.breathHp.value, props.player.maxHp) : 0)
+const mpBarWidth = computed(() => props.player ? safePercentFloat(playerStore.breathMp.value, props.player.maxMp) : 0)
+const hpPercent = computed(() => props.player ? safePercent(playerStore.breathHp.value, props.player.maxHp) : 0)
+const mpPercent = computed(() => props.player ? safePercent(playerStore.breathMp.value, props.player.maxMp) : 0)
 const expPercent = computed(() => props.player ? safePercent(props.player.exp, props.player.nextBreakthroughExp) : 0)
 const realmText = computed(() => props.player ? formatRealmWithLevel(props.player.realm, props.player.realmLevel) : '未入山门')
 const spiritRootText = computed(() => props.player ? formatSpiritRoot(props.player.spiritRoot) : '未知灵根')
@@ -308,12 +314,12 @@ watch(() => route.path, () => {
         <div class="stat-bars">
           <div class="stat-row">
             <span class="stat-label">{{ hpLabel }}</span>
-            <span class="bar-track"><span class="bar-fill hp" :style="{ width: `${hpPercent}%` }"></span></span>
+            <span class="bar-track"><span class="bar-fill hp" :style="{ width: `${hpBarWidth}%` }"></span></span>
             <span class="stat-val">{{ hpPercent }}%</span>
           </div>
           <div class="stat-row">
             <span class="stat-label">{{ mpLabel }}</span>
-            <span class="bar-track"><span class="bar-fill mp" :style="{ width: `${mpPercent}%` }"></span></span>
+            <span class="bar-track"><span class="bar-fill mp" :style="{ width: `${mpBarWidth}%` }"></span></span>
             <span class="stat-val">{{ mpPercent }}%</span>
           </div>
           <div class="stat-row">

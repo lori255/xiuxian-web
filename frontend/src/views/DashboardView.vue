@@ -438,6 +438,8 @@ onUnmounted(() => {
     <div class="flex-col gap-2">
       <InfoRow label="流逝时长" :value="`${Math.floor((cultivation.offlineSeconds || 0) / 60)} 分钟`" />
       <InfoRow label="沉淀修为" :value="`+${cultivation.gainedExp}`" value-color="var(--color-success)" />
+      <InfoRow v-if="cultivation.recoveredHp > 0" label="恢复气血" :value="`+${cultivation.recoveredHp}`" value-color="var(--color-success)" />
+      <InfoRow v-if="cultivation.recoveredMp > 0" label="恢复灵力" :value="`+${cultivation.recoveredMp}`" value-color="var(--color-success)" />
       <InfoRow label="运转速率" :value="`${cultivation.ratePerHour} / 时辰`" />
     </div>
     <div

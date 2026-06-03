@@ -84,6 +84,7 @@ public interface PlayerMapper extends BaseMapper<Player> {
             UPDATE player
             SET exp = exp + #{exp},
                 hp = LEAST(max_hp, hp + #{healHp}),
+                mp = LEAST(max_mp, mp + #{restoreMp}),
                 last_online_at = #{settledAt},
                 cultivation_status = 'IDLE',
                 cultivation_started_at = NULL,
@@ -97,7 +98,27 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("playerId") Long playerId,
             @Param("exp") long exp,
             @Param("healHp") int healHp,
+            @Param("restoreMp") int restoreMp,
             @Param("startedAt") LocalDateTime startedAt,
+            @Param("settledAt") LocalDateTime settledAt
+    );
+
+    @Update("""
+            UPDATE player
+            SET hp = LEAST(max_hp, hp + #{recoverHp}),
+                mp = LEAST(max_mp, mp + #{recoverMp}),
+                last_online_at = #{settledAt},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+              AND last_online_at = #{previousLastOnlineAt}
+            """)
+    int recoverIdleVitals(
+            @Param("playerId") Long playerId,
+            @Param("recoverHp") int recoverHp,
+            @Param("recoverMp") int recoverMp,
+            @Param("previousLastOnlineAt") LocalDateTime previousLastOnlineAt,
             @Param("settledAt") LocalDateTime settledAt
     );
 

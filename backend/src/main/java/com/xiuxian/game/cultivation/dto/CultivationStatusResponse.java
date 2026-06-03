@@ -15,6 +15,8 @@ public record CultivationStatusResponse(
         List<String> narrative,
         boolean settled,
         boolean inCultivation,
-        String cultivationStartedAt
+        String cultivationStartedAt,
+        int recoveredHp,
+        int recoveredMp
 ) {
 }

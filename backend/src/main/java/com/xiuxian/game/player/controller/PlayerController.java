@@ -31,7 +31,7 @@ public class PlayerController {
 
     @GetMapping("/me")
     public ApiResponse<PlayerProfileResponse> me(@CurrentPlayerId Long playerId) {
-        return ApiResponse.ok(playerService.profile(playerId));
+        return ApiResponse.ok(playerService.profileWithNaturalRecovery(playerId));
     }
 
     @GetMapping("/skills/catalog")

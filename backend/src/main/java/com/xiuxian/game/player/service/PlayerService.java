@@ -40,6 +40,10 @@ public class PlayerService {
     private static final int MAX_EQUIPPED_SKILLS = 4;
     private static final int MAX_SKILL_LEVEL = 10;
     public static final int MAX_EQUIPMENT_LEVEL = 10;
+    // 脱战自然（呼吸）恢复速率，明显低于闭关（闭关气血 0.25/时辰、灵力 0.35/时辰）。
+    // 任何读取面板的时刻按真实流逝时间惰性结算，离线/在线一致，无需前端轮询。
+    public static final double NATURAL_HP_RECOVERY_PER_HOUR_RATIO = 0.10;
+    public static final double NATURAL_MP_RECOVERY_PER_HOUR_RATIO = 0.15;
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -140,6 +144,56 @@ public class PlayerService {
 
     public PlayerProfileResponse profile(Long playerId) {
         return toProfile(requirePlayer(playerId));
+    }
+
+    /**
+     * 拉取角色面板时按真实流逝时间结算一次脱战自然恢复（仅非闭关状态），再返回最新面板。
+     * 惰性结算：离线多久回多久（封顶到缺失值），不依赖前端轮询。
+     */
+    @Transactional
+    public PlayerProfileResponse profileWithNaturalRecovery(Long playerId) {
+        Player player = requirePlayer(playerId);
+        settleNaturalRecovery(player);
+        return toProfile(player);
+    }
+
+    private void settleNaturalRecovery(Player player) {
+        if ("CULTIVATING".equals(player.getCultivationStatus())) {
+            // 闭关出关时单独结算气血灵力，此处避免双重恢复。
+            return;
+        }
+        LocalDateTime previous = player.getLastOnlineAt();
+        if (previous == null) {
+            return;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        long elapsed = java.time.Duration.between(previous, now).toSeconds();
+        if (elapsed <= 0) {
+            return;
+        }
+        int recoverHp = naturalVitalRecovery(player.getMaxHp(), player.getHp(), NATURAL_HP_RECOVERY_PER_HOUR_RATIO, elapsed);
+        int recoverMp = naturalVitalRecovery(player.getMaxMp(), player.getMp(), NATURAL_MP_RECOVERY_PER_HOUR_RATIO, elapsed);
+        if (recoverHp <= 0 && recoverMp <= 0) {
+            // 不足以恢复整数点时，保留 lastOnlineAt，让时间继续累积到下一次结算。
+            return;
+        }
+        int updated = playerMapper.recoverIdleVitals(player.getId(), recoverHp, recoverMp, previous, now);
+        if (updated == 1) {
+            player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoverHp));
+            player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoverMp));
+            player.setLastOnlineAt(now);
+        }
+    }
+
+    private int naturalVitalRecovery(Integer max, Integer current, double ratePerHour, long seconds) {
+        int maxValue = Math.max(1, max == null ? 1 : max);
+        int currentValue = Math.max(0, current == null ? 0 : current);
+        int missing = Math.max(0, maxValue - currentValue);
+        if (missing <= 0) {
+            return 0;
+        }
+        int recovered = (int) Math.floor(maxValue * ratePerHour * seconds / 3600.0);
+        return Math.min(missing, Math.max(0, recovered));
     }
 
     public PlayerProfileResponse toProfile(Player player) {
