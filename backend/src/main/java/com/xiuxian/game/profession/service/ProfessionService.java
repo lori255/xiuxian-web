@@ -43,8 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProfessionService {
-    private static final int PROFESSION_UNLOCK_REALM_LEVEL = 3;
-    private static final String PROFESSION_UNLOCK_TEXT = "练气 3 层后可选择";
+    private static final String PROFESSION_UNLOCK_TEXT = "筑基 1 层后可选择";
 
     private final ProfessionTemplateMapper professionTemplateMapper;
     private final PlayerProfessionMapper playerProfessionMapper;
@@ -136,7 +135,7 @@ public class ProfessionService {
         }
         Player player = playerService.requirePlayer(playerId);
         if (!canSelectProfession(player)) {
-            throw new BusinessException("练气 3 层后才能选择副业");
+            throw new BusinessException("筑基 1 层后才能选择副业");
         }
         ProfessionTemplate profession = professionTemplateMapper.selectOne(new LambdaQueryWrapper<ProfessionTemplate>()
                 .eq(ProfessionTemplate::getCode, professionCode)
@@ -340,12 +339,7 @@ public class ProfessionService {
 
     private boolean canSelectProfession(Player player) {
         int realmIndex = playerService.realmIndex(player.getRealm());
-        if (realmIndex > playerService.realmIndex("QI_REFINING")) {
-            return true;
-        }
-        return realmIndex == playerService.realmIndex("QI_REFINING")
-                && player.getRealmLevel() != null
-                && player.getRealmLevel() >= PROFESSION_UNLOCK_REALM_LEVEL;
+        return realmIndex > playerService.realmIndex("QI_REFINING");
     }
 
     private void validateRecipeItems(List<ItemQuantity> requirements, List<ItemQuantity> outputs) {

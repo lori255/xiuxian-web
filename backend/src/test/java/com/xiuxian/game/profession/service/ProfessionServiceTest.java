@@ -154,7 +154,7 @@ class ProfessionServiceTest {
     }
 
     @Test
-    void selectUnlocksAtQiRefiningThirdLevel() {
+    void selectUnlocksAtFoundationFirstLevel() {
         stubCatalog();
         when(playerProfessionMapper.selectOne(any())).thenReturn(null);
         when(playerProfessionMapper.selectList(any())).thenReturn(List.of());
@@ -165,15 +165,16 @@ class ProfessionServiceTest {
     }
 
     @Test
-    void selectRejectsBeforeQiRefiningThirdLevel() {
+    void selectRejectsAtQiRefiningNinthLevel() {
         Player player = player();
-        player.setRealmLevel(2);
+        player.setRealm("QI_REFINING");
+        player.setRealmLevel(9);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
         stubCatalog();
 
         assertThatThrownBy(() -> professionService.select(PLAYER_ID, "ALCHEMY"))
                 .isInstanceOf(BusinessException.class)
-                .hasMessage("练气 3 层后才能选择副业");
+                .hasMessage("筑基 1 层后才能选择副业");
 
         verify(playerProfessionMapper, never()).upsertSelected(any(), eq(PLAYER_ID), eq("ALCHEMY"));
     }
@@ -421,8 +422,8 @@ class ProfessionServiceTest {
     private Player player() {
         Player player = new Player();
         player.setId(PLAYER_ID);
-        player.setRealm("QI_REFINING");
-        player.setRealmLevel(3);
+        player.setRealm("FOUNDATION");
+        player.setRealmLevel(1);
         return player;
     }
 

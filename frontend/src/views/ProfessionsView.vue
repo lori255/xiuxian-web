@@ -76,8 +76,8 @@ const primaryProfessionAction = computed(() => {
     const target = selectedProfession.value
     return {
       label: target?.selectable ? '可选择' : '尚未开放',
-      title: target?.selectable ? `选择${target.name}为本命副业` : '练气 3 层后开启副业选择',
-      description: target?.selectable ? '副业一经选择就不能更改，之后只能完成已选择副业的配方。' : (target?.lockedReason || '继续修炼至练气 3 层后，可从副业中选择一项。'),
+      title: target?.selectable ? `选择${target.name}为本命副业` : '筑基 1 层后开启副业选择',
+      description: target?.selectable ? '副业一经选择就不能更改，之后只能完成已选择副业的配方。' : (target?.lockedReason || '继续突破至筑基 1 层后，可从副业中选择一项。'),
       action: selectingProfessionCode.value ? '选择中' : '确认选择',
       command: 'select',
       route: { path: '/professions' } as RouteLocationRaw
