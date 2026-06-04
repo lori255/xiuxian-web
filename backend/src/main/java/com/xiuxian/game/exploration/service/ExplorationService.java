@@ -668,6 +668,9 @@ public class ExplorationService {
             routes.add("/inventory");
             routes.add("/market");
         }
+        if (reward != null && !reward.items().isEmpty()) {
+            routes.add("/professions");
+        }
         Map<String, Object> effects = new LinkedHashMap<>();
         effects.put("sessionId", session.getId());
         effects.put("eventCode", event.getCode());

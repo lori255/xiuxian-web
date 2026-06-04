@@ -118,7 +118,7 @@ class WorldMapServiceTest {
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(CURRENT_TILE_ID));
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player());
         when(playerActionLogMapper.selectCount(any())).thenReturn(0L);
-        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(14, 6, List.of(), List.of("获得修为 14", "获得灵石 6")));
+        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(14, 0, List.of("凝露草 x2"), List.of("获得修为 14", "获得物品 凝露草 x2")));
         when(sectResourcePointService.registerFromWorldAction(any(), any(), any(), any())).thenReturn(List.of());
         when(cultivationPathService.current(PLAYER_ID)).thenReturn(Optional.empty());
         when(cultivationPathService.worldActionHints(any(), any())).thenReturn(List.of());
@@ -176,11 +176,33 @@ class WorldMapServiceTest {
         WorldMapResponse response = service.act(PLAYER_ID, "GATHER");
 
         assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("采得"));
-        assertThat(response.messages()).contains("获得修为 14", "获得灵石 6");
-        verify(rewardService).grant(PLAYER_ID, "{\"exp\":14,\"spiritStone\":6}", "WORLD_TILE_ACTION", CURRENT_TILE_ID + ":GATHER");
+        assertThat(response.messages()).contains("获得修为 14", "获得物品 凝露草 x2");
+        verify(rewardService).grant(PLAYER_ID, "{\"exp\":14,\"items\":[{\"code\":\"SPIRIT_HERB\",\"quantity\":2}]}", "WORLD_TILE_ACTION", CURRENT_TILE_ID + ":GATHER");
         verify(playerIntelService).record(any(), any(), any(), any(), any(), any(java.util.Map.class), any(), any());
         verify(sectResourcePointService).registerFromWorldAction(eq(PLAYER_ID), any(WorldTile.class), eq("GATHER"), eq(List.of("灵草", "木系材料")));
-        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"GATHER\",\"actionName\":\"采集\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"\",\"messages\":[\"你在青木林采得灵草线索，材料已折算为可流通资源。\",\"获得修为 14\",\"获得灵石 6\"]}");
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"GATHER\",\"actionName\":\"采集\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"\",\"messages\":[\"你在青木林采得凝露草 x2，已收入背包，可用于炼制、交易或宗门登记。\",\"获得修为 14\",\"获得物品 凝露草 x2\"]}");
+    }
+
+    @Test
+    void actIntentResourceChoosesGatherAtResourceTile() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.actIntent(PLAYER_ID, "RESOURCE");
+
+        assertThat(response.messages()).anySatisfy(message -> assertThat(message).contains("采得"));
+        assertThat(response.resultCard().nextRoutes()).contains("/professions", "/market");
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"GATHER\",\"actionName\":\"采集\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"\",\"messages\":[\"你在青木林采得凝露草 x2，已收入背包，可用于炼制、交易或宗门登记。\",\"获得修为 14\",\"获得物品 凝露草 x2\"]}");
+    }
+
+    @Test
+    void actIntentEncounterChoosesTrackWhenEnemyTrailExists() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+
+        WorldMapResponse response = service.actIntent(PLAYER_ID, "ENCOUNTER");
+
+        assertThat(response.resultCard()).isNotNull();
+        assertThat(response.resultCard().effects()).containsEntry("actionCode", "TRACK");
+        verify(goalService).recordAction(PLAYER_ID, "BATTLE", 1, "{\"tileId\":\"100\",\"x\":10,\"y\":10,\"terrain\":\"forest\",\"action\":\"TRACK\",\"actionName\":\"追踪\",\"riskLevel\":3,\"specialLocation\":\"HERB_FIELD\",\"routeTarget\":\"/battle?npc=3001\",\"messages\":[\"你沿着山林妖兽留下的痕迹追踪，确认了可备战的遭遇位置。\",\"敌踪已转成斗法准备入口，建议先检查补给和撤退代价。\"]}");
     }
 
     @Test

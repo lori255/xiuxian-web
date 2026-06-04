@@ -32,7 +32,8 @@ type LocationAction = {
   key: string
   label: string
   description: string
-  route: string
+  intent?: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
+  route?: string
   meta: string
   primary?: boolean
 }
@@ -111,44 +112,43 @@ const withNodeContext = (path: string) => {
 const locationActions = computed<LocationAction[]>(() => {
   const node = selectedNode.value
   if (!node?.current) return []
-  const actions: LocationAction[] = []
   const nodeType = node.nodeType.toUpperCase()
   const hasEncounters = node.encounterTags.length > 0 || node.dangerLevel >= 3
   const hasResources = node.resourceTags.length > 0
   const isMarket = nodeType.includes('MARKET') || node.code.includes('MARKET')
   const isRuins = nodeType.includes('RUINS') || node.code.includes('RUINS') || node.description.includes('遗迹')
-  const isCave = nodeType.includes('CAVE') || node.description.includes('洞府')
-  const isSectResource = nodeType.includes('HERB') || node.description.includes('宗门') || node.resourceTags.some((tag) => tag.includes('灵草') || tag.includes('材料'))
-
-  if (isMarket) {
-    actions.push({ key: 'market', label: '采购补给', description: '买卖丹药、材料和破境缺口。', route: '/market', meta: '坊市' })
-    actions.push({ key: 'social', label: '打听消息', description: '把行商传闻和事件链线索接到社交情报。', route: '/social', meta: '情报' })
-  }
-
-  if (isCave) {
-    actions.push({ key: 'homekeeping', label: '回洞府整备', description: '洞府首页统一处理闭关、设施、派遣和破境准备。', route: '/', meta: '洞府' })
-  }
-
-  actions.push({ key: 'explore', label: isRuins ? '探入遗迹' : '深入探索', description: '触发当前位置的文字事件、资源和线索。', route: '/explore', meta: '探索', primary: true })
-
-  if (hasEncounters) {
-    actions.push({ key: 'battle', label: '追踪敌踪', description: node.encounterTags.length ? node.encounterTags.join('、') : '此地风险较高，适合寻找斗法目标。', route: '/battle', meta: '斗法' })
-  }
-
-  if (isRuins || node.description.includes('秘境')) {
-    actions.push({ key: 'secret', label: '查看秘境', description: '遗迹和异常灵机可能开启秘境推进。', route: '/secret-realm', meta: '秘境' })
-  }
-
-  if (isSectResource) {
-    actions.push({ key: 'sect', label: '宗门备案', description: hasResources ? `提交或经营${node.resourceTags.slice(0, 2).join('、')}线索。` : '把当前位置线索接到宗门资源。', route: '/sect', meta: '宗门' })
-  }
-
-  if (!isMarket && hasResources) {
-    actions.push({ key: 'market-sell', label: '查看行情', description: '把采集和战利品带回坊市判断价格。', route: '/market', meta: '经营' })
-  }
-
-  const deduped = actions.filter((action, index, list) => list.findIndex((item) => item.route === action.route) === index)
-  return deduped.slice(0, 5)
+  const hasSpecialLocation = Boolean(currentTile.value?.specialLocationType)
+  const actions: LocationAction[] = [
+    {
+      key: 'resource',
+      label: '采集资源',
+      description: hasResources ? `自动处理${node.resourceTags.slice(0, 2).join('、')}等材料线索。` : '尝试从当前位置整理可用材料或资源线索。',
+      intent: 'RESOURCE',
+      meta: '资源'
+    },
+    {
+      key: 'clue',
+      label: isRuins || hasSpecialLocation ? '寻找入口' : '寻找线索',
+      description: '自动处理侦查、搜索、破阵和特殊地点入口。',
+      intent: 'CLUE',
+      meta: isRuins || hasSpecialLocation ? '秘境/线索' : '线索'
+    },
+    {
+      key: 'encounter',
+      label: '处理敌踪',
+      description: hasEncounters ? (node.encounterTags.length ? node.encounterTags.join('、') : '高风险地标会优先转入斗法准备。') : '没有明确敌踪时会先侦查周边风险。',
+      intent: 'ENCOUNTER',
+      meta: '斗法'
+    },
+    {
+      key: 'prepare',
+      label: isMarket ? '整备交易' : '整备交互',
+      description: isMarket ? '自动处理交涉、交易线索和补给准备。' : '自动处理扎营、登记、交涉等低压行动。',
+      intent: 'PREPARE',
+      meta: isMarket ? '坊市' : '整备'
+    }
+  ]
+  return actions
 })
 
 const primaryLocationAction = computed<LocationAction | null>(() => {
@@ -161,18 +161,19 @@ const primaryLocationAction = computed<LocationAction | null>(() => {
   const hasResources = node.resourceTags.length > 0
 
   if (professionMaterialIntent.value && hasResources) {
-    return actions.find((action) => action.route === '/explore') || actions[0]
+    return actions.find((action) => action.intent === 'RESOURCE') || actions[0]
   }
   if (hasEncounters) {
-    return actions.find((action) => action.route === '/battle') || actions.find((action) => action.route === '/explore') || actions[0]
+    return actions.find((action) => action.intent === 'ENCOUNTER') || actions[0]
   }
   if (nodeType.includes('MARKET') || node.code.includes('MARKET')) {
-    return actions.find((action) => action.route === '/market') || actions[0]
+    return actions.find((action) => action.intent === 'PREPARE') || actions[0]
   }
   if (nodeType.includes('RUINS') || node.description.includes('秘境')) {
-    return actions.find((action) => action.route === '/secret-realm') || actions.find((action) => action.route === '/explore') || actions[0]
+    return actions.find((action) => action.intent === 'CLUE') || actions[0]
   }
-  return actions.find((action) => action.primary) || actions[0]
+  if (hasResources) return actions.find((action) => action.intent === 'RESOURCE') || actions[0]
+  return actions.find((action) => action.intent === 'CLUE') || actions[0]
 })
 
 const supportLocationActions = computed(() => locationActions.value.filter((action) => action.key !== primaryLocationAction.value?.key))
@@ -233,6 +234,7 @@ const worldResultActionRoute = computed(() => {
 const worldCommandActionText = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return '查看后续去向'
+  if (acting.value) return '行动中'
   if (activeTraveling.value) return `尚余 ${formatTravelDuration(travelRemainingSeconds.value)}`
   if (loading.value) return '观测中'
   if (!node) return '选择当前地标'
@@ -242,7 +244,7 @@ const worldCommandActionText = computed(() => {
 
 const worldCommandDisabled = computed(() => {
   const node = selectedNode.value
-  if (loading.value || traveling.value || activeTraveling.value) return true
+  if (loading.value || traveling.value || activeTraveling.value || acting.value) return true
   if (resultCard.value) return !worldResultActionRoute.value
   if (!node) return false
   if (!node.current) return !node.reachable
@@ -343,6 +345,28 @@ const confirmAction = async () => {
   }
 }
 
+const executeIntentAction = async (action: LocationAction) => {
+  if (!action.intent || acting.value || activeTraveling.value) return
+  acting.value = action.intent
+  error.value = ''
+  notice.value = ''
+  try {
+    const result = await api.actWorldIntent(action.intent)
+    resultCard.value = result.resultCard
+    log.value.unshift(...result.messages)
+    if (!result.resultCard && result.messages.length) {
+      notice.value = result.messages[0]
+    }
+    world.value = await api.nodeWorldMap()
+    selectedNodeId.value = world.value.currentNode.id
+    activeDrawer.value = ''
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '行动失败'
+  } finally {
+    acting.value = ''
+  }
+}
+
 const nodeClass = (node: MapNode) => [
   'map-node-card',
   node.current ? 'current' : '',
@@ -360,6 +384,10 @@ const actionIcon = (action: TileAction) => {
 }
 
 const locationActionIcon = (action: LocationAction) => {
+  if (action.intent === 'RESOURCE') return Sprout
+  if (action.intent === 'CLUE') return Search
+  if (action.intent === 'ENCOUNTER') return ShieldAlert
+  if (action.intent === 'PREPARE') return ClipboardList
   if (action.route === '/market') return Store
   if (action.route === '/sect') return UsersRound
   if (action.route === '/social') return MessageSquare
@@ -370,6 +398,11 @@ const locationActionIcon = (action: LocationAction) => {
 }
 
 const navigateLocationAction = async (action: LocationAction) => {
+  if (action.intent) {
+    await executeIntentAction(action)
+    return
+  }
+  if (!action.route) return
   if (action.route === '/explore' && professionMaterialIntent.value) {
     await router.push(materialExploreRoute.value)
     return
@@ -579,6 +612,7 @@ onBeforeUnmount(() => {
           v-if="primaryLocationAction"
           class="location-command-bar__primary"
           type="button"
+          :disabled="Boolean(acting)"
           @click="navigateLocationAction(primaryLocationAction)">
           <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
           <span>
@@ -594,6 +628,7 @@ onBeforeUnmount(() => {
             class="location-command-bar__quick-action"
             type="button"
             :title="action.description"
+            :disabled="Boolean(acting)"
             @click="navigateLocationAction(action)">
             <component :is="locationActionIcon(action)" :size="18" />
             <span>{{ action.label }}</span>
@@ -665,6 +700,7 @@ onBeforeUnmount(() => {
               v-if="primaryLocationAction"
               class="location-primary-action"
               type="button"
+              :disabled="Boolean(acting)"
               @click="navigateLocationAction(primaryLocationAction)">
               <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
               <span>
@@ -681,6 +717,7 @@ onBeforeUnmount(() => {
                 :key="`drawer-${action.key}`"
                 class="location-action"
                 type="button"
+                :disabled="Boolean(acting)"
                 @click="navigateLocationAction(action)">
                 <component :is="locationActionIcon(action)" :size="18" />
                 <span>

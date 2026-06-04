@@ -11,6 +11,7 @@ import com.xiuxian.game.world.dto.WorldChronicleResponse;
 import com.xiuxian.game.world.dto.WorldMapResponse;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.dto.WorldTileActionRequest;
+import com.xiuxian.game.world.dto.WorldTileIntentActionRequest;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
@@ -64,6 +65,11 @@ public class WorldController {
     @PostMapping("/action")
     public ApiResponse<WorldMapResponse> action(@CurrentPlayerId Long playerId, @RequestBody WorldTileActionRequest request) {
         return ApiResponse.ok(worldMapService.act(playerId, request.actionCode()));
+    }
+
+    @PostMapping("/intent-action")
+    public ApiResponse<WorldMapResponse> intentAction(@CurrentPlayerId Long playerId, @RequestBody WorldTileIntentActionRequest request) {
+        return ApiResponse.ok(worldMapService.actIntent(playerId, request.intent()));
     }
 
     @GetMapping("/today")

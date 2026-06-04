@@ -52,6 +52,8 @@ const requestedEventRegionId = computed<ApiId | null>(() => {
   if (route.query.event === 'WASTE_BONE_CACHE') return '2008'
   return null
 })
+const activeExploreRegionId = computed<ApiId>(() => requestedEventRegionId.value || player.value?.currentRegionId || selectedRegionId.value)
+const activeExploreRegion = computed(() => regions.value.find((region) => region.id === activeExploreRegionId.value) || selectedRegion.value)
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const currentLocationTitle = computed(() => status.value?.currentNodeName || currentRegion.value?.name || selectedRegion.value?.name || '未定位地标')
 const currentLocationSubtitle = computed(() => {
@@ -82,8 +84,8 @@ const startDisabledReason = computed(() => {
   return ''
 })
 
-const selectedRegionHasIntel = computed(() => status.value?.intelRegionId === selectedRegionId.value && (status.value?.intelRiskReduction || 0) > 0)
-const exploringCurrentRegion = computed(() => selectedRegionId.value === player.value?.currentRegionId)
+const selectedRegionHasIntel = computed(() => status.value?.intelRegionId === activeExploreRegionId.value && (status.value?.intelRiskReduction || 0) > 0)
+const exploringCurrentRegion = computed(() => activeExploreRegionId.value === player.value?.currentRegionId)
 const explorationTargetText = computed(() => {
   if (status.value?.currentNodeId) return currentLocationTitle.value
   if (!selectedRegion.value) return '未选择探索目标'
@@ -325,7 +327,7 @@ const startExplore = async () => {
   resultCard.value = null
   try {
     const requestedEventCode = typeof route.query.event === 'string' ? route.query.event : undefined
-    event.value = await api.startExplore(selectedRegionId.value, selectedSupplyCodes.value, requestedEventCode)
+    event.value = await api.startExplore(activeExploreRegionId.value, selectedSupplyCodes.value, requestedEventCode)
     selectedSupplyCodes.value = []
     if (requestedEventCode) {
       const nextQuery = { ...route.query }
@@ -343,11 +345,11 @@ const startExplore = async () => {
 }
 
 const buyIntel = async () => {
-  if (!selectedRegion.value || buyingIntel.value) return
+  if (buyingIntel.value) return
   buyingIntel.value = true
   error.value = ''
   try {
-    const result = await api.buyExploreIntel(selectedRegionId.value)
+    const result = await api.buyExploreIntel(activeExploreRegionId.value)
     status.value = result.status
     messages.value.unshift(`打听到${result.regionName}情报：风险降低 ${result.riskReduction}%，可能收获 ${result.rewardHint}`)
     playerStore.setPlayer(await playerStore.refreshPlayer(true))
@@ -454,7 +456,7 @@ onUnmounted(() => {
           {{ chainLoading ? '追踪中' : activeChain ? '另寻线索' : '追踪线索' }}
         </button>
         <button class="btn btn-ghost"
-                :disabled="buyingIntel || inCultivation || selectedRegionHasIntel || !selectedRegion"
+                :disabled="buyingIntel || inCultivation || selectedRegionHasIntel || !activeExploreRegion"
                 @click="buyIntel">
           {{ selectedRegionHasIntel ? '已有情报' : buyingIntel ? '打听中' : '打听情报(18灵石)' }}
         </button>
@@ -637,10 +639,10 @@ onUnmounted(() => {
 
           <section class="region-picker-panel">
             <header class="intel-panel__head">
-              <span class="text-label">事件池位置</span>
+              <span class="text-label">当前位置事件池</span>
               <RouterLink class="btn btn-small btn-ghost" to="/world">去世界地图</RouterLink>
             </header>
-            <p class="text-label region-picker-panel__hint">{{ selectedRegion ? `${selectedRegion.name} · 风险 ${selectedRegion.riskLevel}` : '默认跟随世界地图的当前地标。' }}</p>
+            <p class="text-label region-picker-panel__hint">{{ activeExploreRegion ? `${activeExploreRegion.name} · 风险 ${activeExploreRegion.riskLevel}` : '默认跟随世界地图的当前地标。' }}</p>
           </section>
         </section>
       </aside>

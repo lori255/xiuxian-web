@@ -1285,6 +1285,10 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ actionCode })
   }),
+  actWorldIntent: (intent: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE' | string) => request<WorldMap>('/api/world/intent-action', {
+    method: 'POST',
+    body: JSON.stringify({ intent })
+  }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

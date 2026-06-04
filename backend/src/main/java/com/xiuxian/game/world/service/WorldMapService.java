@@ -232,6 +232,22 @@ public class WorldMapService {
         revealAround(playerId, position.getTileId());
         WorldTile tile = requireTile(position.getTileId());
         String normalizedAction = normalizeAction(actionCode);
+        return executeAction(playerId, position, tile, normalizedAction);
+    }
+
+    @Transactional
+    public WorldMapResponse actIntent(Long playerId, String intent) {
+        ensureWorldGenerated();
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
+        revealAround(playerId, position.getTileId());
+        WorldTile tile = requireTile(position.getTileId());
+        String actionCode = actionCodeForIntent(playerId, tile, normalizeIntent(intent));
+        return executeAction(playerId, position, tile, actionCode);
+    }
+
+    private WorldMapResponse executeAction(Long playerId, PlayerPosition position, WorldTile tile, String normalizedAction) {
         String disabledReason = actionDisabledReason(tile, normalizedAction);
         if (disabledReason != null) {
             throw new BusinessException(disabledReason, "WORLD_ACTION_DISABLED");
@@ -750,6 +766,9 @@ public class WorldMapService {
     private List<String> followUpRoutes(WorldTile tile, String actionCode, String routeTarget) {
         List<String> routes = new ArrayList<>();
         routes.add("/inventory");
+        if ("GATHER".equals(actionCode) || "IDENTIFY_HERB".equals(actionCode)) {
+            routes.add("/professions");
+        }
         if ("GATHER".equals(actionCode) || "SEARCH".equals(actionCode)) {
             routes.add("/market");
         }
@@ -817,6 +836,35 @@ public class WorldMapService {
             case "SCOUT", "GATHER", "SEARCH", "TRACK", "BREAK_ARRAY", "IDENTIFY_HERB", "NEGOTIATE", "CHALLENGE", "CAMP", "REGISTER", "ENTER_LOCATION" -> value;
             default -> throw new BusinessException("未知地块行动", "WORLD_ACTION_UNKNOWN");
         };
+    }
+
+    private String normalizeIntent(String intent) {
+        String value = intent == null ? "" : intent.trim().toUpperCase();
+        return switch (value) {
+            case "RESOURCE", "CLUE", "ENCOUNTER", "PREPARE" -> value;
+            default -> throw new BusinessException("未知行动意图", "WORLD_ACTION_INTENT_UNKNOWN");
+        };
+    }
+
+    private String actionCodeForIntent(Long playerId, WorldTile tile, String intent) {
+        List<String> candidates = switch (intent) {
+            case "RESOURCE" -> List.of("GATHER", "IDENTIFY_HERB", "REGISTER", "SEARCH");
+            case "CLUE" -> List.of("SEARCH", "BREAK_ARRAY", "ENTER_LOCATION", "SCOUT");
+            case "ENCOUNTER" -> List.of("TRACK", "CHALLENGE", "SCOUT");
+            case "PREPARE" -> List.of("NEGOTIATE", "CAMP", "REGISTER", "SCOUT");
+            default -> List.of("SCOUT");
+        };
+        for (String candidate : candidates) {
+            if (actionDisabledReason(tile, candidate) == null && !actedToday(playerId, tile.getId(), candidate)) {
+                return candidate;
+            }
+        }
+        for (String candidate : candidates) {
+            if (actionDisabledReason(tile, candidate) == null) {
+                return candidate;
+            }
+        }
+        return "SCOUT";
     }
 
     private String actionDisabledReason(WorldTile tile, String actionCode) {
@@ -915,12 +963,61 @@ public class WorldMapService {
     }
 
     private ActionOutcome gatherOutcome(WorldTile tile) {
-        List<String> resourceTags = parseTags(tile.getResourceTagsJson());
-        String primary = resourceTags.isEmpty() ? "杂项材料" : resourceTags.get(0);
+        GatherReward reward = gatherReward(tile);
         long exp = 8L + tile.getSpiritDensity() / 10L;
-        long stones = Math.max(2, tile.getRiskLevel() * 2L);
-        List<String> messages = List.of("你在" + terrainName(tile.getTerrainType()) + "采得" + primary + "线索，材料已折算为可流通资源。");
-        return new ActionOutcome(messages, JsonText.of("exp", exp, "spiritStone", stones), "EXPLORE", "", "", "");
+        List<String> messages = List.of("你在" + terrainName(tile.getTerrainType()) + "采得" + reward.itemName() + " x" + reward.quantity() + "，已收入背包，可用于炼制、交易或宗门登记。");
+        return new ActionOutcome(
+                messages,
+                JsonText.of("exp", exp, "items", List.of(itemReward(reward.itemCode(), reward.quantity()))),
+                "EXPLORE",
+                "",
+                "",
+                ""
+        );
+    }
+
+    private GatherReward gatherReward(WorldTile tile) {
+        List<String> resourceTags = parseTags(tile.getResourceTagsJson());
+        String terrain = tile.getTerrainType() == null ? "" : tile.getTerrainType();
+        String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
+        int bonusQuantity = ("HERB_FIELD".equals(location) || "MINE".equals(location)) ? 2 : 1;
+        if ("HERB_FIELD".equals(location) || "forest".equals(terrain) || hasResourceTag(resourceTags, "灵草", "木", "药")) {
+            return new GatherReward("SPIRIT_HERB", "凝露草", bonusQuantity);
+        }
+        if ("MINE".equals(location) || "mountain".equals(terrain) || hasResourceTag(resourceTags, "矿", "炼器")) {
+            return new GatherReward("BLACK_IRON_ORE", "黑铁矿", bonusQuantity);
+        }
+        if ("FERRY".equals(location) || "water".equals(terrain) || hasResourceTag(resourceTags, "水系", "灵贝")) {
+            return new GatherReward("WATER_SPIRIT_SHELL", "水灵贝", 1);
+        }
+        if ("RUINS".equals(location) || "ruins".equals(terrain) || hasResourceTag(resourceTags, "残页", "遗迹", "剑片")) {
+            return new GatherReward("RUIN_SWORD_FRAGMENT", "遗迹剑片", 1);
+        }
+        if ("wasteland".equals(terrain) || hasResourceTag(resourceTags, "火系", "兽骨", "炎")) {
+            return new GatherReward("FIRE_BONE_CHIP", "炎骨片", 1);
+        }
+        if (hasResourceTag(resourceTags, "行商", "墨", "符")) {
+            return new GatherReward("BRINE_SPIRIT_INK", "咸灵墨", 1);
+        }
+        return new GatherReward("SPIRIT_HERB", "凝露草", 1);
+    }
+
+    private Map<String, Object> itemReward(String code, int quantity) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("code", code);
+        item.put("quantity", quantity);
+        return item;
+    }
+
+    private boolean hasResourceTag(List<String> tags, String... fragments) {
+        return tags.stream().anyMatch(tag -> {
+            for (String fragment : fragments) {
+                if (tag.contains(fragment)) {
+                    return true;
+                }
+            }
+            return false;
+        });
     }
 
     private ActionOutcome searchOutcome(WorldTile tile) {
@@ -1755,6 +1852,9 @@ public class WorldMapService {
     }
 
     private record TerrainProfile(String type, int baseSpiritDensity, int riskOffset) {
+    }
+
+    private record GatherReward(String itemCode, String itemName, int quantity) {
     }
 
     private record ActionOutcome(
