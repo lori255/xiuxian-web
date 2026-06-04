@@ -416,12 +416,10 @@ class SeedDataValidationTest {
     }
 
     private void assertMigrationContentMerged(String sql) throws Exception {
-        String schemaSql = Files.readString(Path.of("src/main/resources/db/schema.sql"));
-        String dataSql = Files.readString(Path.of("src/main/resources/db/data.sql"));
         String releaseBaselineSql = Files.readString(Path.of("src/main/resources/db/migration/V1__release_baseline.sql"));
+        String spiritRootChangeSql = Files.readString(Path.of("src/main/resources/db/migration/V6__spirit_root_change.sql"));
+        String spiritRootSourcesSql = Files.readString(Path.of("src/main/resources/db/migration/V7__spirit_root_material_sources.sql"));
 
-        assertThat(releaseBaselineSql).contains(schemaSql);
-        assertThat(releaseBaselineSql).endsWith(dataSql);
         assertThat(releaseBaselineSql).contains(
                 "Release baseline for an empty production database",
                 "CREATE TABLE IF NOT EXISTS player",
@@ -433,6 +431,18 @@ class SeedDataValidationTest {
                 "MINE_SWORD_TRIAL_DOSSIER",
                 "CANGLAN_SEA",
                 "TIDE_SOUND_PORT_NODE"
+        );
+        assertThat(releaseBaselineSql).doesNotContain("spirit_root_change_record", "LIGHTNING_MARROW");
+        assertThat(spiritRootChangeSql).contains(
+                "CREATE TABLE IF NOT EXISTS spirit_root_change_record",
+                "LIGHTNING_MARROW",
+                "CHAOS_SOURCE_CORE"
+        );
+        assertThat(spiritRootSourcesSql).contains(
+                "SPIRIT_SEAL_TALISMAN_RECIPE",
+                "MINE_JADE_MARROW_SEAM",
+                "HEAVEN_MARROW_CRYSTAL",
+                "CHAOS_SOURCE_CORE"
         );
     }
 
