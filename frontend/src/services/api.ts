@@ -203,7 +203,7 @@ export interface BattleFighter {
   id: string
   name: string
   type: string
-  refId: number
+  refId: ApiId
   realm: string
   realmLevel: number
   hp: number
@@ -218,14 +218,14 @@ export interface BattleFighter {
 export interface BattleRoom {
   roomId: string
   version: number
-  playerId: number
-  npcTemplateId: number | null
-  defenderPlayerId: number | null
+  playerId: ApiId
+  npcTemplateId: ApiId | null
+  defenderPlayerId: ApiId | null
   pvp: boolean
   defenderAuto: boolean
-  pendingPlayerSkillId: number | null
+  pendingPlayerSkillId: ApiId | null
   pendingPlayerStance: string
-  pendingDefenderSkillId: number | null
+  pendingDefenderSkillId: ApiId | null
   pendingDefenderStance: string
   sourceType: string
   sourceId: string | null
@@ -238,7 +238,7 @@ export interface BattleRoom {
   supplies: BattleSupply[]
   playerCooldowns: Record<string, number>
   npcCooldowns: Record<string, number>
-  winnerId: number | null
+  winnerId: ApiId | null
   summary: BattleSummary | null
   battleLog: string[]
 }
@@ -246,9 +246,9 @@ export interface BattleRoom {
 export interface PlayerChallengeResult {
   status: 'PENDING' | 'STARTED' | 'AUTO_STARTED' | 'DECLINED' | string
   challengeId: string
-  challengerId: number
+  challengerId: ApiId
   challengerName: string
-  defenderId: number
+  defenderId: ApiId
   defenderName: string
   room: BattleRoom | null
   message: string
@@ -256,9 +256,9 @@ export interface PlayerChallengeResult {
 
 export interface PlayerChallengeInvite {
   challengeId: string
-  challengerId: number
+  challengerId: ApiId
   challengerName: string
-  defenderId: number
+  defenderId: ApiId
   defenderName: string
   expiresAt: string
 }
@@ -1378,7 +1378,7 @@ export const api = {
   battleRoom: (roomId: string) => request<BattleRoom>(`/api/battle/${roomId}`),
   challengePlayer: (targetPlayerId: ApiId | number) => request<PlayerChallengeResult>('/api/battle/player/challenge', {
     method: 'POST',
-    body: JSON.stringify({ targetPlayerId: Number(targetPlayerId) })
+    body: JSON.stringify({ targetPlayerId: String(targetPlayerId) })
   }),
   respondPlayerChallenge: (challengeId: string, accepted: boolean) => request<PlayerChallengeResult>('/api/battle/player/challenge/respond', {
     method: 'POST',

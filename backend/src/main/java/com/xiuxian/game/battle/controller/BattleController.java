@@ -12,6 +12,7 @@ import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
+import com.xiuxian.game.common.web.BusinessException;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,7 +45,7 @@ public class BattleController {
             @CurrentPlayerId Long playerId,
             @RequestBody StartPlayerChallengeRequest request
     ) {
-        return ApiResponse.ok(battleService.challengePlayer(playerId, request.targetPlayerId()));
+        return ApiResponse.ok(battleService.challengePlayer(playerId, parseTargetPlayerId(request.targetPlayerId())));
     }
 
     @PostMapping("/player/challenge/respond")
@@ -90,5 +91,16 @@ public class BattleController {
             @RequestBody BattleActionRequest request
     ) {
         return ApiResponse.ok(battleService.useSkill(playerId, roomId, request));
+    }
+
+    private Long parseTargetPlayerId(String targetPlayerId) {
+        if (targetPlayerId == null || targetPlayerId.isBlank()) {
+            throw new BusinessException("挑战对象缺失", "TARGET_PLAYER_ID_REQUIRED");
+        }
+        try {
+            return Long.parseLong(targetPlayerId);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException("挑战对象格式错误", "TARGET_PLAYER_ID_INVALID");
+        }
     }
 }

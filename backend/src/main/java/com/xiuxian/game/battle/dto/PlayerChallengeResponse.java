@@ -5,9 +5,9 @@ import com.xiuxian.game.battle.model.BattleRoom;
 public record PlayerChallengeResponse(
         String status,
         String challengeId,
-        Long challengerId,
+        String challengerId,
         String challengerName,
-        Long defenderId,
+        String defenderId,
         String defenderName,
         BattleRoom room,
         String message

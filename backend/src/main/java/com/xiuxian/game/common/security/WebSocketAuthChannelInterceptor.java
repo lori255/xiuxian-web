@@ -114,9 +114,27 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
         try {
             JsonNode room = objectMapper.readTree(rawRoom);
             JsonNode owner = room.get("playerId");
-            return owner != null && owner.isNumber() && owner.asLong() == playerId;
+            JsonNode defender = room.get("defenderPlayerId");
+            return isSameId(owner, playerId) || isSameId(defender, playerId);
         } catch (Exception exception) {
             throw new MessagingException("战斗状态损坏", exception);
+        }
+    }
+
+    private boolean isSameId(JsonNode node, Long playerId) {
+        if (node == null || node.isNull() || playerId == null) {
+            return false;
+        }
+        if (node.isNumber()) {
+            return node.asLong() == playerId;
+        }
+        if (!node.isTextual()) {
+            return false;
+        }
+        try {
+            return Long.parseLong(node.asText()) == playerId;
+        } catch (NumberFormatException exception) {
+            return false;
         }
     }
 

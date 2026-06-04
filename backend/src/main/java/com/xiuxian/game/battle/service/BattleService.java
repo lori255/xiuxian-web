@@ -237,7 +237,7 @@ public class BattleService {
         boolean defenderOnline = chatPresenceService.isOnline(defenderId);
         if (!defenderOnline) {
             BattleRoom room = createPlayerBattleRoom(challenger, defender, true, "离线自动应战");
-            return new PlayerChallengeResponse("AUTO_STARTED", "", challengerId, challenger.getNickname(), defenderId, defender.getNickname(), room, defender.getNickname() + "当前不在线，已由系统自动应战。");
+            return new PlayerChallengeResponse("AUTO_STARTED", "", String.valueOf(challengerId), challenger.getNickname(), String.valueOf(defenderId), defender.getNickname(), room, defender.getNickname() + "当前不在线，已由系统自动应战。");
         }
         String challengeId = UUID.randomUUID().toString();
         PlayerChallengeInvite invite = new PlayerChallengeInvite(challengeId, challengerId, challenger.getNickname(), defenderId, defender.getNickname(), LocalDateTime.now().plusSeconds(60));
@@ -247,7 +247,7 @@ public class BattleService {
             throw new BusinessException("挑战邀请生成失败");
         }
         realtimeEventService.sendToPlayer(defenderId, RealtimeEventService.BATTLE_CHALLENGE_INVITE, challengeId, toJson(invite));
-        return new PlayerChallengeResponse("PENDING", challengeId, challengerId, challenger.getNickname(), defenderId, defender.getNickname(), null, "已向" + defender.getNickname() + "发出切磋邀请。");
+        return new PlayerChallengeResponse("PENDING", challengeId, String.valueOf(challengerId), challenger.getNickname(), String.valueOf(defenderId), defender.getNickname(), null, "已向" + defender.getNickname() + "发出切磋邀请。");
     }
 
     @Transactional
@@ -261,11 +261,11 @@ public class BattleService {
         Player defender = playerService.requirePlayer(defenderId);
         if (!accepted) {
             realtimeEventService.sendToPlayer(invite.challengerId(), RealtimeEventService.BATTLE_CHALLENGE_UPDATED, challengeId, invite.defenderName() + "拒绝了切磋邀请。");
-            return new PlayerChallengeResponse("DECLINED", challengeId, invite.challengerId(), invite.challengerName(), defenderId, invite.defenderName(), null, "已拒绝切磋邀请。");
+            return new PlayerChallengeResponse("DECLINED", challengeId, String.valueOf(invite.challengerId()), invite.challengerName(), String.valueOf(defenderId), invite.defenderName(), null, "已拒绝切磋邀请。");
         }
         BattleRoom room = createPlayerBattleRoom(challenger, defender, false, "在线切磋");
         realtimeEventService.sendToPlayer(invite.challengerId(), RealtimeEventService.BATTLE_CHALLENGE_UPDATED, room.roomId(), "切磋已开始");
-        return new PlayerChallengeResponse("STARTED", challengeId, invite.challengerId(), invite.challengerName(), defenderId, invite.defenderName(), room, "已接受切磋，斗法开始。");
+        return new PlayerChallengeResponse("STARTED", challengeId, String.valueOf(invite.challengerId()), invite.challengerName(), String.valueOf(defenderId), invite.defenderName(), room, "已接受切磋，斗法开始。");
     }
 
     public BattlePrepareResponse prepareNpcBattle(Long playerId, Long npcTemplateId, String sourceType, String sourceName) {

@@ -85,9 +85,9 @@ const secondsLeft = computed(() => {
   return Math.max(0, Math.ceil((new Date(room.value.turnDeadline).getTime() - now.value) / 1000))
 })
 
-const currentBattlePlayerId = computed(() => player.value?.id ?? 0)
+const currentBattlePlayerId = computed(() => String(player.value?.id ?? ''))
 const isPvpRoom = computed(() => Boolean(room.value?.pvp))
-const isDefenderSide = computed(() => Boolean(room.value?.pvp && room.value.defenderPlayerId === currentBattlePlayerId.value))
+const isDefenderSide = computed(() => Boolean(room.value?.pvp && String(room.value.defenderPlayerId ?? '') === currentBattlePlayerId.value))
 const participantFighter = computed(() => isDefenderSide.value ? room.value?.npc : room.value?.player)
 const participantCooldowns = computed(() => isDefenderSide.value ? room.value?.npcCooldowns : room.value?.playerCooldowns)
 const hasSubmittedPvpAction = computed(() => {
@@ -144,7 +144,7 @@ const battleResultOutcome = computed(() => {
       subtitle: `与 ${room.value.npc.name} 平分秋色`
     }
   }
-  const won = room.value.winnerId === currentBattlePlayerId.value
+  const won = String(room.value.winnerId ?? '') === currentBattlePlayerId.value
   return {
     title: pvp ? (won ? '切磋占优' : '切磋失利') : (won ? '斗法获胜' : '斗法失利'),
     tone: won ? 'success' as const : 'danger' as const,
@@ -179,7 +179,7 @@ const battleRewards = computed(() => {
 const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
 const battleFollowUps = computed(() => room.value?.summary?.followUpActions ?? [])
 const battleNextActions = computed(() => {
-  const won = room.value?.winnerId === currentBattlePlayerId.value
+  const won = String(room.value?.winnerId ?? '') === currentBattlePlayerId.value
   const followUps = battleFollowUps.value.map((action) => ({
     actionType: action.actionType,
     label: action.label,
@@ -216,7 +216,7 @@ const battleNextActions = computed(() => {
 
 const battleResultCard = computed<GameResultCard | null>(() => {
   if (!room.value?.summary || !battleResultOutcome.value) return null
-  const won = room.value.winnerId === currentBattlePlayerId.value
+  const won = String(room.value.winnerId ?? '') === currentBattlePlayerId.value
   const pvp = isPvpRoom.value
   return {
     resultType: 'BATTLE',
@@ -676,7 +676,7 @@ onBeforeUnmount(() => {
         <div class="battle-room-center">
           <span class="text-value">第 {{ room.roundNumber }} 回合</span>
           <span v-if="room.status === 'ACTIVE'" class="tag tag-warning">{{ String(secondsLeft).padStart(2, '0') }}s</span>
-          <span v-else class="tag" :class="room.winnerId === currentBattlePlayerId ? 'tag-success' : 'tag-danger'">战斗结束</span>
+          <span v-else class="tag" :class="String(room.winnerId ?? '') === currentBattlePlayerId ? 'tag-success' : 'tag-danger'">战斗结束</span>
         </div>
 
         <div class="battle-room-side battle-room-side--npc">
