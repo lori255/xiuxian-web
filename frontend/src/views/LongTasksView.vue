@@ -416,7 +416,7 @@ onUnmounted(() => {
           <hr />
 
           <div class="compact-card-grid dispatch-history-grid">
-            <article v-for="task in historyTasks" :key="task.id" class="compact-info-card">
+            <article v-for="task in historyTasks" :key="task.id" class="compact-info-card dispatch-history-card">
               <div class="compact-info-card__head">
                 <strong>{{ task.name }}</strong>
                 <span class="tag" :class="task.status === 'CLAIMED' ? 'tag-success' : 'tag-danger'">{{ statusLabel(task.status) }}</span>
@@ -464,18 +464,24 @@ onUnmounted(() => {
 .dispatch-history {
   display: grid;
   gap: 8px;
+  min-width: 0;
 }
 
 .dispatch-history__list > div {
   display: grid;
-  gap: 2px;
+  grid-template-rows: auto auto;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .dispatch-history__list strong,
 .dispatch-history__list span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.35;
 }
 
 .dispatch-history__list strong {
@@ -488,7 +494,26 @@ onUnmounted(() => {
 }
 
 .dispatch-history-grid {
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-items: stretch;
+}
+
+.dispatch-history-card {
+  min-height: 0;
+  grid-template-rows: auto 1fr;
+}
+
+.dispatch-history-card .compact-info-card__head {
+  align-items: start;
+}
+
+.dispatch-history-card .compact-info-card__head strong,
+.dispatch-history-card .compact-info-card__lines span {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 </style>
