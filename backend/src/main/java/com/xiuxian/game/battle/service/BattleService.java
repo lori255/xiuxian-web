@@ -379,9 +379,9 @@ public class BattleService {
                 player.getId(),
                 player.getRealm(),
                 player.getRealmLevel(),
-                stats.hp(),
                 stats.maxHp(),
-                stats.mp(),
+                stats.maxHp(),
+                stats.maxMp(),
                 stats.maxMp(),
                 stats.attack(),
                 stats.defense(),
@@ -586,7 +586,7 @@ public class BattleService {
                 appendWaitingLog(room, attacker)
         );
         if (Boolean.TRUE.equals(pending.defenderAuto()) || (pending.pendingPlayerSkillId() != null && pending.pendingDefenderSkillId() != null)) {
-            return resolvePlayerChallengeRound(pending);
+            return resolvePlayerChallengeRound(room, pending);
         }
         createRoom(pending);
         return pending;
@@ -602,11 +602,11 @@ public class BattleService {
     }
 
     private BattleRoom resolveExpiredPlayerChallenge(BattleRoom room) {
-        BattleRoom nextRoom = resolvePlayerChallengeRound(room);
+        BattleRoom nextRoom = resolvePlayerChallengeRound(room, room);
         return nextRoom;
     }
 
-    private BattleRoom resolvePlayerChallengeRound(BattleRoom room) {
+    private BattleRoom resolvePlayerChallengeRound(BattleRoom previousRoom, BattleRoom room) {
         PlayerSkillContext attackerSkill = room.pendingPlayerSkillId() == null ? null : requireOwnedSkill(room.playerId(), room.pendingPlayerSkillId());
         PlayerSkillContext defenderSkill = room.pendingDefenderSkillId() == null ? autoPlayerSkill(room.defenderPlayerId(), room.npc()) : requireOwnedSkill(room.defenderPlayerId(), room.pendingDefenderSkillId());
         BattleRoom nextRoom = BattleEngine.resolveRound(
@@ -618,7 +618,7 @@ public class BattleService {
                 attackerSkill == null,
                 roundSeconds
         );
-        saveResolvedRoom(room, nextRoom);
+        saveResolvedRoom(previousRoom, nextRoom);
         return applyFinishedPlayerBattleEffects(nextRoom);
     }
 
@@ -627,10 +627,6 @@ public class BattleService {
             createRoom(room);
             return room;
         }
-        persistPlayerBattleState(room.playerId(), room.player());
-        persistPlayerBattleState(room.defenderPlayerId(), room.npc());
-        goalService.recordAction(room.playerId(), "BATTLE", 1, JsonText.of("opponentPlayerId", room.defenderPlayerId(), "battleType", "PVP", "result", room.winnerId() != null && room.winnerId().equals(room.playerId()) ? "WIN" : "LOSE"));
-        goalService.recordAction(room.defenderPlayerId(), "BATTLE", 1, JsonText.of("opponentPlayerId", room.playerId(), "battleType", "PVP", "result", room.winnerId() != null && room.winnerId().equals(room.defenderPlayerId()) ? "WIN" : "LOSE"));
         BattleSummary summary = buildPlayerBattleSummary(room);
         BattleRoom enrichedRoom = new BattleRoom(
                 room.roomId(),
@@ -664,15 +660,7 @@ public class BattleService {
         redisTemplate.delete(activeBattleKey(room.playerId()));
         redisTemplate.delete(activeBattleKey(room.defenderPlayerId()));
         createRoom(enrichedRoom);
-        sendPlayerBattleRefresh(room.playerId());
-        sendPlayerBattleRefresh(room.defenderPlayerId());
         return enrichedRoom;
-    }
-
-    private void sendPlayerBattleRefresh(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
     }
 
     private BattleSummary buildPlayerBattleSummary(BattleRoom room) {
