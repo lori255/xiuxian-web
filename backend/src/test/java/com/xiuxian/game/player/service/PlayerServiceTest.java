@@ -122,7 +122,7 @@ class PlayerServiceTest {
         assertThat(profile.spiritRootEffect().elementDamagePercent()).isEqualTo(10);
         assertThat(profile.spiritRootEffect().affinityElements()).containsExactly("THUNDER");
         assertThat(profile.spiritRootEffect().effectTexts())
-                .anySatisfy(text -> assertThat(text).contains("元素亲和", "THUNDER", "10%"))
+                .anySatisfy(text -> assertThat(text).contains("元素亲和", "雷", "10%").doesNotContain("THUNDER"))
                 .anySatisfy(text -> assertThat(text).contains("副业亲和", "探索亲和"));
     }
 

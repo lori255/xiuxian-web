@@ -448,7 +448,7 @@ public class PlayerService {
         texts.add("成长：气血 +" + root.hpPercentBonus() + "% / 灵力 +" + root.mpPercentBonus() + "% / 攻击 +" + root.attackPercentBonus() + "% / 防御 +" + root.defensePercentBonus() + "%");
         texts.add("修炼 +" + spiritRootCultivationRatePercent(player) + "% / 突破 +" + root.breakthroughRatePercent() + "%");
         if (!root.affinityElements().isEmpty()) {
-            texts.add("元素亲和：" + String.join("、", root.affinityElements()) + " 技能效果 +" + root.elementDamagePercent() + "%");
+            texts.add("元素亲和：" + root.affinityElements().stream().map(this::elementName).collect(Collectors.joining("、")) + " 技能效果 +" + root.elementDamagePercent() + "%");
         }
         texts.add("副业亲和 +" + root.professionBonusPercent() + "% / 探索亲和 +" + root.exploreBonusPercent() + "%");
         return new SpiritRootEffectResponse(
@@ -470,6 +470,20 @@ public class PlayerService {
                 root.affinityElements(),
                 texts
         );
+    }
+
+    private String elementName(String element) {
+        return switch (element == null ? "" : element) {
+            case "METAL" -> "金";
+            case "WOOD" -> "木";
+            case "WATER" -> "水";
+            case "FIRE" -> "火";
+            case "EARTH" -> "土";
+            case "WIND" -> "风";
+            case "ICE" -> "冰";
+            case "THUNDER" -> "雷";
+            default -> element == null ? "" : element;
+        };
     }
 
     public boolean isPassiveSkill(Skill skill) {

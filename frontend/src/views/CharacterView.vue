@@ -221,14 +221,15 @@ onUnmounted(() => {
           <InfoRow label="战力评估" :value="player.powerScore" value-color="var(--color-warning)" />
           <InfoRow label="基础攻击" :value="player.attack" />
           <InfoRow label="基础防御" :value="player.defense" />
-          <InfoRow label="灵根资质" :value="formatSpiritRoot(player.spiritRoot)" />
+          <InfoRow label="灵根资质">
+            <span
+              class="has-tooltip"
+              v-tooltip="player.spiritRootEffect?.effectTexts?.length ? player.spiritRootEffect.effectTexts.join('\n') : '暂无灵根效果'">
+              {{ formatSpiritRoot(player.spiritRoot) }}
+            </span>
+          </InfoRow>
           <InfoRow label="元素亲和" :value="spiritRootAffinityText" />
           <InfoRow label="功法/装备" :value="`${equippedSkillCount}/4 · ${player.equipment.length}/4`" />
-        </div>
-
-        <div v-if="player.spiritRootEffect?.effectTexts?.length" class="surface-note">
-          <span class="text-label">灵根效果</span>
-          <span v-for="line in player.spiritRootEffect.effectTexts" :key="line" class="text-label">{{ line }}</span>
         </div>
 
         <hr />
