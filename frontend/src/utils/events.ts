@@ -18,6 +18,7 @@ export const xiuxianEvents = {
   chatPresenceUpdated: 'xiuxian:chat-presence-updated',
   battleChallengeInvite: 'xiuxian:battle-challenge-invite',
   battleChallengeUpdated: 'xiuxian:battle-challenge-updated',
+  playerChallengeRequested: 'xiuxian:player-challenge-requested',
   playerGiftRequested: 'xiuxian:player-gift-requested',
   chatGiftSent: 'xiuxian:chat-gift-sent'
 } as const
@@ -41,6 +42,7 @@ export type XiuxianEventPayloads = {
   [xiuxianEvents.chatPresenceUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.battleChallengeInvite]: PlayerChallengeInvite
   [xiuxianEvents.battleChallengeUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.playerChallengeRequested]: { playerId: string; nickname: string }
   [xiuxianEvents.playerGiftRequested]: { playerId: string; nickname: string }
   [xiuxianEvents.chatGiftSent]: ChatMessage
 }

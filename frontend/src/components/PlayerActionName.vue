@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { Gift, MessageCircle } from '@lucide/vue'
+import { Gift, MessageCircle, Swords } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import type { ApiId } from '../services/api'
 import { usePlayerStore } from '../stores/player'
+import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
 
 const props = defineProps<{
   playerId: ApiId | number | null | undefined
@@ -78,6 +79,15 @@ const goChat = async (intent: 'chat' | 'gift') => {
   })
 }
 
+const challengePlayer = () => {
+  if (!props.playerId) return
+  closeMenu()
+  emitXiuxianEvent(xiuxianEvents.playerChallengeRequested, {
+    playerId: String(props.playerId),
+    nickname: targetName.value
+  })
+}
+
 onBeforeUnmount(removeGlobalListeners)
 </script>
 
@@ -112,6 +122,10 @@ onBeforeUnmount(removeGlobalListeners)
       <button type="button" role="menuitem" @click="goChat('gift')">
         <Gift :size="15" />
         <span>赠送物品</span>
+      </button>
+      <button type="button" role="menuitem" @click="challengePlayer">
+        <Swords :size="15" />
+        <span>切磋</span>
       </button>
     </div>
   </Teleport>

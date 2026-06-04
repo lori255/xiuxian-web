@@ -1,15 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { api, type Ranking } from '../services/api'
 import PlayerActionName from '../components/PlayerActionName.vue'
 import { useAsyncAction } from '../composables/useAsyncAction'
 import { formatRealm } from '../utils/format'
-import { usePlayerStore } from '../stores/player'
 
-const router = useRouter()
-const playerStore = usePlayerStore()
-const player = playerStore.player
 const rankingTypes = [
   { key: 'power', label: '战力榜' },
   { key: 'realm', label: '境界榜' },
@@ -22,8 +17,6 @@ const rankingTypes = [
 
 const activeType = ref('power')
 const ranking = ref<Ranking | null>(null)
-const challengingPlayerId = ref<number | null>(null)
-const challengeMessage = ref('')
 
 const { loading, error, run } = useAsyncAction(
   async (type: string) => { ranking.value = await api.ranking(type) },
@@ -47,30 +40,12 @@ const load = (type = activeType.value) => {
 
 const changeRanking = () => load(activeType.value)
 
-const challengePlayer = async (playerId: number) => {
-  if (challengingPlayerId.value) return
-  challengingPlayerId.value = playerId
-  challengeMessage.value = ''
-  try {
-    const result = await api.challengePlayer(playerId)
-    challengeMessage.value = result.message
-    if (result.room) {
-      await router.push({ path: '/battle', query: { room: result.room.roomId } })
-    }
-  } catch (err) {
-    challengeMessage.value = err instanceof Error ? err.message : '发起切磋失败'
-  } finally {
-    challengingPlayerId.value = null
-  }
-}
-
 onMounted(() => load())
 </script>
 
 <template>
   <div class="view-container">
     <div v-if="error" class="global-toast">{{ error }}</div>
-    <div v-if="challengeMessage" class="global-toast">{{ challengeMessage }}</div>
 
     <div class="rankings-page">
       <section class="ranking-board-section">
@@ -109,14 +84,6 @@ onMounted(() => load())
               <span>修为 {{ entry.exp }}</span>
               <span>灵石 {{ entry.spiritStone }}</span>
             </div>
-            <button
-              v-if="entry.playerId !== player?.id"
-              class="btn btn-small btn-danger"
-              type="button"
-              :disabled="challengingPlayerId === entry.playerId"
-              @click="challengePlayer(entry.playerId)">
-              {{ challengingPlayerId === entry.playerId ? '邀战中' : '切磋' }}
-            </button>
           </div>
 
           <div v-if="entries.length === 0" class="ranking-empty text-label">

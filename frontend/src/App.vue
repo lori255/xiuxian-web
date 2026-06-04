@@ -46,6 +46,7 @@ const readyLongTasks = ref<PlayerLongTask[]>([])
 const unreadChat = ref(false)
 const pendingChallenge = ref<PlayerChallengeInvite | null>(null)
 const respondingChallenge = ref(false)
+const challengingPlayerId = ref('')
 const readyLongTaskCount = computed(() => readyLongTasks.value.length)
 const isLoginRoute = computed(() => route.name === 'login')
 let messageTimer: number | undefined
@@ -237,6 +238,23 @@ const closeChallengeModal = (show: boolean) => {
   void respondChallenge(false)
 }
 
+const handlePlayerChallengeRequested = async (event: XiuxianCustomEvent<typeof xiuxianEvents.playerChallengeRequested>) => {
+  const target = event.detail
+  if (!target?.playerId || challengingPlayerId.value) return
+  challengingPlayerId.value = target.playerId
+  try {
+    const result = await api.challengePlayer(target.playerId)
+    showGlobalMessage(result.message)
+    if (result.room) {
+      await router.push({ path: '/battle', query: { room: result.room.roomId } })
+    }
+  } catch (err) {
+    showGlobalMessage(err instanceof Error ? err.message : `向${target.nickname || '对方'}发起切磋失败`)
+  } finally {
+    challengingPlayerId.value = ''
+  }
+}
+
 const connectRealtime = () => {
   if (unsubscribeRealtime || !authStore.token) return
   unsubscribeRealtime = subscribeRealtime(handleRealtimeEvent)
@@ -285,6 +303,7 @@ onMounted(() => {
   addXiuxianEventListener(xiuxianEvents.authExpired, handleAuthExpired)
   addXiuxianEventListener(xiuxianEvents.apiError, handleApiError)
   addXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTaskChanged)
+  addXiuxianEventListener(xiuxianEvents.playerChallengeRequested, handlePlayerChallengeRequested)
   if (authStore.token) {
     connectRealtime()
     refreshCodeLabels()
@@ -310,6 +329,7 @@ onBeforeUnmount(() => {
   removeXiuxianEventListener(xiuxianEvents.authExpired, handleAuthExpired)
   removeXiuxianEventListener(xiuxianEvents.apiError, handleApiError)
   removeXiuxianEventListener(xiuxianEvents.longTaskChanged, handleLongTaskChanged)
+  removeXiuxianEventListener(xiuxianEvents.playerChallengeRequested, handlePlayerChallengeRequested)
   if (messageTimer) {
     window.clearTimeout(messageTimer)
   }
