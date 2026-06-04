@@ -16,6 +16,10 @@ final class BattleEngine {
     }
 
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, String stance, boolean playerTimeout, long roundSeconds) {
+        return resolveRound(room, playerSkill, npcSkill, 1, stance, playerTimeout, roundSeconds);
+    }
+
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, boolean playerTimeout, long roundSeconds) {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
@@ -33,7 +37,7 @@ final class BattleEngine {
         }
 
         if (npc.hp() > 0 && npcSkill != null) {
-            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", 1);
+            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", Math.max(1, npcSkillLevel));
             npc = npcResult.attacker();
             player = npcResult.defender();
             stats = stats.recordNpcAction(npcResult.damage());
@@ -58,13 +62,20 @@ final class BattleEngine {
         }
 
         if (player.hp() <= 0 || npc.hp() <= 0) {
-            Long winnerId = player.hp() > 0 ? room.playerId() : null;
-            logs.add(winnerId != null ? "战斗结束：" + player.name() + " 获胜" : "战斗结束：" + player.name() + " 战败");
+            Long winnerId = player.hp() > 0 ? room.playerId() : (npc.hp() > 0 && Boolean.TRUE.equals(room.pvp()) ? room.defenderPlayerId() : null);
+            logs.add(winnerId != null ? "战斗结束：" + (winnerId.equals(room.playerId()) ? player.name() : npc.name()) + " 获胜" : "战斗结束：" + player.name() + " 战败");
             return new BattleRoom(
                     room.roomId(),
                     roomVersion(room) + 1,
                     room.playerId(),
                     room.npcTemplateId(),
+                    room.defenderPlayerId(),
+                    room.pvp(),
+                    room.defenderAuto(),
+                    null,
+                    "",
+                    null,
+                    "",
                     room.sourceType(),
                     room.sourceId(),
                     room.sourceName(),
@@ -87,6 +98,13 @@ final class BattleEngine {
                 roomVersion(room) + 1,
                 room.playerId(),
                 room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                null,
+                "",
+                null,
+                "",
                 room.sourceType(),
                 room.sourceId(),
                 room.sourceName(),

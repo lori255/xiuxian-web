@@ -3,7 +3,10 @@ package com.xiuxian.game.battle.controller;
 import com.xiuxian.game.battle.dto.BattleActionRequest;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
+import com.xiuxian.game.battle.dto.PlayerChallengeResponse;
+import com.xiuxian.game.battle.dto.RespondPlayerChallengeRequest;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.battle.dto.StartPlayerChallengeRequest;
 import com.xiuxian.game.battle.dto.TrainingSimulationResponse;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
@@ -34,6 +37,22 @@ public class BattleController {
             @RequestBody StartNpcBattleRequest request
     ) {
         return ApiResponse.ok(battleService.startNpcBattle(playerId, request));
+    }
+
+    @PostMapping("/player/challenge")
+    public ApiResponse<PlayerChallengeResponse> challengePlayer(
+            @CurrentPlayerId Long playerId,
+            @RequestBody StartPlayerChallengeRequest request
+    ) {
+        return ApiResponse.ok(battleService.challengePlayer(playerId, request.targetPlayerId()));
+    }
+
+    @PostMapping("/player/challenge/respond")
+    public ApiResponse<PlayerChallengeResponse> respondPlayerChallenge(
+            @CurrentPlayerId Long playerId,
+            @RequestBody RespondPlayerChallengeRequest request
+    ) {
+        return ApiResponse.ok(battleService.respondPlayerChallenge(playerId, request.challengeId(), request.accepted()));
     }
 
     @GetMapping("/npc/{npcTemplateId}/prepare")

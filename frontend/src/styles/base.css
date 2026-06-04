@@ -2284,7 +2284,7 @@
 
 .ranking-entry-card {
   display: grid;
-  grid-template-columns: 54px minmax(150px, 1fr) minmax(120px, 0.55fr) minmax(180px, 0.75fr);
+  grid-template-columns: 54px minmax(150px, 1fr) minmax(120px, 0.55fr) minmax(180px, 0.75fr) auto;
   align-items: center;
   gap: 12px;
   min-height: 72px;

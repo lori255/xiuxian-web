@@ -1,5 +1,5 @@
 import type { RealtimeEvent } from '../services/battleSocket'
-import type { ChatMessage } from '../services/api'
+import type { ChatMessage, PlayerChallengeInvite } from '../services/api'
 
 export const xiuxianEvents = {
   authExpired: 'xiuxian:auth-expired',
@@ -16,6 +16,8 @@ export const xiuxianEvents = {
   rankingUpdated: 'xiuxian:ranking-updated',
   chatPrivateUpdated: 'xiuxian:chat-private-updated',
   chatPresenceUpdated: 'xiuxian:chat-presence-updated',
+  battleChallengeInvite: 'xiuxian:battle-challenge-invite',
+  battleChallengeUpdated: 'xiuxian:battle-challenge-updated',
   playerGiftRequested: 'xiuxian:player-gift-requested',
   chatGiftSent: 'xiuxian:chat-gift-sent'
 } as const
@@ -37,6 +39,8 @@ export type XiuxianEventPayloads = {
   [xiuxianEvents.rankingUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPrivateUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPresenceUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.battleChallengeInvite]: PlayerChallengeInvite
+  [xiuxianEvents.battleChallengeUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.playerGiftRequested]: { playerId: string; nickname: string }
   [xiuxianEvents.chatGiftSent]: ChatMessage
 }

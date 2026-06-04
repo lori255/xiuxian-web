@@ -70,12 +70,44 @@ class BattleEngineTest {
         assertThat(next.battleLog().get(next.battleLog().size() - 1)).isEqualTo("战斗结束：测试修士 获胜");
     }
 
+    @Test
+    void pvpDefenderSkillUsesProvidedLevel() {
+        BattleRoom levelOne = BattleEngine.resolveRound(
+                pvpRoom(player(), defenderPlayer(100)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                skill(2001L, "守方剑气", "ATTACK", "", 20, 0, 1),
+                1,
+                "BALANCED",
+                false,
+                30
+        );
+        BattleRoom levelFive = BattleEngine.resolveRound(
+                pvpRoom(player(), defenderPlayer(100)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                skill(2001L, "守方剑气", "ATTACK", "", 20, 0, 1),
+                5,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(levelFive.player().hp()).isLessThan(levelOne.player().hp());
+        assertThat(levelFive.battleLog()).anySatisfy(log -> assertThat(log).contains("守方剑气"));
+    }
+
     private BattleRoom room(BattleFighter player, BattleFighter npc) {
         return new BattleRoom(
                 "room-1",
                 0,
                 1L,
                 3001L,
+                null,
+                false,
+                false,
+                null,
+                "",
+                null,
+                "",
                 "DIRECT",
                 null,
                 "主动挑战",
@@ -94,12 +126,47 @@ class BattleEngineTest {
         );
     }
 
+    private BattleRoom pvpRoom(BattleFighter player, BattleFighter defender) {
+        return new BattleRoom(
+                "room-pvp",
+                0,
+                1L,
+                null,
+                2L,
+                true,
+                false,
+                null,
+                "",
+                null,
+                "",
+                "PVP",
+                "2",
+                "在线切磋",
+                "ACTIVE",
+                1,
+                Instant.now().plusSeconds(30),
+                player,
+                defender,
+                List.of(),
+                Map.of(),
+                Map.of(),
+                null,
+                null,
+                null,
+                List.of("战斗开始：测试修士 向 对手修士 发起切磋")
+        );
+    }
+
     private BattleFighter player() {
         return new BattleFighter("player:1", "测试修士", "PLAYER", 1L, "QI_REFINING", 1, 100, 100, 40, 40, 20, 5, List.of());
     }
 
     private BattleFighter npc(int hp) {
         return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "QI_REFINING", 1, hp, 80, 20, 20, 20, 5, List.of());
+    }
+
+    private BattleFighter defenderPlayer(int hp) {
+        return new BattleFighter("player:2", "对手修士", "PLAYER", 2L, "QI_REFINING", 1, hp, 100, 40, 40, 20, 5, List.of());
     }
 
     private Skill skill(Long id, String name, String type, String element, int damage, int mpCost, int cooldown) {

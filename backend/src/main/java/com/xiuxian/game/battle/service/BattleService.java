@@ -9,8 +9,10 @@ import com.xiuxian.game.battle.dto.BattleActionRequest;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
+import com.xiuxian.game.battle.dto.PlayerChallengeResponse;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.dto.TrainingSimulationResponse;
+import com.xiuxian.game.chat.service.ChatPresenceService;
 import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRecord;
@@ -40,6 +42,7 @@ import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.Duration;
 import java.time.Instant;
@@ -77,6 +80,8 @@ public class BattleService {
     private final RankingService rankingService;
     private final WorldService worldService;
     private final CultivationPathService cultivationPathService;
+    private final ChatPresenceService chatPresenceService;
+    private final RealtimeEventService realtimeEventService;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
@@ -100,6 +105,8 @@ public class BattleService {
             RankingService rankingService,
             WorldService worldService,
             CultivationPathService cultivationPathService,
+            ChatPresenceService chatPresenceService,
+            RealtimeEventService realtimeEventService,
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
             ObjectMapper objectMapper,
@@ -121,6 +128,8 @@ public class BattleService {
         this.rankingService = rankingService;
         this.worldService = worldService;
         this.cultivationPathService = cultivationPathService;
+        this.chatPresenceService = chatPresenceService;
+        this.realtimeEventService = realtimeEventService;
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
@@ -155,6 +164,13 @@ public class BattleService {
                     0,
                     playerId,
                     npc.getId(),
+                    null,
+                    false,
+                    false,
+                    null,
+                    "",
+                    null,
+                    "",
                     sourceType,
                     request.sourceId(),
                     sourceName,
@@ -206,6 +222,50 @@ public class BattleService {
             redisTemplate.delete(activeBattleKey(playerId));
             throw exception;
         }
+    }
+
+    @Transactional
+    public PlayerChallengeResponse challengePlayer(Long challengerId, Long defenderId) {
+        Player challenger = playerService.requirePlayer(challengerId);
+        Player defender = requireBattlePlayer(defenderId, "挑战对象不存在");
+        if (challengerId.equals(defenderId)) {
+            throw new BusinessException("不能挑战自己");
+        }
+        if (playerService.isInCultivation(challenger)) {
+            throw new BusinessException("闭关中不能发起切磋");
+        }
+        boolean defenderOnline = chatPresenceService.isOnline(defenderId);
+        if (!defenderOnline) {
+            BattleRoom room = createPlayerBattleRoom(challenger, defender, true, "离线自动应战");
+            return new PlayerChallengeResponse("AUTO_STARTED", "", challengerId, challenger.getNickname(), defenderId, defender.getNickname(), room, defender.getNickname() + "当前不在线，已由系统自动应战。");
+        }
+        String challengeId = UUID.randomUUID().toString();
+        PlayerChallengeInvite invite = new PlayerChallengeInvite(challengeId, challengerId, challenger.getNickname(), defenderId, defender.getNickname(), LocalDateTime.now().plusSeconds(60));
+        try {
+            redisTemplate.opsForValue().set(challengeKey(challengeId), objectMapper.writeValueAsString(invite), Duration.ofSeconds(60));
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException("挑战邀请生成失败");
+        }
+        realtimeEventService.sendToPlayer(defenderId, RealtimeEventService.BATTLE_CHALLENGE_INVITE, challengeId, toJson(invite));
+        return new PlayerChallengeResponse("PENDING", challengeId, challengerId, challenger.getNickname(), defenderId, defender.getNickname(), null, "已向" + defender.getNickname() + "发出切磋邀请。");
+    }
+
+    @Transactional
+    public PlayerChallengeResponse respondPlayerChallenge(Long defenderId, String challengeId, boolean accepted) {
+        PlayerChallengeInvite invite = readInvite(challengeId);
+        if (!defenderId.equals(invite.defenderId())) {
+            throw new BusinessException("无权处理该挑战");
+        }
+        redisTemplate.delete(challengeKey(challengeId));
+        Player challenger = requireBattlePlayer(invite.challengerId(), "挑战发起人不存在");
+        Player defender = playerService.requirePlayer(defenderId);
+        if (!accepted) {
+            realtimeEventService.sendToPlayer(invite.challengerId(), RealtimeEventService.BATTLE_CHALLENGE_UPDATED, challengeId, invite.defenderName() + "拒绝了切磋邀请。");
+            return new PlayerChallengeResponse("DECLINED", challengeId, invite.challengerId(), invite.challengerName(), defenderId, invite.defenderName(), null, "已拒绝切磋邀请。");
+        }
+        BattleRoom room = createPlayerBattleRoom(challenger, defender, false, "在线切磋");
+        realtimeEventService.sendToPlayer(invite.challengerId(), RealtimeEventService.BATTLE_CHALLENGE_UPDATED, room.roomId(), "切磋已开始");
+        return new PlayerChallengeResponse("STARTED", challengeId, invite.challengerId(), invite.challengerName(), defenderId, invite.defenderName(), room, "已接受切磋，斗法开始。");
     }
 
     public BattlePrepareResponse prepareNpcBattle(Long playerId, Long npcTemplateId, String sourceType, String sourceName) {
@@ -261,6 +321,74 @@ public class BattleService {
         );
     }
 
+    private BattleRoom createPlayerBattleRoom(Player challenger, Player defender, boolean defenderAuto, String sourceName) {
+        String roomId = UUID.randomUUID().toString();
+        reserveActiveBattleSlot(challenger.getId(), roomId);
+        boolean defenderReserved = false;
+        try {
+            if (!defenderAuto) {
+                reserveActiveBattleSlot(defender.getId(), roomId);
+                defenderReserved = true;
+            }
+            BattleRoom room = new BattleRoom(
+                    roomId,
+                    0,
+                    challenger.getId(),
+                    null,
+                    defender.getId(),
+                    true,
+                    defenderAuto,
+                    null,
+                    "",
+                    null,
+                    "",
+                    "PVP",
+                    String.valueOf(defender.getId()),
+                    sourceName,
+                    "ACTIVE",
+                    1,
+                    Instant.now().plusSeconds(roundSeconds),
+                    fighterFromPlayer(challenger),
+                    fighterFromPlayer(defender),
+                    List.of(),
+                    Map.of(),
+                    Map.of(),
+                    null,
+                    null,
+                    null,
+                    List.of("战斗开始：" + challenger.getNickname() + " 向 " + defender.getNickname() + " 发起切磋" + (defenderAuto ? "，对方离线自动应战" : "，双方在线应战"))
+            );
+            createRoom(room);
+            publish(room);
+            return room;
+        } catch (RuntimeException exception) {
+            redisTemplate.delete(activeBattleKey(challenger.getId()));
+            if (defenderReserved) {
+                redisTemplate.delete(activeBattleKey(defender.getId()));
+            }
+            throw exception;
+        }
+    }
+
+    private BattleFighter fighterFromPlayer(Player player) {
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        return new BattleFighter(
+                "player:" + player.getId(),
+                player.getNickname(),
+                "PLAYER",
+                player.getId(),
+                player.getRealm(),
+                player.getRealmLevel(),
+                stats.hp(),
+                stats.maxHp(),
+                stats.mp(),
+                stats.maxMp(),
+                stats.attack(),
+                stats.defense(),
+                List.of()
+        );
+    }
+
     public BattleRoom getRoom(String roomId) {
         return readRoom(roomId);
     }
@@ -269,6 +397,8 @@ public class BattleService {
         playerService.requirePlayer(playerId);
         return battleRecordMapper.selectPage(Page.of(1, 50), new LambdaQueryWrapper<BattleRecord>()
                         .eq(BattleRecord::getAttackerId, playerId)
+                        .or()
+                        .eq(BattleRecord::getDefenderId, playerId)
                         .orderByDesc(BattleRecord::getCreatedAt))
                 .getRecords()
                 .stream()
@@ -277,7 +407,7 @@ public class BattleService {
                         record.getBattleType(),
                         record.getDefenderNpcTemplateId(),
                         record.getWinnerId(),
-                        record.getWinnerId() == null ? "LOSE" : "WIN",
+                        record.getWinnerId() != null && record.getWinnerId().equals(playerId) ? "WIN" : "LOSE",
                         record.getBattleLogJson(),
                         record.getCreatedAt()
                 ))
@@ -287,7 +417,7 @@ public class BattleService {
     @Transactional
     public BattleRoom getRoom(Long playerId, String roomId) {
         BattleRoom room = readRoom(roomId);
-        if (!room.playerId().equals(playerId)) {
+        if (!canAccessRoom(playerId, room)) {
             throw new BusinessException("无权查看该战斗");
         }
         if (!"ACTIVE".equals(room.status()) || !isTurnExpired(room)) {
@@ -352,11 +482,16 @@ public class BattleService {
         }
         try {
             BattleRoom room = readRoom(roomId);
-            if (!room.playerId().equals(playerId)) {
+            if (!canAccessRoom(playerId, room)) {
                 throw new BusinessException("无权操作该战斗");
             }
             if (!"ACTIVE".equals(room.status())) {
                 return room;
+            }
+            if (Boolean.TRUE.equals(room.pvp())) {
+                BattleRoom responseRoom = usePlayerChallengeSkill(playerId, room, request);
+                publish(responseRoom);
+                return responseRoom;
             }
             NpcTemplate npcTemplate = npcService.requireTemplate(room.npcTemplateId());
             if (isTurnExpired(room)) {
@@ -388,6 +523,11 @@ public class BattleService {
             if (!"ACTIVE".equals(room.status()) || !isTurnExpired(room)) {
                 return room;
             }
+            if (Boolean.TRUE.equals(room.pvp())) {
+                BattleRoom responseRoom = resolveExpiredPlayerChallenge(room);
+                publish(responseRoom);
+                return responseRoom;
+            }
             NpcTemplate npcTemplate = npcService.requireTemplate(room.npcTemplateId());
             BattleRoom responseRoom = resolveExpiredTurnLocked(room, npcTemplate);
             publish(responseRoom);
@@ -401,6 +541,190 @@ public class BattleService {
         BattleRoom nextRoom = resolveRound(room.playerId(), room, npcTemplate, null, "BALANCED", true);
         saveResolvedRoom(room, nextRoom);
         return applyFinishedBattleEffects(room.playerId(), nextRoom, npcTemplate);
+    }
+
+    private BattleRoom usePlayerChallengeSkill(Long playerId, BattleRoom room, BattleActionRequest request) {
+        if (isTurnExpired(room)) {
+            return resolveExpiredPlayerChallenge(room);
+        }
+        boolean attacker = room.playerId().equals(playerId);
+        if (!attacker && !playerId.equals(room.defenderPlayerId())) {
+            throw new BusinessException("无权操作该战斗");
+        }
+        if (Boolean.TRUE.equals(room.defenderAuto()) && !attacker) {
+            throw new BusinessException("防守方已由系统自动应战");
+        }
+        PlayerSkillContext skill = requireOwnedSkill(playerId, request.skillId());
+        validateFighterSkill(attacker ? room.player() : room.npc(), attacker ? room.playerCooldowns() : room.npcCooldowns(), skill.skill());
+        String stance = BattleEngine.normalizeStance(request.stance());
+        BattleRoom pending = new BattleRoom(
+                room.roomId(),
+                roomVersion(room) + 1,
+                room.playerId(),
+                room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                attacker ? request.skillId() : room.pendingPlayerSkillId(),
+                attacker ? stance : room.pendingPlayerStance(),
+                attacker ? room.pendingDefenderSkillId() : request.skillId(),
+                attacker ? room.pendingDefenderStance() : stance,
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
+                room.status(),
+                room.roundNumber(),
+                room.turnDeadline(),
+                room.player(),
+                room.npc(),
+                room.supplies(),
+                room.playerCooldowns(),
+                room.npcCooldowns(),
+                room.winnerId(),
+                room.stats(),
+                room.summary(),
+                appendWaitingLog(room, attacker)
+        );
+        if (Boolean.TRUE.equals(pending.defenderAuto()) || (pending.pendingPlayerSkillId() != null && pending.pendingDefenderSkillId() != null)) {
+            return resolvePlayerChallengeRound(pending);
+        }
+        createRoom(pending);
+        return pending;
+    }
+
+    private List<String> appendWaitingLog(BattleRoom room, boolean attacker) {
+        List<String> logs = new ArrayList<>(room.battleLog());
+        String marker = "第 " + room.roundNumber() + " 回合：" + (attacker ? room.player().name() : room.npc().name()) + " 已定招，等待对手回应";
+        if (!logs.contains(marker)) {
+            logs.add(marker);
+        }
+        return logs;
+    }
+
+    private BattleRoom resolveExpiredPlayerChallenge(BattleRoom room) {
+        BattleRoom nextRoom = resolvePlayerChallengeRound(room);
+        return nextRoom;
+    }
+
+    private BattleRoom resolvePlayerChallengeRound(BattleRoom room) {
+        PlayerSkillContext attackerSkill = room.pendingPlayerSkillId() == null ? null : requireOwnedSkill(room.playerId(), room.pendingPlayerSkillId());
+        PlayerSkillContext defenderSkill = room.pendingDefenderSkillId() == null ? autoPlayerSkill(room.defenderPlayerId(), room.npc()) : requireOwnedSkill(room.defenderPlayerId(), room.pendingDefenderSkillId());
+        BattleRoom nextRoom = BattleEngine.resolveRound(
+                room,
+                attackerSkill == null ? null : new BattleEngine.PlayerSkillAction(attackerSkill.skill(), attackerSkill.level()),
+                defenderSkill == null ? null : defenderSkill.skill(),
+                defenderSkill == null ? 1 : defenderSkill.level(),
+                room.pendingPlayerStance() == null || room.pendingPlayerStance().isBlank() ? "BALANCED" : room.pendingPlayerStance(),
+                attackerSkill == null,
+                roundSeconds
+        );
+        saveResolvedRoom(room, nextRoom);
+        return applyFinishedPlayerBattleEffects(nextRoom);
+    }
+
+    private BattleRoom applyFinishedPlayerBattleEffects(BattleRoom room) {
+        if (!"FINISHED".equals(room.status())) {
+            createRoom(room);
+            return room;
+        }
+        persistPlayerBattleState(room.playerId(), room.player());
+        persistPlayerBattleState(room.defenderPlayerId(), room.npc());
+        goalService.recordAction(room.playerId(), "BATTLE", 1, JsonText.of("opponentPlayerId", room.defenderPlayerId(), "battleType", "PVP", "result", room.winnerId() != null && room.winnerId().equals(room.playerId()) ? "WIN" : "LOSE"));
+        goalService.recordAction(room.defenderPlayerId(), "BATTLE", 1, JsonText.of("opponentPlayerId", room.playerId(), "battleType", "PVP", "result", room.winnerId() != null && room.winnerId().equals(room.defenderPlayerId()) ? "WIN" : "LOSE"));
+        BattleSummary summary = buildPlayerBattleSummary(room);
+        BattleRoom enrichedRoom = new BattleRoom(
+                room.roomId(),
+                roomVersion(room),
+                room.playerId(),
+                room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                null,
+                "",
+                null,
+                "",
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
+                room.status(),
+                room.roundNumber(),
+                room.turnDeadline(),
+                room.player(),
+                room.npc(),
+                room.supplies(),
+                room.playerCooldowns(),
+                room.npcCooldowns(),
+                room.winnerId(),
+                room.stats(),
+                summary,
+                appendPlayerBattleSummaryLog(room.battleLog(), summary)
+        );
+        persistRecord(enrichedRoom);
+        redisTemplate.delete(activeBattleKey(room.playerId()));
+        redisTemplate.delete(activeBattleKey(room.defenderPlayerId()));
+        createRoom(enrichedRoom);
+        sendPlayerBattleRefresh(room.playerId());
+        sendPlayerBattleRefresh(room.defenderPlayerId());
+        return enrichedRoom;
+    }
+
+    private void sendPlayerBattleRefresh(Long playerId) {
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
+    }
+
+    private BattleSummary buildPlayerBattleSummary(BattleRoom room) {
+        BattleStats stats = BattleStats.from(room.stats());
+        String winnerName = room.winnerId() == null ? "无人" : room.winnerId().equals(room.playerId()) ? room.player().name() : room.npc().name();
+        List<String> narrative = new ArrayList<>();
+        narrative.add(room.player().name() + "与" + room.npc().name() + "切磋 " + room.roundNumber() + " 回合后，" + winnerName + "占得上风");
+        narrative.add("累计造成伤害 " + stats.damageDealt() + "，承受伤害 " + stats.damageTaken() + "，恢复 " + stats.healing());
+        narrative.add(Boolean.TRUE.equals(room.defenderAuto()) ? "防守方离线，本场由系统按已装配功法自动出招" : "双方在线确认切磋，出招记录已归档");
+        List<BattleFollowUpAction> followUps = List.of(
+                new BattleFollowUpAction("RECORDS", "查看切磋记录", "复盘双方出招和消耗。", "/records", "PVP"),
+                new BattleFollowUpAction("BATTLE", "继续斗法", "回斗法页寻找下一场切磋或试炼。", "/battle", "PVP"),
+                new BattleFollowUpAction("CHARACTER", "调整构筑", "根据切磋表现调整功法和装备。", "/character", "PVP")
+        );
+        return new BattleSummary(stats.damageDealt(), stats.damageTaken(), stats.healing(), stats.mpCost(), stats.keyRound(), narrative, followUps);
+    }
+
+    private List<String> appendPlayerBattleSummaryLog(List<String> battleLog, BattleSummary summary) {
+        List<String> logs = new ArrayList<>(battleLog);
+        logs.add("切磋复盘：" + String.join("；", summary.narrative()));
+        return logs;
+    }
+
+    private void validateFighterSkill(BattleFighter fighter, Map<String, Integer> cooldowns, Skill skill) {
+        if (fighter.mp() < Math.max(0, skill.getMpCost())) {
+            throw new BusinessException("灵力不足，无法施展该技能");
+        }
+        int cooldown = cooldowns == null ? 0 : cooldowns.getOrDefault(String.valueOf(skill.getId()), 0);
+        if (cooldown > 0) {
+            throw new BusinessException("技能冷却中，剩余 " + cooldown + " 回合");
+        }
+    }
+
+    private PlayerSkillContext autoPlayerSkill(Long playerId, BattleFighter fighter) {
+        return playerSkillContexts(playerId).stream()
+                .filter(context -> fighter.mp() >= Math.max(0, context.skill().getMpCost()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private List<PlayerSkillContext> playerSkillContexts(Long playerId) {
+        List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId)
+                .eq(PlayerSkill::getEquipped, 1));
+        List<PlayerSkillContext> contexts = new ArrayList<>();
+        for (PlayerSkill playerSkill : playerSkills) {
+            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
+            if (skill != null && !"PASSIVE".equals(skill.getType())) {
+                contexts.add(new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel())));
+            }
+        }
+        return contexts;
     }
 
     private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, PlayerSkillContext playerSkill, String stance, boolean playerTimeout) {
@@ -444,6 +768,13 @@ public class BattleService {
                 roomVersion(outcomeRoom),
                 outcomeRoom.playerId(),
                 outcomeRoom.npcTemplateId(),
+                outcomeRoom.defenderPlayerId(),
+                outcomeRoom.pvp(),
+                outcomeRoom.defenderAuto(),
+                outcomeRoom.pendingPlayerSkillId(),
+                outcomeRoom.pendingPlayerStance(),
+                outcomeRoom.pendingDefenderSkillId(),
+                outcomeRoom.pendingDefenderStance(),
                 outcomeRoom.sourceType(),
                 outcomeRoom.sourceId(),
                 outcomeRoom.sourceName(),
@@ -513,6 +844,13 @@ public class BattleService {
                 roomVersion(room),
                 room.playerId(),
                 room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                room.pendingPlayerSkillId(),
+                room.pendingPlayerStance(),
+                room.pendingDefenderSkillId(),
+                room.pendingDefenderStance(),
                 room.sourceType(),
                 room.sourceId(),
                 room.sourceName(),
@@ -752,6 +1090,44 @@ public class BattleService {
         }
     }
 
+    private boolean canAccessRoom(Long playerId, BattleRoom room) {
+        return room.playerId().equals(playerId) || (Boolean.TRUE.equals(room.pvp()) && playerId.equals(room.defenderPlayerId()));
+    }
+
+    private Player requireBattlePlayer(Long playerId, String message) {
+        if (playerId == null) {
+            throw new BusinessException(message);
+        }
+        Player player = playerMapper.selectById(playerId);
+        if (player == null || (player.getDeleted() != null && player.getDeleted() != 0)) {
+            throw new BusinessException(message);
+        }
+        return player;
+    }
+
+    private PlayerChallengeInvite readInvite(String challengeId) {
+        if (challengeId == null || challengeId.isBlank()) {
+            throw new BusinessException("挑战邀请不存在或已过期");
+        }
+        Object raw = redisTemplate.opsForValue().get(challengeKey(challengeId));
+        if (raw == null) {
+            throw new BusinessException("挑战邀请不存在或已过期");
+        }
+        try {
+            return objectMapper.readValue(String.valueOf(raw), PlayerChallengeInvite.class);
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException("挑战邀请状态损坏");
+        }
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new BusinessException("消息序列化失败");
+        }
+    }
+
     private Skill chooseAffordableNpcSkill(BattleRoom room, List<Skill> skills) {
         Skill chosen = npcDecisionService.chooseSkill(room.npc(), room.player(), skills);
         if (chosen != null && room.npc().mp() >= Math.max(0, chosen.getMpCost())) {
@@ -877,6 +1253,13 @@ public class BattleService {
                 "/queue/battle/" + room.roomId(),
                 room
         );
+        if (Boolean.TRUE.equals(room.pvp()) && room.defenderPlayerId() != null) {
+            messagingTemplate.convertAndSendToUser(
+                    String.valueOf(room.defenderPlayerId()),
+                    "/queue/battle/" + room.roomId(),
+                    room
+            );
+        }
     }
 
     private void persistRecord(BattleRoom room) {
@@ -884,9 +1267,14 @@ public class BattleService {
             BattleRecord record = new BattleRecord();
             record.setId(IdWorker.getId());
             record.setAttackerId(room.playerId());
-            record.setDefenderNpcTemplateId(room.npcTemplateId());
+            if (Boolean.TRUE.equals(room.pvp())) {
+                record.setDefenderId(room.defenderPlayerId());
+                record.setBattleType("PVP");
+            } else {
+                record.setDefenderNpcTemplateId(room.npcTemplateId());
+                record.setBattleType("NPC");
+            }
             record.setWinnerId(room.winnerId());
-            record.setBattleType("NPC");
             record.setBattleLogJson(objectMapper.writeValueAsString(room.battleLog()));
             record.setCreatedAt(LocalDateTime.now());
             battleRecordMapper.insert(record);
@@ -904,8 +1292,22 @@ public class BattleService {
         return "battle:active:" + playerId;
     }
 
+    private String challengeKey(String challengeId) {
+        return "battle:challenge:" + challengeId;
+    }
+
     private String battleLockKey(String roomId) {
         return "battle:lock:" + roomId;
+    }
+
+    private record PlayerChallengeInvite(
+            String challengeId,
+            Long challengerId,
+            String challengerName,
+            Long defenderId,
+            String defenderName,
+            LocalDateTime expiresAt
+    ) {
     }
 
     private record PlayerSkillContext(Skill skill, int level) {

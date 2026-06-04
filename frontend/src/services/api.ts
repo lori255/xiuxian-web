@@ -219,7 +219,14 @@ export interface BattleRoom {
   roomId: string
   version: number
   playerId: number
-  npcTemplateId: number
+  npcTemplateId: number | null
+  defenderPlayerId: number | null
+  pvp: boolean
+  defenderAuto: boolean
+  pendingPlayerSkillId: number | null
+  pendingPlayerStance: string
+  pendingDefenderSkillId: number | null
+  pendingDefenderStance: string
   sourceType: string
   sourceId: string | null
   sourceName: string
@@ -234,6 +241,26 @@ export interface BattleRoom {
   winnerId: number | null
   summary: BattleSummary | null
   battleLog: string[]
+}
+
+export interface PlayerChallengeResult {
+  status: 'PENDING' | 'STARTED' | 'AUTO_STARTED' | 'DECLINED' | string
+  challengeId: string
+  challengerId: number
+  challengerName: string
+  defenderId: number
+  defenderName: string
+  room: BattleRoom | null
+  message: string
+}
+
+export interface PlayerChallengeInvite {
+  challengeId: string
+  challengerId: number
+  challengerName: string
+  defenderId: number
+  defenderName: string
+  expiresAt: string
 }
 
 export interface BattleSupply {
@@ -1349,6 +1376,14 @@ export const api = {
     body: JSON.stringify({ npcTemplateId })
   }),
   battleRoom: (roomId: string) => request<BattleRoom>(`/api/battle/${roomId}`),
+  challengePlayer: (targetPlayerId: ApiId | number) => request<PlayerChallengeResult>('/api/battle/player/challenge', {
+    method: 'POST',
+    body: JSON.stringify({ targetPlayerId: Number(targetPlayerId) })
+  }),
+  respondPlayerChallenge: (challengeId: string, accepted: boolean) => request<PlayerChallengeResult>('/api/battle/player/challenge/respond', {
+    method: 'POST',
+    body: JSON.stringify({ challengeId, accepted })
+  }),
   useSkill: (roomId: string, skillId: number, stance = 'BALANCED') => request<BattleRoom>(`/api/battle/${roomId}/action`, {
     method: 'POST',
     body: JSON.stringify({ skillId, stance })

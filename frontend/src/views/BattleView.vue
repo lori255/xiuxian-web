@@ -85,16 +85,28 @@ const secondsLeft = computed(() => {
   return Math.max(0, Math.ceil((new Date(room.value.turnDeadline).getTime() - now.value) / 1000))
 })
 
-const skillCooldown = (skill: Skill) => room.value?.playerCooldowns?.[String(skill.id)] ?? 0
+const currentBattlePlayerId = computed(() => player.value?.id ?? 0)
+const isPvpRoom = computed(() => Boolean(room.value?.pvp))
+const isDefenderSide = computed(() => Boolean(room.value?.pvp && room.value.defenderPlayerId === currentBattlePlayerId.value))
+const participantFighter = computed(() => isDefenderSide.value ? room.value?.npc : room.value?.player)
+const participantCooldowns = computed(() => isDefenderSide.value ? room.value?.npcCooldowns : room.value?.playerCooldowns)
+const hasSubmittedPvpAction = computed(() => {
+  if (!room.value?.pvp || room.value.status !== 'ACTIVE') return false
+  return isDefenderSide.value ? Boolean(room.value.pendingDefenderSkillId) : Boolean(room.value.pendingPlayerSkillId)
+})
+
+const skillCooldown = (skill: Skill) => participantCooldowns.value?.[String(skill.id)] ?? 0
 
 const skillDisabledReason = (skill: Skill) => {
   if (!room.value) return ''
   if (actingSkillId.value === skill.id) return '施法中'
   if (inCultivation.value) return '闭关中不能出招'
   if (room.value.status !== 'ACTIVE') return '战斗已结束'
+  if (hasSubmittedPvpAction.value) return '已出招，等待对手'
   const cooldown = skillCooldown(skill)
   if (cooldown > 0) return `冷却 ${cooldown} 回合`
-  if (room.value.player.mp < skill.mpCost) return `灵力不足 ${room.value.player.mp}/${skill.mpCost}`
+  const fighter = participantFighter.value
+  if (fighter && fighter.mp < skill.mpCost) return `灵力不足 ${fighter.mp}/${skill.mpCost}`
   return ''
 }
 
@@ -124,11 +136,21 @@ const battleResultOutcome = computed(() => {
   if (!room.value?.summary) {
     return null
   }
-  const won = room.value.winnerId === room.value.playerId
+  const pvp = isPvpRoom.value
+  if (pvp && !room.value.winnerId) {
+    return {
+      title: '切磋平局',
+      tone: 'warning' as const,
+      subtitle: `与 ${room.value.npc.name} 平分秋色`
+    }
+  }
+  const won = room.value.winnerId === currentBattlePlayerId.value
   return {
-    title: won ? '斗法获胜' : '斗法失利',
+    title: pvp ? (won ? '切磋占优' : '切磋失利') : (won ? '斗法获胜' : '斗法失利'),
     tone: won ? 'success' as const : 'danger' as const,
-    subtitle: won ? `击败 ${room.value.npc.name}` : `败退于 ${room.value.npc.name}`
+    subtitle: pvp
+      ? (won ? `胜过 ${room.value.npc.name}` : `不敌 ${room.value.npc.name}`)
+      : (won ? `击败 ${room.value.npc.name}` : `败退于 ${room.value.npc.name}`)
   }
 })
 
@@ -157,13 +179,19 @@ const battleRewards = computed(() => {
 const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
 const battleFollowUps = computed(() => room.value?.summary?.followUpActions ?? [])
 const battleNextActions = computed(() => {
-  const won = room.value?.winnerId === room.value?.playerId
+  const won = room.value?.winnerId === currentBattlePlayerId.value
   const followUps = battleFollowUps.value.map((action) => ({
     actionType: action.actionType,
     label: action.label,
     routeTarget: action.routeTarget,
     confirmRequired: action.actionType === 'SECT_HELP'
   }))
+  const pvpDefaults = [
+    { actionType: 'RECORDS', label: '查看复盘', routeTarget: '/records', confirmRequired: false },
+    { actionType: 'BATTLE', label: '继续斗法', routeTarget: '/battle', confirmRequired: false },
+    { actionType: 'CHARACTER', label: '调整构筑', routeTarget: '/character', confirmRequired: false },
+    { actionType: 'RANKINGS', label: '寻找对手', routeTarget: '/rankings', confirmRequired: false }
+  ]
   const defaults = won
     ? [
         { actionType: 'INVENTORY', label: '整理背包', routeTarget: '/inventory', confirmRequired: false },
@@ -177,8 +205,9 @@ const battleNextActions = computed(() => {
         { actionType: 'PROFESSION', label: '炼制补给', routeTarget: '/professions', confirmRequired: false },
         { actionType: 'EXPLORE', label: '换地标', routeTarget: '/world', confirmRequired: false }
       ]
+  const mergedDefaults = isPvpRoom.value ? pvpDefaults : defaults
   const seen = new Set<string>()
-  return [...followUps, ...defaults].filter((action) => {
+  return [...followUps, ...mergedDefaults].filter((action) => {
     if (!action.routeTarget || seen.has(action.routeTarget)) return false
     seen.add(action.routeTarget)
     return true
@@ -187,24 +216,27 @@ const battleNextActions = computed(() => {
 
 const battleResultCard = computed<GameResultCard | null>(() => {
   if (!room.value?.summary || !battleResultOutcome.value) return null
-  const won = room.value.winnerId === room.value.playerId
+  const won = room.value.winnerId === currentBattlePlayerId.value
+  const pvp = isPvpRoom.value
   return {
     resultType: 'BATTLE',
-    resultTypeName: '斗法结果',
+    resultTypeName: pvp ? '切磋结果' : '斗法结果',
     title: battleResultOutcome.value.title,
-    summary: `${battleResultOutcome.value.subtitle}。${won ? '战利品和战报已进入背包、坊市与复盘。' : '建议先整理补给、调整构筑或更换目标。'}`,
+    summary: pvp
+      ? `${battleResultOutcome.value.subtitle}。切磋战报已归档，可据此调整功法和装备。`
+      : `${battleResultOutcome.value.subtitle}。${won ? '战利品和战报已进入背包、坊市与复盘。' : '建议先整理补给、调整构筑或更换目标。'}`,
     severity: won ? 'IMPORTANT' : 'RISK',
     sourceType: room.value.sourceType || 'BATTLE',
     sourceId: room.value.sourceId || room.value.roomId,
     sourceName: room.value.sourceName || room.value.npc.name,
-    routeTarget: '/inventory',
+    routeTarget: pvp ? '/records' : '/inventory',
     highlights: [
       `输出 ${room.value.summary.totalDamageDealt}`,
       `承伤 ${room.value.summary.totalDamageTaken}`,
       `耗灵 ${room.value.summary.totalMpCost}`,
       ...battleRewards.value.slice(0, 2)
     ],
-    linkedSystems: ['斗法', '背包', '坊市', '复盘'],
+    linkedSystems: pvp ? ['斗法', '记录', '构筑'] : ['斗法', '背包', '坊市', '复盘'],
     nextRoutes: battleNextActions.value.map((action) => action.routeTarget),
     effects: {
       winnerId: room.value.winnerId,
@@ -331,6 +363,15 @@ const load = async () => {
     npcs.value = npcList
     inventory.value = bag
     world.value = nodeMap
+    const roomQuery = typeof route.query.room === 'string' ? route.query.room : ''
+    if (roomQuery && !room.value) {
+      room.value = await api.battleRoom(roomQuery)
+      unsubscribe?.()
+      unsubscribe = subscribeBattle(room.value.roomId, (nextRoom) => {
+        room.value = nextRoom
+      })
+      return
+    }
     const npcQuery = typeof route.query.npc === 'string' ? Number(route.query.npc) : 0
     if (npcQuery > 0 && npcList.some((npc) => npc.id === npcQuery) && !room.value && !startingNpcId.value) {
       await prepareBattle(npcQuery, battleSourceType.value, battleSourceName.value)
@@ -635,7 +676,7 @@ onBeforeUnmount(() => {
         <div class="battle-room-center">
           <span class="text-value">第 {{ room.roundNumber }} 回合</span>
           <span v-if="room.status === 'ACTIVE'" class="tag tag-warning">{{ String(secondsLeft).padStart(2, '0') }}s</span>
-          <span v-else class="tag" :class="room.winnerId === room.playerId ? 'tag-success' : 'tag-danger'">战斗结束</span>
+          <span v-else class="tag" :class="room.winnerId === currentBattlePlayerId ? 'tag-success' : 'tag-danger'">战斗结束</span>
         </div>
 
         <div class="battle-room-side battle-room-side--npc">
@@ -650,8 +691,8 @@ onBeforeUnmount(() => {
       <div class="battle-room-loop-strip">
         <div>
           <span class="text-label">战后去向</span>
-          <strong>{{ room.status === 'ACTIVE' ? '出手后看战况，结算后整理收益' : '战斗已结算，选择下一步处理战利品和记录' }}</strong>
-          <small>{{ room.status === 'ACTIVE' ? '胜负、消耗、掉落会进入背包、坊市、副业和复盘。' : '优先整理背包或坊市变现，再决定继续游历还是调整构筑。' }}</small>
+          <strong>{{ isPvpRoom ? (room.status === 'ACTIVE' ? '出手后等待对手，结算后复盘构筑' : '切磋已结算，选择复盘或继续挑战') : (room.status === 'ACTIVE' ? '出手后看战况，结算后整理收益' : '战斗已结算，选择下一步处理战利品和记录') }}</strong>
+          <small>{{ isPvpRoom ? (room.status === 'ACTIVE' ? '双方消耗、出招和结果会进入切磋复盘。' : '优先查看记录或调整功法装备，再决定是否继续斗法。') : (room.status === 'ACTIVE' ? '胜负、消耗、掉落会进入背包、坊市、副业和复盘。' : '优先整理背包或坊市变现，再决定继续游历还是调整构筑。') }}</small>
         </div>
       </div>
 
@@ -664,7 +705,7 @@ onBeforeUnmount(() => {
               <strong :class="`battle-result-panel__title--${battleResultOutcome.tone}`">{{ battleResultOutcome.title }}</strong>
               <small>{{ battleResultOutcome.subtitle }}</small>
             </div>
-            <span class="tag" :class="battleResultOutcome.tone === 'success' ? 'tag-success' : 'tag-danger'">
+            <span class="tag" :class="battleResultOutcome.tone === 'success' ? 'tag-success' : (battleResultOutcome.tone === 'warning' ? 'tag-warning' : 'tag-danger')">
               {{ room.roundNumber }} 回合
             </span>
           </div>
@@ -677,11 +718,11 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="battle-result-rewards">
-            <span class="text-label">奖励</span>
+            <span class="text-label">{{ isPvpRoom ? '切磋收益' : '奖励' }}</span>
             <div v-if="battleRewards.length > 0" class="battle-reward-list">
               <span v-for="reward in battleRewards" :key="reward" class="battle-reward-chip">{{ reward }}</span>
             </div>
-            <span v-else class="text-label">无战利品</span>
+            <span v-else class="text-label">{{ isPvpRoom ? '无资源变化，战报已归档' : '无战利品' }}</span>
           </div>
 
           <div class="battle-result-narrative">
@@ -717,6 +758,10 @@ onBeforeUnmount(() => {
 
       <!-- 战斗操作区 -->
       <div v-if="room.status === 'ACTIVE'" class="battle-action-panel">
+        <div v-if="hasSubmittedPvpAction" class="surface-note">
+          <span class="text-label">本回合已出招</span>
+          <strong class="text-value">等待对手回应</strong>
+        </div>
         <div class="battle-stance-row">
           <span class="text-label">架势</span>
           <div class="battle-stance-options">

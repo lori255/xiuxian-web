@@ -3,7 +3,8 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
 import PlayerGiftModal from './components/PlayerGiftModal.vue'
-import { api, authStore, type PlayerLongTask, type PlayerProfile } from './services/api'
+import Modal from './components/Modal.vue'
+import { api, authStore, type PlayerChallengeInvite, type PlayerLongTask, type PlayerProfile } from './services/api'
 import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
 import { usePlayerStore } from './stores/player'
 import {
@@ -43,6 +44,8 @@ const player = playerStore.player
 const globalMessage = ref('')
 const readyLongTasks = ref<PlayerLongTask[]>([])
 const unreadChat = ref(false)
+const pendingChallenge = ref<PlayerChallengeInvite | null>(null)
+const respondingChallenge = ref(false)
 const readyLongTaskCount = computed(() => readyLongTasks.value.length)
 const isLoginRoute = computed(() => route.name === 'login')
 let messageTimer: number | undefined
@@ -181,6 +184,21 @@ const localEventName = (event: RealtimeEvent): XiuxianEventName | '' => {
 }
 
 const handleRealtimeEvent = async (event: RealtimeEvent) => {
+  if (event.type === 'BATTLE_CHALLENGE_INVITE') {
+    try {
+      pendingChallenge.value = JSON.parse(event.message) as PlayerChallengeInvite
+      showGlobalMessage(`${pendingChallenge.value.challengerName} 发起切磋邀请`)
+    } catch {
+      showGlobalMessage('收到一条切磋邀请')
+    }
+  }
+  if (event.type === 'BATTLE_CHALLENGE_UPDATED') {
+    if (event.resource && event.message === '切磋已开始') {
+      await router.push({ path: '/battle', query: { room: event.resource } })
+    } else if (event.message) {
+      showGlobalMessage(event.message)
+    }
+  }
   if (event.type === 'PLAYER_UPDATED') {
     await refreshPlayerState()
   }
@@ -194,6 +212,29 @@ const handleRealtimeEvent = async (event: RealtimeEvent) => {
   if (event.type === 'CHAT_PRIVATE_UPDATED' && route.path !== '/chat') {
     unreadChat.value = true
   }
+}
+
+const respondChallenge = async (accepted: boolean) => {
+  if (!pendingChallenge.value || respondingChallenge.value) return
+  respondingChallenge.value = true
+  const challengeId = pendingChallenge.value.challengeId
+  try {
+    const result = await api.respondPlayerChallenge(challengeId, accepted)
+    pendingChallenge.value = null
+    showGlobalMessage(result.message)
+    if (accepted && result.room) {
+      await router.push({ path: '/battle', query: { room: result.room.roomId } })
+    }
+  } catch (err) {
+    showGlobalMessage(err instanceof Error ? err.message : '处理切磋邀请失败')
+  } finally {
+    respondingChallenge.value = false
+  }
+}
+
+const closeChallengeModal = (show: boolean) => {
+  if (show) return
+  void respondChallenge(false)
 }
 
 const connectRealtime = () => {
@@ -299,5 +340,25 @@ onBeforeUnmount(() => {
       </Suspense>
     </RouterView>
     <PlayerGiftModal />
+    <Modal
+      v-if="pendingChallenge"
+      :show="true"
+      title="切磋邀请"
+      tag="斗法"
+      @update:show="closeChallengeModal">
+      <div class="flex-col gap-3">
+        <div class="surface-note">
+          <span class="text-label">挑战者</span>
+          <strong class="text-value">{{ pendingChallenge.challengerName }}</strong>
+          <span class="text-label">接受后双方进入同一斗法房间，未及时出招会按回合超时处理。</span>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn btn-ghost" type="button" :disabled="respondingChallenge" @click="respondChallenge(false)">拒绝</button>
+        <button class="btn btn-danger" type="button" :disabled="respondingChallenge" @click="respondChallenge(true)">
+          {{ respondingChallenge ? '处理中' : '接受切磋' }}
+        </button>
+      </template>
+    </Modal>
   </MainLayout>
 </template>

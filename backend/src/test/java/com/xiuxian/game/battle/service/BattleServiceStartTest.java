@@ -18,6 +18,7 @@ import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.model.BattleSupply;
+import com.xiuxian.game.chat.service.ChatPresenceService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -36,6 +37,7 @@ import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -117,6 +119,8 @@ class BattleServiceStartTest {
                 rankingService,
                 worldService,
                 cultivationPathService,
+                mock(ChatPresenceService.class),
+                mock(RealtimeEventService.class),
                 redisTemplate,
                 messagingTemplate,
                 objectMapper,
@@ -393,6 +397,13 @@ class BattleServiceStartTest {
                 1,
                 PLAYER_ID,
                 NPC_ID,
+                null,
+                false,
+                false,
+                null,
+                "",
+                null,
+                "",
                 sourceType,
                 sourceId,
                 sourceName,
