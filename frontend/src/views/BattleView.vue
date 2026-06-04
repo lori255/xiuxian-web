@@ -349,7 +349,7 @@ const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, in
     detail
   }
 }))
-const recentBattleLogItems = computed(() => battleLogItems.value.slice(-6).reverse())
+const visibleBattleLogItems = computed(() => battleLogItems.value.slice().reverse())
 
 const load = async () => {
   if (!authStore.token) {
@@ -718,12 +718,12 @@ onBeforeUnmount(() => {
         <div class="battle-log-panel__head">
           <div>
             <span class="text-label">战报</span>
-            <strong>{{ recentBattleLogItems.length }} 条</strong>
+            <strong>{{ visibleBattleLogItems.length }} 条</strong>
           </div>
         </div>
 
         <div class="battle-log-list">
-          <div v-for="item in recentBattleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">
+          <div v-for="item in visibleBattleLogItems" :key="item.id" class="battle-log-item" :class="`battle-log-item--${item.kind}`">
             <span class="battle-log-item__tag">{{ item.tag }}</span>
             <span class="battle-log-item__content">
               <small v-if="item.round">第 {{ item.round }} 回合</small>
