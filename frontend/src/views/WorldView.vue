@@ -32,17 +32,52 @@ type LocationAction = {
   key: string
   label: string
   description: string
-  intent?: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
+  intent?: LocationIntent
   route?: string
   meta: string
   primary?: boolean
+  enabled: boolean
+  disabledReason: string
 }
+
+type LocationIntent = 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
 
 const currentNode = computed(() => world.value?.currentNode || null)
 const currentTile = computed(() => world.value?.currentTile || null)
 const activeTraveling = computed(() => Boolean(world.value?.traveling))
 const activeTravelDestination = computed(() => (world.value?.destinationNodeId ? world.value.nodes.find((node) => node.id === world.value?.destinationNodeId) || null : null))
 const activeTravelDestinationName = computed(() => world.value?.destinationName || activeTravelDestination.value?.name || '目的地')
+
+const intentActionCodes: Record<LocationIntent, string[]> = {
+  RESOURCE: ['GATHER', 'IDENTIFY_HERB', 'REGISTER', 'SEARCH'],
+  CLUE: ['SEARCH', 'BREAK_ARRAY', 'ENTER_LOCATION', 'SCOUT'],
+  ENCOUNTER: ['TRACK', 'CHALLENGE', 'SCOUT'],
+  PREPARE: ['NEGOTIATE', 'CAMP', 'REGISTER', 'SCOUT']
+}
+
+const intentName = (intent: LocationIntent) => ({
+  RESOURCE: '资源',
+  CLUE: '线索',
+  ENCOUNTER: '敌踪',
+  PREPARE: '整备'
+}[intent])
+
+const intentState = (intent: LocationIntent) => {
+  const actions = currentTile.value?.actions ?? []
+  const candidates = intentActionCodes[intent]
+    .map((code) => actions.find((action) => action.code === code))
+    .filter((action): action is TileAction => Boolean(action))
+  if (candidates.some((action) => action.enabled)) {
+    return { enabled: true, disabledReason: '' }
+  }
+  if (candidates.some((action) => action.disabledReason.includes('今日已在此地执行过'))) {
+    return { enabled: false, disabledReason: '今日此类地点行动已处理完毕，地点日志保留结果，明日可再次获取收益。' }
+  }
+  return {
+    enabled: false,
+    disabledReason: candidates.find((action) => action.disabledReason)?.disabledReason || `当前地点没有可执行的${intentName(intent)}行动。`
+  }
+}
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
 const materialExploreRoute = computed(() => professionMaterialIntent.value ? { path: '/explore', query: route.query } : '/explore')
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
@@ -118,34 +153,42 @@ const locationActions = computed<LocationAction[]>(() => {
   const isMarket = nodeType.includes('MARKET') || node.code.includes('MARKET')
   const isRuins = nodeType.includes('RUINS') || node.code.includes('RUINS') || node.description.includes('遗迹')
   const hasSpecialLocation = Boolean(currentTile.value?.specialLocationType)
+  const resourceState = intentState('RESOURCE')
+  const clueState = intentState('CLUE')
+  const encounterState = intentState('ENCOUNTER')
+  const prepareState = intentState('PREPARE')
   const actions: LocationAction[] = [
     {
       key: 'resource',
       label: '采集资源',
       description: hasResources ? `自动处理${node.resourceTags.slice(0, 2).join('、')}等材料线索。` : '尝试从当前位置整理可用材料或资源线索。',
       intent: 'RESOURCE',
-      meta: '资源'
+      meta: '资源',
+      ...resourceState
     },
     {
       key: 'clue',
       label: isRuins || hasSpecialLocation ? '寻找入口' : '寻找线索',
       description: '自动处理侦查、搜索、破阵和特殊地点入口。',
       intent: 'CLUE',
-      meta: isRuins || hasSpecialLocation ? '秘境/线索' : '线索'
+      meta: isRuins || hasSpecialLocation ? '秘境/线索' : '线索',
+      ...clueState
     },
     {
       key: 'encounter',
       label: '处理敌踪',
       description: hasEncounters ? (node.encounterTags.length ? node.encounterTags.join('、') : '高风险地标会优先转入斗法准备。') : '没有明确敌踪时会先侦查周边风险。',
       intent: 'ENCOUNTER',
-      meta: '斗法'
+      meta: '斗法',
+      ...encounterState
     },
     {
       key: 'prepare',
       label: isMarket ? '整备交易' : '整备交互',
       description: isMarket ? '自动处理交涉、交易线索和补给准备。' : '自动处理扎营、登记、交涉等低压行动。',
       intent: 'PREPARE',
-      meta: isMarket ? '坊市' : '整备'
+      meta: isMarket ? '坊市' : '整备',
+      ...prepareState
     }
   ]
   return actions
@@ -159,21 +202,23 @@ const primaryLocationAction = computed<LocationAction | null>(() => {
   const nodeType = node.nodeType.toUpperCase()
   const hasEncounters = node.encounterTags.length > 0 || node.dangerLevel >= 3
   const hasResources = node.resourceTags.length > 0
+  let preferred: LocationAction | undefined
 
   if (professionMaterialIntent.value && hasResources) {
-    return actions.find((action) => action.intent === 'RESOURCE') || actions[0]
+    preferred = actions.find((action) => action.intent === 'RESOURCE')
+  } else if (hasEncounters) {
+    preferred = actions.find((action) => action.intent === 'ENCOUNTER')
+  } else if (nodeType.includes('MARKET') || node.code.includes('MARKET')) {
+    preferred = actions.find((action) => action.intent === 'PREPARE')
+  } else if (nodeType.includes('RUINS') || node.description.includes('秘境')) {
+    preferred = actions.find((action) => action.intent === 'CLUE')
+  } else if (hasResources) {
+    preferred = actions.find((action) => action.intent === 'RESOURCE')
+  } else {
+    preferred = actions.find((action) => action.intent === 'CLUE')
   }
-  if (hasEncounters) {
-    return actions.find((action) => action.intent === 'ENCOUNTER') || actions[0]
-  }
-  if (nodeType.includes('MARKET') || node.code.includes('MARKET')) {
-    return actions.find((action) => action.intent === 'PREPARE') || actions[0]
-  }
-  if (nodeType.includes('RUINS') || node.description.includes('秘境')) {
-    return actions.find((action) => action.intent === 'CLUE') || actions[0]
-  }
-  if (hasResources) return actions.find((action) => action.intent === 'RESOURCE') || actions[0]
-  return actions.find((action) => action.intent === 'CLUE') || actions[0]
+  if (preferred?.enabled) return preferred
+  return actions.find((action) => action.enabled) || preferred || actions[0]
 })
 
 const supportLocationActions = computed(() => locationActions.value.filter((action) => action.key !== primaryLocationAction.value?.key))
@@ -347,6 +392,10 @@ const confirmAction = async () => {
 
 const executeIntentAction = async (action: LocationAction) => {
   if (!action.intent || acting.value || activeTraveling.value) return
+  if (!action.enabled) {
+    notice.value = action.disabledReason || '当前地点暂无可执行行动'
+    return
+  }
   acting.value = action.intent
   error.value = ''
   notice.value = ''
@@ -612,7 +661,8 @@ onBeforeUnmount(() => {
           v-if="primaryLocationAction"
           class="location-command-bar__primary"
           type="button"
-          :disabled="Boolean(acting)"
+          :disabled="Boolean(acting) || !primaryLocationAction.enabled"
+          :title="primaryLocationAction.disabledReason || primaryLocationAction.description"
           @click="navigateLocationAction(primaryLocationAction)">
           <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
           <span>
@@ -627,8 +677,8 @@ onBeforeUnmount(() => {
             :key="action.key"
             class="location-command-bar__quick-action"
             type="button"
-            :title="action.description"
-            :disabled="Boolean(acting)"
+            :title="action.disabledReason || action.description"
+            :disabled="Boolean(acting) || !action.enabled"
             @click="navigateLocationAction(action)">
             <component :is="locationActionIcon(action)" :size="18" />
             <span>{{ action.label }}</span>
@@ -700,13 +750,14 @@ onBeforeUnmount(() => {
               v-if="primaryLocationAction"
               class="location-primary-action"
               type="button"
-              :disabled="Boolean(acting)"
+              :disabled="Boolean(acting) || !primaryLocationAction.enabled"
+              :title="primaryLocationAction.disabledReason || primaryLocationAction.description"
               @click="navigateLocationAction(primaryLocationAction)">
               <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
               <span>
                 <small>推荐主行动</small>
                 <strong>{{ primaryLocationAction.label }}</strong>
-                <em>{{ primaryLocationAction.description }}</em>
+                <em>{{ primaryLocationAction.enabled ? primaryLocationAction.description : primaryLocationAction.disabledReason }}</em>
               </span>
               <b>{{ primaryLocationAction.meta }}</b>
             </button>
@@ -717,12 +768,13 @@ onBeforeUnmount(() => {
                 :key="`drawer-${action.key}`"
                 class="location-action"
                 type="button"
-                :disabled="Boolean(acting)"
+                :disabled="Boolean(acting) || !action.enabled"
+                :title="action.disabledReason || action.description"
                 @click="navigateLocationAction(action)">
                 <component :is="locationActionIcon(action)" :size="18" />
                 <span>
                   <strong>{{ action.label }}</strong>
-                  <small>{{ action.description }}</small>
+                  <small>{{ action.enabled ? action.description : action.disabledReason }}</small>
                 </span>
                 <em>{{ action.meta }}</em>
               </button>

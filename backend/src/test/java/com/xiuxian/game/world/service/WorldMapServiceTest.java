@@ -206,6 +206,19 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void actIntentReturnsIntentCompletedWhenAllCandidatesAlreadyActed() {
+        when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
+        when(playerActionLogMapper.selectCount(any())).thenReturn(1L);
+
+        WorldMapResponse response = service.actIntent(PLAYER_ID, "ENCOUNTER");
+
+        assertThat(response.messages()).containsExactly("今日此类地点行动已处理完毕，地点日志保留结果，明日可再次获取收益。");
+        assertThat(response.resultCard()).isNull();
+        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(goalService, never()).recordAction(any(), any(), any(Integer.class), any());
+    }
+
+    @Test
     void repeatedActionDoesNotGrantRewardAgain() {
         when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
         when(playerActionLogMapper.selectCount(any())).thenReturn(1L);

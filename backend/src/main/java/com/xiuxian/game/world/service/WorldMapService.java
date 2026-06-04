@@ -243,8 +243,11 @@ public class WorldMapService {
         ensureNotTraveling(position);
         revealAround(playerId, position.getTileId());
         WorldTile tile = requireTile(position.getTileId());
-        String actionCode = actionCodeForIntent(playerId, tile, normalizeIntent(intent));
-        return executeAction(playerId, position, tile, actionCode);
+        IntentActionSelection selection = actionSelectionForIntent(playerId, tile, normalizeIntent(intent));
+        if (selection.actionCode() == null || selection.actionCode().isBlank()) {
+            return buildMap(playerId, position, List.of(selection.message()), null);
+        }
+        return executeAction(playerId, position, tile, selection.actionCode());
     }
 
     private WorldMapResponse executeAction(Long playerId, PlayerPosition position, WorldTile tile, String normalizedAction) {
@@ -846,7 +849,7 @@ public class WorldMapService {
         };
     }
 
-    private String actionCodeForIntent(Long playerId, WorldTile tile, String intent) {
+    private IntentActionSelection actionSelectionForIntent(Long playerId, WorldTile tile, String intent) {
         List<String> candidates = switch (intent) {
             case "RESOURCE" -> List.of("GATHER", "IDENTIFY_HERB", "REGISTER", "SEARCH");
             case "CLUE" -> List.of("SEARCH", "BREAK_ARRAY", "ENTER_LOCATION", "SCOUT");
@@ -854,17 +857,30 @@ public class WorldMapService {
             case "PREPARE" -> List.of("NEGOTIATE", "CAMP", "REGISTER", "SCOUT");
             default -> List.of("SCOUT");
         };
+        List<String> enabledCandidates = new ArrayList<>();
         for (String candidate : candidates) {
-            if (actionDisabledReason(tile, candidate) == null && !actedToday(playerId, tile.getId(), candidate)) {
-                return candidate;
+            if (actionDisabledReason(tile, candidate) != null) {
+                continue;
+            }
+            enabledCandidates.add(candidate);
+            if (!actedToday(playerId, tile.getId(), candidate)) {
+                return new IntentActionSelection(candidate, "");
             }
         }
-        for (String candidate : candidates) {
-            if (actionDisabledReason(tile, candidate) == null) {
-                return candidate;
-            }
+        if (!enabledCandidates.isEmpty()) {
+            return new IntentActionSelection("", "今日此类地点行动已处理完毕，地点日志保留结果，明日可再次获取收益。");
         }
-        return "SCOUT";
+        return new IntentActionSelection("", "当前地点没有可执行的" + intentName(intent) + "行动。");
+    }
+
+    private String intentName(String intent) {
+        return switch (intent) {
+            case "RESOURCE" -> "资源";
+            case "CLUE" -> "线索";
+            case "ENCOUNTER" -> "敌踪";
+            case "PREPARE" -> "整备";
+            default -> "地点";
+        };
     }
 
     private String actionDisabledReason(WorldTile tile, String actionCode) {
@@ -1855,6 +1871,9 @@ public class WorldMapService {
     }
 
     private record GatherReward(String itemCode, String itemName, int quantity) {
+    }
+
+    private record IntentActionSelection(String actionCode, String message) {
     }
 
     private record ActionOutcome(
