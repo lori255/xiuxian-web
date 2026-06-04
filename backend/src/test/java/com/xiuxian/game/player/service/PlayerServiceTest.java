@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.Skill;
@@ -93,13 +94,36 @@ class PlayerServiceTest {
 
         EffectivePlayerStats stats = playerService.effectiveStats(player);
 
-        assertThat(stats.maxHp()).isEqualTo(132);
-        assertThat(stats.maxMp()).isEqualTo(98);
-        assertThat(stats.attack()).isEqualTo(24);
+        assertThat(stats.maxHp()).isEqualTo(133);
+        assertThat(stats.maxMp()).isEqualTo(101);
+        assertThat(stats.attack()).isEqualTo(25);
         assertThat(stats.defense()).isEqualTo(9);
         assertThat(stats.powerScore()).isGreaterThan(playerService.combatPower(120, 80, 18, 8, "GOLDEN_CORE", 1));
-        assertThat(playerService.spiritRootCultivationRatePercent(player)).isEqualTo(9);
+        assertThat(playerService.spiritRootCultivationRatePercent(player)).isEqualTo(13);
         assertThat(playerService.spiritRootBreakthroughRatePercent(player)).isEqualTo(5);
+    }
+
+    @Test
+    void profileIncludesSpiritRootEffectSummary() {
+        Player player = goldenCorePlayer();
+        player.setUsername("daoist");
+        player.setSpiritRoot("THUNDER");
+        player.setHp(120);
+        player.setMaxHp(120);
+        player.setMp(80);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+
+        PlayerProfileResponse profile = playerService.toProfile(player);
+
+        assertThat(profile.spiritRootEffect().code()).isEqualTo("THUNDER");
+        assertThat(profile.spiritRootEffect().cultivationRatePercent()).isEqualTo(13);
+        assertThat(profile.spiritRootEffect().elementDamagePercent()).isEqualTo(10);
+        assertThat(profile.spiritRootEffect().affinityElements()).containsExactly("THUNDER");
+        assertThat(profile.spiritRootEffect().effectTexts())
+                .anySatisfy(text -> assertThat(text).contains("元素亲和", "THUNDER", "10%"))
+                .anySatisfy(text -> assertThat(text).contains("副业亲和", "探索亲和"));
     }
 
     @Test

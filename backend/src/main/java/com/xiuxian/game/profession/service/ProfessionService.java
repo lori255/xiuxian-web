@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.player.service.SpiritRootProfile;
 import com.xiuxian.game.profession.dto.CraftResponse;
 import com.xiuxian.game.profession.dto.ProfessionOverviewResponse;
 import com.xiuxian.game.profession.dto.ProfessionResponse;
@@ -160,7 +161,9 @@ public class ProfessionService {
     public CraftResponse craft(Long playerId, String recipeCode) {
         if (recipeCode == null || recipeCode.isBlank()) {
             throw new BusinessException("请选择要炼制的配方");
-        }        RecipeTemplate recipe = recipeTemplateMapper.selectOne(new LambdaQueryWrapper<RecipeTemplate>()
+        }
+        Player player = playerService.requirePlayer(playerId);
+        RecipeTemplate recipe = recipeTemplateMapper.selectOne(new LambdaQueryWrapper<RecipeTemplate>()
                 .eq(RecipeTemplate::getCode, recipeCode)
                 .eq(RecipeTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
@@ -218,7 +221,9 @@ public class ProfessionService {
             ItemTemplate template = itemByCode.get(output.code());
             playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), output.quantity(), "BOUND");
         }
-        long professionExp = professionExp(recipe.getOutputJson());
+        long baseProfessionExp = professionExp(recipe.getOutputJson());
+        long rootProfessionExp = spiritRootProfessionExpBonus(player, baseProfessionExp);
+        long professionExp = baseProfessionExp + rootProfessionExp;
         if (professionExp > 0) {
             playerProfessionMapper.addExp(playerId, recipe.getProfessionCode(), professionExp);
         }
@@ -226,7 +231,7 @@ public class ProfessionService {
         goalService.recordAction(playerId, "PROFESSION_CRAFT", 1, JsonText.of("recipeCode", recipe.getCode()));
         notifyPlayer(playerId);
 
-        List<String> messages = craftMessages(recipe, outputs, professionExp, itemByCode);
+        List<String> messages = craftMessages(recipe, outputs, baseProfessionExp, rootProfessionExp, itemByCode);
         List<InventoryItemResponse> inventory = inventoryService.list(playerId);
         return new CraftResponse(overview(playerId), inventory, messages);
     }
@@ -404,15 +409,32 @@ public class ProfessionService {
                 RealtimeEventService.GOALS_UPDATED);
     }
 
-    private List<String> craftMessages(RecipeTemplate recipe, List<ItemQuantity> outputs, long professionExp, Map<String, ItemTemplate> itemByCode) {
+    private List<String> craftMessages(RecipeTemplate recipe, List<ItemQuantity> outputs, long baseProfessionExp, long rootProfessionExp, Map<String, ItemTemplate> itemByCode) {
         String outputText = outputs.stream()
                 .map(item -> {
                     ItemTemplate template = itemByCode.get(item.code());
                     return (template == null ? item.code() : template.getName()) + " x" + item.quantity();
                 })
                 .collect(Collectors.joining("、"));
+        long professionExp = baseProfessionExp + rootProfessionExp;
         String expText = professionExp > 0 ? "，副业经验 +" + professionExp : "";
-        return List.of(recipe.getName() + "成功：获得 " + outputText + expText);
+        String rootText = rootProfessionExp > 0 ? "（灵根亲和 +" + rootProfessionExp + "）" : "";
+        return List.of(recipe.getName() + "成功：获得 " + outputText + expText + rootText);
+    }
+
+    private long spiritRootProfessionExpBonus(Player player, long baseProfessionExp) {
+        if (baseProfessionExp <= 0) {
+            return 0L;
+        }
+        if (player == null || player.getSpiritRoot() == null || player.getSpiritRoot().isBlank()) {
+            return 0L;
+        }
+        SpiritRootProfile root = SpiritRootProfile.of(player == null ? null : player.getSpiritRoot());
+        int bonusPercent = Math.max(0, root.professionBonusPercent());
+        if (bonusPercent <= 0) {
+            return 0L;
+        }
+        return Math.max(1L, Math.round(baseProfessionExp * bonusPercent / 100.0));
     }
 
     private List<ItemQuantity> parseItemArray(String json) {

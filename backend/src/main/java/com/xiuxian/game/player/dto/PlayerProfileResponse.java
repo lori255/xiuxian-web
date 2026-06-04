@@ -8,6 +8,7 @@ public record PlayerProfileResponse(
         String role,
         String nickname,
         String spiritRoot,
+        SpiritRootEffectResponse spiritRootEffect,
         String realm,
         Integer realmLevel,
         Long exp,

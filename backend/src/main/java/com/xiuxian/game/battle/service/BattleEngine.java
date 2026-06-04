@@ -4,6 +4,7 @@ import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.model.BattleStats;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.service.SpiritRootProfile;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -138,19 +139,21 @@ final class BattleEngine {
     }
 
     private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level) {
-        int mpCost = Math.max(0, skill.getMpCost() == null ? 0 : skill.getMpCost());
+        RootAffinity affinity = rootAffinity(attacker, skill);
+        int mpCost = adjustedMpCost(skill, affinity);
         int nextMp = Math.max(0, attacker.mp() - mpCost);
         if ("SUPPORT".equals(skill.getType()) || skill.getDamage() < 0) {
-            int heal = SkillGrowth.activeValue(skill.getDamage(), level);
+            int heal = applyAffinity(SkillGrowth.activeValue(skill.getDamage(), level), affinity);
             BattleFighter nextAttacker = attacker.withHpMp(Math.min(attacker.maxHp(), attacker.hp() + heal), nextMp);
-            return new RoundResult(nextAttacker, defender, 0, heal, mpCost, "恢复 " + heal + " 点体力");
+            return new RoundResult(nextAttacker, defender, 0, heal, mpCost, affinity.prefix() + "恢复 " + heal + " 点体力");
         }
         if ("DEFENSE".equals(skill.getType())) {
             int shieldRounds = SkillGrowth.shieldRounds(level);
-            BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp).withBuff("SHIELD", shieldRounds);
-            return new RoundResult(nextAttacker, defender, 0, 0, mpCost, "进入护身状态，持续 " + shieldRounds + " 回合");
+            BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), nextMp)
+                    .withBuff("SHIELD", shieldRounds, affinity.active() ? affinity.percent() : null);
+            return new RoundResult(nextAttacker, defender, 0, 0, mpCost, affinity.prefix() + "进入护身状态，持续 " + shieldRounds + " 回合");
         }
-        int shieldReduction = defender.hasBuff("SHIELD") ? 12 : 0;
+        int shieldReduction = shieldReduction(defender);
         int skillDamage = SkillGrowth.activeValue(Math.max(0, skill.getDamage()), level);
         int damage = Math.max(1, attacker.attack() + skillDamage - defender.defense() - shieldReduction);
         StringBuilder prefix = new StringBuilder();
@@ -169,10 +172,52 @@ final class BattleEngine {
         }
         damage = applyIncomingStanceModifier(defender, damage);
         ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
-        damage = elemental.damage();
+        damage = applyAffinity(elemental.damage(), affinity);
         prefix.append(elemental.prefix());
+        prefix.append(affinity.prefix());
         BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
         return new RoundResult(nextAttacker, nextDefender, damage, 0, mpCost, prefix + "造成 " + damage + " 点影响");
+    }
+
+    private static RootAffinity rootAffinity(BattleFighter attacker, Skill skill) {
+        if (!"PLAYER".equals(attacker.type()) || skill == null) {
+            return RootAffinity.none();
+        }
+        String element = skill.getElement() == null ? "" : skill.getElement().trim().toUpperCase();
+        if (element.isBlank()) {
+            return RootAffinity.none();
+        }
+        if (attacker.spiritRoot() == null || attacker.spiritRoot().isBlank()) {
+            return RootAffinity.none();
+        }
+        SpiritRootProfile root = SpiritRootProfile.of(attacker.spiritRoot());
+        if (root.affinityElements().stream().noneMatch(element::equals)) {
+            return RootAffinity.none();
+        }
+        return new RootAffinity(Math.max(0, root.elementDamagePercent()), "灵根亲和，");
+    }
+
+    private static int adjustedMpCost(Skill skill, RootAffinity affinity) {
+        int base = Math.max(0, skill.getMpCost() == null ? 0 : skill.getMpCost());
+        if (!affinity.active() || !"WATER".equalsIgnoreCase(skill.getElement())) {
+            return base;
+        }
+        return Math.max(0, Math.round(base * 0.95f));
+    }
+
+    private static int shieldReduction(BattleFighter defender) {
+        if (!defender.hasBuff("SHIELD")) {
+            return 0;
+        }
+        int bonusPercent = defender.buffMagnitude("SHIELD").orElse(0);
+        return Math.max(1, Math.round(12 * (1.0f + Math.max(0, bonusPercent) / 100.0f)));
+    }
+
+    private static int applyAffinity(int value, RootAffinity affinity) {
+        if (!affinity.active() || value <= 0) {
+            return value;
+        }
+        return Math.max(1, Math.round(value * (1.0f + affinity.percent() / 100.0f)));
     }
 
     private static BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
@@ -225,6 +270,16 @@ final class BattleEngine {
     }
 
     record PlayerSkillAction(Skill skill, int level) {
+    }
+
+    private record RootAffinity(int percent, String prefix) {
+        boolean active() {
+            return percent > 0;
+        }
+
+        static RootAffinity none() {
+            return new RootAffinity(0, "");
+        }
     }
 
     private record RoundResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, int mpCost, String message) {

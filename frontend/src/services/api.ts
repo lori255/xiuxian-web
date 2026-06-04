@@ -38,6 +38,7 @@ export interface PlayerProfile {
   role: 'PLAYER' | 'ADMIN' | string
   nickname: string
   spiritRoot: string
+  spiritRootEffect: SpiritRootEffect
   realm: string
   realmLevel: number
   exp: number
@@ -56,6 +57,79 @@ export interface PlayerProfile {
   skills: Skill[]
   statusEffects: StatusEffect[]
   equipment: Equipment[]
+}
+
+export interface SpiritRootEffect {
+  code: string
+  name: string
+  hpBonus: number
+  mpBonus: number
+  attackBonus: number
+  defenseBonus: number
+  cultivationRatePercent: number
+  breakthroughRatePercent: number
+  hpPercentBonus: number
+  mpPercentBonus: number
+  attackPercentBonus: number
+  defensePercentBonus: number
+  elementDamagePercent: number
+  professionBonusPercent: number
+  exploreBonusPercent: number
+  affinityElements: string[]
+  effectTexts: string[]
+}
+
+export interface SpiritRootRequirement {
+  code: string
+  name: string
+  itemTemplateId: ApiId
+  required: number
+  owned: number
+  sufficient: boolean
+  sourceText: string
+}
+
+export interface SpiritRootOption {
+  targetRoot: string
+  targetName: string
+  effect: SpiritRootEffect
+  minRealm: string
+  minRealmLevel: number
+  spiritStoneCost: number
+  cooldownHours: number
+  cooldownReadyAt: string | null
+  realmSufficient: boolean
+  cooldownReady: boolean
+  canChange: boolean
+  disabledReason: string
+  requirements: SpiritRootRequirement[]
+}
+
+export interface SpiritRootOptions {
+  currentRoot: string
+  currentRootName: string
+  options: SpiritRootOption[]
+}
+
+export interface SpiritRootChangeResult {
+  fromRoot: string
+  fromRootName: string
+  toRoot: string
+  toRootName: string
+  message: string
+  consumed: string[]
+  profile: PlayerProfile
+}
+
+export interface SpiritRootHistory {
+  id: ApiId
+  fromRoot: string
+  fromRootName: string
+  toRoot: string
+  toRootName: string
+  costJson: string
+  status: string
+  createdAt: string
 }
 
 export interface Equipment {
@@ -204,6 +278,7 @@ export interface BattleFighter {
   name: string
   type: string
   refId: ApiId
+  spiritRoot: string
   realm: string
   realmLevel: number
   hp: number
@@ -1254,6 +1329,12 @@ export const api = {
   equipTitle: (titleCode: string) => request<PlayerProfile>('/api/titles/equip', {
     method: 'POST',
     body: JSON.stringify({ titleCode })
+  }),
+  spiritRootOptions: () => request<SpiritRootOptions>('/api/spirit-root/options'),
+  spiritRootHistory: () => request<SpiritRootHistory[]>('/api/spirit-root/history'),
+  changeSpiritRoot: (targetRoot: string) => request<SpiritRootChangeResult>('/api/spirit-root/change', {
+    method: 'POST',
+    body: JSON.stringify({ targetRoot })
   }),
   sects: () => request<Sect[]>('/api/sects'),
   mySect: () => request<SectOverview>('/api/sects/me'),

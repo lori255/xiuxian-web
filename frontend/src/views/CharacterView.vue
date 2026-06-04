@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { api, type CultivationPath, type Equipment, type Title } from '../services/api'
+import { api, type CultivationPath, type Equipment, type SpiritRootHistory, type SpiritRootOptions, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatRarity, formatRealmWithLevel, formatSkillPath, formatSpiritRoot } from '../utils/format'
+import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSpiritRoot } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -15,16 +15,21 @@ const titles = ref<Title[]>([])
 const cultivationPaths = ref<CultivationPath[]>([])
 const error = ref('')
 
-type CharacterTab = 'equipment' | 'skills' | 'achievements'
+type CharacterTab = 'equipment' | 'skills' | 'achievements' | 'spirit-root'
 
 const activeTab = ref<CharacterTab>('equipment')
 const selectedEquipment = ref<Equipment | null>(null)
+const spiritRootOptions = ref<SpiritRootOptions | null>(null)
+const spiritRootHistory = ref<SpiritRootHistory[]>([])
+const changingRoot = ref('')
+const spiritRootMessage = ref('')
 let refreshQueued = false
 
 const characterViewModes = [
   { key: 'equipment', label: '看装备', description: '检查四件装备、强化、修理和空缺部位。' },
   { key: 'skills', label: '看功法', description: '只看当前构筑摘要，具体学习和参悟去功法页。' },
-  { key: 'achievements', label: '看名望', description: '只看称号与名望概况，具体目标去名望页。' }
+  { key: 'achievements', label: '看名望', description: '只看称号与名望概况，具体目标去名望页。' },
+  { key: 'spirit-root', label: '看灵根', description: '查看当前灵根收益，并规划中后期重塑目标。' }
 ]
 
 const equipmentSlots = ['WEAPON', 'ARMOR', 'TALISMAN', 'BOOTS']
@@ -38,6 +43,11 @@ const equippedSkillCount = computed(() => player.value?.skills.filter((skill) =>
 const learnedSkillCount = computed(() => player.value?.skills.filter((skill) => skill.learned).length || 0)
 const activeSkillCount = computed(() => player.value?.skills.filter((skill) => skill.equipped && skill.type !== 'PASSIVE').length || 0)
 const passiveSkillCount = computed(() => player.value?.skills.filter((skill) => skill.equipped && skill.type === 'PASSIVE').length || 0)
+const spiritRootAffinityText = computed(() => {
+  const effect = player.value?.spiritRootEffect
+  if (!effect?.affinityElements?.length) return '暂无元素亲和'
+  return `${effect.affinityElements.map(formatElement).join('、')} +${effect.elementDamagePercent}%`
+})
 const recommendedSkillPaths = computed(() => currentPath.value?.recommendedSkillPaths || [])
 const missingEquipmentSlots = computed(() => equipmentSlots.filter((slot) => !(player.value?.equipment || []).some((eq) => eq.slot === slot)))
 const upgradeableEquipmentCount = computed(() => player.value?.equipment.filter((eq) => eq.upgradeSpiritStoneCost > 0).length || 0)
@@ -46,7 +56,8 @@ const activeCharacterMode = computed(() => characterViewModes.find((mode) => mod
 const activeCharacterCount = computed(() => {
   if (activeTab.value === 'equipment') return `${player.value?.equipment.length || 0}/4`
   if (activeTab.value === 'skills') return `${equippedSkillCount.value}/4`
-  return `${acquiredTitleCount.value}/${titles.value.length}`
+  if (activeTab.value === 'achievements') return `${acquiredTitleCount.value}/${titles.value.length}`
+  return `${spiritRootOptions.value?.options.filter((option) => option.canChange).length || 0}/${spiritRootOptions.value?.options.length || 0}`
 })
 const equippedSkills = computed(() => [...(player.value?.skills || [])].filter((skill) => skill.equipped))
 const highlightedSkills = computed(() => [...(player.value?.skills || [])]
@@ -111,6 +122,13 @@ const repairCostText = (eq: Equipment) => {
   return `修理需 ${spiritStoneCost} 灵石 / 凝露草 x${materialCost}`
 }
 
+const formatTime = (value: string | null) => {
+  if (!value) return '无'
+  return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+}
+
+const spiritRootRequirementText = (owned: number, required: number) => `${owned}/${required}`
+
 const upgradeCostText = (eq: Equipment) => {
   if (eq.upgradeSpiritStoneCost <= 0) return '已达强化上限'
   return `强化需 ${eq.upgradeSpiritStoneCost} 灵石 / 狼妖牙 x${Math.max(1, eq.level)}`
@@ -133,12 +151,14 @@ const unequip = async (id: number) => {
 
 const load = async () => {
   try {
-    const [profile, tits, paths] = await Promise.all([
-      playerStore.refreshPlayer(), api.titles(), api.cultivationPaths()
+    const [profile, tits, paths, options, history] = await Promise.all([
+      playerStore.refreshPlayer(), api.titles(), api.cultivationPaths(), api.spiritRootOptions(), api.spiritRootHistory()
     ])
     playerStore.setPlayer(profile)
     titles.value = tits
     cultivationPaths.value = paths
+    spiritRootOptions.value = options
+    spiritRootHistory.value = history
   } catch (err) { error.value = errorMessage(err, '角色加载失败') }
 }
 
@@ -156,6 +176,24 @@ const selectPath = async (code: string) => {
     cultivationPaths.value = await api.selectCultivationPath(code)
   } catch (err) {
     error.value = errorMessage(err, '路线选择失败')
+  }
+}
+
+const changeSpiritRoot = async (targetRoot: string) => {
+  if (inCultivation.value || changingRoot.value) return
+  changingRoot.value = targetRoot
+  spiritRootMessage.value = ''
+  try {
+    const result = await api.changeSpiritRoot(targetRoot)
+    playerStore.setPlayer(result.profile)
+    spiritRootMessage.value = `${result.message}；消耗 ${result.consumed.join('、')}`
+    const [options, history] = await Promise.all([api.spiritRootOptions(), api.spiritRootHistory()])
+    spiritRootOptions.value = options
+    spiritRootHistory.value = history
+  } catch (err) {
+    error.value = errorMessage(err, '灵根重塑失败')
+  } finally {
+    changingRoot.value = ''
   }
 }
 
@@ -184,7 +222,13 @@ onUnmounted(() => {
           <InfoRow label="基础攻击" :value="player.attack" />
           <InfoRow label="基础防御" :value="player.defense" />
           <InfoRow label="灵根资质" :value="formatSpiritRoot(player.spiritRoot)" />
+          <InfoRow label="元素亲和" :value="spiritRootAffinityText" />
           <InfoRow label="功法/装备" :value="`${equippedSkillCount}/4 · ${player.equipment.length}/4`" />
+        </div>
+
+        <div v-if="player.spiritRootEffect?.effectTexts?.length" class="surface-note">
+          <span class="text-label">灵根效果</span>
+          <span v-for="line in player.spiritRootEffect.effectTexts" :key="line" class="text-label">{{ line }}</span>
         </div>
 
         <hr />
@@ -395,6 +439,96 @@ onUnmounted(() => {
           </div>
         </div>
 
+        <!-- 灵根 -->
+        <div v-if="activeTab === 'spirit-root'" class="flex-col gap-3">
+          <div class="character-summary-panel">
+            <div class="character-summary-panel__head">
+              <div>
+                <span class="text-label">灵根摘要</span>
+                <h3>{{ spiritRootOptions?.currentRootName || formatSpiritRoot(player.spiritRoot) }}</h3>
+              </div>
+              <span class="tag tag-primary">{{ player.spiritStone.toLocaleString('zh-CN') }} 灵石</span>
+            </div>
+            <div class="character-summary-grid">
+              <div class="character-summary-card">
+                <span class="text-label">属性成长</span>
+                <strong>{{ player.spiritRootEffect?.hpPercentBonus || 0 }}% / {{ player.spiritRootEffect?.mpPercentBonus || 0 }}% / {{ player.spiritRootEffect?.attackPercentBonus || 0 }}% / {{ player.spiritRootEffect?.defensePercentBonus || 0 }}%</strong>
+                <small>依次为气血、灵力、攻击、防御百分比加成。</small>
+              </div>
+              <div class="character-summary-card">
+                <span class="text-label">修炼突破</span>
+                <strong>修炼 +{{ player.spiritRootEffect?.cultivationRatePercent || 0 }}% / 突破 +{{ player.spiritRootEffect?.breakthroughRatePercent || 0 }}%</strong>
+                <small>修炼加成会随境界提高放大。</small>
+              </div>
+              <div class="character-summary-card">
+                <span class="text-label">玩法亲和</span>
+                <strong>副业 +{{ player.spiritRootEffect?.professionBonusPercent || 0 }}% / 探索 +{{ player.spiritRootEffect?.exploreBonusPercent || 0 }}%</strong>
+                <small>影响副业经验、探索风险和成功收益。</small>
+              </div>
+            </div>
+            <div v-if="spiritRootMessage" class="surface-note">
+              <span class="text-label">{{ spiritRootMessage }}</span>
+            </div>
+          </div>
+
+          <div class="character-mini-list">
+            <div class="character-mini-list__head">
+              <span class="text-label">可重塑目标</span>
+              <span class="text-label">第一版 100% 成功</span>
+            </div>
+            <article v-for="option in spiritRootOptions?.options || []" :key="option.targetRoot" class="item-row item-row--stack spirit-root-option">
+              <div class="item-row__main">
+                <div class="flex-row items-center justify-between gap-2">
+                  <div class="flex-row items-center gap-2">
+                    <span class="text-value">{{ option.targetName }}</span>
+                    <span class="tag">{{ formatRealmWithLevel(option.minRealm, option.minRealmLevel) }}</span>
+                  </div>
+                  <span class="tag" :class="option.canChange ? 'tag-success' : ''">{{ option.canChange ? '可重塑' : option.disabledReason }}</span>
+                </div>
+                <span class="text-label">
+                  {{ option.effect.affinityElements.map(formatElement).join('、') || '无元素' }} 技能 +{{ option.effect.elementDamagePercent }}%，副业 +{{ option.effect.professionBonusPercent }}%，探索 +{{ option.effect.exploreBonusPercent }}%
+                </span>
+                <span class="text-label">灵石 {{ player.spiritStone.toLocaleString('zh-CN') }}/{{ option.spiritStoneCost.toLocaleString('zh-CN') }}，冷却 {{ option.cooldownHours }} 小时<span v-if="option.cooldownReadyAt">，可用时间 {{ formatTime(option.cooldownReadyAt) }}</span></span>
+                <div class="spirit-root-materials">
+                  <span
+                    v-for="req in option.requirements"
+                    :key="req.code"
+                    class="tag has-tooltip"
+                    :class="req.sufficient ? 'tag-success' : ''"
+                    v-tooltip="req.sourceText">
+                    {{ req.name }} {{ spiritRootRequirementText(req.owned, req.required) }}
+                  </span>
+                </div>
+              </div>
+              <div class="item-row__actions">
+                <button
+                  type="button"
+                  class="btn btn-small btn-primary"
+                  :disabled="inCultivation || !option.canChange || changingRoot === option.targetRoot"
+                  :title="inCultivation ? '闭关中不能重塑灵根' : option.disabledReason"
+                  @click="changeSpiritRoot(option.targetRoot)">
+                  {{ changingRoot === option.targetRoot ? '重塑中' : '重塑' }}
+                </button>
+              </div>
+            </article>
+            <div v-if="!spiritRootOptions?.options?.length" class="text-label">灵根重塑配置尚未载入。</div>
+          </div>
+
+          <div class="character-mini-list">
+            <div class="character-mini-list__head">
+              <span class="text-label">重塑历史</span>
+              <span class="text-label">{{ spiritRootHistory.length }} 条</span>
+            </div>
+            <article v-for="record in spiritRootHistory.slice(0, 6)" :key="record.id" class="item-row">
+              <div class="item-row__main">
+                <span class="text-value">{{ record.fromRootName }} → {{ record.toRootName }}</span>
+                <span class="text-label">{{ formatTime(record.createdAt) }} · {{ record.status }}</span>
+              </div>
+            </article>
+            <div v-if="spiritRootHistory.length === 0" class="text-label">尚无灵根重塑记录。</div>
+          </div>
+        </div>
+
       </div>
     </template>
   </SplitLayout>
@@ -552,6 +686,16 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.spirit-root-option {
+  align-items: stretch;
+}
+
+.spirit-root-materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .interactive-text {

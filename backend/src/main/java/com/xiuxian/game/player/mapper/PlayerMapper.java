@@ -137,6 +137,21 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
+            SET spirit_root = #{toRoot},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND spirit_root = #{fromRoot}
+              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+            """)
+    int changeSpiritRoot(
+            @Param("playerId") Long playerId,
+            @Param("fromRoot") String fromRoot,
+            @Param("toRoot") String toRoot
+    );
+
+    @Update("""
+            UPDATE player
             SET hp = GREATEST(1, hp - #{damage}),
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}

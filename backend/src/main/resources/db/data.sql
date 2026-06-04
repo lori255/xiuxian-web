@@ -508,6 +508,15 @@ VALUES
     (6027, 'CORE_SEED_PILL', '凝丹引', 'PILL', 'EPIC', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY(JSON_OBJECT('type', 'RESTORE_MP', 'value', 80), JSON_OBJECT('type', 'ADD_EXP', 'value', 140))), '灰烬熔窟、筑基金丹前炼丹', '以炉心灰晶、定息丹和遗迹剑片合炼的金丹前引，能把道基火息暂时压成丹胚。', 1),
     (6028, 'CORE_LIGHT_FRAGMENT', '丹光碎片', 'MATERIAL', 'RARE', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY()), '金丹照影台、遗迹金光', '金丹照影台中剥落的细碎丹光，可用于稳定初成金丹的灵压。', 1),
     (6029, 'CORE_PRESSURE_PILL', '丹压丸', 'PILL', 'EPIC', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY(JSON_OBJECT('type', 'RESTORE_MP', 'value', 95), JSON_OBJECT('type', 'ADD_EXP', 'value', 180))), '金丹照影台、炼丹调压', '以丹光碎片和熔窟定息丹合炼的小丸，适合金丹初成后收束外泄灵压。', 1),
+    (6030, 'LIGHTNING_MARROW', '雷劫髓', 'MATERIAL', 'EPIC', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY()), '风雷天门、雷劫试坛、金丹后高危探索', '雷劫落地后凝出的髓光，可牵引雷灵根重塑。', 1),
+    (6031, 'PURE_JADE_MARROW', '无垢玉髓', 'MATERIAL', 'RARE', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY()), '秘境深层、宗门高级补给、坊市稀有求购', '温和无垢的玉髓，用于重塑经脉时稳定灵机。', 1),
+    (6032, 'SPIRIT_SEAL_TALISMAN', '镇灵符', 'TALISMAN', 'RARE', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY()), '制符副业、宗门商店、遗迹封印事件', '压住灵根转化时外溢灵机的符箓。', 1),
+    (6033, 'MYSTIC_ICE_CORE', '玄冰灵核', 'MATERIAL', 'EPIC', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY()), '寒潭、水府、冰裂矿线高危探索', '极寒水脉中孕出的冰核，可牵引冰灵根重塑。', 1),
+    (6034, 'MERIDIAN_GUARD_PILL', '护脉丹', 'PILL', 'RARE', 'FOUNDATION', JSON_OBJECT('effects', JSON_ARRAY(JSON_OBJECT('type', 'RESTORE_MP', 'value', 80))), '炼丹副业、金丹前秘境、宗门补给', '护住经脉的丹药，是灵根重塑的稳定辅材。', 1),
+    (6035, 'HEAVEN_MARROW_CRYSTAL', '天髓晶', 'MATERIAL', 'LEGENDARY', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY()), '金丹照影台、风雷天门首通、星海外环', '天光凝髓成晶，可牵引天灵根重塑。', 1),
+    (6036, 'CREATION_SPIRIT_DEW', '造化灵液', 'MATERIAL', 'EPIC', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY()), '秘境首通、深层探索、宗门高阶兑换', '蕴含造化生机的灵液，能缓和灵根转化的冲击。', 1),
+    (6037, 'CHAOS_SOURCE_CORE', '混沌源核', 'MATERIAL', 'LEGENDARY', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY()), '星海陨核矿坑、古星坞、后期秘境核心', '混沌灵机凝成的核心，是重塑混沌灵根的主材。', 1),
+    (6038, 'FIVE_ELEMENT_ORIGIN', '五行本源', 'MATERIAL', 'EPIC', 'GOLDEN_CORE', JSON_OBJECT('effects', JSON_ARRAY()), '五行高危地标、秘境深层、宗门高阶兑换', '五行灵机压缩后的本源结晶，可作为混沌重塑辅材。', 1),
     (6101, 'IRONWOOD_SWORD', '铁木剑', 'EQUIPMENT', 'COMMON', 'QI_REFINING', JSON_OBJECT('slot', 'WEAPON', 'attack', 6), '灰鬃狼妖、灵田任务', '以铁木炼成的低阶法器，能稳定导出剑气。', 1),
     (6102, 'SPIRIT_VINE_ROBE', '青藤法袍', 'EQUIPMENT', 'UNCOMMON', 'QI_REFINING', JSON_OBJECT('slot', 'ARMOR', 'hp', 24, 'defense', 4), '守药灵傀、迷雾林', '藤纹中藏着温和灵力，能护住经脉与要害。', 1),
     (6103, 'MIST_JADE_CHARM', '雾玉护符', 'EQUIPMENT', 'RARE', 'FOUNDATION', JSON_OBJECT('slot', 'TALISMAN', 'mp', 30, 'defense', 3), '上古遗迹、散修劫客', '雾玉内含微弱神识回响，适合筑基后温养。', 1),
@@ -676,6 +685,18 @@ VALUES
         JSON_ARRAY(JSON_OBJECT('code', 'MINE_SWORD_DOSSIER_SIGIL', 'quantity', 1), JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 1)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'MINE_SWORD_SIGIL_ANCHOR', 'quantity', 1)), 'professionExp', 66),
         JSON_ARRAY('筑基符器', '矿槽回印', '旧路定槽'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12129, 'SPIRIT_SEAL_TALISMAN_RECIPE', 'TALISMAN', '绘制镇灵符', 4,
+        JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 2), JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'VEIN_STABILIZING_PILL', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_SEAL_TALISMAN', 'quantity', 1)), 'professionExp', 76),
+        JSON_ARRAY('灵根重塑', '稳定符箓', '宗门委托'),
+        JSON_OBJECT('base', 100),
+        1),
+    (12130, 'MERIDIAN_GUARD_PILL_RECIPE', 'ALCHEMY', '炼制护脉丹', 4,
+        JSON_ARRAY(JSON_OBJECT('code', 'VEIN_STABILIZING_PILL', 'quantity', 1), JSON_OBJECT('code', 'WARM_JADE_DEW', 'quantity', 2), JSON_OBJECT('code', 'ASH_GUARD_POWDER', 'quantity', 1)),
+        JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'MERIDIAN_GUARD_PILL', 'quantity', 1)), 'professionExp', 78),
+        JSON_ARRAY('灵根重塑', '经脉护持', '炼丹稳定'),
         JSON_OBJECT('base', 100),
         1),
     (12121, 'CORE_SEED_PILL_RECIPE', 'ALCHEMY', '炼制凝丹引', 5,
@@ -1475,6 +1496,76 @@ VALUES
         ),
         6,
         1
+    ),
+    (
+        7055,
+        'MINE_JADE_MARROW_SEAM',
+        2007,
+        '无垢玉髓矿缝',
+        'GATHER',
+        '黑石矿脉深处裂开一线温润白光，玉髓被地气裹住，取出时需要稳住矿压。',
+        JSON_ARRAY(
+            JSON_OBJECT('code', 'CUT_JADE_MARROW', 'label', '剥取玉髓', 'risk', 34, 'reward', JSON_OBJECT('exp', 210, 'items', JSON_ARRAY(JSON_OBJECT('code', 'PURE_JADE_MARROW', 'quantity', 1)))),
+            JSON_OBJECT('code', 'MARK_MARROW_SEAM', 'label', '标记矿缝', 'risk', 12, 'reward', JSON_OBJECT('exp', 120, 'spiritStone', 42))
+        ),
+        4,
+        1
+    ),
+    (
+        7056,
+        'WASTE_LIGHTNING_SCAR',
+        2008,
+        '雷痕焦脊',
+        'RISK',
+        '炎荒外缘有一道新裂开的焦脊，残雷在骨灰下游走，偶尔凝出髓光。',
+        JSON_ARRAY(
+            JSON_OBJECT('code', 'DRAW_LIGHTNING_MARROW', 'label', '牵出雷劫髓', 'risk', 46, 'reward', JSON_OBJECT('exp', 280, 'items', JSON_ARRAY(JSON_OBJECT('code', 'LIGHTNING_MARROW', 'quantity', 1)))),
+            JSON_OBJECT('code', 'GROUND_THUNDER_TRACE', 'label', '导散残雷', 'risk', 24, 'reward', JSON_OBJECT('exp', 180, 'spiritStone', 58))
+        ),
+        3,
+        1
+    ),
+    (
+        7057,
+        'FERRY_ICE_CORE_COLD_POOL',
+        2006,
+        '寒潭冰核',
+        'GATHER',
+        '清溪支流尽头有一汪寒潭，潭底蓝白灵核随水脉缓慢转动。',
+        JSON_ARRAY(
+            JSON_OBJECT('code', 'DIVE_FOR_ICE_CORE', 'label', '潜取玄冰灵核', 'risk', 42, 'reward', JSON_OBJECT('exp', 250, 'items', JSON_ARRAY(JSON_OBJECT('code', 'MYSTIC_ICE_CORE', 'quantity', 1)))),
+            JSON_OBJECT('code', 'SAMPLE_COLD_WATER', 'label', '采集寒潭水样', 'risk', 16, 'reward', JSON_OBJECT('exp', 145, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1))))
+        ),
+        3,
+        1
+    ),
+    (
+        7058,
+        'RUINS_CREATION_DEW_POOL',
+        2005,
+        '造化灵液浅池',
+        'HIDDEN',
+        '断碑背面的浅池偶尔浮出青金色灵液，像是丹光与草木生机在此交汇。',
+        JSON_ARRAY(
+            JSON_OBJECT('code', 'SKIM_CREATION_DEW', 'label', '撇取造化灵液', 'risk', 38, 'reward', JSON_OBJECT('exp', 260, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CREATION_SPIRIT_DEW', 'quantity', 1)))),
+            JSON_OBJECT('code', 'SETTLE_DEW_RIPPLE', 'label', '沉降灵液波纹', 'risk', 18, 'reward', JSON_OBJECT('exp', 180, 'spiritStone', 60))
+        ),
+        3,
+        1
+    ),
+    (
+        7059,
+        'RUINS_FIVE_ELEMENT_ORIGIN',
+        2005,
+        '五行本源裂隙',
+        'RISK',
+        '遗迹深层五色裂隙短暂张开，金木水火土的本源灵机在裂隙边缘凝成小块晶砂。',
+        JSON_ARRAY(
+            JSON_OBJECT('code', 'CONDENSE_ORIGIN', 'label', '凝取五行本源', 'risk', 48, 'reward', JSON_OBJECT('exp', 320, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIVE_ELEMENT_ORIGIN', 'quantity', 1)))),
+            JSON_OBJECT('code', 'READ_ORIGIN_FLOW', 'label', '辨认本源流向', 'risk', 22, 'reward', JSON_OBJECT('exp', 210, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))))
+        ),
+        2,
+        1
     )
 ON DUPLICATE KEY UPDATE
     region_id = VALUES(region_id),
@@ -1743,7 +1834,12 @@ VALUES
     (9118, 3, 6112, 225, 1, 1),
     (9119, 4, 6029, 260, 1, 1),
     (9120, 4, 6028, 220, 2, 1),
-    (9121, 4, 6116, 240, 1, 1)
+    (9121, 4, 6116, 240, 1, 1),
+    (9122, 3, 6031, 360, 1, 1),
+    (9123, 3, 6032, 280, 1, 1),
+    (9124, 3, 6034, 320, 1, 1),
+    (9125, 4, 6036, 520, 1, 1),
+    (9126, 4, 6038, 680, 1, 1)
 ON DUPLICATE KEY UPDATE
     sect_level_required = VALUES(sect_level_required),
     item_template_id = VALUES(item_template_id),
@@ -1933,13 +2029,13 @@ VALUES
         JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '听潮入府', 'reward', JSON_OBJECT('exp', 42, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 1)))),
         JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开暗流', 'reward', JSON_OBJECT('exp', 58, 'spiritStone', 14)),
         JSON_OBJECT('step', 3, 'type', 'BOSS', 'title', '礁壳水影', 'reward', JSON_OBJECT('exp', 92, 'items', JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'quantity', 2))))
-    ), JSON_OBJECT('exp', 130, 'items', JSON_ARRAY(JSON_OBJECT('code', 'STREAM_CLOUD_BOOTS', 'quantity', 1))), 1),
+    ), JSON_OBJECT('exp', 130, 'items', JSON_ARRAY(JSON_OBJECT('code', 'STREAM_CLOUD_BOOTS', 'quantity', 1), JSON_OBJECT('code', 'MYSTIC_ICE_CORE', 'quantity', 1))), 1),
     (9305, 'FLAME_BONE_CRYPT', '炎骨窟', 'FOUNDATION', JSON_OBJECT('terrain', 'wasteland'), JSON_OBJECT('spiritStone', 36), 4, JSON_ARRAY(
         JSON_OBJECT('step', 1, 'type', 'TRAP', 'title', '踏入热砂', 'reward', JSON_OBJECT('exp', 70, 'spiritStone', 18)),
         JSON_OBJECT('step', 2, 'type', 'GATHER', 'title', '拾取温骨', 'reward', JSON_OBJECT('exp', 82, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 1)))),
         JSON_OBJECT('step', 3, 'type', 'BATTLE', 'title', '骨火回潮', 'reward', JSON_OBJECT('exp', 96, 'spiritStone', 26)),
-        JSON_OBJECT('step', 4, 'type', 'BOSS', 'title', '炎骨兽影', 'reward', JSON_OBJECT('exp', 135, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 2))))
-    ), JSON_OBJECT('exp', 220, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FLAME_BONE_ARMOR', 'quantity', 1))), 1),
+        JSON_OBJECT('step', 4, 'type', 'BOSS', 'title', '炎骨兽影', 'reward', JSON_OBJECT('exp', 135, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'quantity', 2), JSON_OBJECT('code', 'LIGHTNING_MARROW', 'quantity', 1))))
+    ), JSON_OBJECT('exp', 220, 'items', JSON_ARRAY(JSON_OBJECT('code', 'FLAME_BONE_ARMOR', 'quantity', 1), JSON_OBJECT('code', 'PURE_JADE_MARROW', 'quantity', 1))), 1),
     (9306, 'ASH_REFINING_VAULT', '灰烬熔窟', 'FOUNDATION', JSON_OBJECT('specialLocation', 'SECRET_REALM', 'terrain', 'wasteland'), JSON_OBJECT('spiritStone', 42), 4, JSON_ARRAY(
         JSON_OBJECT('step', 1, 'type', 'GATHER', 'title', '拾灰辨脉', 'reward', JSON_OBJECT('exp', 95, 'items', JSON_ARRAY(JSON_OBJECT('code', 'ASH_BONE_DUST', 'quantity', 1)))),
         JSON_OBJECT('step', 2, 'type', 'EVENT', 'title', '避开熔岩余脉', 'reward', JSON_OBJECT('exp', 110, 'spiritStone', 24)),
@@ -1948,10 +2044,10 @@ VALUES
     ), JSON_OBJECT('exp', 280, 'items', JSON_ARRAY(JSON_OBJECT('code', 'EMBER_EDGE_RING', 'quantity', 1), JSON_OBJECT('code', 'CHARRED_BONE_ARMGUARD', 'quantity', 1), JSON_OBJECT('code', 'ASH_HEART_CINDER', 'quantity', 1))), 1),
     (9307, 'CORE_LIGHT_DAIS', '金丹照影台', 'GOLDEN_CORE', JSON_OBJECT('specialLocation', 'RUINS', 'terrain', 'ruins'), JSON_OBJECT('spiritStone', 68), 4, JSON_ARRAY(
         JSON_OBJECT('step', 1, 'type', 'EVENT', 'title', '照见丹影', 'reward', JSON_OBJECT('exp', 150, 'spiritStone', 28)),
-        JSON_OBJECT('step', 2, 'type', 'GATHER', 'title', '收拢丹光', 'reward', JSON_OBJECT('exp', 170, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1)))),
+        JSON_OBJECT('step', 2, 'type', 'GATHER', 'title', '收拢丹光', 'reward', JSON_OBJECT('exp', 170, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'CREATION_SPIRIT_DEW', 'quantity', 1)))),
         JSON_OBJECT('step', 3, 'type', 'BATTLE', 'title', '金影试压', 'reward', JSON_OBJECT('exp', 210, 'spiritStone', 42)),
-        JSON_OBJECT('step', 4, 'type', 'BOSS', 'title', '台心照神', 'reward', JSON_OBJECT('exp', 260, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))))
-    ), JSON_OBJECT('exp', 360, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_CHARM', 'quantity', 1), JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1))), 1)
+        JSON_OBJECT('step', 4, 'type', 'BOSS', 'title', '台心照神', 'reward', JSON_OBJECT('exp', 260, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'FIVE_ELEMENT_ORIGIN', 'quantity', 1))))
+    ), JSON_OBJECT('exp', 360, 'items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_CHARM', 'quantity', 1), JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 1), JSON_OBJECT('code', 'HEAVEN_MARROW_CRYSTAL', 'quantity', 1), JSON_OBJECT('code', 'CHAOS_SOURCE_CORE', 'quantity', 1))), 1)
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     min_realm = VALUES(min_realm),

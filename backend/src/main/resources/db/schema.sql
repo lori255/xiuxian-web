@@ -289,6 +289,18 @@ CREATE TABLE IF NOT EXISTS player_item (
     CONSTRAINT fk_player_item_template FOREIGN KEY (item_template_id) REFERENCES item_template(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS spirit_root_change_record (
+    id BIGINT PRIMARY KEY,
+    player_id BIGINT NOT NULL,
+    from_root VARCHAR(32) NOT NULL,
+    to_root VARCHAR(32) NOT NULL,
+    cost_json JSON NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_spirit_root_change_player_time (player_id, created_at),
+    CONSTRAINT fk_spirit_root_change_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS profession_template (
     id BIGINT PRIMARY KEY,
     code VARCHAR(64) NOT NULL UNIQUE,

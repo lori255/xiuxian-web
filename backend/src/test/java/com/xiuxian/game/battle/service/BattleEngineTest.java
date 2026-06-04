@@ -95,6 +95,54 @@ class BattleEngineTest {
         assertThat(levelFive.battleLog()).anySatisfy(log -> assertThat(log).contains("守方剑气"));
     }
 
+    @Test
+    void playerSpiritRootAffinityBoostsMatchingElementSkill() {
+        BattleRoom neutral = BattleEngine.resolveRound(
+                room(playerWithRoot("WOOD"), npc(120)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "火行剑气", "ATTACK", "FIRE", 20, 0, 1), 1),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+        BattleRoom matching = BattleEngine.resolveRound(
+                room(playerWithRoot("FIRE"), npc(120)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "火行剑气", "ATTACK", "FIRE", 20, 0, 1), 1),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(matching.npc().hp()).isLessThan(neutral.npc().hp());
+        assertThat(matching.battleLog()).anySatisfy(log -> assertThat(log).contains("灵根亲和"));
+    }
+
+    @Test
+    void spiritRootAffinityStrengthensMatchingElementShield() {
+        Skill earthGuard = skill(1008L, "厚土守势", "DEFENSE", "EARTH", 0, 0, 1);
+        Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
+        BattleRoom neutral = BattleEngine.resolveRound(
+                room(playerWithRoot("WOOD"), npc(120)),
+                new BattleEngine.PlayerSkillAction(earthGuard, 1),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+        BattleRoom matching = BattleEngine.resolveRound(
+                room(playerWithRoot("EARTH"), npc(120)),
+                new BattleEngine.PlayerSkillAction(earthGuard, 1),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(matching.battleLog()).anySatisfy(log -> assertThat(log).contains("灵根亲和", "进入护身状态"));
+        assertThat(matching.player().hp()).isGreaterThan(neutral.player().hp());
+    }
+
     private BattleRoom room(BattleFighter player, BattleFighter npc) {
         return new BattleRoom(
                 "room-1",
@@ -158,15 +206,19 @@ class BattleEngineTest {
     }
 
     private BattleFighter player() {
-        return new BattleFighter("player:1", "测试修士", "PLAYER", 1L, "QI_REFINING", 1, 100, 100, 40, 40, 20, 5, List.of());
+        return playerWithRoot("WOOD");
+    }
+
+    private BattleFighter playerWithRoot(String spiritRoot) {
+        return new BattleFighter("player:1", "测试修士", "PLAYER", 1L, spiritRoot, "QI_REFINING", 1, 100, 100, 40, 40, 20, 5, List.of());
     }
 
     private BattleFighter npc(int hp) {
-        return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "QI_REFINING", 1, hp, 80, 20, 20, 20, 5, List.of());
+        return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "", "QI_REFINING", 1, hp, 80, 20, 20, 20, 5, List.of());
     }
 
     private BattleFighter defenderPlayer(int hp) {
-        return new BattleFighter("player:2", "对手修士", "PLAYER", 2L, "QI_REFINING", 1, hp, 100, 40, 40, 20, 5, List.of());
+        return new BattleFighter("player:2", "对手修士", "PLAYER", 2L, "METAL", "QI_REFINING", 1, hp, 100, 40, 40, 20, 5, List.of());
     }
 
     private Skill skill(Long id, String name, String type, String element, int damage, int mpCost, int cooldown) {

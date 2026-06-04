@@ -70,6 +70,7 @@ class SkillControllerTest {
                 "PLAYER",
                 "青云",
                 "METAL",
+                null,
                 "GOLDEN_CORE",
                 1,
                 1_000L,

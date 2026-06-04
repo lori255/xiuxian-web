@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.player.dto.EquipmentResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
+import com.xiuxian.game.player.dto.SpiritRootEffectResponse;
 import com.xiuxian.game.player.dto.StatusEffectResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
@@ -232,6 +233,7 @@ public class PlayerService {
                 normalizedRole(player),
                 player.getNickname(),
                 player.getSpiritRoot(),
+                spiritRootEffectResponse(player),
                 player.getRealm(),
                 player.getRealmLevel(),
                 player.getExp(),
@@ -373,14 +375,27 @@ public class PlayerService {
                 .plus(totalTitleEffect(player.getId()))
                 .plus(totalSkillPassiveEffect(player.getId()))
                 .plus(spiritRootEffect(player));
-        return EffectivePlayerStats.from(player, total, combatPower(
-                player.getMaxHp() + total.hpBonus(),
-                player.getMaxMp() + total.mpBonus(),
-                player.getAttack() + total.attackBonus(),
-                player.getDefense() + total.defenseBonus(),
-                player.getRealm(),
-                player.getRealmLevel()
-        ));
+        SpiritRootProfile root = SpiritRootProfile.of(player.getSpiritRoot());
+        EffectivePlayerStats stats = EffectivePlayerStats.from(player, total, 0,
+                root.hpPercentBonus(),
+                root.mpPercentBonus(),
+                root.attackPercentBonus(),
+                root.defensePercentBonus());
+        return new EffectivePlayerStats(
+                stats.hp(),
+                stats.maxHp(),
+                stats.mp(),
+                stats.maxMp(),
+                stats.attack(),
+                stats.defense(),
+                combatPower(
+                        stats.maxHp(),
+                        stats.maxMp(),
+                        stats.attack(),
+                        stats.defense(),
+                        player.getRealm(),
+                        player.getRealmLevel()
+                ));
     }
 
     public int combatPower(int maxHp, int maxMp, int attack, int defense, String realm, int realmLevel) {
@@ -401,7 +416,10 @@ public class PlayerService {
     }
 
     public int spiritRootCultivationRatePercent(Player player) {
-        return SpiritRootProfile.of(player == null ? null : player.getSpiritRoot()).cultivationRatePercent();
+        SpiritRootProfile root = SpiritRootProfile.of(player == null ? null : player.getSpiritRoot());
+        int realmIndex = player == null ? 0 : realmIndex(player.getRealm());
+        int scalePercent = 100 + Math.max(0, realmIndex) * 20;
+        return Math.round(root.cultivationRatePercent() * scalePercent / 100.0f);
     }
 
     public int spiritRootBreakthroughRatePercent(Player player) {
@@ -420,6 +438,37 @@ public class PlayerService {
                 root.mpBonus(),
                 root.attackBonus(),
                 root.defenseBonus()
+        );
+    }
+
+    public SpiritRootEffectResponse spiritRootEffectResponse(Player player) {
+        SpiritRootProfile root = SpiritRootProfile.of(player == null ? null : player.getSpiritRoot());
+        List<String> texts = new ArrayList<>();
+        texts.add("基础：气血 +" + root.hpBonus() + " / 灵力 +" + root.mpBonus() + " / 攻击 +" + root.attackBonus() + " / 防御 +" + root.defenseBonus());
+        texts.add("成长：气血 +" + root.hpPercentBonus() + "% / 灵力 +" + root.mpPercentBonus() + "% / 攻击 +" + root.attackPercentBonus() + "% / 防御 +" + root.defensePercentBonus() + "%");
+        texts.add("修炼 +" + spiritRootCultivationRatePercent(player) + "% / 突破 +" + root.breakthroughRatePercent() + "%");
+        if (!root.affinityElements().isEmpty()) {
+            texts.add("元素亲和：" + String.join("、", root.affinityElements()) + " 技能效果 +" + root.elementDamagePercent() + "%");
+        }
+        texts.add("副业亲和 +" + root.professionBonusPercent() + "% / 探索亲和 +" + root.exploreBonusPercent() + "%");
+        return new SpiritRootEffectResponse(
+                root.code(),
+                root.name(),
+                root.hpBonus(),
+                root.mpBonus(),
+                root.attackBonus(),
+                root.defenseBonus(),
+                spiritRootCultivationRatePercent(player),
+                root.breakthroughRatePercent(),
+                root.hpPercentBonus(),
+                root.mpPercentBonus(),
+                root.attackPercentBonus(),
+                root.defensePercentBonus(),
+                root.elementDamagePercent(),
+                root.professionBonusPercent(),
+                root.exploreBonusPercent(),
+                root.affinityElements(),
+                texts
         );
     }
 

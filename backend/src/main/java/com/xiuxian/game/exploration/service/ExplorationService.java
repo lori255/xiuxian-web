@@ -29,6 +29,7 @@ import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.player.service.SpiritRootProfile;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
@@ -234,7 +235,7 @@ public class ExplorationService {
         consumeExploreAttempt(state);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        return toResponse(session.getId(), event, state, tileContext, supplies);
+        return toResponse(session.getId(), event, state, tileContext, supplies, player);
     }
 
     @Transactional
@@ -286,7 +287,9 @@ public class ExplorationService {
         PlayerExplorationState state = ensureTodayState(playerId);
         List<ExploreSupply> supplies = parseSupplySnapshot(session.getSupplySnapshotJson());
         int supplyRiskReduction = totalSupplyRiskReduction(supplies);
-        int risk = adjustedRisk(choice.risk(), worldService.today(), state, session.getRegionId(), supplyRiskReduction);
+        SpiritRootProfile spiritRoot = explorationSpiritRoot(player);
+        int rootRiskReduction = exploreBonusPercent(spiritRoot);
+        int risk = adjustedRisk(choice.risk(), worldService.today(), state, session.getRegionId(), supplyRiskReduction + rootRiskReduction);
         int intelReduction = activeIntelReduction(state, session.getRegionId());
         if (intelReduction > 0) {
             clearIntel(playerId);
@@ -301,6 +304,9 @@ public class ExplorationService {
         }
         if (supplyRiskReduction > 0) {
             messages.add("探索补给生效，风险降低 " + supplyRiskReduction + "%");
+        }
+        if (rootRiskReduction > 0) {
+            messages.add("灵根亲和生效，探索风险降低 " + rootRiskReduction + "%");
         }
         if (success) {
             messages.add("探索成功：" + label);
@@ -320,7 +326,7 @@ public class ExplorationService {
                     choice.rewardJson(),
                     "EXPLORE",
                     event.getCode() + ":" + choiceCode,
-                    worldService.today().explorationRewardMultiplier()
+                    explorationRewardMultiplier(spiritRoot)
             );
             messages.addAll(reward.messages());
         }
@@ -474,6 +480,17 @@ public class ExplorationService {
 
     private int totalSupplyRiskReduction(List<ExploreSupply> supplies) {
         return supplies == null ? 0 : supplies.stream().mapToInt(ExploreSupply::riskReduction).sum();
+    }
+
+    private BigDecimal explorationRewardMultiplier(SpiritRootProfile spiritRoot) {
+        BigDecimal worldMultiplier = worldService.today().explorationRewardMultiplier() == null
+                ? BigDecimal.ONE
+                : worldService.today().explorationRewardMultiplier();
+        int bonusPercent = Math.max(0, spiritRoot == null ? 0 : spiritRoot.exploreBonusPercent());
+        if (bonusPercent <= 0) {
+            return worldMultiplier;
+        }
+        return worldMultiplier.multiply(BigDecimal.valueOf(100L + bonusPercent).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP));
     }
 
     private List<ExploreSupplyResponse> toSupplyResponses(List<ExploreSupply> supplies) {
@@ -871,8 +888,9 @@ public class ExplorationService {
         );
     }
 
-    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event, PlayerExplorationState state, TileContext tileContext, List<ExploreSupply> supplies) {
+    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event, PlayerExplorationState state, TileContext tileContext, List<ExploreSupply> supplies, Player player) {
         int supplyRiskReduction = totalSupplyRiskReduction(supplies);
+        int rootRiskReduction = exploreBonusPercent(explorationSpiritRoot(player));
         return new ExploreEventResponse(
                 sessionId,
                 event.getId(),
@@ -888,7 +906,7 @@ public class ExplorationService {
                 event.getEventType(),
                 event.getDescription(),
                 toSupplyResponses(supplies),
-                parseChoices(event.getChoicesJson(), state, event.getRegionId(), supplyRiskReduction)
+                parseChoices(event.getChoicesJson(), state, event.getRegionId(), supplyRiskReduction + rootRiskReduction)
         );
     }
 
@@ -932,6 +950,17 @@ public class ExplorationService {
                 .max(BigDecimal.ZERO)
                 .min(BigDecimal.valueOf(100))
                 .intValue();
+    }
+
+    private SpiritRootProfile explorationSpiritRoot(Player player) {
+        if (player == null || player.getSpiritRoot() == null || player.getSpiritRoot().isBlank()) {
+            return null;
+        }
+        return SpiritRootProfile.of(player.getSpiritRoot());
+    }
+
+    private int exploreBonusPercent(SpiritRootProfile spiritRoot) {
+        return Math.max(0, spiritRoot == null ? 0 : spiritRoot.exploreBonusPercent());
     }
 
     private int activeIntelReduction(PlayerExplorationState state, Long regionId) {

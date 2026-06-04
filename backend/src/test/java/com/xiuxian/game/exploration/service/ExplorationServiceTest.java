@@ -139,12 +139,12 @@ class ExplorationServiceTest {
         when(eventTemplateMapper.selectById(EVENT_ID)).thenReturn(event("""
                 [{"code":"RISK","label":"冒险追踪","risk":100}]
                 """));
-        when(playerMapper.damageHpFloorOne(PLAYER_ID, 50)).thenReturn(1);
+        when(playerMapper.damageHpFloorOne(PLAYER_ID, 48)).thenReturn(1);
 
         ExploreResolveResponse response = explorationService.resolve(PLAYER_ID, SESSION_ID, "RISK");
 
         assertThat(response.success()).isFalse();
-        verify(playerMapper).damageHpFloorOne(PLAYER_ID, 50);
+        verify(playerMapper).damageHpFloorOne(PLAYER_ID, 48);
         verify(playerMapper, never()).updateById(any(Player.class));
     }
 
@@ -184,7 +184,7 @@ class ExplorationServiceTest {
         ExploreEventResponse response = explorationService.start(PLAYER_ID, REGION_ID);
 
         assertThat(response.choices()).hasSize(1);
-        assertThat(response.choices().get(0).risk()).isEqualTo(23);
+        assertThat(response.choices().get(0).risk()).isEqualTo(20);
     }
 
     @Test
@@ -239,7 +239,7 @@ class ExplorationServiceTest {
 
         assertThat(response.supplies()).hasSize(1);
         assertThat(response.supplies().get(0).name()).isEqualTo("清灵丹");
-        assertThat(response.choices().get(0).risk()).isEqualTo(22);
+        assertThat(response.choices().get(0).risk()).isEqualTo(19);
         verify(playerItemMapper).decrementQuantity(77L, PLAYER_ID, 1);
     }
 
