@@ -234,6 +234,16 @@ class EventChainServiceTest {
     }
 
     @Test
+    void startRejectsRequestedChainWhenTileDoesNotMatchTrigger() {
+        when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(qingyunMarketTile());
+
+        assertThatThrownBy(() -> service.start(PLAYER_ID, TILE_ID, "HERB_FIELD_CLUE"))
+                .isInstanceOf(com.xiuxian.game.common.web.BusinessException.class)
+                .hasMessage("当前地块不满足该事件链触发条件");
+    }
+
+    @Test
     void chooseCompletesMarketPatternLedgerOnLedgerFiling() {
         PlayerEventChain marketChain = activeChainAtStep(3);
         marketChain.setChainCode("MARKET_PATTERN_LEDGER");
@@ -289,7 +299,7 @@ class EventChainServiceTest {
         when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
         when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(corePatternCorridorTemplate());
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(corePatternCorridorStep(1));
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(coreLightRuinsTile());
+        when(worldTileMapper.selectById(TILE_ID)).thenReturn(corePatternCorridorTile());
 
         EventChainResponse response = service.start(PLAYER_ID, TILE_ID, "CORE_PATTERN_CORRIDOR");
 

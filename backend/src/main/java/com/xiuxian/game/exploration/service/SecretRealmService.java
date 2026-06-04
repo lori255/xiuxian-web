@@ -224,8 +224,10 @@ public class SecretRealmService {
     private void ensureNoActiveRun(Long playerId) {
         Long count = runMapper.selectCount(new LambdaQueryWrapper<PlayerSecretRun>()
                 .eq(PlayerSecretRun::getPlayerId, playerId)
-                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "READY_TO_CLAIM"))
-                .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now()));
+                .and(wrapper -> wrapper.eq(PlayerSecretRun::getStatus, "READY_TO_CLAIM")
+                        .or()
+                        .eq(PlayerSecretRun::getStatus, "ACTIVE")
+                        .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now())));
         if (count != null && count > 0) {
             throw new BusinessException("已有进行中的秘境");
         }

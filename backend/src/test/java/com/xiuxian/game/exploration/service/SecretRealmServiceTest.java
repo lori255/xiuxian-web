@@ -126,6 +126,15 @@ class SecretRealmServiceTest {
     }
 
     @Test
+    void startRejectsWhenReadyToClaimRunExists() {
+        when(runMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+
+        assertThatThrownBy(() -> service.start(PLAYER_ID, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("已有进行中的秘境");
+    }
+
+    @Test
     void startMatchesAshVaultAtWastelandSecretEntrance() {
         Player foundationPlayer = player();
         foundationPlayer.setRealm("FOUNDATION");

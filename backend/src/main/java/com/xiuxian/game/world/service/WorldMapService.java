@@ -190,6 +190,9 @@ public class WorldMapService {
         ensureWorldGenerated();
         PlayerPosition position = ensurePlayerPosition(playerId);
         settleCompletedTravel(playerId, position);
+        if (nodeMapEnabled()) {
+            throw new BusinessException("世界移动已切换为地标路线，请通过世界地图选择地标前往", "WORLD_GRID_MOVE_DEPRECATED");
+        }
         ensureNotTraveling(position);
         WorldTile current = requireTile(position.getTileId());
         int[] delta = directionDelta(direction);
@@ -295,7 +298,12 @@ public class WorldMapService {
         List<MapNode> nodes = mapNodeMapper.selectList(new LambdaQueryWrapper<MapNode>()
                         .eq(MapNode::getEnabled, 1)
                         .orderByAsc(MapNode::getSortOrder)
-                        .orderByAsc(MapNode::getId));
+                        .orderByAsc(MapNode::getId))
+                .stream()
+                .filter(node -> node.getId().equals(currentNode.getId())
+                        || discoveryByNode.containsKey(node.getId())
+                        || routeByTarget.containsKey(node.getId()))
+                .toList();
         List<MapNodeResponse> responses = nodes.stream()
                 .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), currentTile, player))
                 .toList();
@@ -1399,6 +1407,12 @@ public class WorldMapService {
         return mapRouteMapper.selectList(new LambdaQueryWrapper<MapRoute>()
                 .eq(MapRoute::getFromNodeId, nodeId)
                 .eq(MapRoute::getEnabled, 1));
+    }
+
+    private boolean nodeMapEnabled() {
+        Long count = mapNodeMapper.selectCount(new LambdaQueryWrapper<MapNode>()
+                .eq(MapNode::getEnabled, 1));
+        return count != null && count > 0;
     }
 
     private Map<Long, PlayerNodeDiscovery> nodeDiscoveryByNode(Long playerId) {

@@ -97,6 +97,9 @@ public class EventChainService {
         EventChainTemplate template = requestedChainCode == null || requestedChainCode.isBlank()
                 ? matchTemplate(player, tile)
                 : requireEnabledTemplate(requestedChainCode);
+        if (!templateMatchesTile(template, tile)) {
+            throw new BusinessException("当前地块不满足该事件链触发条件");
+        }
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
             throw new BusinessException("境界不足，暂不能触发该事件链");
         }
@@ -243,13 +246,19 @@ public class EventChainService {
     private EventChainTemplate matchTemplate(Player player, WorldTile tile) {
         return chainTemplateMapper.selectList(new LambdaQueryWrapper<EventChainTemplate>()
                         .eq(EventChainTemplate::getEnabled, 1)
-                        .orderByAsc(EventChainTemplate::getId))
+                .orderByAsc(EventChainTemplate::getId))
                 .stream()
                 .filter(template -> playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()))
-                .filter(template -> template.getTerrainTag() == null || template.getTerrainTag().isBlank() || template.getTerrainTag().equals(tile.getTerrainType()))
-                .filter(template -> triggerMatches(template, tile))
+                .filter(template -> templateMatchesTile(template, tile))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException("当前地块暂无可触发事件链"));
+    }
+
+    private boolean templateMatchesTile(EventChainTemplate template, WorldTile tile) {
+        boolean terrainMatches = template.getTerrainTag() == null
+                || template.getTerrainTag().isBlank()
+                || template.getTerrainTag().equals(tile.getTerrainType());
+        return terrainMatches && triggerMatches(template, tile);
     }
 
     private boolean triggerMatches(EventChainTemplate template, WorldTile tile) {

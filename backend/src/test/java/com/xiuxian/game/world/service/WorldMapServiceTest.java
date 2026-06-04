@@ -161,6 +161,15 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void moveRejectsGridStepWhenNodeMapIsConfigured() {
+        when(mapNodeMapper.selectCount(any())).thenReturn(2L);
+
+        assertThatThrownBy(() -> service.move(PLAYER_ID, "EAST"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("世界移动已切换为地标路线，请通过世界地图选择地标前往");
+    }
+
+    @Test
     void actGatherGrantsRewardAndRecordsExploreProgress() {
         when(playerWorldTileMapper.selectList(any())).thenReturn(List.of(fog(CURRENT_TILE_ID, "EXPLORED"), fog(EAST_TILE_ID, "OBSERVED")));
 
@@ -263,7 +272,7 @@ class WorldMapServiceTest {
         NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
 
         assertThat(response.currentNode().code()).isEqualTo("QINGYUN_MARKET");
-        assertThat(response.nodes()).extracting("name").contains("青云坊", "百草灵田", "断碑遗迹");
+        assertThat(response.nodes()).extracting("name").contains("青云坊", "百草灵田").doesNotContain("断碑遗迹");
         assertThat(response.nodes()).filteredOn(node -> node.id().equals(15002L)).first().satisfies(node -> {
             assertThat(node.reachable()).isTrue();
             assertThat(node.travelSeconds()).isEqualTo(15);
@@ -272,7 +281,7 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void nodeMapShowsAllLandmarksButKeepsUndiscoveredRoutesLocked() {
+    void nodeMapHidesUndiscoveredLandmarksWithoutCurrentRoute() {
         PlayerPosition position = position(CURRENT_TILE_ID);
         position.setCurrentNodeId(15001L);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
@@ -283,13 +292,8 @@ class WorldMapServiceTest {
         NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
 
         assertThat(response.nodes()).extracting("code")
-                .contains("QINGYUN_MARKET", "SPIRIT_FIELD_NODE", "ANCIENT_RUINS_NODE");
-        assertThat(response.nodes()).filteredOn(node -> "ANCIENT_RUINS_NODE".equals(node.code()))
-                .first()
-                .satisfies(node -> {
-                    assertThat(node.reachable()).isFalse();
-                    assertThat(node.disabledReason()).isEqualTo("尚未发现通往此地的路线");
-                });
+                .contains("QINGYUN_MARKET", "SPIRIT_FIELD_NODE")
+                .doesNotContain("ANCIENT_RUINS_NODE");
     }
 
     @Test
