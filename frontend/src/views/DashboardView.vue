@@ -83,9 +83,9 @@ const load = async () => {
   isLoading.value = true
   try {
     const [profile, cultivationStatus, todayGoals, todayWorldState, worldChronicles, objectiveList, facilitiesData, longTaskData] = await Promise.all([
-      playerStore.refreshPlayer(),
+      playerStore.refreshPlayer(true),
       api.cultivationStatus(),
-      playerStore.refreshTodayGoals(),
+      playerStore.refreshTodayGoals(true),
       api.worldToday(),
       api.worldChronicle(3),
       api.gameObjectives(),
