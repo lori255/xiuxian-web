@@ -43,7 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ProfessionService {
-    private static final int PROFESSION_UNLOCK_REALM_LEVEL = 10;
+    private static final int PROFESSION_UNLOCK_REALM_LEVEL = 3;
+    private static final String PROFESSION_UNLOCK_TEXT = "练气 3 层后可选择";
 
     private final ProfessionTemplateMapper professionTemplateMapper;
     private final PlayerProfessionMapper playerProfessionMapper;
@@ -135,7 +136,7 @@ public class ProfessionService {
         }
         Player player = playerService.requirePlayer(playerId);
         if (!canSelectProfession(player)) {
-            throw new BusinessException("练气 10 层后才能选择副业");
+            throw new BusinessException("练气 3 层后才能选择副业");
         }
         ProfessionTemplate profession = professionTemplateMapper.selectOne(new LambdaQueryWrapper<ProfessionTemplate>()
                 .eq(ProfessionTemplate::getCode, professionCode)
@@ -236,7 +237,7 @@ public class ProfessionService {
         boolean anySelected = selectedProfessionCode != null && !selectedProfessionCode.isBlank();
         String lockedReason = "";
         if (!canSelectProfession) {
-            lockedReason = "练气 10 层后可选择";
+            lockedReason = PROFESSION_UNLOCK_TEXT;
         } else if (anySelected && !selected) {
             lockedReason = "已选择其他副业";
         }

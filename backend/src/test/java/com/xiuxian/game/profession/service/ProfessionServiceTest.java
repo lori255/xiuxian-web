@@ -154,6 +154,31 @@ class ProfessionServiceTest {
     }
 
     @Test
+    void selectUnlocksAtQiRefiningThirdLevel() {
+        stubCatalog();
+        when(playerProfessionMapper.selectOne(any())).thenReturn(null);
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of());
+
+        professionService.select(PLAYER_ID, "ALCHEMY");
+
+        verify(playerProfessionMapper).upsertSelected(any(), eq(PLAYER_ID), eq("ALCHEMY"));
+    }
+
+    @Test
+    void selectRejectsBeforeQiRefiningThirdLevel() {
+        Player player = player();
+        player.setRealmLevel(2);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        stubCatalog();
+
+        assertThatThrownBy(() -> professionService.select(PLAYER_ID, "ALCHEMY"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("练气 3 层后才能选择副业");
+
+        verify(playerProfessionMapper, never()).upsertSelected(any(), eq(PLAYER_ID), eq("ALCHEMY"));
+    }
+
+    @Test
     void battleDropMaterialRecipeConsumesWolfFangAndGrantsOutput() {
         stubCatalog(boneTemperingRecipe());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
@@ -397,7 +422,7 @@ class ProfessionServiceTest {
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setRealm("QI_REFINING");
-        player.setRealmLevel(10);
+        player.setRealmLevel(3);
         return player;
     }
 
