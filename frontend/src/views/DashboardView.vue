@@ -63,6 +63,18 @@ const readyLongTasks = computed(() => activeLongTasks.value.filter(t => t.status
 
 const claimableGoals = computed(() => goals.value?.tasks.filter(t => t.completed && !t.claimed) || [])
 const primaryObjective = computed(() => objectives.value[0] || null)
+const sideGoal = computed(() => {
+  const tasks = goals.value?.tasks || []
+  return tasks.find(t => t.completed && !t.claimed)
+    || tasks.find(t => !t.completed)
+    || tasks[0]
+    || null
+})
+const sideGoalTitle = computed(() => {
+  if (claimableGoals.value.length > 0) return `${claimableGoals.value.length} 个目标待领取`
+  return sideGoal.value?.name || '暂无支线牵引'
+})
+const briefObjective = computed(() => objectives.value.find(objective => objective.sourceType !== 'GOAL') || null)
 
 /* ── 数据加载 ── */
 const load = async () => {
@@ -380,7 +392,7 @@ onUnmounted(() => {
 
         <article class="utility-card">
           <div class="utility-title">支线</div>
-          <div class="utility-main">{{ goals?.recommendation?.title || primaryObjective?.title || '暂无支线牵引' }}</div>
+          <div class="utility-main">{{ sideGoalTitle }}</div>
           <div v-if="goals?.tasks.length" class="goal-list">
             <div
               v-for="task in goals.tasks.slice(0, 4)"
@@ -404,7 +416,7 @@ onUnmounted(() => {
 
         <article class="utility-card">
           <div class="utility-title">简报</div>
-          <div class="utility-main">{{ primaryObjective?.title || '世界仍在流转' }}</div>
+          <div class="utility-main">{{ briefObjective?.title || worldState?.name || '世界仍在流转' }}</div>
           <div v-if="chronicles.length" class="chronicle-list">
             <div v-for="item in chronicles.slice(0, 3)" :key="item.id" class="chronicle-item">
               <span class="chronicle-dot"></span>

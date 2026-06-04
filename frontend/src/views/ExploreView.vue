@@ -95,7 +95,11 @@ const exploreSourceText = computed(() => {
   if (!status.value?.currentNodeId) return '先从世界地图选择地标'
   return `${currentLocationTitle.value} · ${currentLocationSubtitle.value || currentTileText.value}`
 })
-const activeChain = computed(() => chains.value.find((chain) => chain.status === 'ACTIVE') || null)
+const activeChain = computed(() => {
+  const currentTileId = status.value?.currentTileId == null ? '' : String(status.value.currentTileId)
+  if (!currentTileId) return null
+  return chains.value.find((chain) => chain.status === 'ACTIVE' && String(chain.tileId ?? '') === currentTileId) || null
+})
 const claritySupply = computed(() => inventory.value.find((item) => item.code === 'CLEAR_TOXIN_PILL') || null)
 const canCarryClaritySupply = computed(() => (claritySupply.value?.quantity || 0) > 0 && !event.value && !status.value?.hasActiveSession)
 const chainProgress = computed(() => {
