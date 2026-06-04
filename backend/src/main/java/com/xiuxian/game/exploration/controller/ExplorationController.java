@@ -100,7 +100,6 @@ public class ExplorationController {
     public ApiResponse<EventChainResponse> startChain(@CurrentPlayerId Long playerId, @RequestBody(required = false) EventChainStartRequest request) {
         return ApiResponse.ok(eventChainService.start(
                 playerId,
-                request == null ? null : request.tileId(),
                 request == null ? null : request.chainCode()
         ));
     }

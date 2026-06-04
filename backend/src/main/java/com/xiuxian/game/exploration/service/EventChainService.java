@@ -87,45 +87,46 @@ public class EventChainService {
     public List<EventChainResponse> active(Long playerId) {
         playerService.requirePlayer(playerId);
         expireOldChains(playerId);
-        WorldTile currentTile = currentTargetTile(playerId);
-        if (currentTile == null) {
+        ChainLocation location = currentLocation(playerId, false);
+        if (location == null) {
             return List.of();
         }
         return playerEventChainMapper.selectList(new LambdaQueryWrapper<PlayerEventChain>()
                         .eq(PlayerEventChain::getPlayerId, playerId)
-                        .eq(PlayerEventChain::getTileId, currentTile.getId())
+                        .eq(PlayerEventChain::getNodeId, location.node().getId())
                         .eq(PlayerEventChain::getStatus, "ACTIVE")
                         .gt(PlayerEventChain::getExpiresAt, LocalDateTime.now())
                         .orderByDesc(PlayerEventChain::getCreatedAt))
                 .stream()
-                .filter(chain -> currentTile.getId().equals(chain.getTileId()))
+                .filter(chain -> location.node().getId().equals(chain.getNodeId()))
                 .map(chain -> toResponse(chain, List.of(), null))
                 .toList();
     }
 
     @Transactional
-    public EventChainResponse start(Long playerId, Long requestedTileId, String requestedChainCode) {
+    public EventChainResponse start(Long playerId, String requestedChainCode) {
         Player player = playerService.requirePlayer(playerId);
-        WorldTile tile = requireTargetTile(playerId, requestedTileId);
+        ChainLocation location = currentLocation(playerId, true);
         EventChainTemplate template = requestedChainCode == null || requestedChainCode.isBlank()
-                ? matchTemplate(player, tile)
+                ? matchTemplate(player, location)
                 : requireEnabledTemplate(requestedChainCode);
-        if (!templateMatchesTile(template, tile)) {
-            throw new BusinessException("当前地块不满足该事件链触发条件");
+        if (!templateMatchesLocation(template, location)) {
+            throw new BusinessException("当前地标不满足该事件链触发条件");
         }
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
             throw new BusinessException("境界不足，暂不能触发该事件链");
         }
-        ensureNoActiveChain(playerId, tile.getId(), template.getCode());
+        ensureNoActiveChain(playerId, location.node().getId(), template.getCode());
         requireStep(template.getCode(), 1);
         PlayerEventChain chain = new PlayerEventChain();
         chain.setId(IdWorker.getId());
         chain.setPlayerId(playerId);
-        chain.setTileId(tile.getId());
+        chain.setNodeId(location.node().getId());
+        chain.setTileId(location.tile() == null ? null : location.tile().getId());
         chain.setChainCode(template.getCode());
         chain.setCurrentStep(1);
         chain.setStatus("ACTIVE");
-        chain.setStateJson(chainStateJson(tile, template));
+        chain.setStateJson(chainStateJson(location, template));
         chain.setDiscoveredCluesJson("[]");
         chain.setExpiresAt(LocalDateTime.now().plusHours(6));
         playerEventChainMapper.insert(chain);
@@ -133,11 +134,11 @@ public class EventChainService {
                 playerId,
                 "EVENT_CHAIN_DISCOVERED",
                 "发现" + template.getName(),
-                "有修士在" + terrainName(tile.getTerrainType()) + "发现了可追踪的连续线索。",
-                chainMeta(chain, template, tile, List.of())
+                "有修士在" + locationName(location) + "发现了可追踪的连续线索。",
+                chainMeta(chain, template, location, List.of())
         );
-        recordChainIntel(playerId, chain, template, tile, "事件链已开启，可继续追踪后续线索。", "/explore");
-        return toResponse(chain, List.of("发现事件链：" + template.getName()), resultCard(chain, template, tile, "事件链已开启，可继续追踪后续线索。", "/explore", List.of("发现事件链：" + template.getName())));
+        recordChainIntel(playerId, chain, template, location, "事件链已开启，可继续追踪后续线索。", "/explore");
+        return toResponse(chain, List.of("发现事件链：" + template.getName()), resultCard(chain, template, location, "事件链已开启，可继续追踪后续线索。", "/explore", List.of("发现事件链：" + template.getName())));
     }
 
     @Transactional
@@ -218,7 +219,7 @@ public class EventChainService {
             messages.add("事件链完成：" + template.getName());
         }
         goalService.recordAction(playerId, "EXPLORE", 1, chainActionDetail(chain, template, step, choiceCode, effect));
-        WorldTile chainTile = chain.getTileId() == null ? null : worldTileMapper.selectById(chain.getTileId());
+        ChainLocation chainLocation = locationForChain(chain);
         String resultRouteTarget = finish ? completionRouteTarget(choiceRouteTarget, effect) : "/explore";
         if (finish) {
             worldService.recordChronicle(
@@ -226,11 +227,11 @@ public class EventChainService {
                     "EVENT_CHAIN_COMPLETED",
                     "完成" + template.getName(),
                     "有修士完成了" + template.getName() + "的连续线索。",
-                    chainMeta(chain, template, chainTile, clues)
+                    chainMeta(chain, template, chainLocation, clues)
             );
-            recordCompletedChainIntel(playerId, chain, template, chainTile, choice, effect, resultRouteTarget);
+            recordCompletedChainIntel(playerId, chain, template, chainLocation, choice, effect, resultRouteTarget);
         }
-        return toResponse(chain, messages, resultCard(chain, template, chainTile, String.join("；", messages), resultRouteTarget, clues));
+        return toResponse(chain, messages, resultCard(chain, template, chainLocation, String.join("；", messages), resultRouteTarget, clues));
     }
 
     private void expireOldChains(Long playerId) {
@@ -244,82 +245,141 @@ public class EventChainService {
                 });
     }
 
-    private void ensureNoActiveChain(Long playerId, Long tileId, String chainCode) {
+    private void ensureNoActiveChain(Long playerId, Long nodeId, String chainCode) {
         Long count = playerEventChainMapper.selectCount(new LambdaQueryWrapper<PlayerEventChain>()
                 .eq(PlayerEventChain::getPlayerId, playerId)
-                .eq(PlayerEventChain::getTileId, tileId)
+                .eq(PlayerEventChain::getNodeId, nodeId)
                 .eq(PlayerEventChain::getChainCode, chainCode)
                 .eq(PlayerEventChain::getStatus, "ACTIVE")
                 .gt(PlayerEventChain::getExpiresAt, LocalDateTime.now()));
         if (count != null && count > 0) {
-            throw new BusinessException("该地块已有进行中的事件链");
+            throw new BusinessException("该地标已有进行中的事件链");
         }
     }
 
-    private EventChainTemplate matchTemplate(Player player, WorldTile tile) {
+    private EventChainTemplate matchTemplate(Player player, ChainLocation location) {
         return chainTemplateMapper.selectList(new LambdaQueryWrapper<EventChainTemplate>()
                         .eq(EventChainTemplate::getEnabled, 1)
                 .orderByAsc(EventChainTemplate::getId))
                 .stream()
                 .filter(template -> playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()))
-                .filter(template -> templateMatchesTile(template, tile))
+                .filter(template -> templateMatchesLocation(template, location))
                 .findFirst()
-                .orElseThrow(() -> new BusinessException("当前地块暂无可触发事件链"));
+                .orElseThrow(() -> new BusinessException("当前地标暂无可触发事件链"));
     }
 
-    private boolean templateMatchesTile(EventChainTemplate template, WorldTile tile) {
+    private boolean templateMatchesLocation(EventChainTemplate template, ChainLocation location) {
         boolean terrainMatches = template.getTerrainTag() == null
                 || template.getTerrainTag().isBlank()
-                || template.getTerrainTag().equals(tile.getTerrainType());
-        return terrainMatches && triggerMatches(template, tile);
+                || terrainMatches(template.getTerrainTag(), location);
+        return terrainMatches && triggerMatches(template, location);
     }
 
-    private boolean triggerMatches(EventChainTemplate template, WorldTile tile) {
+    private boolean triggerMatches(EventChainTemplate template, ChainLocation location) {
         try {
             JsonNode trigger = objectMapper.readTree(template.getTriggerJson());
             String special = trigger.path("specialLocation").asText("");
-            if (!special.isBlank() && !special.equals(tile.getSpecialLocationType())) {
+            if (!special.isBlank() && !specialMatches(special, location)) {
                 return false;
             }
             String resourceTag = trigger.path("resourceTag").asText("");
-            if (!resourceTag.isBlank() && !tagJsonContains(tile.getResourceTagsJson(), resourceTag)) {
+            if (!resourceTag.isBlank() && !locationTags(location, true).contains(resourceTag)) {
                 return false;
             }
             String encounterTag = trigger.path("encounterTag").asText("");
-            return encounterTag.isBlank() || tagJsonContains(tile.getEncounterTagsJson(), encounterTag);
+            return encounterTag.isBlank() || locationTags(location, false).contains(encounterTag);
         } catch (Exception exception) {
             return false;
         }
     }
 
-    private boolean tagJsonContains(String json, String tag) {
-        return parseStringList(json).stream().anyMatch(tag::equals);
-    }
-
-    private WorldTile requireTargetTile(Long playerId, Long requestedTileId) {
-        if (requestedTileId == null) {
-            WorldTile currentTile = currentTargetTile(playerId);
-            if (currentTile == null) {
-                throw new BusinessException("尚未定位世界地块");
-            }
-            return currentTile;
+    private boolean terrainMatches(String terrainTag, ChainLocation location) {
+        if (location.tile() != null && terrainTag.equals(location.tile().getTerrainType())) {
+            return true;
         }
-        return requireTile(requestedTileId);
+        String nodeType = location.node().getNodeType() == null ? "" : location.node().getNodeType();
+        return switch (terrainTag) {
+            case "town" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "water" -> "FERRY".equals(nodeType) || "PORT".equals(nodeType) || "MARSH".equals(nodeType)
+                    || (isSeaNode(location.node()) && locationTags(location, true).stream().anyMatch(tag -> tag.contains("行商") || tag.contains("补给") || tag.contains("潮")));
+            case "forest" -> "FOREST".equals(nodeType) || "HERB_FIELD".equals(nodeType);
+            case "mountain" -> "MINE".equals(nodeType);
+            case "wasteland" -> "WASTELAND".equals(nodeType);
+            case "ruins" -> "RUINS".equals(nodeType);
+            case "plain" -> "FIELD".equals(nodeType) || "CAVE".equals(nodeType);
+            default -> false;
+        };
     }
 
-    private WorldTile currentTargetTile(Long playerId) {
+    private boolean specialMatches(String special, ChainLocation location) {
+        if (location.tile() != null && special.equals(location.tile().getSpecialLocationType())) {
+            return true;
+        }
+        String nodeType = location.node().getNodeType() == null ? "" : location.node().getNodeType();
+        return switch (special) {
+            case "TOWN" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "FERRY" -> "FERRY".equals(nodeType) || "PORT".equals(nodeType)
+                    || (isSeaNode(location.node()) && locationTags(location, true).stream().anyMatch(tag -> tag.contains("行商") || tag.contains("补给") || tag.contains("潮")));
+            case "HERB_FIELD" -> "HERB_FIELD".equals(nodeType);
+            case "MINE" -> "MINE".equals(nodeType);
+            case "RUINS" -> "RUINS".equals(nodeType);
+            case "SECRET_REALM" -> "RUINS".equals(nodeType) || "CAVE".equals(nodeType);
+            default -> special.equals(nodeType);
+        };
+    }
+
+    private List<String> locationTags(ChainLocation location, boolean resources) {
+        List<String> tags = new ArrayList<>();
+        tags.addAll(parseStringList(resources ? location.node().getResourceTagsJson() : location.node().getEncounterTagsJson()));
+        if (location.tile() != null) {
+            tags.addAll(parseStringList(resources ? location.tile().getResourceTagsJson() : location.tile().getEncounterTagsJson()));
+        }
+        return tags.stream().distinct().toList();
+    }
+
+    private boolean isSeaNode(MapNode node) {
+        String text = String.join(" ",
+                node.getContinentName() == null ? "" : node.getContinentName(),
+                node.getZoneName() == null ? "" : node.getZoneName(),
+                node.getName() == null ? "" : node.getName());
+        return text.contains("海") || text.contains("潮") || text.contains("湾") || text.contains("港");
+    }
+
+    private ChainLocation currentLocation(Long playerId, boolean required) {
         PlayerPosition position = playerPositionMapper.selectById(playerId);
         if (position == null) {
+            if (required) {
+                throw new BusinessException("尚未定位地图地标");
+            }
             return null;
         }
         MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-        if (node != null) {
-            return tileForNode(node).orElse(null);
-        }
-        if (position.getTileId() == null) {
+        if (node == null) {
+            if (required) {
+                throw new BusinessException("尚未定位地图地标");
+            }
             return null;
         }
-        return worldTileMapper.selectById(position.getTileId());
+        return new ChainLocation(node, tileForNode(node).orElse(null));
+    }
+
+    private ChainLocation locationForChain(PlayerEventChain chain) {
+        MapNode node = chain.getNodeId() == null ? null : mapNodeMapper.selectById(chain.getNodeId());
+        WorldTile tile = chain.getTileId() == null ? null : worldTileMapper.selectById(chain.getTileId());
+        return new ChainLocation(node, tile);
+    }
+
+    private String locationName(ChainLocation location) {
+        if (location == null) {
+            return "未知地标";
+        }
+        if (location.node() != null && location.node().getName() != null && !location.node().getName().isBlank()) {
+            return location.node().getName();
+        }
+        if (location.tile() != null) {
+            return terrainName(location.tile().getTerrainType());
+        }
+        return "未知地标";
     }
 
     private Optional<WorldTile> tileForNode(MapNode node) {
@@ -357,17 +417,6 @@ public class EventChainService {
             case "CAVE" -> "plain".equals(tile.getTerrainType());
             default -> true;
         };
-    }
-
-    private WorldTile requireTile(Long tileId) {
-        if (tileId == null) {
-            throw new BusinessException("尚未定位世界地块");
-        }
-        WorldTile tile = worldTileMapper.selectById(tileId);
-        if (tile == null) {
-            throw new BusinessException("世界地块不存在");
-        }
-        return tile;
     }
 
     private EventChainTemplate requireEnabledTemplate(String chainCode) {
@@ -432,6 +481,8 @@ public class EventChainService {
                 chain.getId(),
                 chain.getChainCode(),
                 template.getName(),
+                chain.getNodeId(),
+                chainNodeName(chain),
                 chain.getTileId(),
                 chain.getCurrentStep(),
                 template.getMaxSteps(),
@@ -447,13 +498,20 @@ public class EventChainService {
         );
     }
 
-    private GameResultCardResponse resultCard(PlayerEventChain chain, EventChainTemplate template, WorldTile tile, String summary, String routeTarget, List<String> highlights) {
+    private String chainNodeName(PlayerEventChain chain) {
+        MapNode node = chain.getNodeId() == null ? null : mapNodeMapper.selectById(chain.getNodeId());
+        return node == null ? "" : node.getName();
+    }
+
+    private GameResultCardResponse resultCard(PlayerEventChain chain, EventChainTemplate template, ChainLocation location, String summary, String routeTarget, List<String> highlights) {
         Map<String, Object> effects = new LinkedHashMap<>();
         effects.put("chainId", chain.getId());
         effects.put("chainCode", chain.getChainCode());
         effects.put("currentStep", chain.getCurrentStep());
         effects.put("status", chain.getStatus());
-        effects.put("tileId", tile == null ? null : tile.getId());
+        effects.put("nodeId", location == null || location.node() == null ? null : location.node().getId());
+        effects.put("nodeName", location == null || location.node() == null ? "" : location.node().getName());
+        effects.put("tileId", location == null || location.tile() == null ? null : location.tile().getId());
         effects.put("discoveredClues", parseStringList(chain.getDiscoveredCluesJson()));
         effects.put("routeTarget", routeTarget);
         return new GameResultCardResponse(
@@ -490,12 +548,15 @@ public class EventChainService {
                 .toList();
     }
 
-    private String chainStateJson(WorldTile tile, EventChainTemplate template) {
+    private String chainStateJson(ChainLocation location, EventChainTemplate template) {
         try {
             Map<String, Object> state = new LinkedHashMap<>();
-            state.put("tileId", tile.getId());
-            state.put("terrainType", tile.getTerrainType());
-            state.put("specialLocationType", tile.getSpecialLocationType());
+            state.put("nodeId", location.node().getId());
+            state.put("nodeName", location.node().getName());
+            state.put("nodeType", location.node().getNodeType());
+            state.put("tileId", location.tile() == null ? null : location.tile().getId());
+            state.put("terrainType", location.tile() == null ? "" : location.tile().getTerrainType());
+            state.put("specialLocationType", location.tile() == null ? "" : location.tile().getSpecialLocationType());
             state.put("chainCode", template.getCode());
             state.put("startedAt", LocalDateTime.now().toString());
             return objectMapper.writeValueAsString(state);
@@ -509,6 +570,7 @@ public class EventChainService {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("chainCode", template.getCode());
             detail.put("chainName", template.getName());
+            detail.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
             detail.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
             detail.put("step", step.getStepIndex());
             detail.put("choice", choiceCode);
@@ -520,12 +582,14 @@ public class EventChainService {
         }
     }
 
-    private String chainMeta(PlayerEventChain chain, EventChainTemplate template, WorldTile tile, List<String> clues) {
+    private String chainMeta(PlayerEventChain chain, EventChainTemplate template, ChainLocation location, List<String> clues) {
         try {
             Map<String, Object> meta = new LinkedHashMap<>();
             meta.put("chainCode", template.getCode());
+            meta.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
+            meta.put("nodeName", location == null || location.node() == null ? "" : location.node().getName());
             meta.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
-            meta.put("terrainType", tile == null ? "" : tile.getTerrainType());
+            meta.put("terrainType", location == null || location.tile() == null ? "" : location.tile().getTerrainType());
             meta.put("status", chain.getStatus());
             meta.put("clues", clues);
             return objectMapper.writeValueAsString(meta);
@@ -534,19 +598,21 @@ public class EventChainService {
         }
     }
 
-    private void recordChainIntel(Long playerId, PlayerEventChain chain, EventChainTemplate template, WorldTile tile, String summary, String routeTarget) {
+    private void recordChainIntel(Long playerId, PlayerEventChain chain, EventChainTemplate template, ChainLocation location, String summary, String routeTarget) {
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put("chainName", template.getName());
+        content.put("summary", summary);
+        content.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
+        content.put("nodeName", location == null || location.node() == null || location.node().getName() == null ? "" : location.node().getName());
+        content.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
+        content.put("terrainName", location == null || location.tile() == null ? "" : terrainName(location.tile().getTerrainType()));
         playerIntelService.record(
                 playerId,
                 "EVENT_CHAIN",
                 "EVENT_CHAIN",
                 String.valueOf(chain.getId()),
                 "事件线索：" + template.getName(),
-                Map.of(
-                        "chainName", template.getName(),
-                        "summary", summary,
-                        "tileId", chain.getTileId() == null ? "" : chain.getTileId(),
-                        "terrainName", tile == null ? "" : terrainName(tile.getTerrainType())
-                ),
+                content,
                 routeTarget,
                 chain.getExpiresAt()
         );
@@ -556,27 +622,29 @@ public class EventChainService {
             Long playerId,
             PlayerEventChain chain,
             EventChainTemplate template,
-            WorldTile tile,
+            ChainLocation location,
             JsonNode choice,
             String effect,
             String routeTarget
     ) {
         String summary = completionSummary(template, choice.path("label").asText("线索已处理"), effect);
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put("chainName", template.getName());
+        content.put("choiceLabel", choice.path("label").asText(""));
+        content.put("effect", effect);
+        content.put("status", chain.getStatus());
+        content.put("summary", summary);
+        content.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
+        content.put("nodeName", location == null || location.node() == null || location.node().getName() == null ? "" : location.node().getName());
+        content.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
+        content.put("terrainName", location == null || location.tile() == null ? "" : terrainName(location.tile().getTerrainType()));
         playerIntelService.record(
                 playerId,
                 "EVENT_CHAIN",
                 "EVENT_CHAIN",
                 chain.getId() + ":completed",
                 "完成线索：" + template.getName(),
-                Map.of(
-                        "chainName", template.getName(),
-                        "choiceLabel", choice.path("label").asText(""),
-                        "effect", effect,
-                        "status", chain.getStatus(),
-                        "summary", summary,
-                        "tileId", chain.getTileId() == null ? "" : chain.getTileId(),
-                        "terrainName", tile == null ? "" : terrainName(tile.getTerrainType())
-                ),
+                content,
                 routeTarget,
                 chain.getExpiresAt()
         );
@@ -637,5 +705,8 @@ public class EventChainService {
             case "plain" -> "厚土原";
             default -> "未知地形";
         };
+    }
+
+    private record ChainLocation(MapNode node, WorldTile tile) {
     }
 }

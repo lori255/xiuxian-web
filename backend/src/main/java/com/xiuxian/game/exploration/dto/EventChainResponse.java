@@ -8,6 +8,8 @@ public record EventChainResponse(
         Long id,
         String chainCode,
         String chainName,
+        Long nodeId,
+        String nodeName,
         Long tileId,
         Integer currentStep,
         Integer maxSteps,

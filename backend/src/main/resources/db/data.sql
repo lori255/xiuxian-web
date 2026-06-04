@@ -1933,7 +1933,8 @@ ON DUPLICATE KEY UPDATE
 
 INSERT INTO world_tile (id, x, y, region_id, terrain_type, spirit_density, risk_level, special_location_type, special_location_code, resource_tags_json, encounter_tags_json)
 VALUES
-    (9301, 0, 0, 2001, 'town', 48, 1, 'TOWN', 'QINGYUN_MARKET', JSON_ARRAY('交易', '丹纹墨价', '行商线索'), JSON_ARRAY())
+    (9301, 0, 0, 2001, 'town', 48, 1, 'TOWN', 'QINGYUN_MARKET', JSON_ARRAY('交易', '丹纹墨价', '行商线索'), JSON_ARRAY()),
+    (9404, 21, 4, 2101, 'town', 62, 3, 'TOWN', 'SALT_MIST_MARKET', JSON_ARRAY('海盐灵晶', '低阶阵盘', '补给', '行商线索'), JSON_ARRAY('走私海修'))
 ON DUPLICATE KEY UPDATE
     region_id = VALUES(region_id),
     terrain_type = VALUES(terrain_type),
@@ -2097,7 +2098,7 @@ VALUES
     (16001, 'TIDE_SOUND_PORT_NODE', 2101, NULL, '潮音外港', 'PORT', '', '沧澜海洲', '潮音群岛', 3, 66, JSON_ARRAY('潮汐贝', '水系材料', '海商线索'), JSON_ARRAY('海盗散修', '潮汐小妖'), JSON_OBJECT('minRealm', 'QI_REFINING'), '东荒出海后的第一处补给港，适合练气后期接触海洲商路。', 1100, 1),
     (16002, 'BLUE_REED_SHOAL_NODE', 2101, NULL, '青芦浅滩', 'MARSH', '', '沧澜海洲', '潮音群岛', 4, 70, JSON_ARRAY('青芦根', '水灵贝', '潮湿灵草'), JSON_ARRAY('滩涂蟹妖', '水蜥'), JSON_OBJECT('minRealm', 'QI_REFINING'), '潮音群岛边缘的浅滩，灵草产出稳定但涨潮会带来水妖。', 1110, 1),
     (16003, 'MOON_TIDE_COVE_NODE', 2101, NULL, '月潮湾', 'FERRY', '', '沧澜海洲', '潮音群岛', 4, 74, JSON_ARRAY('月潮贝', '潮汐水精', '航线情报'), JSON_ARRAY('夜潮妖鱼', '巡湾鲛卫'), JSON_OBJECT('minRealm', 'QI_REFINING'), '月夜涨潮时灵贝浮上海面，是群岛通往裂海的天然中转湾。', 1120, 1),
-    (16004, 'SALT_MIST_MARKET_NODE', 2101, NULL, '盐雾小市', 'MARKET', '', '沧澜海洲', '潮音群岛', 3, 62, JSON_ARRAY('海盐灵晶', '低阶阵盘', '补给'), JSON_ARRAY('走私海修'), JSON_OBJECT('minRealm', 'QI_REFINING'), '雾气遮蔽的临时海市，低阶材料可在此换成航海补给。', 1130, 1),
+    (16004, 'SALT_MIST_MARKET_NODE', 2101, 9404, '盐雾小市', 'MARKET', '', '沧澜海洲', '潮音群岛', 3, 62, JSON_ARRAY('海盐灵晶', '低阶阵盘', '补给', '行商线索'), JSON_ARRAY('走私海修'), JSON_OBJECT('minRealm', 'QI_REFINING'), '雾气遮蔽的临时海市，低阶材料可在此换成航海补给。', 1130, 1),
     (16005, 'CORAL_RIFT_GATE_NODE', 2102, NULL, '珊瑚裂门', 'REEF', '', '沧澜海洲', '珊瑚裂海', 5, 78, JSON_ARRAY('珊瑚骨', '水火珊瑚', '裂海矿屑'), JSON_ARRAY('裂海鲨妖', '珊瑚守卫'), JSON_OBJECT('minRealm', 'FOUNDATION'), '进入裂海的第一道珊瑚断门，筑基修士开始面对深水压制。', 1140, 1),
     (16006, 'DROWNED_BELL_REEF_NODE', 2102, NULL, '沉钟暗礁', 'RUINS', '', '沧澜海洲', '珊瑚裂海', 6, 82, JSON_ARRAY('沉钟铜片', '潮音残纹', '深海矿'), JSON_ARRAY('暗礁灵傀', '溺魂'), JSON_OBJECT('minRealm', 'FOUNDATION'), '海底古钟碎裂成礁，潮音残纹适合制符和阵法推演。', 1150, 1),
     (16007, 'DEEP_CURRENT_MINE_NODE', 2102, NULL, '深流矿眼', 'MINE', '', '沧澜海洲', '珊瑚裂海', 7, 86, JSON_ARRAY('深流玄铁', '海脉晶', '水系炼器材料'), JSON_ARRAY('矿眼海兽', '水压精怪'), JSON_OBJECT('minRealm', 'FOUNDATION'), '海流卷出玄铁矿眼，资源价值高但采掘风险同步上升。', 1160, 1),

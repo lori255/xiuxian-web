@@ -97,7 +97,7 @@ class EventChainServiceTest {
 
     @Test
     void startMatchesCurrentHerbTileChain() {
-        EventChainResponse response = service.start(PLAYER_ID, null, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("HERB_FIELD_CLUE");
         assertThat(response.tileId()).isEqualTo(TILE_ID);
@@ -114,18 +114,20 @@ class EventChainServiceTest {
         when(chainTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(supplyTemplate(), template()));
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
 
-        EventChainResponse response = service.start(PLAYER_ID, null, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.tileId()).isEqualTo(9104L);
         assertThat(response.chainCode()).isEqualTo("SUPPLY_LEDGER_ROUTE");
     }
 
     @Test
-    void activeOnlyReturnsChainsOnCurrentNodeTile() {
+    void activeOnlyReturnsChainsOnCurrentNode() {
         when(mapNodeMapper.selectById(15003L)).thenReturn(marketNode(2101L));
         when(worldTileMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(saltMistMarketTile()));
         PlayerEventChain qingyun = chain(CHAIN_ID, TILE_ID, "MARKET_PATTERN_LEDGER");
+        qingyun.setNodeId(15001L);
         PlayerEventChain saltMist = chain(8002L, 9104L, "SUPPLY_LEDGER_ROUTE");
+        saltMist.setNodeId(15003L);
         when(playerEventChainMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(qingyun, saltMist));
         when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyTemplate());
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
@@ -139,14 +141,18 @@ class EventChainServiceTest {
     }
 
     @Test
-    void activeDoesNotFallbackToOldTileWhenCurrentNodeHasNoTile() {
-        when(mapNodeMapper.selectById(15003L)).thenReturn(marketNode(2101L));
+    void startCanUseCurrentSeaMarketNodeWithoutTile() {
+        when(mapNodeMapper.selectById(15003L)).thenReturn(saltMistNode());
         when(worldTileMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-        when(playerEventChainMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(chainTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(supplyTemplate(), marketPatternLedgerTemplate(), template()));
+        when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyTemplate());
+        when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
 
-        List<EventChainResponse> responses = service.active(PLAYER_ID);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
-        assertThat(responses).isEmpty();
+        assertThat(response.nodeId()).isEqualTo(15003L);
+        assertThat(response.chainCode()).isEqualTo("SUPPLY_LEDGER_ROUTE");
+        assertThat(response.tileId()).isNull();
     }
 
     @Test
@@ -158,7 +164,7 @@ class EventChainServiceTest {
         assertThat(response.status()).isEqualTo("ACTIVE");
         assertThat(response.currentStep()).isEqualTo(3);
         assertThat(response.messages()).contains("获得修为 40");
-        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"HERB_FIELD_CLUE\",\"chainName\":\"灵草圃线索\",\"tileId\":9001,\"step\":2,\"choice\":\"GATHER_BATCH\",\"effect\":\"REWARD\",\"status\":\"ACTIVE\"}");
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"HERB_FIELD_CLUE\",\"chainName\":\"灵草圃线索\",\"nodeId\":15003,\"tileId\":9001,\"step\":2,\"choice\":\"GATHER_BATCH\",\"effect\":\"REWARD\",\"status\":\"ACTIVE\"}");
     }
 
     @Test
@@ -186,7 +192,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(ferryTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("SUPPLY_LEDGER_ROUTE");
         assertThat(response.choices()).extracting("code").contains("LIST_PRICE", "ASK_NEED");
@@ -203,7 +209,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(ashVaultStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(wastelandSecretTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("ASH_VAULT_CLUE");
         assertThat(response.choices()).extracting("code").contains("READ_ASH_GRAIN", "COLLECT_WARM_DUST");
@@ -221,7 +227,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(coreLightStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(coreLightRuinsTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("CORE_LIGHT_CLUE");
         assertThat(response.choices()).extracting("code").contains("READ_CORE_PATTERN", "COLLECT_LIGHT_DUST");
@@ -239,7 +245,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(corePatternCorridorStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(corePatternCorridorTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("CORE_PATTERN_CORRIDOR");
         assertThat(response.choices()).extracting("code").contains("ALIGN_TALISMAN_PATTERN", "COLLECT_PATTERN_INK");
@@ -253,7 +259,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(marketPatternLedgerStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(qingyunMarketTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, null);
+        EventChainResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.chainCode()).isEqualTo("MARKET_PATTERN_LEDGER");
         assertThat(response.chainName()).isEqualTo("青云墨账");
@@ -272,7 +278,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineSwordTrialDossierStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(qingyunMarketTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, "MINE_SWORD_TRIAL_DOSSIER");
+        EventChainResponse response = service.start(PLAYER_ID, "MINE_SWORD_TRIAL_DOSSIER");
 
         assertThat(response.chainCode()).isEqualTo("MINE_SWORD_TRIAL_DOSSIER");
         assertThat(response.chainName()).isEqualTo("矿槽试剑卷宗");
@@ -286,9 +292,9 @@ class EventChainServiceTest {
         when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(qingyunMarketTile());
 
-        assertThatThrownBy(() -> service.start(PLAYER_ID, TILE_ID, "HERB_FIELD_CLUE"))
+        assertThatThrownBy(() -> service.start(PLAYER_ID, "HERB_FIELD_CLUE"))
                 .isInstanceOf(com.xiuxian.game.common.web.BusinessException.class)
-                .hasMessage("当前地块不满足该事件链触发条件");
+                .hasMessage("当前地标不满足该事件链触发条件");
     }
 
     @Test
@@ -307,7 +313,7 @@ class EventChainServiceTest {
         assertThat(response.messages()).contains("获得修为 40", "事件链完成：青云墨账");
         assertThat(response.resultCard().routeTarget()).isEqualTo("/market");
         assertThat(response.resultCard().effects()).containsEntry("routeTarget", "/market");
-        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"tileId\":9001,\"step\":3,\"choice\":\"FILE_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"nodeId\":15003,\"tileId\":9001,\"step\":3,\"choice\":\"FILE_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
         verify(playerIntelService).record(
                 eq(PLAYER_ID),
                 eq("EVENT_CHAIN"),
@@ -336,7 +342,7 @@ class EventChainServiceTest {
         assertThat(response.currentStep()).isEqualTo(2);
         assertThat(response.messages()).contains("获得修为 40", "事件链完成：矿槽试剑卷宗");
         assertThat(response.resultCard().routeTarget()).isEqualTo("/market");
-        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MINE_SWORD_TRIAL_DOSSIER\",\"chainName\":\"矿槽试剑卷宗\",\"tileId\":9001,\"step\":2,\"choice\":\"FILE_TRIAL_DOSSIER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
+        verify(goalService).recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MINE_SWORD_TRIAL_DOSSIER\",\"chainName\":\"矿槽试剑卷宗\",\"nodeId\":15003,\"tileId\":9001,\"step\":2,\"choice\":\"FILE_TRIAL_DOSSIER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
     }
 
     @Test
@@ -349,7 +355,7 @@ class EventChainServiceTest {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(corePatternCorridorStep(1));
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(corePatternCorridorTile());
 
-        EventChainResponse response = service.start(PLAYER_ID, TILE_ID, "CORE_PATTERN_CORRIDOR");
+        EventChainResponse response = service.start(PLAYER_ID, "CORE_PATTERN_CORRIDOR");
 
         assertThat(response.chainCode()).isEqualTo("CORE_PATTERN_CORRIDOR");
         assertThat(response.title()).isEqualTo("余纹回响");
@@ -385,6 +391,16 @@ class EventChainServiceTest {
         MapNode node = anchorNode(null);
         node.setRegionId(regionId);
         node.setNodeType("MARKET");
+        return node;
+    }
+
+    private MapNode saltMistNode() {
+        MapNode node = marketNode(2101L);
+        node.setName("盐雾小市");
+        node.setContinentName("沧澜海洲");
+        node.setZoneName("潮音群岛");
+        node.setResourceTagsJson("[\"海盐灵晶\",\"低阶阵盘\",\"补给\",\"行商线索\"]");
+        node.setEncounterTagsJson("[\"走私海修\"]");
         return node;
     }
 
@@ -680,6 +696,7 @@ class EventChainServiceTest {
         PlayerEventChain chain = new PlayerEventChain();
         chain.setId(id);
         chain.setPlayerId(PLAYER_ID);
+        chain.setNodeId(15003L);
         chain.setTileId(tileId);
         chain.setChainCode(chainCode);
         chain.setCurrentStep(1);

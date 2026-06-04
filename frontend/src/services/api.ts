@@ -784,6 +784,8 @@ export interface EventChain {
   id: ApiId
   chainCode: string
   chainName: string
+  nodeId: ApiId | null
+  nodeName: string
   tileId: ApiId | null
   currentStep: number
   maxSteps: number
@@ -1428,9 +1430,9 @@ export const api = {
     body: JSON.stringify({ sessionId: String(sessionId), choiceCode })
   }),
   eventChains: () => request<EventChain[]>('/api/explore/chains'),
-  startEventChain: (tileId?: ApiId | number | null, chainCode?: string) => request<EventChain>('/api/explore/chains/start', {
+  startEventChain: (chainCode?: string) => request<EventChain>('/api/explore/chains/start', {
     method: 'POST',
-    body: JSON.stringify({ tileId: tileId == null ? null : String(tileId), chainCode })
+    body: JSON.stringify({ chainCode })
   }),
   chooseEventChain: (chainId: ApiId | number, choiceCode: string, expectedStep?: number | null) => request<EventChain>('/api/explore/chains/choose', {
     method: 'POST',

@@ -270,7 +270,7 @@ const startChain = async () => {
   error.value = ''
   try {
     const requestedChainCode = typeof route.query.chainCode === 'string' ? route.query.chainCode : undefined
-    const chain = await api.startEventChain(status.value?.currentTileId || null, requestedChainCode)
+    const chain = await api.startEventChain(requestedChainCode)
     chains.value = [chain, ...chains.value.filter((item) => item.id !== chain.id)]
     resultCard.value = chain.resultCard
     intelRecords.value = await api.intelRecords()
