@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { Activity, Gift, History, PackageCheck, ScrollText, Swords } from '@lucide/vue'
 import { api, type BattleHistory, type ExplorationHistory, type RewardRecord, type TimelineRecord } from '../services/api'
+import { useAsyncAction } from '../composables/useAsyncAction'
 import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
 
 const records = ref<TimelineRecord[]>([])
@@ -9,8 +10,6 @@ const battles = ref<BattleHistory[]>([])
 const explorations = ref<ExplorationHistory[]>([])
 const rewards = ref<RewardRecord[]>([])
 const activeView = ref<'recent' | 'battle' | 'explore' | 'reward'>('recent')
-const error = ref('')
-const loading = ref(false)
 
 const recordViewModes = [
   { key: 'recent', label: '最近结果', description: '按时间查看最近发生的关键记录。' },
@@ -87,23 +86,15 @@ const rewardText = (rewardJson: string) => {
   return lines.length ? lines : ['无奖励明细']
 }
 
-const load = async () => {
-  loading.value = true
-  error.value = ''
-  try {
-    const [timeline, battleHistory, explorationHistory, rewardRecords] = await Promise.all([
-      api.timelineRecords(), api.battleHistory(), api.explorationHistory(), api.rewardHistory()
-    ])
-    records.value = timeline
-    battles.value = battleHistory
-    explorations.value = explorationHistory
-    rewards.value = rewardRecords
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '记录加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, error, run: load } = useAsyncAction(async () => {
+  const [timeline, battleHistory, explorationHistory, rewardRecords] = await Promise.all([
+    api.timelineRecords(), api.battleHistory(), api.explorationHistory(), api.rewardHistory()
+  ])
+  records.value = timeline
+  battles.value = battleHistory
+  explorations.value = explorationHistory
+  rewards.value = rewardRecords
+}, { errorFallback: '记录加载失败' })
 
 onMounted(load)
 </script>

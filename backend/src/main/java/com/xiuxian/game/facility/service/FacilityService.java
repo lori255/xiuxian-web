@@ -123,10 +123,11 @@ public class FacilityService {
     }
 
     private void notifyFacilityState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.FACILITY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.FACILITY_UPDATED,
+                RealtimeEventService.LONG_TASK_UPDATED,
+                RealtimeEventService.RANKING_UPDATED);
     }
 
     public int cultivationBonusPercent(Long playerId) {

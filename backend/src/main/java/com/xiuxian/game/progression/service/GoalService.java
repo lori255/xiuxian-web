@@ -216,9 +216,10 @@ public class GoalService {
     }
 
     private void notifyGoalState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED);
     }
 
     public RecommendationResponse recommendations(Long playerId) {

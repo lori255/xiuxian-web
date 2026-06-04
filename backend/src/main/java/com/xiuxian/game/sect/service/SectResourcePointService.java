@@ -2,6 +2,7 @@ package com.xiuxian.game.sect.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.progression.service.GoalService;
@@ -87,7 +88,8 @@ public class SectResourcePointService {
         }
         sectMemberMapper.addContribution(member.getId(), contribution);
         sectMapper.addFund(member.getSectId(), contribution);
-        goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution, "{\"source\":\"SECT_RESOURCE_POINT\",\"tileId\":\"" + tile.getId() + "\",\"resourceName\":\"" + resourceName + "\"}");
+        goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution,
+                JsonText.of("source", "SECT_RESOURCE_POINT", "tileId", String.valueOf(tile.getId()), "resourceName", resourceName));
         rankingService.evict("sect");
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);

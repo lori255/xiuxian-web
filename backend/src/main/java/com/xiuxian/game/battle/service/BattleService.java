@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.BattleActionRequest;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
@@ -423,10 +424,11 @@ public class BattleService {
         RewardSummary reward = null;
         if (room.winnerId() != null) {
             reward = battleRewardResolver.grantWinner(playerId, npcTemplate);
-            goalService.recordAction(playerId, "BATTLE", 1, "{\"npc\":\"" + npcTemplate.getCode() + "\"}");
+            goalService.recordAction(playerId, "BATTLE", 1, JsonText.of("npc", npcTemplate.getCode()));
             logs.add("战利品：" + String.join("，", reward.messages()));
         } else {
-            goalService.recordAction(playerId, "BATTLE", 1, "{\"npc\":\"" + npcTemplate.getCode() + "\",\"result\":\"LOSE\",\"sourceType\":\"" + escapeJson(room.sourceType()) + "\"}");
+            goalService.recordAction(playerId, "BATTLE", 1,
+                    JsonText.of("npc", npcTemplate.getCode(), "result", "LOSE", "sourceType", room.sourceType()));
         }
         BattleRoom outcomeRoom = consumeRetreatTalismanIfDefeated(room);
         if (outcomeRoom != room && hasConsumedRetreatTalisman(outcomeRoom)) {
@@ -643,13 +645,6 @@ public class BattleService {
         } catch (JsonProcessingException exception) {
             throw new BusinessException("世界纪事保存失败");
         }
-    }
-
-    private String escapeJson(String value) {
-        if (value == null) {
-            return "";
-        }
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private String normalizeSourceType(String sourceType) {

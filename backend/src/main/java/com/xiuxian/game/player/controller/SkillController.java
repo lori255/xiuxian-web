@@ -1,6 +1,7 @@
 package com.xiuxian.game.player.controller;
 
 import com.xiuxian.game.common.security.CurrentPlayerId;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillActionRequest;
@@ -45,7 +46,7 @@ public class SkillController {
     @PostMapping("/equip")
     public ApiResponse<PlayerProfileResponse> equip(@CurrentPlayerId Long playerId, @RequestBody SkillActionRequest request) {
         PlayerProfileResponse response = playerService.equipSkill(playerId, request.skillId());
-        goalService.recordAction(playerId, "EQUIP_SKILL", 1, "{\"skillId\":" + request.skillId() + "}");
+        goalService.recordAction(playerId, "EQUIP_SKILL", 1, JsonText.of("skillId", request.skillId()));
         rankingService.evict("power");
         return ApiResponse.ok(response);
     }
@@ -71,6 +72,6 @@ public class SkillController {
                 .map(SkillResponse::code)
                 .findFirst()
                 .orElse("");
-        return "{\"skillId\":" + skillId + ",\"skillCode\":\"" + skillCode + "\",\"action\":\"" + action + "\"}";
+        return JsonText.of("skillId", skillId, "skillCode", skillCode, "action", action);
     }
 }

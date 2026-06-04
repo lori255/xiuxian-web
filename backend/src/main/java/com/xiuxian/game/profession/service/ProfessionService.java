@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
@@ -222,7 +223,7 @@ public class ProfessionService {
             playerProfessionMapper.addExp(playerId, recipe.getProfessionCode(), professionExp);
         }
         recordCraftSession(playerId, recipe, requirements, outputs, professionExp);
-        goalService.recordAction(playerId, "PROFESSION_CRAFT", 1, "{\"recipeCode\":\"" + recipe.getCode() + "\"}");
+        goalService.recordAction(playerId, "PROFESSION_CRAFT", 1, JsonText.of("recipeCode", recipe.getCode()));
         notifyPlayer(playerId);
 
         List<String> messages = craftMessages(recipe, outputs, professionExp, itemByCode);
@@ -403,8 +404,9 @@ public class ProfessionService {
     }
 
     private void notifyPlayer(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED);
     }
 
     private List<String> craftMessages(RecipeTemplate recipe, List<ItemQuantity> outputs, long professionExp, Map<String, ItemTemplate> itemByCode) {

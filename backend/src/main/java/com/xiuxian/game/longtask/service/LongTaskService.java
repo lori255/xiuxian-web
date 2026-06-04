@@ -2,6 +2,7 @@ package com.xiuxian.game.longtask.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -144,7 +145,7 @@ public class LongTaskService {
             throw new BusinessException("长期任务奖励已领取或状态变化");
         }
         RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "LONG_TASK", String.valueOf(taskId));
-        goalService.recordAction(playerId, "LONG_TASK", 1, "{\"taskCode\":\"" + template.getCode() + "\"}");
+        goalService.recordAction(playerId, "LONG_TASK", 1, JsonText.of("taskCode", template.getCode()));
         PlayerLongTask claimedTask = requireTask(playerId, taskId);
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
         List<String> messages = reward.messages().isEmpty()
@@ -178,9 +179,10 @@ public class LongTaskService {
     }
 
     private void notifyPlayerState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED);
     }
 
     private List<LongTaskTemplate> enabledTemplates() {

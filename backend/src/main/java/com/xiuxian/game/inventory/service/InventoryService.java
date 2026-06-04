@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
@@ -139,7 +140,7 @@ public class InventoryService {
             messages.add("丹毒累积 " + useQuantity + " 层，24 小时后缓慢消散");
         }
         logItemUse(playerId, template, useQuantity, messages);
-        goalService.recordAction(playerId, "USE_PILL", useQuantity, "{\"itemCode\":\"" + template.getCode() + "\"}");
+        goalService.recordAction(playerId, "USE_PILL", useQuantity, JsonText.of("itemCode", template.getCode()));
         rankingService.evictAll();
         notifyPlayerState(playerId);
 
@@ -231,7 +232,7 @@ public class InventoryService {
         equipment.setMaxDurability(100);
         equipment.setEquippedAt(LocalDateTime.now());
         playerEquipmentMapper.insert(equipment);
-        goalService.recordAction(playerId, "EQUIP_ITEM", 1, "{\"itemCode\":\"" + template.getCode() + "\"}");
+        goalService.recordAction(playerId, "EQUIP_ITEM", 1, JsonText.of("itemCode", template.getCode()));
         rankingService.evict("power");
         notifyPlayerState(playerId);
         return playerService.toProfile(playerService.requirePlayer(playerId));
@@ -273,7 +274,8 @@ public class InventoryService {
         }
         var stats = playerService.effectiveStats(player);
         playerMapper.capVitals(playerId, stats.maxHp(), stats.maxMp());
-        goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1, "{\"equipmentId\":\"" + equipmentId + "\",\"itemCode\":\"" + itemCode + "\"}");
+        goalService.recordAction(playerId, "UPGRADE_EQUIPMENT", 1,
+                JsonText.of("equipmentId", String.valueOf(equipmentId), "itemCode", itemCode));
         rankingService.evict("power");
         rankingService.evict("wealth");
         notifyPlayerState(playerId);
@@ -448,10 +450,11 @@ public class InventoryService {
     }
 
     private void notifyPlayerState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED,
+                RealtimeEventService.RANKING_UPDATED);
     }
 
     public boolean hasUsablePill(Long playerId) {

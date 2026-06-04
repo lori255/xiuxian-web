@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, type Ranking } from '../services/api'
 import PlayerActionName from '../components/PlayerActionName.vue'
+import { useAsyncAction } from '../composables/useAsyncAction'
 import { formatRealm } from '../utils/format'
 
 const rankingTypes = [
@@ -16,8 +17,11 @@ const rankingTypes = [
 
 const activeType = ref('power')
 const ranking = ref<Ranking | null>(null)
-const error = ref('')
-const loading = ref(false)
+
+const { loading, error, run } = useAsyncAction(
+  async (type: string) => { ranking.value = await api.ranking(type) },
+  { errorFallback: '排行榜加载失败' }
+)
 
 const entries = computed(() => ranking.value?.entries || [])
 const activeRankingLabel = computed(() => rankingTypes.find((type) => type.key === activeType.value)?.label || '榜单')
@@ -29,17 +33,9 @@ const formatTime = (value: string | null) => {
   return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-const load = async (type = activeType.value) => {
-  loading.value = true
-  error.value = ''
+const load = (type = activeType.value) => {
   activeType.value = type
-  try {
-    ranking.value = await api.ranking(type)
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '排行榜加载失败'
-  } finally {
-    loading.value = false
-  }
+  return run(type)
 }
 
 const changeRanking = () => load(activeType.value)

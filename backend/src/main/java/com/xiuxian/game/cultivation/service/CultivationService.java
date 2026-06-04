@@ -1,5 +1,6 @@
 package com.xiuxian.game.cultivation.service;
 
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.cultivation.dto.BreakthroughMaterialResponse;
 import com.xiuxian.game.cultivation.dto.BreakthroughResponse;
@@ -184,7 +185,7 @@ public class CultivationService {
         if (updated != 1) {
             throw new BusinessException("突破状态已变化，请重试");
         }
-        goalService.recordAction(playerId, "BREAKTHROUGH", 1, "{\"success\":" + success + "}");
+        goalService.recordAction(playerId, "BREAKTHROUGH", 1, JsonText.of("success", success));
         rankingService.evictAll();
         List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate, requiredMaterials);
         worldService.recordChronicle(
@@ -194,17 +195,19 @@ public class CultivationService {
                 success
                         ? player.getNickname() + "自" + realmName(beforeRealm) + " " + beforeLevel + " 层破关，境界稳固在" + realmName(player.getRealm()) + " " + player.getRealmLevel() + " 层。"
                         : player.getNickname() + "尝试冲击" + realmName(beforeRealm) + "瓶颈，气血受损后暂且收功。",
-                "{\"fromRealm\":\"" + beforeRealm + "\",\"fromLevel\":" + beforeLevel + ",\"toRealm\":\"" + player.getRealm() + "\",\"toLevel\":" + player.getRealmLevel() + ",\"success\":" + success + "}"
+                JsonText.of("fromRealm", beforeRealm, "fromLevel", beforeLevel,
+                        "toRealm", player.getRealm(), "toLevel", player.getRealmLevel(), "success", success)
         );
         notifyPlayerState(playerId);
         return new BreakthroughResponse(success, event, narrative, playerService.toProfile(player));
     }
 
     private void notifyPlayerState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED,
+                RealtimeEventService.RANKING_UPDATED);
     }
 
     private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate, List<BreakthroughMaterialResponse> requiredMaterials) {

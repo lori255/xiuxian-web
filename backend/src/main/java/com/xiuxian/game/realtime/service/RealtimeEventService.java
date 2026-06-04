@@ -32,6 +32,13 @@ public class RealtimeEventService {
         sendToPlayer(playerId, type, type, "");
     }
 
+    /** 一次推送多个事件类型，供各模块的“刷新面板”聚合通知使用。 */
+    public void sendToPlayer(Long playerId, String... types) {
+        for (String type : types) {
+            sendToPlayer(playerId, type);
+        }
+    }
+
     public void sendToPlayer(Long playerId, String type, String resource, String message) {
         if (playerId == null) {
             return;

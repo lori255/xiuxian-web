@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.CollectionUtils;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
@@ -212,7 +213,7 @@ public class SectService {
         if (contribution > 0) {
             sectMemberMapper.addContribution(member.getId(), contribution);
             sectMapper.addFund(member.getSectId(), contribution);
-            goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution, "{\"taskCode\":\"" + task.getCode() + "\"}");
+            goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution, JsonText.of("taskCode", task.getCode()));
             rankingService.evict("sect");
         }
         SectMember refreshed = sectMemberMapper.selectById(member.getId());
@@ -255,7 +256,8 @@ public class SectService {
         ItemTemplate template = requireItem(item.getItemTemplateId());
         rewardService.addItem(playerId, template, 1);
         goalService.recordAction(playerId, "SECT_SHOP_PURCHASE", 1,
-                "{\"shopItemId\":\"" + item.getId() + "\",\"itemCode\":\"" + template.getCode() + "\",\"costContribution\":\"" + item.getCostContribution() + "\"}");
+                JsonText.of("shopItemId", String.valueOf(item.getId()), "itemCode", template.getCode(),
+                        "costContribution", String.valueOf(item.getCostContribution())));
         SectMember refreshed = sectMemberMapper.selectById(member.getId());
         notifySectState(playerId);
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
@@ -268,11 +270,12 @@ public class SectService {
     }
 
     private void notifySectState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.RANKING_UPDATED);
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.GOALS_UPDATED,
+                RealtimeEventService.SECT_UPDATED,
+                RealtimeEventService.RANKING_UPDATED);
     }
 
     private SectOverviewResponse overview(Sect sect, SectMember member) {

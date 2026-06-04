@@ -15,6 +15,7 @@ import com.xiuxian.game.achievement.mapper.AchievementTemplateMapper;
 import com.xiuxian.game.achievement.mapper.PlayerAchievementMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
@@ -190,7 +191,7 @@ public class AchievementService {
                 "ACHIEVEMENT",
                 player.getNickname() + "达成成就：" + template.getName(),
                 player.getNickname() + "完成“" + template.getName() + "”，获得新的修行履历。",
-                "{\"achievement\":\"" + template.getCode() + "\",\"title\":\"" + (template.getTitleCode() == null ? "" : template.getTitleCode()) + "\"}"
+                JsonText.of("achievement", template.getCode(), "title", template.getTitleCode() == null ? "" : template.getTitleCode())
         );
         notifyAchievementState(player.getId());
     }

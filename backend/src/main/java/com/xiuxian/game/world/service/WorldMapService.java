@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -902,7 +903,7 @@ public class WorldMapService {
             messages.add("敌踪：" + String.join("、", encounterTags) + "。建议先检查丹药、装备耐久和主修技能。");
         }
         String routeTarget = encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForTile(tile);
-        return new ActionOutcome(messages, "{\"exp\":" + Math.max(4, tile.getSpiritDensity() / 12) + "}", "EXPLORE", "", "", routeTarget);
+        return new ActionOutcome(messages, JsonText.of("exp", Math.max(4, tile.getSpiritDensity() / 12)), "EXPLORE", "", "", routeTarget);
     }
 
     private ActionOutcome gatherOutcome(WorldTile tile) {
@@ -911,7 +912,7 @@ public class WorldMapService {
         long exp = 8L + tile.getSpiritDensity() / 10L;
         long stones = Math.max(2, tile.getRiskLevel() * 2L);
         List<String> messages = List.of("你在" + terrainName(tile.getTerrainType()) + "采得" + primary + "线索，材料已折算为可流通资源。");
-        return new ActionOutcome(messages, "{\"exp\":" + exp + ",\"spiritStone\":" + stones + "}", "EXPLORE", "", "", "");
+        return new ActionOutcome(messages, JsonText.of("exp", exp, "spiritStone", stones), "EXPLORE", "", "", "");
     }
 
     private ActionOutcome searchOutcome(WorldTile tile) {
@@ -922,7 +923,7 @@ public class WorldMapService {
         } else {
             messages.add("你在" + terrainName(tile.getTerrainType()) + "重新确认了" + location + "的位置，后续可从此处展开秘境或委托。");
         }
-        return new ActionOutcome(messages, "{\"exp\":" + (10L + tile.getRiskLevel() * 2L) + "}", "EXPLORE", "", "", "");
+        return new ActionOutcome(messages, JsonText.of("exp", 10L + tile.getRiskLevel() * 2L), "EXPLORE", "", "", "");
     }
 
     private ActionOutcome trackOutcome(WorldTile tile) {
@@ -943,7 +944,7 @@ public class WorldMapService {
                 "你推演" + target + "的灵力流向，找到了可避开正面冲突的入口。",
                 "破阵结果已记录，可继续进入秘境、事件链或地点入口。"
         );
-        return new ActionOutcome(messages, "{\"exp\":" + (14L + tile.getRiskLevel() * 2L) + "}", "EXPLORE", "破阵发现", "有修士在" + terrainName(tile.getTerrainType()) + "破解了" + target + "。", locationRouteTarget(tile));
+        return new ActionOutcome(messages, JsonText.of("exp", 14L + tile.getRiskLevel() * 2L), "EXPLORE", "破阵发现", "有修士在" + terrainName(tile.getTerrainType()) + "破解了" + target + "。", locationRouteTarget(tile));
     }
 
     private ActionOutcome identifyHerbOutcome(WorldTile tile) {
@@ -956,7 +957,7 @@ public class WorldMapService {
                 "你辨清了" + herb + "的药性和采摘时机。",
                 "药性情报可用于炼丹准备、坊市求购和宗门灵田记录。"
         );
-        return new ActionOutcome(messages, "{\"exp\":" + (9L + tile.getSpiritDensity() / 12L) + "}", "EXPLORE", "", "", "/market");
+        return new ActionOutcome(messages, JsonText.of("exp", 9L + tile.getSpiritDensity() / 12L), "EXPLORE", "", "", "/market");
     }
 
     private ActionOutcome negotiateOutcome(WorldTile tile) {
@@ -966,7 +967,7 @@ public class WorldMapService {
                 "你与" + target + "周旋，换到了一条交易或委托线索。",
                 "交涉结果已指向坊市，后续可扩展为护送、议价或揭穿假货事件链。"
         );
-        return new ActionOutcome(messages, "{\"exp\":" + (7L + Math.max(0, tile.getSpiritDensity() / 20L)) + "}", "EXPLORE", "", "", "/market");
+        return new ActionOutcome(messages, JsonText.of("exp", 7L + Math.max(0, tile.getSpiritDensity() / 20L)), "EXPLORE", "", "", "/market");
     }
 
     private ActionOutcome challengeOutcome(WorldTile tile) {
@@ -984,7 +985,7 @@ public class WorldMapService {
 
     private ActionOutcome campOutcome(WorldTile tile) {
         List<String> messages = List.of("你在" + terrainName(tile.getTerrainType()) + "扎营整备，补齐地图标记并记录补给缺口。");
-        return new ActionOutcome(messages, "{\"exp\":" + Math.max(3, tile.getSpiritDensity() / 15) + "}", "EXPLORE", "", "", "");
+        return new ActionOutcome(messages, JsonText.of("exp", Math.max(3, tile.getSpiritDensity() / 15)), "EXPLORE", "", "", "");
     }
 
     private ActionOutcome registerOutcome(WorldTile tile) {
@@ -1012,7 +1013,7 @@ public class WorldMapService {
         List<String> messages = List.of("你进入" + location + "外围，记录了可供秘境、副业或城镇功能继续接入的入口。");
         String title = "进入" + location;
         String summary = "有修士抵达" + terrainName(tile.getTerrainType()) + "中的" + location + "。";
-        return new ActionOutcome(messages, "{\"exp\":" + (12L + tile.getRiskLevel() * 3L) + "}", "EXPLORE", title, summary, locationRouteTarget(tile));
+        return new ActionOutcome(messages, JsonText.of("exp", 12L + tile.getRiskLevel() * 3L), "EXPLORE", title, summary, locationRouteTarget(tile));
     }
 
     private String repeatedActionMessage(String actionCode) {
@@ -1515,7 +1516,7 @@ public class WorldMapService {
                     "WORLD_DISCOVERY",
                     "发现" + specialLocationName(tile.getSpecialLocationType()),
                     "有修士在" + terrainName(tile.getTerrainType()) + "中发现了" + specialLocationName(tile.getSpecialLocationType()) + "。",
-                    "{\"tileId\":\"" + tile.getId() + "\",\"x\":" + tile.getX() + ",\"y\":" + tile.getY() + "}"
+                    JsonText.of("tileId", String.valueOf(tile.getId()), "x", tile.getX(), "y", tile.getY())
             );
         }
     }

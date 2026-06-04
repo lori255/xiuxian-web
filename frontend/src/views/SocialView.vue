@@ -3,13 +3,12 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Gavel, MessageSquare, RefreshCcw, ScrollText, ShieldQuestion } from '@lucide/vue'
 import { api, type SocialCard } from '../services/api'
+import { useAsyncAction } from '../composables/useAsyncAction'
 import { resultRouteShortLabel } from '../utils/resultRoute'
 
 const router = useRouter()
 const cards = ref<SocialCard[]>([])
 const activeType = ref<'ALL' | 'INTEL' | 'ASSIST' | 'AUCTION'>('ALL')
-const loading = ref(false)
-const error = ref('')
 
 const socialModes = [
   { key: 'ALL', label: '全部消息', description: '情报、求援和交易传闻同屏看，按可执行行动处理。' },
@@ -27,17 +26,10 @@ const intelCards = computed(() => cards.value.filter((card) => card.cardType ===
 const assistCards = computed(() => cards.value.filter((card) => card.cardType === 'ASSIST'))
 const auctionCards = computed(() => cards.value.filter((card) => card.cardType === 'AUCTION'))
 
-const load = async () => {
-  loading.value = true
-  error.value = ''
-  try {
-    cards.value = await api.socialCards()
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '社交消息加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, error, run: load } = useAsyncAction(
+  async () => { cards.value = await api.socialCards() },
+  { errorFallback: '社交消息加载失败' }
+)
 
 const formatTime = (value: string | null) => {
   if (!value) return '时间未知'
