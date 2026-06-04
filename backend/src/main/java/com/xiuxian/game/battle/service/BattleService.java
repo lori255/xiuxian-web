@@ -618,6 +618,7 @@ public class BattleService {
                 defenderSkill == null ? null : defenderSkill.skill(),
                 defenderSkill == null ? 1 : defenderSkill.level(),
                 room.pendingPlayerStance() == null || room.pendingPlayerStance().isBlank() ? "BALANCED" : room.pendingPlayerStance(),
+                room.pendingDefenderStance() == null || room.pendingDefenderStance().isBlank() ? "BALANCED" : room.pendingDefenderStance(),
                 attackerSkill == null,
                 roundSeconds
         );

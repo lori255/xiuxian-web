@@ -96,6 +96,11 @@ const hasSubmittedPvpAction = computed(() => {
 
 const skillCooldown = (skill: Skill) => participantCooldowns.value?.[String(skill.id)] ?? 0
 
+const resourcePercent = (current: number, max: number) => {
+  if (!max || max <= 0) return 0
+  return Math.max(0, Math.min(100, Math.round((current / max) * 100)))
+}
+
 const skillDisabledReason = (skill: Skill) => {
   if (!room.value) return ''
   if (actingSkillId.value === skill.id) return '施法中'
@@ -655,9 +660,25 @@ onBeforeUnmount(() => {
       <div class="battle-room-header">
         <div class="battle-room-side battle-room-side--player">
           <span class="text-value text-primary">{{ room.player.name }} <span class="text-label">({{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }})</span></span>
-          <div class="flex-row gap-2">
-            <span class="text-label">血</span> <span class="text-value">{{ room.player.hp }}/{{ room.player.maxHp }}</span>
-            <span class="text-label">灵</span> <span class="text-value">{{ room.player.mp }}/{{ room.player.maxMp }}</span>
+          <div class="battle-vital-stack">
+            <div class="battle-vital battle-vital--hp" :title="`血量 ${room.player.hp}/${room.player.maxHp}`">
+              <div class="battle-vital__head">
+                <span>血量</span>
+                <strong>{{ room.player.hp }}/{{ room.player.maxHp }}</strong>
+              </div>
+              <div class="battle-vital__track">
+                <span :style="{ width: `${resourcePercent(room.player.hp, room.player.maxHp)}%` }"></span>
+              </div>
+            </div>
+            <div class="battle-vital battle-vital--mp" :title="`灵力 ${room.player.mp}/${room.player.maxMp}`">
+              <div class="battle-vital__head">
+                <span>灵力</span>
+                <strong>{{ room.player.mp }}/{{ room.player.maxMp }}</strong>
+              </div>
+              <div class="battle-vital__track">
+                <span :style="{ width: `${resourcePercent(room.player.mp, room.player.maxMp)}%` }"></span>
+              </div>
+            </div>
           </div>
           <div v-if="room.supplies?.length" class="battle-supply-tags">
             <span v-for="supply in room.supplies" :key="supply.code" class="tag" :class="supply.consumed ? 'tag-danger' : 'tag-primary'">
@@ -674,9 +695,25 @@ onBeforeUnmount(() => {
 
         <div class="battle-room-side battle-room-side--npc">
           <span class="text-value text-danger">{{ room.npc.name }} <span class="text-label">({{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }})</span></span>
-          <div class="flex-row gap-2">
-            <span class="text-value">{{ room.npc.hp }}/{{ room.npc.maxHp }}</span> <span class="text-label">血</span>
-            <span class="text-value">{{ room.npc.mp }}/{{ room.npc.maxMp }}</span> <span class="text-label">灵</span>
+          <div class="battle-vital-stack">
+            <div class="battle-vital battle-vital--hp" :title="`血量 ${room.npc.hp}/${room.npc.maxHp}`">
+              <div class="battle-vital__head">
+                <span>血量</span>
+                <strong>{{ room.npc.hp }}/{{ room.npc.maxHp }}</strong>
+              </div>
+              <div class="battle-vital__track">
+                <span :style="{ width: `${resourcePercent(room.npc.hp, room.npc.maxHp)}%` }"></span>
+              </div>
+            </div>
+            <div class="battle-vital battle-vital--mp" :title="`灵力 ${room.npc.mp}/${room.npc.maxMp}`">
+              <div class="battle-vital__head">
+                <span>灵力</span>
+                <strong>{{ room.npc.mp }}/{{ room.npc.maxMp }}</strong>
+              </div>
+              <div class="battle-vital__track">
+                <span :style="{ width: `${resourcePercent(room.npc.mp, room.npc.maxMp)}%` }"></span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

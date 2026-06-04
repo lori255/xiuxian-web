@@ -96,6 +96,34 @@ class BattleEngineTest {
     }
 
     @Test
+    void pvpDefenderStanceReducesIncomingDamage() {
+        BattleRoom balanced = BattleEngine.resolveRound(
+                pvpRoom(player(), defenderPlayer(100)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                null,
+                1,
+                "BALANCED",
+                "BALANCED",
+                false,
+                30
+        );
+        BattleRoom guarded = BattleEngine.resolveRound(
+                pvpRoom(player(), defenderPlayer(100)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                null,
+                1,
+                "BALANCED",
+                "DEFENSE",
+                false,
+                30
+        );
+
+        assertThat(guarded.npc().hp()).isGreaterThan(balanced.npc().hp());
+        assertThat(guarded.npc().hp()).isEqualTo(89);
+        assertThat(balanced.npc().hp()).isEqualTo(85);
+    }
+
+    @Test
     void playerSpiritRootAffinityBoostsMatchingElementSkill() {
         BattleRoom neutral = BattleEngine.resolveRound(
                 room(playerWithRoot("WOOD"), npc(120)),

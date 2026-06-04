@@ -5705,6 +5705,63 @@
   flex: 1 1 30%;
 }
 
+.battle-vital-stack {
+  display: grid;
+  width: min(100%, 260px);
+  gap: 6px;
+}
+
+.battle-vital {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.battle-vital__head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.battle-vital__head strong {
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battle-vital__track {
+  overflow: hidden;
+  width: 100%;
+  height: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface-muted) 80%, #000 8%);
+}
+
+.battle-vital__track span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  transition: width 180ms ease;
+}
+
+.battle-vital--hp .battle-vital__track span {
+  background: linear-gradient(90deg, #dc2626, #f87171);
+}
+
+.battle-vital--mp .battle-vital__track span {
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+
 .battle-room-center {
   flex: 1.2 1 40%;
   align-items: center;

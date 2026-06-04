@@ -21,11 +21,19 @@ final class BattleEngine {
     }
 
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, boolean playerTimeout, long roundSeconds) {
+        return resolveRound(room, playerSkill, npcSkill, npcSkillLevel, stance, "BALANCED", playerTimeout, roundSeconds);
+    }
+
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds) {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
         BattleStats stats = BattleStats.from(room.stats());
         String normalizedStance = normalizeStance(stance);
+        String normalizedDefenderStance = normalizeStance(defenderStance);
+        if (Boolean.TRUE.equals(room.pvp()) && !playerTimeout) {
+            npc = applyIncomingStanceBeforeAction(npc, normalizedDefenderStance);
+        }
         if (playerTimeout) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
         } else {
@@ -38,10 +46,14 @@ final class BattleEngine {
         }
 
         if (npc.hp() > 0 && npcSkill != null) {
-            RoundResult npcResult = applySkill(npc, player, npcSkill, "BALANCED", Math.max(1, npcSkillLevel));
+            String npcActionStance = Boolean.TRUE.equals(room.pvp()) ? normalizedDefenderStance : "BALANCED";
+            RoundResult npcResult = applySkill(npc, player, npcSkill, npcActionStance, Math.max(1, npcSkillLevel));
             npc = npcResult.attacker();
             player = npcResult.defender();
             stats = stats.recordNpcAction(npcResult.damage());
+            if (Boolean.TRUE.equals(room.pvp())) {
+                npc = applyStanceAfterAction(npc, normalizedDefenderStance);
+            }
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 使用 " + npcSkill.getName() + "，" + npcResult.message());
         } else if (npc.hp() > 0) {
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 灵力不足，未能出手");
@@ -226,6 +238,15 @@ final class BattleEngine {
             case "DEFENSE" -> player.withBuff("STANCE_DEFENSE");
             case "CHARGE" -> player.withBuff("STANCE_CHARGE").withBuff("CHARGED", 2);
             default -> player;
+        };
+    }
+
+    private static BattleFighter applyIncomingStanceBeforeAction(BattleFighter fighter, String stance) {
+        return switch (stance) {
+            case "ATTACK" -> fighter.withBuff("STANCE_ATTACK");
+            case "DEFENSE" -> fighter.withBuff("STANCE_DEFENSE");
+            case "CHARGE" -> fighter.withBuff("STANCE_CHARGE");
+            default -> fighter;
         };
     }
 
