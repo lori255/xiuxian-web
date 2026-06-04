@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.exploration.dto.ExploreEventResponse;
 import com.xiuxian.game.exploration.dto.ExploreIntelResponse;
 import com.xiuxian.game.exploration.dto.ExploreResolveResponse;
+import com.xiuxian.game.exploration.dto.ExploreStatusResponse;
 import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
 import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
@@ -193,6 +194,7 @@ class ExplorationServiceTest {
         when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(sessionMapper.insert(any(PlayerExplorationSession.class))).thenReturn(1);
         when(stateMapper.update(isNull(), any())).thenReturn(1);
+        when(stateMapper.selectById(PLAYER_ID)).thenReturn(todayState(), usedState(1));
         when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(event("""
                 [{"code":"TRACE","label":"追踪","risk":20}]
                 """)));
@@ -202,6 +204,18 @@ class ExplorationServiceTest {
         assertThat(response.regionId()).isEqualTo(REGION_ID);
         assertThat(response.tileId()).isEqualTo(9001L);
         assertThat(response.terrainName()).isEqualTo("青木林");
+        verify(stateMapper).update(isNull(), any(UpdateWrapper.class));
+    }
+
+    @Test
+    void statusReflectsConsumedExploreCount() {
+        when(stateMapper.selectById(PLAYER_ID)).thenReturn(usedState(1));
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+
+        ExploreStatusResponse response = explorationService.status(PLAYER_ID);
+
+        assertThat(response.usedCount()).isEqualTo(1);
+        assertThat(response.remainingCount()).isEqualTo(4);
     }
 
     @Test
@@ -220,6 +234,24 @@ class ExplorationServiceTest {
         assertThat(response.terrainType()).isEqualTo("forest");
         assertThat(response.tileRiskLevel()).isEqualTo(4);
         verify(sessionMapper).insert(any(PlayerExplorationSession.class));
+    }
+
+    @Test
+    void startUsesCurrentNodeAnchorTileContext() {
+        when(mapRegionMapper.selectById(REGION_ID)).thenReturn(region());
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(sessionMapper.insert(any(PlayerExplorationSession.class))).thenReturn(1);
+        when(stateMapper.update(isNull(), any())).thenReturn(1);
+        when(mapNodeMapper.selectById(15003L)).thenReturn(anchorNode(9104L));
+        when(worldTileMapper.selectById(9104L)).thenReturn(anchorTile());
+        when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(event("""
+                [{"code":"TRACE","label":"追踪","risk":20}]
+                """)));
+
+        ExploreEventResponse response = explorationService.start(PLAYER_ID, REGION_ID);
+
+        assertThat(response.tileId()).isEqualTo(9104L);
+        assertThat(response.terrainType()).isEqualTo("water");
     }
 
     @Test
@@ -538,6 +570,12 @@ class ExplorationServiceTest {
         return state;
     }
 
+    private PlayerExplorationState usedState(int usedCount) {
+        PlayerExplorationState state = todayState();
+        state.setUsedCount(usedCount);
+        return state;
+    }
+
     private PlayerExplorationState intelState() {
         PlayerExplorationState state = todayState();
         state.setIntelRegionId(REGION_ID);
@@ -600,6 +638,12 @@ class ExplorationServiceTest {
         return node;
     }
 
+    private MapNode anchorNode(Long anchorTileId) {
+        MapNode node = node();
+        node.setAnchorTileId(anchorTileId);
+        return node;
+    }
+
     private MapNode coreDaisNode() {
         MapNode node = new MapNode();
         node.setId(15010L);
@@ -623,6 +667,21 @@ class ExplorationServiceTest {
         tile.setSpecialLocationType("HERB_FIELD");
         tile.setResourceTagsJson("[\"灵草\"]");
         tile.setEncounterTagsJson("[\"山林妖兽\"]");
+        return tile;
+    }
+
+    private WorldTile anchorTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(9104L);
+        tile.setX(11);
+        tile.setY(12);
+        tile.setRegionId(REGION_ID);
+        tile.setTerrainType("water");
+        tile.setRiskLevel(5);
+        tile.setSpiritDensity(68);
+        tile.setSpecialLocationType("FERRY");
+        tile.setResourceTagsJson("[\"水系材料\"]");
+        tile.setEncounterTagsJson("[]");
         return tile;
     }
 

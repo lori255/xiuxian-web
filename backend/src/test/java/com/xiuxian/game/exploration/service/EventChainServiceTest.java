@@ -24,8 +24,10 @@ import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
@@ -48,6 +50,7 @@ class EventChainServiceTest {
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerIntelService playerIntelService;
+    private MapNodeMapper mapNodeMapper;
     private WorldTileMapper worldTileMapper;
     private EventChainService service;
 
@@ -57,6 +60,7 @@ class EventChainServiceTest {
         stepTemplateMapper = mock(EventStepTemplateMapper.class);
         playerEventChainMapper = mock(PlayerEventChainMapper.class);
         PlayerPositionMapper playerPositionMapper = mock(PlayerPositionMapper.class);
+        mapNodeMapper = mock(MapNodeMapper.class);
         worldTileMapper = mock(WorldTileMapper.class);
         playerService = mock(PlayerService.class);
         rewardService = mock(RewardService.class);
@@ -67,6 +71,7 @@ class EventChainServiceTest {
                 stepTemplateMapper,
                 playerEventChainMapper,
                 playerPositionMapper,
+                mapNodeMapper,
                 worldTileMapper,
                 playerService,
                 rewardService,
@@ -78,6 +83,7 @@ class EventChainServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position());
+        when(mapNodeMapper.selectById(15003L)).thenReturn(node());
         when(worldTileMapper.selectById(TILE_ID)).thenReturn(tile());
         when(chainTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template()));
         when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
@@ -99,6 +105,19 @@ class EventChainServiceTest {
         assertThat(response.choices()).extracting("code").contains("TRACE_SCENT");
         verify(playerEventChainMapper).insert(any(PlayerEventChain.class));
         verify(playerIntelService).record(any(), any(), any(), any(), any(), any(java.util.Map.class), any(), any());
+    }
+
+    @Test
+    void startUsesCurrentNodeAnchorTileWhenNoTileRequested() {
+        when(mapNodeMapper.selectById(15003L)).thenReturn(anchorNode(9104L));
+        when(worldTileMapper.selectById(9104L)).thenReturn(ferryTile());
+        when(chainTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(supplyTemplate(), template()));
+        when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
+
+        EventChainResponse response = service.start(PLAYER_ID, null, null);
+
+        assertThat(response.tileId()).isEqualTo(9104L);
+        assertThat(response.chainCode()).isEqualTo("SUPPLY_LEDGER_ROUTE");
     }
 
     @Test
@@ -318,7 +337,19 @@ class EventChainServiceTest {
         PlayerPosition position = new PlayerPosition();
         position.setPlayerId(PLAYER_ID);
         position.setTileId(TILE_ID);
+        position.setCurrentNodeId(15003L);
         return position;
+    }
+
+    private MapNode node() {
+        return anchorNode(null);
+    }
+
+    private MapNode anchorNode(Long anchorTileId) {
+        MapNode node = new MapNode();
+        node.setId(15003L);
+        node.setAnchorTileId(anchorTileId);
+        return node;
     }
 
     private WorldTile tile() {
@@ -542,7 +573,7 @@ class EventChainServiceTest {
 
     private WorldTile ferryTile() {
         WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
+        tile.setId(9104L);
         tile.setTerrainType("water");
         tile.setSpecialLocationType("FERRY");
         tile.setResourceTagsJson("[\"水系材料\",\"灵贝\",\"行商线索\"]");

@@ -233,9 +233,10 @@ public class ExplorationService {
         session.setExpiresAt(LocalDateTime.now().plusMinutes(10));
         sessionMapper.insert(session);
         consumeExploreAttempt(state);
+        PlayerExplorationState refreshedState = ensureTodayState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        return toResponse(session.getId(), event, state, tileContext, supplies, player);
+        return toResponse(session.getId(), event, refreshedState, tileContext, supplies, player);
     }
 
     @Transactional
@@ -377,11 +378,15 @@ public class ExplorationService {
         if (position == null || position.getTileId() == null) {
             return null;
         }
-        WorldTile tile = worldTileMapper.selectById(position.getTileId());
+        MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
+        Long contextTileId = node != null && node.getAnchorTileId() != null ? node.getAnchorTileId() : position.getTileId();
+        WorldTile tile = worldTileMapper.selectById(contextTileId);
+        if (tile == null && !contextTileId.equals(position.getTileId())) {
+            tile = worldTileMapper.selectById(position.getTileId());
+        }
         if (tile == null) {
             return null;
         }
-        MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
         return new TileContext(
                 tile.getId(),
                 tile.getX(),

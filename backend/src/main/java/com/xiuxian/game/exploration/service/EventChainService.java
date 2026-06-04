@@ -21,8 +21,10 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
@@ -43,6 +45,7 @@ public class EventChainService {
     private final EventStepTemplateMapper stepTemplateMapper;
     private final PlayerEventChainMapper playerEventChainMapper;
     private final PlayerPositionMapper playerPositionMapper;
+    private final MapNodeMapper mapNodeMapper;
     private final WorldTileMapper worldTileMapper;
     private final PlayerService playerService;
     private final RewardService rewardService;
@@ -56,6 +59,7 @@ public class EventChainService {
             EventStepTemplateMapper stepTemplateMapper,
             PlayerEventChainMapper playerEventChainMapper,
             PlayerPositionMapper playerPositionMapper,
+            MapNodeMapper mapNodeMapper,
             WorldTileMapper worldTileMapper,
             PlayerService playerService,
             RewardService rewardService,
@@ -68,6 +72,7 @@ public class EventChainService {
         this.stepTemplateMapper = stepTemplateMapper;
         this.playerEventChainMapper = playerEventChainMapper;
         this.playerPositionMapper = playerPositionMapper;
+        this.mapNodeMapper = mapNodeMapper;
         this.worldTileMapper = worldTileMapper;
         this.playerService = playerService;
         this.rewardService = rewardService;
@@ -288,7 +293,8 @@ public class EventChainService {
         if (tileId == null) {
             PlayerPosition position = playerPositionMapper.selectById(playerId);
             if (position != null) {
-                tileId = position.getTileId();
+                MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
+                tileId = node != null && node.getAnchorTileId() != null ? node.getAnchorTileId() : position.getTileId();
             }
         }
         if (tileId == null) {
