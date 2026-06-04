@@ -255,6 +255,24 @@ class ExplorationServiceTest {
     }
 
     @Test
+    void startUsesCurrentNodeMatchedTileWhenAnchorMissing() {
+        when(mapRegionMapper.selectById(REGION_ID)).thenReturn(region());
+        when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(sessionMapper.insert(any(PlayerExplorationSession.class))).thenReturn(1);
+        when(stateMapper.update(isNull(), any())).thenReturn(1);
+        when(mapNodeMapper.selectById(15003L)).thenReturn(marketNode(REGION_ID));
+        when(worldTileMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(marketTile()));
+        when(eventTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(event("""
+                [{"code":"TRACE","label":"追踪","risk":20}]
+                """)));
+
+        ExploreEventResponse response = explorationService.start(PLAYER_ID, REGION_ID);
+
+        assertThat(response.tileId()).isEqualTo(9104L);
+        assertThat(response.terrainType()).isEqualTo("plain");
+    }
+
+    @Test
     void startWithClearToxinPillConsumesSupplyAndReducesPreviewRisk() {
         when(mapRegionMapper.selectById(REGION_ID)).thenReturn(region());
         when(sessionMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
@@ -644,6 +662,13 @@ class ExplorationServiceTest {
         return node;
     }
 
+    private MapNode marketNode(Long regionId) {
+        MapNode node = node();
+        node.setRegionId(regionId);
+        node.setNodeType("MARKET");
+        return node;
+    }
+
     private MapNode coreDaisNode() {
         MapNode node = new MapNode();
         node.setId(15010L);
@@ -682,6 +707,21 @@ class ExplorationServiceTest {
         tile.setSpecialLocationType("FERRY");
         tile.setResourceTagsJson("[\"水系材料\"]");
         tile.setEncounterTagsJson("[]");
+        return tile;
+    }
+
+    private WorldTile marketTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(9104L);
+        tile.setX(11);
+        tile.setY(12);
+        tile.setRegionId(REGION_ID);
+        tile.setTerrainType("plain");
+        tile.setRiskLevel(3);
+        tile.setSpiritDensity(62);
+        tile.setSpecialLocationType("");
+        tile.setResourceTagsJson("[\"海盐灵晶\",\"低阶阵盘\",\"补给\"]");
+        tile.setEncounterTagsJson("[\"走私海修\"]");
         return tile;
     }
 

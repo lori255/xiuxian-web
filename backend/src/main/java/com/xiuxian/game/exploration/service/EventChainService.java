@@ -30,9 +30,11 @@ import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -85,12 +87,18 @@ public class EventChainService {
     public List<EventChainResponse> active(Long playerId) {
         playerService.requirePlayer(playerId);
         expireOldChains(playerId);
+        WorldTile currentTile = currentTargetTile(playerId);
+        if (currentTile == null) {
+            return List.of();
+        }
         return playerEventChainMapper.selectList(new LambdaQueryWrapper<PlayerEventChain>()
                         .eq(PlayerEventChain::getPlayerId, playerId)
+                        .eq(PlayerEventChain::getTileId, currentTile.getId())
                         .eq(PlayerEventChain::getStatus, "ACTIVE")
                         .gt(PlayerEventChain::getExpiresAt, LocalDateTime.now())
                         .orderByDesc(PlayerEventChain::getCreatedAt))
                 .stream()
+                .filter(chain -> currentTile.getId().equals(chain.getTileId()))
                 .map(chain -> toResponse(chain, List.of(), null))
                 .toList();
     }
@@ -289,14 +297,67 @@ public class EventChainService {
     }
 
     private WorldTile requireTargetTile(Long playerId, Long requestedTileId) {
-        Long tileId = requestedTileId;
-        if (tileId == null) {
-            PlayerPosition position = playerPositionMapper.selectById(playerId);
-            if (position != null) {
-                MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-                tileId = node != null && node.getAnchorTileId() != null ? node.getAnchorTileId() : position.getTileId();
+        if (requestedTileId == null) {
+            WorldTile currentTile = currentTargetTile(playerId);
+            if (currentTile == null) {
+                throw new BusinessException("尚未定位世界地块");
+            }
+            return currentTile;
+        }
+        return requireTile(requestedTileId);
+    }
+
+    private WorldTile currentTargetTile(Long playerId) {
+        PlayerPosition position = playerPositionMapper.selectById(playerId);
+        if (position == null || position.getTileId() == null) {
+            return null;
+        }
+        MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
+        Optional<WorldTile> nodeTile = node == null ? Optional.empty() : tileForNode(node);
+        if (nodeTile.isPresent()) {
+            return nodeTile.get();
+        }
+        return worldTileMapper.selectById(position.getTileId());
+    }
+
+    private Optional<WorldTile> tileForNode(MapNode node) {
+        if (node.getAnchorTileId() != null) {
+            WorldTile tile = worldTileMapper.selectById(node.getAnchorTileId());
+            if (tile != null) {
+                return Optional.of(tile);
             }
         }
+        if (node.getRegionId() == null) {
+            return Optional.empty();
+        }
+        List<WorldTile> candidates = worldTileMapper.selectList(new LambdaQueryWrapper<WorldTile>()
+                .eq(WorldTile::getRegionId, node.getRegionId()));
+        Comparator<WorldTile> ordering = Comparator
+                .comparing((WorldTile tile) -> tile.getRiskLevel() == null ? Integer.MAX_VALUE : tile.getRiskLevel())
+                .thenComparing(WorldTile::getId);
+        return candidates.stream()
+                .filter(tile -> nodeMatchesTile(node, tile))
+                .min(ordering)
+                .or(() -> candidates.stream().min(ordering));
+    }
+
+    private boolean nodeMatchesTile(MapNode node, WorldTile tile) {
+        String type = node.getNodeType() == null ? "" : node.getNodeType();
+        String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
+        return switch (type) {
+            case "MARKET" -> "TOWN".equals(location) || "plain".equals(tile.getTerrainType());
+            case "FERRY" -> "water".equals(tile.getTerrainType()) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("水") || tag.contains("贝"));
+            case "HERB_FIELD" -> "HERB_FIELD".equals(location) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("草"));
+            case "FOREST" -> "forest".equals(tile.getTerrainType());
+            case "MINE" -> "MINE".equals(location) || "mountain".equals(tile.getTerrainType()) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("矿"));
+            case "WASTELAND" -> "wasteland".equals(tile.getTerrainType());
+            case "RUINS" -> "RUINS".equals(location) || "ruins".equals(tile.getTerrainType());
+            case "CAVE" -> "plain".equals(tile.getTerrainType());
+            default -> true;
+        };
+    }
+
+    private WorldTile requireTile(Long tileId) {
         if (tileId == null) {
             throw new BusinessException("尚未定位世界地块");
         }

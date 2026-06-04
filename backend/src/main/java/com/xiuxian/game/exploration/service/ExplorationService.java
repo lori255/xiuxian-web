@@ -50,9 +50,11 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -379,9 +381,8 @@ public class ExplorationService {
             return null;
         }
         MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-        Long contextTileId = node != null && node.getAnchorTileId() != null ? node.getAnchorTileId() : position.getTileId();
-        WorldTile tile = worldTileMapper.selectById(contextTileId);
-        if (tile == null && !contextTileId.equals(position.getTileId())) {
+        WorldTile tile = node == null ? null : tileForNode(node).orElse(null);
+        if (tile == null) {
             tile = worldTileMapper.selectById(position.getTileId());
         }
         if (tile == null) {
@@ -407,6 +408,57 @@ public class ExplorationService {
                 tile.getResourceTagsJson() == null ? "[]" : tile.getResourceTagsJson(),
                 tile.getEncounterTagsJson() == null ? "[]" : tile.getEncounterTagsJson()
         );
+    }
+
+    private Optional<WorldTile> tileForNode(MapNode node) {
+        if (node.getAnchorTileId() != null) {
+            WorldTile tile = worldTileMapper.selectById(node.getAnchorTileId());
+            if (tile != null) {
+                return Optional.of(tile);
+            }
+        }
+        if (node.getRegionId() == null) {
+            return Optional.empty();
+        }
+        List<WorldTile> candidates = worldTileMapper.selectList(new LambdaQueryWrapper<WorldTile>()
+                .eq(WorldTile::getRegionId, node.getRegionId()));
+        Comparator<WorldTile> ordering = Comparator
+                .comparing((WorldTile tile) -> tile.getRiskLevel() == null ? Integer.MAX_VALUE : tile.getRiskLevel())
+                .thenComparing(WorldTile::getId);
+        return candidates.stream()
+                .filter(tile -> nodeMatchesTile(node, tile))
+                .min(ordering)
+                .or(() -> candidates.stream().min(ordering));
+    }
+
+    private boolean nodeMatchesTile(MapNode node, WorldTile tile) {
+        String type = node.getNodeType() == null ? "" : node.getNodeType();
+        String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
+        return switch (type) {
+            case "MARKET" -> "TOWN".equals(location) || "plain".equals(tile.getTerrainType());
+            case "FERRY" -> "water".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("水") || tag.contains("贝"));
+            case "HERB_FIELD" -> "HERB_FIELD".equals(location) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("草"));
+            case "FOREST" -> "forest".equals(tile.getTerrainType());
+            case "MINE" -> "MINE".equals(location) || "mountain".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("矿"));
+            case "WASTELAND" -> "wasteland".equals(tile.getTerrainType());
+            case "RUINS" -> "RUINS".equals(location) || "ruins".equals(tile.getTerrainType());
+            case "CAVE" -> "plain".equals(tile.getTerrainType());
+            default -> true;
+        };
+    }
+
+    private List<String> parseTags(String json) {
+        try {
+            JsonNode root = objectMapper.readTree(json == null || json.isBlank() ? "[]" : json);
+            if (!root.isArray()) {
+                return List.of();
+            }
+            List<String> tags = new ArrayList<>();
+            root.forEach(node -> tags.add(node.asText("")));
+            return tags;
+        } catch (Exception exception) {
+            return List.of();
+        }
     }
 
     private List<ExploreSupply> reserveExploreSupplies(Long playerId, List<String> supplyCodes) {

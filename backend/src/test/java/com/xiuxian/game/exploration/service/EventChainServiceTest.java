@@ -121,6 +121,24 @@ class EventChainServiceTest {
     }
 
     @Test
+    void activeOnlyReturnsChainsOnCurrentNodeTile() {
+        when(mapNodeMapper.selectById(15003L)).thenReturn(marketNode(2101L));
+        when(worldTileMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(saltMistMarketTile()));
+        PlayerEventChain qingyun = chain(CHAIN_ID, TILE_ID, "MARKET_PATTERN_LEDGER");
+        PlayerEventChain saltMist = chain(8002L, 9104L, "SUPPLY_LEDGER_ROUTE");
+        when(playerEventChainMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(qingyun, saltMist));
+        when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyTemplate());
+        when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(supplyStep(1));
+
+        List<EventChainResponse> responses = service.active(PLAYER_ID);
+
+        assertThat(responses).singleElement().satisfies(response -> {
+            assertThat(response.tileId()).isEqualTo(9104L);
+            assertThat(response.chainCode()).isEqualTo("SUPPLY_LEDGER_ROUTE");
+        });
+    }
+
+    @Test
     void chooseSecondStepAdvancesThreeStepChain() {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(step(2));
 
@@ -349,6 +367,13 @@ class EventChainServiceTest {
         MapNode node = new MapNode();
         node.setId(15003L);
         node.setAnchorTileId(anchorTileId);
+        return node;
+    }
+
+    private MapNode marketNode(Long regionId) {
+        MapNode node = anchorNode(null);
+        node.setRegionId(regionId);
+        node.setNodeType("MARKET");
         return node;
     }
 
@@ -584,10 +609,22 @@ class EventChainServiceTest {
     private WorldTile qingyunMarketTile() {
         WorldTile tile = new WorldTile();
         tile.setId(TILE_ID);
+        tile.setRiskLevel(1);
         tile.setTerrainType("town");
         tile.setSpecialLocationType("TOWN");
         tile.setResourceTagsJson("[\"交易\",\"丹纹墨价\",\"行商线索\"]");
         tile.setEncounterTagsJson("[]");
+        return tile;
+    }
+
+    private WorldTile saltMistMarketTile() {
+        WorldTile tile = new WorldTile();
+        tile.setId(9104L);
+        tile.setRiskLevel(3);
+        tile.setTerrainType("plain");
+        tile.setSpecialLocationType("");
+        tile.setResourceTagsJson("[\"海盐灵晶\",\"低阶阵盘\",\"补给\"]");
+        tile.setEncounterTagsJson("[\"走私海修\"]");
         return tile;
     }
 
@@ -623,12 +660,18 @@ class EventChainServiceTest {
     }
 
     private PlayerEventChain activeChainAtStep(int step) {
-        PlayerEventChain chain = new PlayerEventChain();
-        chain.setId(CHAIN_ID);
-        chain.setPlayerId(PLAYER_ID);
-        chain.setTileId(TILE_ID);
-        chain.setChainCode("HERB_FIELD_CLUE");
+        PlayerEventChain chain = chain(CHAIN_ID, TILE_ID, "HERB_FIELD_CLUE");
         chain.setCurrentStep(step);
+        return chain;
+    }
+
+    private PlayerEventChain chain(Long id, Long tileId, String chainCode) {
+        PlayerEventChain chain = new PlayerEventChain();
+        chain.setId(id);
+        chain.setPlayerId(PLAYER_ID);
+        chain.setTileId(tileId);
+        chain.setChainCode(chainCode);
+        chain.setCurrentStep(1);
         chain.setStatus("ACTIVE");
         chain.setStateJson("{}");
         chain.setDiscoveredCluesJson("[]");
