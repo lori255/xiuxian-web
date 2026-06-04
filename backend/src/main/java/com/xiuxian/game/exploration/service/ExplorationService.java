@@ -377,13 +377,18 @@ public class ExplorationService {
 
     private TileContext currentTileContext(Long playerId) {
         PlayerPosition position = playerPositionMapper.selectById(playerId);
-        if (position == null || position.getTileId() == null) {
+        if (position == null) {
             return null;
         }
         MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-        WorldTile tile = node == null ? null : tileForNode(node).orElse(null);
-        if (tile == null) {
-            tile = worldTileMapper.selectById(position.getTileId());
+        WorldTile tile;
+        if (node != null) {
+            tile = tileForNode(node).orElse(null);
+            if (tile == null) {
+                return nodeOnlyContext(node);
+            }
+        } else {
+            tile = position.getTileId() == null ? null : worldTileMapper.selectById(position.getTileId());
         }
         if (tile == null) {
             return null;
@@ -407,6 +412,29 @@ public class ExplorationService {
                 node == null ? "" : node.getDescription(),
                 tile.getResourceTagsJson() == null ? "[]" : tile.getResourceTagsJson(),
                 tile.getEncounterTagsJson() == null ? "[]" : tile.getEncounterTagsJson()
+        );
+    }
+
+    private TileContext nodeOnlyContext(MapNode node) {
+        return new TileContext(
+                null,
+                null,
+                null,
+                "",
+                "",
+                null,
+                null,
+                "",
+                "",
+                node.getId(),
+                node.getName() == null ? "" : node.getName(),
+                node.getNodeType() == null ? "" : node.getNodeType(),
+                nodeTypeName(node.getNodeType()),
+                node.getContinentName() == null ? "" : node.getContinentName(),
+                node.getZoneName() == null ? "" : node.getZoneName(),
+                node.getDescription() == null ? "" : node.getDescription(),
+                "[]",
+                "[]"
         );
     }
 

@@ -309,13 +309,15 @@ public class EventChainService {
 
     private WorldTile currentTargetTile(Long playerId) {
         PlayerPosition position = playerPositionMapper.selectById(playerId);
-        if (position == null || position.getTileId() == null) {
+        if (position == null) {
             return null;
         }
         MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-        Optional<WorldTile> nodeTile = node == null ? Optional.empty() : tileForNode(node);
-        if (nodeTile.isPresent()) {
-            return nodeTile.get();
+        if (node != null) {
+            return tileForNode(node).orElse(null);
+        }
+        if (position.getTileId() == null) {
+            return null;
         }
         return worldTileMapper.selectById(position.getTileId());
     }

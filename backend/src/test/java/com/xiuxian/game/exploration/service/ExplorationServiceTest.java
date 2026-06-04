@@ -115,7 +115,7 @@ class ExplorationServiceTest {
         when(sessionMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1, 1);
         when(stateMapper.selectById(PLAYER_ID)).thenReturn(todayState());
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position());
-        when(mapNodeMapper.selectById(15003L)).thenReturn(node());
+        when(mapNodeMapper.selectById(15003L)).thenReturn(anchorNode(9001L));
         when(worldTileMapper.selectById(9001L)).thenReturn(tile());
         when(worldService.today()).thenReturn(worldState());
         when(rewardService.grant(any(), any(), any(), any(), any())).thenReturn(new RewardSummary(45, 0, List.of("凝露草 x2"), List.of("获得修为 45", "获得物品 凝露草 x2")));
@@ -672,6 +672,7 @@ class ExplorationServiceTest {
     private MapNode coreDaisNode() {
         MapNode node = new MapNode();
         node.setId(15010L);
+        node.setAnchorTileId(9105L);
         node.setName("金丹照影台");
         node.setNodeType("RUINS");
         node.setContinentName("东荒");

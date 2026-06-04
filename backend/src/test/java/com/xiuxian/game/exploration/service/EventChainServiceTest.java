@@ -139,6 +139,17 @@ class EventChainServiceTest {
     }
 
     @Test
+    void activeDoesNotFallbackToOldTileWhenCurrentNodeHasNoTile() {
+        when(mapNodeMapper.selectById(15003L)).thenReturn(marketNode(2101L));
+        when(worldTileMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(playerEventChainMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+
+        List<EventChainResponse> responses = service.active(PLAYER_ID);
+
+        assertThat(responses).isEmpty();
+    }
+
+    @Test
     void chooseSecondStepAdvancesThreeStepChain() {
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(step(2));
 
@@ -360,7 +371,7 @@ class EventChainServiceTest {
     }
 
     private MapNode node() {
-        return anchorNode(null);
+        return anchorNode(TILE_ID);
     }
 
     private MapNode anchorNode(Long anchorTileId) {
