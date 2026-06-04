@@ -7,7 +7,6 @@ import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealm, formatRealmWithLevel, formatStatus } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
-import ResultFlowCard from '../components/ResultFlowCard.vue'
 import NextActions from '../components/NextActions.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -177,6 +176,7 @@ const battleRewards = computed(() => {
 })
 
 const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
+const visibleBattleNarrative = computed(() => battleNarrative.value.slice(0, isPvpRoom.value ? 2 : 3))
 const battleFollowUps = computed(() => room.value?.summary?.followUpActions ?? [])
 const battleNextActions = computed(() => {
   const won = String(room.value?.winnerId ?? '') === currentBattlePlayerId.value
@@ -455,13 +455,6 @@ const refreshExpiredRoom = async () => {
   }
 }
 
-const leaveBattle = () => {
-  unsubscribe?.()
-  room.value = null
-  prepare.value = null
-  simulation.value = null
-}
-
 onMounted(() => {
   timer = window.setInterval(() => {
     now.value = Date.now()
@@ -688,14 +681,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="battle-room-loop-strip">
-        <div>
-          <span class="text-label">战后去向</span>
-          <strong>{{ isPvpRoom ? (room.status === 'ACTIVE' ? '出手后等待对手，结算后复盘构筑' : '切磋已结算，选择复盘或继续挑战') : (room.status === 'ACTIVE' ? '出手后看战况，结算后整理收益' : '战斗已结算，选择下一步处理战利品和记录') }}</strong>
-          <small>{{ isPvpRoom ? (room.status === 'ACTIVE' ? '双方消耗、出招和结果会进入切磋复盘。' : '优先查看记录或调整功法装备，再决定是否继续斗法。') : (room.status === 'ACTIVE' ? '胜负、消耗、掉落会进入背包、坊市、副业和复盘。' : '优先整理背包或坊市变现，再决定继续游历还是调整构筑。') }}</small>
-        </div>
-      </div>
-
       <!-- 战斗日志区 -->
       <div class="scroll-area flex-col gap-1 battle-log-panel">
         <div v-if="room.summary && battleResultOutcome" class="battle-result-panel">
@@ -706,7 +691,7 @@ onBeforeUnmount(() => {
               <small>{{ battleResultOutcome.subtitle }}</small>
             </div>
             <span class="tag" :class="battleResultOutcome.tone === 'success' ? 'tag-success' : (battleResultOutcome.tone === 'warning' ? 'tag-warning' : 'tag-danger')">
-              {{ room.roundNumber }} 回合
+              {{ isPvpRoom ? '虚拟切磋' : `${room.roundNumber} 回合` }}
             </span>
           </div>
 
@@ -717,31 +702,24 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="battle-result-rewards">
-            <span class="text-label">{{ isPvpRoom ? '切磋收益' : '奖励' }}</span>
+          <div v-if="!isPvpRoom" class="battle-result-rewards">
+            <span class="text-label">奖励</span>
             <div v-if="battleRewards.length > 0" class="battle-reward-list">
               <span v-for="reward in battleRewards" :key="reward" class="battle-reward-chip">{{ reward }}</span>
             </div>
-            <span v-else class="text-label">{{ isPvpRoom ? '无资源变化，战报已归档' : '无战利品' }}</span>
+            <span v-else class="text-label">无战利品</span>
           </div>
 
           <div class="battle-result-narrative">
-            <span v-for="line in battleNarrative" :key="line">{{ line }}</span>
+            <span v-for="line in visibleBattleNarrative" :key="line">{{ line }}</span>
           </div>
-
-          <ResultFlowCard
-            v-if="battleResultCard"
-            :card="battleResultCard"
-            :tone="battleResultOutcome.tone"
-            compact />
         </div>
 
         <div class="battle-log-panel__head">
           <div>
-            <span class="text-label">最近战况</span>
-            <strong>{{ room.battleLog.length }} 条战报</strong>
+            <span class="text-label">战报</span>
+            <strong>{{ recentBattleLogItems.length }} 条</strong>
           </div>
-          <span class="tag">显示最近 {{ recentBattleLogItems.length }}</span>
         </div>
 
         <div class="battle-log-list">
@@ -795,7 +773,6 @@ onBeforeUnmount(() => {
           :card="battleResultCard"
           :actions="battleNextActions"
           :max="3" />
-        <button class="btn btn-ghost" type="button" @click="leaveBattle">留在斗法</button>
       </div>
 
     </div>
