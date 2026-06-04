@@ -6,7 +6,6 @@ public record MapNodeResponse(
         Long id,
         String code,
         Long regionId,
-        Long anchorTileId,
         String name,
         String nodeType,
         String nodeTypeName,
@@ -24,6 +23,6 @@ public record MapNodeResponse(
         String disabledReason,
         Integer travelSeconds,
         Integer spiritStoneCost,
-        List<TileActionResponse> actions
+        List<NodeActionResponse> actions
 ) {
 }

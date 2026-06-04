@@ -1,6 +1,6 @@
 package com.xiuxian.game.world.dto;
 
-public record WorldTileActionRequest(
+public record WorldActionRequest(
         String actionCode
 ) {
 }

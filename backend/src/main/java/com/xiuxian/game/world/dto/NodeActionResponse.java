@@ -2,7 +2,7 @@ package com.xiuxian.game.world.dto;
 
 import java.util.List;
 
-public record TileActionResponse(
+public record NodeActionResponse(
         String code,
         String name,
         String description,

@@ -139,10 +139,9 @@ class SeedDataValidationTest {
         assertThat(longTaskCodes).contains("ASH_HEARTH_STILLNESS_180M", "ASH_BELL_TUNING_180M", "MINE_SWORD_BLANK_TEMPERING_150M", "MINE_SWORD_TRIAL_REFORGE_120M", "MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M", "MINE_SWORD_SIGIL_ANCHOR_240M", "CORE_LIGHT_TEMPERING_240M", "CORE_LIGHT_EDGE_TUNING_240M", "CORE_PATTERN_TRACING_210M", "CORE_PATTERN_WARDING_240M", "CORE_PATTERN_CORRIDOR_TUNING_240M", "CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M", "CORE_PATTERN_SETTLED_CHARM_PATROL_360M");
         assertThat(shopItemCodes).contains("WARM_JADE_DEW", "STREAM_JADE_CHARM", "BRINE_SPIRIT_INK", "IRON_VEIN_CORE", "TIDEWARD_PILL", "VEIN_GUARD_BRACER", "ASH_BONE_DUST", "SCORCHED_BONE_PLATE", "ASH_GUARD_POWDER", "EMBER_EDGE_RING", "CHARRED_BONE_ARMGUARD", "CORE_PRESSURE_PILL", "CORE_LIGHT_FRAGMENT", "CORE_PATTERN_TALISMAN", "PURE_JADE_MARROW", "SPIRIT_SEAL_TALISMAN", "MERIDIAN_GUARD_PILL", "CREATION_SPIRIT_DEW", "FIVE_ELEMENT_ORIGIN");
         assertThat(worldStateCodes).contains("AURA_TIDE", "SECRET_REALM_GLOW", "ALCHEMY_WARMTH", "VEIN_RESONANCE", "CORE_LIGHT_RIPPLE", "CORE_PATTERN_TIDE", "MINE_TRIAL_LEDGER_WIND");
-        assertThat(insertBlock(sql, "map_node")).contains("'QINGYUN_MARKET', 2001, 9301, '青云坊', 'MARKET'");
-        assertThat(insertBlock(sql, "world_tile")).contains("(9301, 0, 0, 2001, 'town', 48, 1, 'TOWN', 'QINGYUN_MARKET'");
-        assertThat(insertBlock(sql, "map_node")).contains("'QINGXI_FERRY_NODE', 2006, NULL, '清溪渡口', 'FERRY'");
-        assertThat(insertBlock(sql, "map_node")).contains("'CORE_LIGHT_DAIS_NODE', 2005, NULL, '金丹照影台', 'RUINS', 'ANCIENT_RUINS_NODE'");
+        assertThat(insertBlock(sql, "map_node")).contains("'QINGYUN_MARKET', 2001, '青云坊', 'MARKET'");
+        assertThat(insertBlock(sql, "map_node")).contains("'QINGXI_FERRY_NODE', 2006, '清溪渡口', 'FERRY'");
+        assertThat(insertBlock(sql, "map_node")).contains("'CORE_LIGHT_DAIS_NODE', 2005, '金丹照影台', 'RUINS', 'ANCIENT_RUINS_NODE'");
         assertThat(schemaSql).contains("realm_required VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING'");
         assertThat(schemaSql).contains("condition_json JSON NULL");
         assertThat(insertBlock(sql, "daily_task_template")).contains("'DAILY_CORE_LIGHT_PRACTICE', '完成两次金丹照影修行', 'EXPLORE', 2, 'GOLDEN_CORE'");
@@ -480,7 +479,7 @@ class SeedDataValidationTest {
                     });
         }
         assertThat(duplicates).as("duplicate Flyway migration versions").isEmpty();
-        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7");
+        assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9");
     }
 
     private String insertBlock(String sql, String table) {

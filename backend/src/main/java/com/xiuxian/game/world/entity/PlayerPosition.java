@@ -12,13 +12,10 @@ import lombok.Data;
 public class PlayerPosition {
     @TableId
     private Long playerId;
-    private Long tileId;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long currentNodeId;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long destinationNodeId;
-    @TableField(updateStrategy = FieldStrategy.ALWAYS)
-    private Long destinationTileId;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private LocalDateTime travelStartedAt;
     @TableField(updateStrategy = FieldStrategy.ALWAYS)

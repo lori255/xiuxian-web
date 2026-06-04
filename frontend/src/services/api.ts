@@ -701,12 +701,12 @@ export interface ExploreEvent {
   eventId: ApiId
   code: string
   regionId: ApiId
-  tileId: ApiId | null
-  terrainType: string
-  terrainName: string
-  tileRiskLevel: number | null
-  tileSpiritDensity: number | null
-  tileSpecialLocationName: string
+  nodeId: ApiId | null
+  nodeName: string
+  nodeTypeName: string
+  riskLevel: number | null
+  spiritDensity: number | null
+  specialLocationName: string
   name: string
   eventType: string
   description: string
@@ -731,12 +731,6 @@ export interface ExploreStatus {
   nextAvailableAt: string | null
   cooldownSeconds: number
   hasActiveSession: boolean
-  currentTileId: ApiId | null
-  currentTerrainType: string
-  currentTerrainName: string
-  currentTileRiskLevel: number | null
-  currentTileSpiritDensity: number | null
-  currentTileSpecialLocationName: string
   currentNodeId: ApiId | null
   currentNodeName: string
   currentNodeType: string
@@ -744,6 +738,9 @@ export interface ExploreStatus {
   currentContinentName: string
   currentZoneName: string
   currentNodeDescription: string
+  currentRiskLevel: number | null
+  currentSpiritDensity: number | null
+  currentSpecialLocationName: string
   intelRegionId: ApiId | null
   intelRiskReduction: number
   intelRewardHint: string
@@ -786,7 +783,6 @@ export interface EventChain {
   chainName: string
   nodeId: ApiId | null
   nodeName: string
-  tileId: ApiId | null
   currentStep: number
   maxSteps: number
   status: string
@@ -804,7 +800,8 @@ export interface SecretRealm {
   runId: ApiId
   realmCode: string
   realmName: string
-  tileId: ApiId | null
+  nodeId: ApiId | null
+  nodeName: string
   entranceText: string
   currentStep: number
   stepCount: number
@@ -847,7 +844,8 @@ export interface SectOverview {
 
 export interface SectResourcePoint {
   id: number
-  tileId: ApiId
+  nodeId: ApiId
+  nodeName: string
   resourceType: string
   resourceName: string
   terrainType: string
@@ -1005,7 +1003,7 @@ export interface WorldState {
   generatedAt: string
 }
 
-export interface TileAction {
+export interface NodeAction {
   code: string
   name: string
   description: string
@@ -1023,41 +1021,10 @@ export interface TileAction {
   followUpRoutes: string[]
 }
 
-export interface WorldTile {
-  id: ApiId
-  x: number
-  y: number
-  regionId: ApiId | null
-  regionName: string
-  terrainType: string
-  terrainName: string
-  spiritDensity: number
-  riskLevel: number
-  fogLevel: 'UNKNOWN' | 'OBSERVED' | 'EXPLORED' | string
-  current: boolean
-  controllingSectId: ApiId | null
-  discoveredByPlayerId: ApiId | null
-  specialLocationType: string
-  specialLocationName: string
-  resourceTags: string[]
-  encounterTags: string[]
-  actions: TileAction[]
-}
-
-export interface WorldMap {
-  width: number
-  height: number
-  currentTile: WorldTile
-  tiles: WorldTile[]
-  messages: string[]
-  resultCard: GameResultCard | null
-}
-
 export interface MapNode {
   id: ApiId
   code: string
   regionId: ApiId
-  anchorTileId: ApiId | null
   name: string
   nodeType: string
   nodeTypeName: string
@@ -1075,12 +1042,11 @@ export interface MapNode {
   disabledReason: string
   travelSeconds: number
   spiritStoneCost: number
-  actions: TileAction[]
+  actions: NodeAction[]
 }
 
 export interface NodeWorldMap {
   currentNode: MapNode
-  currentTile: WorldTile
   nodes: MapNode[]
   continents: string[]
   zones: string[]
@@ -1381,21 +1347,16 @@ export const api = {
   worldToday: () => request<WorldState>('/api/world/today'),
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
-  worldMap: () => request<WorldMap>('/api/world/map'),
   nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map'),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
     method: 'POST',
     body: JSON.stringify({ nodeId: String(nodeId) })
   }),
-  moveWorld: (direction: string) => request<WorldMap>('/api/world/move', {
-    method: 'POST',
-    body: JSON.stringify({ direction })
-  }),
-  actWorldTile: (actionCode: string) => request<WorldMap>('/api/world/action', {
+  actWorldAction: (actionCode: string) => request<NodeWorldMap>('/api/world/action', {
     method: 'POST',
     body: JSON.stringify({ actionCode })
   }),
-  actWorldIntent: (intent: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE' | string) => request<WorldMap>('/api/world/intent-action', {
+  actWorldIntent: (intent: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE' | string) => request<NodeWorldMap>('/api/world/intent-action', {
     method: 'POST',
     body: JSON.stringify({ intent })
   }),

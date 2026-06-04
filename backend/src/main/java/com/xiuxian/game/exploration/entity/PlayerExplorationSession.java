@@ -12,9 +12,9 @@ public class PlayerExplorationSession {
     private Long id;
     private Long playerId;
     private Long regionId;
-    private Long tileId;
+    private Long nodeId;
     private String terrainType;
-    private String tileContextJson;
+    private String nodeContextJson;
     private String supplySnapshotJson;
     private Long eventTemplateId;
     private String status;

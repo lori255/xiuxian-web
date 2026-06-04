@@ -72,7 +72,7 @@ const payloadLines = (payloadJson: string) => {
     if (payload.step) lines.push(`步骤：${payload.step}`)
     if (payload.status) lines.push(`状态：${formatDetailValue('status', payload.status)}`)
     if (payload.terrainType) lines.push(`地形：${terrainLabel(payload.terrainType)}`)
-    if (payload.tileId) lines.push(`地块：${payload.tileId}`)
+    if (payload.nodeId) lines.push(`地标：${payload.nodeId}`)
     if (payload.action) lines.push(`行动：${formatDetailValue('action', payload.action)}`)
     if (Array.isArray(payload.clues) && payload.clues.length > 0) lines.push(`线索摘记：${payload.clues.slice(0, 2).join('、')}`)
     if (payload.npcName) lines.push(`对手：${payload.npcName}`)

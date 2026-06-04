@@ -57,16 +57,16 @@ const activeExploreRegion = computed(() => regions.value.find((region) => region
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const currentLocationTitle = computed(() => status.value?.currentNodeName || currentRegion.value?.name || selectedRegion.value?.name || '未定位地标')
 const currentLocationSubtitle = computed(() => {
-  if (!status.value?.currentNodeId) return currentTileText.value
+  if (!status.value?.currentNodeId) return currentNodeText.value
   return [status.value.currentContinentName, status.value.currentZoneName, status.value.currentNodeTypeName].filter(Boolean).join(' · ')
 })
-const currentLocationDescription = computed(() => status.value?.currentNodeDescription || currentTileText.value)
-const currentTileText = computed(() => {
-  if (!status.value?.currentTileId) return '尚未进入世界地图'
-  const parts = [status.value.currentTerrainName || '未知地形']
-  if (status.value.currentTileRiskLevel !== null) parts.push(`风险 ${status.value.currentTileRiskLevel}`)
-  if (status.value.currentTileSpiritDensity !== null) parts.push(`灵气 ${status.value.currentTileSpiritDensity}`)
-  if (status.value.currentTileSpecialLocationName) parts.push(status.value.currentTileSpecialLocationName)
+const currentLocationDescription = computed(() => status.value?.currentNodeDescription || currentNodeText.value)
+const currentNodeText = computed(() => {
+  if (!status.value?.currentNodeId) return '尚未进入世界地图'
+  const parts = [status.value.currentNodeTypeName || '地标']
+  if (status.value.currentRiskLevel !== null) parts.push(`风险 ${status.value.currentRiskLevel}`)
+  if (status.value.currentSpiritDensity !== null) parts.push(`灵气 ${status.value.currentSpiritDensity}`)
+  if (status.value.currentSpecialLocationName) parts.push(status.value.currentSpecialLocationName)
   return parts.join(' · ')
 })
 
@@ -93,7 +93,7 @@ const explorationTargetText = computed(() => {
 })
 const exploreSourceText = computed(() => {
   if (!status.value?.currentNodeId) return '先从世界地图选择地标'
-  return `${currentLocationTitle.value} · ${currentLocationSubtitle.value || currentTileText.value}`
+  return `${currentLocationTitle.value} · ${currentLocationSubtitle.value || currentNodeText.value}`
 })
 const activeChain = computed(() => chains.value.find((chain) => chain.status === 'ACTIVE') || null)
 const claritySupply = computed(() => inventory.value.find((item) => item.code === 'CLEAR_TOXIN_PILL') || null)
@@ -116,7 +116,7 @@ const exploreCommandDescription = computed(() => {
   if (resultCard.value) return resultCard.value.summary
   if (inCultivation.value) return '闭关状态会锁住游历、斗法和事件链，出关后再继续当前路线。'
   if (!status.value?.currentNodeId) return '世界地图负责定点，探索页只处理当前位置的事件、线索和收益去向。'
-  if (startDisabledReason.value) return `${exploreSourceText.value} · ${currentTileText.value}`
+  if (startDisabledReason.value) return `${exploreSourceText.value} · ${currentNodeText.value}`
   return `${exploreSourceText.value} · ${currentLocationDescription.value}`
 })
 
@@ -475,12 +475,12 @@ onUnmounted(() => {
                   <span class="text-label">当前事件</span>
                   <h3>{{ event.name }}</h3>
                 </div>
-                <span v-if="event.tileId" class="tag">{{ event.terrainName || '未知地形' }}</span>
+                <span v-if="event.nodeId" class="tag">{{ event.nodeName || event.nodeTypeName || '未知地标' }}</span>
               </div>
-              <div v-if="event.tileId" class="explore-event-tags">
-                <span v-if="event.tileRiskLevel !== null" class="text-label">地块风险 {{ event.tileRiskLevel }}</span>
-                <span v-if="event.tileSpiritDensity !== null" class="text-label">灵气 {{ event.tileSpiritDensity }}</span>
-                <span v-if="event.tileSpecialLocationName" class="text-label">{{ event.tileSpecialLocationName }}</span>
+              <div v-if="event.nodeId" class="explore-event-tags">
+                <span v-if="event.riskLevel !== null" class="text-label">风险 {{ event.riskLevel }}</span>
+                <span v-if="event.spiritDensity !== null" class="text-label">灵气 {{ event.spiritDensity }}</span>
+                <span v-if="event.specialLocationName" class="text-label">{{ event.specialLocationName }}</span>
               </div>
               <div v-if="event.supplies.length" class="flex-row gap-2 flex-wrap">
                 <span v-for="supply in event.supplies" :key="supply.code" class="tag tag-primary">{{ supply.name }} · {{ supply.effectText }}</span>

@@ -24,10 +24,10 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -37,14 +37,14 @@ import org.junit.jupiter.api.Test;
 @SuppressWarnings("unchecked")
 class SecretRealmServiceTest {
     private static final long PLAYER_ID = 1L;
-    private static final long TILE_ID = 9001L;
+    private static final long NODE_ID = 9001L;
     private static final long RUN_ID = 930101L;
 
     private SecretRealmTemplateMapper templateMapper;
     private PlayerSecretRunMapper runMapper;
     private PlayerService playerService;
     private PlayerMapper playerMapper;
-    private WorldTileMapper worldTileMapper;
+    private MapNodeMapper mapNodeMapper;
     private RewardService rewardService;
     private GoalService goalService;
     private WorldService worldService;
@@ -57,7 +57,7 @@ class SecretRealmServiceTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         PlayerPositionMapper positionMapper = mock(PlayerPositionMapper.class);
-        worldTileMapper = mock(WorldTileMapper.class);
+        mapNodeMapper = mock(MapNodeMapper.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         worldService = mock(WorldService.class);
@@ -67,7 +67,7 @@ class SecretRealmServiceTest {
                 playerService,
                 playerMapper,
                 positionMapper,
-                worldTileMapper,
+                mapNodeMapper,
                 rewardService,
                 goalService,
                 worldService,
@@ -76,7 +76,7 @@ class SecretRealmServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(positionMapper.selectById(PLAYER_ID)).thenReturn(position());
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(tile());
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(herbNode());
         when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template()));
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
         when(runMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
@@ -87,11 +87,11 @@ class SecretRealmServiceTest {
     }
 
     @Test
-    void startMatchesCurrentTileAndSpendsEntryCost() {
+    void startMatchesCurrentNodeAndSpendsEntryCost() {
         SecretRealmResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.realmCode()).isEqualTo("HERB_GARDEN_REALM");
-        assertThat(response.tileId()).isEqualTo(TILE_ID);
+        assertThat(response.nodeId()).isEqualTo(NODE_ID);
         assertThat(response.entranceText()).contains("灵草圃");
         assertThat(response.canContinue()).isTrue();
         assertThat(response.messages()).contains("消耗灵石 12");
@@ -101,7 +101,7 @@ class SecretRealmServiceTest {
 
     @Test
     void startMatchesMineRealmAndUsesMineEntranceText() {
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(mineTile());
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(mineNode());
         when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(), mineTemplate()));
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineTemplate());
         when(playerMapper.spendSpiritStone(PLAYER_ID, 20L)).thenReturn(1);
@@ -116,7 +116,7 @@ class SecretRealmServiceTest {
 
     @Test
     void startRejectsFoundationSecretRealmForQiRefiningPlayer() {
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(wastelandTile());
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(wastelandNode());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(flameTemplate());
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
 
@@ -140,7 +140,7 @@ class SecretRealmServiceTest {
         foundationPlayer.setRealm("FOUNDATION");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(foundationPlayer);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(wastelandSecretTile());
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(wastelandSecretNode());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(ashVaultTemplate());
         when(playerMapper.spendSpiritStone(PLAYER_ID, 42L)).thenReturn(1);
 
@@ -158,7 +158,7 @@ class SecretRealmServiceTest {
         goldenCorePlayer.setRealm("GOLDEN_CORE");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(goldenCorePlayer);
         when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
-        when(worldTileMapper.selectById(TILE_ID)).thenReturn(ruinsTile());
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(ruinsNode());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(coreLightTemplate());
         when(playerMapper.spendSpiritStone(PLAYER_ID, 68L)).thenReturn(1);
 
@@ -208,48 +208,36 @@ class SecretRealmServiceTest {
     private PlayerPosition position() {
         PlayerPosition position = new PlayerPosition();
         position.setPlayerId(PLAYER_ID);
-        position.setTileId(TILE_ID);
+        position.setCurrentNodeId(NODE_ID);
         return position;
     }
 
-    private WorldTile tile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
-        tile.setTerrainType("forest");
-        tile.setSpecialLocationType("HERB_FIELD");
-        return tile;
+    private MapNode herbNode() {
+        return node("灵草圃", "HERB_FIELD");
     }
 
-    private WorldTile mineTile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
-        tile.setTerrainType("mountain");
-        tile.setSpecialLocationType("MINE");
-        return tile;
+    private MapNode mineNode() {
+        return node("山岭灵矿脉", "MINE");
     }
 
-    private WorldTile wastelandTile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
-        tile.setTerrainType("wasteland");
-        tile.setSpecialLocationType("");
-        return tile;
+    private MapNode wastelandNode() {
+        return node("炎荒地", "WASTELAND");
     }
 
-    private WorldTile wastelandSecretTile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
-        tile.setTerrainType("wasteland");
-        tile.setSpecialLocationType("SECRET_REALM");
-        return tile;
+    private MapNode wastelandSecretNode() {
+        return node("炎荒地", "VOLCANO");
     }
 
-    private WorldTile ruinsTile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(TILE_ID);
-        tile.setTerrainType("ruins");
-        tile.setSpecialLocationType("RUINS");
-        return tile;
+    private MapNode ruinsNode() {
+        return node("古遗迹", "RUINS");
+    }
+
+    private MapNode node(String name, String nodeType) {
+        MapNode node = new MapNode();
+        node.setId(NODE_ID);
+        node.setName(name);
+        node.setNodeType(nodeType);
+        return node;
     }
 
     private SecretRealmTemplate template() {
@@ -258,7 +246,7 @@ class SecretRealmServiceTest {
         template.setCode("HERB_GARDEN_REALM");
         template.setName("灵圃小境");
         template.setMinRealm("QI_REFINING");
-        template.setEntranceTileRuleJson("{\"specialLocation\":\"HERB_FIELD\",\"terrain\":\"forest\"}");
+        template.setEntranceRuleJson("{\"specialLocation\":\"HERB_FIELD\",\"terrain\":\"forest\"}");
         template.setEntryCostJson("{\"spiritStone\":12}");
         template.setStepCount(3);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"BOSS\",\"title\":\"药圃灵傀\",\"reward\":{\"exp\":80}}]");
@@ -273,7 +261,7 @@ class SecretRealmServiceTest {
         template.setCode("MINE_HEART_REALM");
         template.setName("灵矿心窟");
         template.setMinRealm("QI_REFINING");
-        template.setEntranceTileRuleJson("{\"specialLocation\":\"MINE\",\"terrain\":\"mountain\"}");
+        template.setEntranceRuleJson("{\"specialLocation\":\"MINE\",\"terrain\":\"mountain\"}");
         template.setEntryCostJson("{\"spiritStone\":20}");
         template.setStepCount(3);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"听矿辨脉\",\"reward\":{\"exp\":50}}]");
@@ -288,7 +276,7 @@ class SecretRealmServiceTest {
         template.setCode("FLAME_BONE_CRYPT");
         template.setName("炎骨窟");
         template.setMinRealm("FOUNDATION");
-        template.setEntranceTileRuleJson("{\"terrain\":\"wasteland\"}");
+        template.setEntranceRuleJson("{\"terrain\":\"wasteland\"}");
         template.setEntryCostJson("{\"spiritStone\":36}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"TRAP\",\"title\":\"踏入热砂\",\"reward\":{\"exp\":70}}]");
@@ -303,7 +291,7 @@ class SecretRealmServiceTest {
         template.setCode("ASH_REFINING_VAULT");
         template.setName("灰烬熔窟");
         template.setMinRealm("FOUNDATION");
-        template.setEntranceTileRuleJson("{\"specialLocation\":\"SECRET_REALM\",\"terrain\":\"wasteland\"}");
+        template.setEntranceRuleJson("{\"specialLocation\":\"SECRET_REALM\",\"terrain\":\"wasteland\"}");
         template.setEntryCostJson("{\"spiritStone\":42}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"拾灰辨脉\",\"reward\":{\"exp\":95}}]");
@@ -318,7 +306,7 @@ class SecretRealmServiceTest {
         template.setCode("CORE_LIGHT_DAIS");
         template.setName("金丹照影台");
         template.setMinRealm("GOLDEN_CORE");
-        template.setEntranceTileRuleJson("{\"specialLocation\":\"RUINS\",\"terrain\":\"ruins\"}");
+        template.setEntranceRuleJson("{\"specialLocation\":\"RUINS\",\"terrain\":\"ruins\"}");
         template.setEntryCostJson("{\"spiritStone\":68}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"EVENT\",\"title\":\"照见丹影\",\"reward\":{\"exp\":150}}]");
@@ -332,7 +320,7 @@ class SecretRealmServiceTest {
         run.setId(RUN_ID);
         run.setPlayerId(PLAYER_ID);
         run.setRealmCode("HERB_GARDEN_REALM");
-        run.setTileId(TILE_ID);
+        run.setNodeId(NODE_ID);
         run.setCurrentStep(step);
         run.setStatus(status);
         run.setRewardsJson("[]");

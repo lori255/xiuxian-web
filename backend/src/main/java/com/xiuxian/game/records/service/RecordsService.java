@@ -199,8 +199,8 @@ public class RecordsService {
         if (detailJson.contains("spiritStone")) {
             highlights.add("包含灵石变化");
         }
-        if (detailJson.contains("tileId")) {
-            highlights.add("关联世界地块");
+        if (detailJson.contains("nodeId")) {
+            highlights.add("关联世界地标");
         }
         return highlights.isEmpty() ? List.of("明细已记录") : highlights.stream().limit(4).toList();
     }

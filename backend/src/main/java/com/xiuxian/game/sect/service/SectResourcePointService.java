@@ -14,7 +14,8 @@ import com.xiuxian.game.sect.entity.SectResourcePoint;
 import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectResourcePointMapper;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ public class SectResourcePointService {
     private final GoalService goalService;
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
+    private final MapNodeMapper mapNodeMapper;
 
     public SectResourcePointService(
             SectResourcePointMapper resourcePointMapper,
@@ -41,7 +43,8 @@ public class SectResourcePointService {
             PlayerMapper playerMapper,
             GoalService goalService,
             RankingService rankingService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            MapNodeMapper mapNodeMapper
     ) {
         this.resourcePointMapper = resourcePointMapper;
         this.sectMemberMapper = sectMemberMapper;
@@ -50,12 +53,13 @@ public class SectResourcePointService {
         this.goalService = goalService;
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
+        this.mapNodeMapper = mapNodeMapper;
     }
 
     @Transactional
-    public List<String> registerFromWorldAction(Long playerId, WorldTile tile, String actionCode, List<String> resourceTags) {
+    public List<String> registerFromWorldAction(Long playerId, MapNode node, String actionCode, List<String> resourceTags) {
         SectMember member = currentMember(playerId);
-        if (member == null || tile == null || resourceTags == null || resourceTags.isEmpty()) {
+        if (member == null || node == null || resourceTags == null || resourceTags.isEmpty()) {
             return List.of();
         }
         if (!"GATHER".equals(actionCode) && !"SCOUT".equals(actionCode) && !"SEARCH".equals(actionCode) && !"REGISTER".equals(actionCode)) {
@@ -65,7 +69,7 @@ public class SectResourcePointService {
         LocalDateTime now = LocalDateTime.now();
         SectResourcePoint existing = resourcePointMapper.selectOne(new LambdaQueryWrapper<SectResourcePoint>()
                 .eq(SectResourcePoint::getSectId, member.getSectId())
-                .eq(SectResourcePoint::getTileId, tile.getId())
+                .eq(SectResourcePoint::getNodeId, node.getId())
                 .eq(SectResourcePoint::getResourceName, resourceName)
                 .last("LIMIT 1"));
         int contribution = existing == null ? DISCOVERY_CONTRIBUTION : REPORT_CONTRIBUTION;
@@ -73,11 +77,11 @@ public class SectResourcePointService {
             SectResourcePoint point = new SectResourcePoint();
             point.setId(IdWorker.getId());
             point.setSectId(member.getSectId());
-            point.setTileId(tile.getId());
+            point.setNodeId(node.getId());
             point.setResourceType(actionCode);
             point.setResourceName(resourceName);
-            point.setRiskLevel(tile.getRiskLevel());
-            point.setTerrainType(tile.getTerrainType());
+            point.setRiskLevel(node.getDangerLevel());
+            point.setTerrainType(node.getNodeType());
             point.setDiscoveredByPlayerId(playerId);
             point.setDiscoveredAt(now);
             point.setLastReportedAt(now);
@@ -89,7 +93,7 @@ public class SectResourcePointService {
         sectMemberMapper.addContribution(member.getId(), contribution);
         sectMapper.addFund(member.getSectId(), contribution);
         goalService.recordAction(playerId, "SECT_CONTRIBUTION", contribution,
-                JsonText.of("source", "SECT_RESOURCE_POINT", "tileId", String.valueOf(tile.getId()), "resourceName", resourceName));
+                JsonText.of("source", "SECT_RESOURCE_POINT", "nodeId", String.valueOf(node.getId()), "resourceName", resourceName));
         rankingService.evict("sect");
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
@@ -109,9 +113,11 @@ public class SectResourcePointService {
 
     private SectResourcePointResponse toResponse(SectResourcePoint point) {
         Player discoverer = playerMapper.selectById(point.getDiscoveredByPlayerId());
+        MapNode node = point.getNodeId() == null ? null : mapNodeMapper.selectById(point.getNodeId());
         return new SectResourcePointResponse(
                 point.getId(),
-                point.getTileId(),
+                point.getNodeId(),
+                node == null ? "" : node.getName(),
                 point.getResourceType(),
                 point.getResourceName(),
                 point.getTerrainType(),

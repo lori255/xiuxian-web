@@ -35,10 +35,10 @@ import com.xiuxian.game.profession.dto.RecipeResponse;
 import com.xiuxian.game.profession.service.ProfessionService;
 import com.xiuxian.game.progression.dto.GameObjectiveResponse;
 import com.xiuxian.game.progression.dto.RecommendationResponse;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -58,7 +58,7 @@ class GameObjectiveServiceTest {
     private PlayerEventChainMapper playerEventChainMapper;
     private PlayerSecretRunMapper playerSecretRunMapper;
     private PlayerPositionMapper playerPositionMapper;
-    private WorldTileMapper worldTileMapper;
+    private MapNodeMapper mapNodeMapper;
     private ItemTemplateMapper itemTemplateMapper;
     private MarketListingMapper marketListingMapper;
     private MarketBuyOrderMapper marketBuyOrderMapper;
@@ -77,7 +77,7 @@ class GameObjectiveServiceTest {
         playerEventChainMapper = mock(PlayerEventChainMapper.class);
         playerSecretRunMapper = mock(PlayerSecretRunMapper.class);
         playerPositionMapper = mock(PlayerPositionMapper.class);
-        worldTileMapper = mock(WorldTileMapper.class);
+        mapNodeMapper = mock(MapNodeMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         marketListingMapper = mock(MarketListingMapper.class);
         marketBuyOrderMapper = mock(MarketBuyOrderMapper.class);
@@ -86,7 +86,7 @@ class GameObjectiveServiceTest {
         playerAchievementMapper = mock(PlayerAchievementMapper.class);
         cultivationPathService = mock(CultivationPathService.class);
         professionService = mock(ProfessionService.class);
-        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, worldTileMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, cultivationPathService, professionService);
+        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, mapNodeMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, cultivationPathService, professionService);
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setNickname("测试修士");
@@ -104,7 +104,7 @@ class GameObjectiveServiceTest {
     @Test
     void listMergesGoalWorldEventChainAndIntelObjectives() {
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position());
-        when(worldTileMapper.selectById(100L)).thenReturn(tile());
+        when(mapNodeMapper.selectById(100L)).thenReturn(node());
         when(playerEventChainMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(chain()));
         when(playerSecretRunMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(secretRun());
         when(playerIntelService.recent(PLAYER_ID, 3)).thenReturn(List.of(intel()));
@@ -165,7 +165,7 @@ class GameObjectiveServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
         when(playerService.nextBreakthroughExp(player)).thenReturn(1_000L);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position());
-        when(worldTileMapper.selectById(100L)).thenReturn(tile());
+        when(mapNodeMapper.selectById(100L)).thenReturn(node());
         when(playerSecretRunMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
 
         List<GameObjectiveResponse> objectives = service.list(PLAYER_ID);
@@ -1711,17 +1711,17 @@ class GameObjectiveServiceTest {
     private PlayerPosition position() {
         PlayerPosition position = new PlayerPosition();
         position.setPlayerId(PLAYER_ID);
-        position.setTileId(100L);
+        position.setCurrentNodeId(100L);
         return position;
     }
 
-    private WorldTile tile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(100L);
-        tile.setTerrainType("forest");
-        tile.setRiskLevel(3);
-        tile.setSpecialLocationType("HERB_FIELD");
-        return tile;
+    private MapNode node() {
+        MapNode node = new MapNode();
+        node.setId(100L);
+        node.setName("灵草圃");
+        node.setNodeType("HERB_FIELD");
+        node.setDangerLevel(3);
+        return node;
     }
 
     private PlayerEventChain chain() {

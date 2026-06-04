@@ -11,7 +11,7 @@ public class SectResourcePoint {
     @TableId
     private Long id;
     private Long sectId;
-    private Long tileId;
+    private Long nodeId;
     private String resourceType;
     private String resourceName;
     private Integer riskLevel;

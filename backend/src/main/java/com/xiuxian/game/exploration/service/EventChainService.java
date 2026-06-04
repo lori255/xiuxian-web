@@ -23,18 +23,14 @@ import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +44,6 @@ public class EventChainService {
     private final PlayerEventChainMapper playerEventChainMapper;
     private final PlayerPositionMapper playerPositionMapper;
     private final MapNodeMapper mapNodeMapper;
-    private final WorldTileMapper worldTileMapper;
     private final PlayerService playerService;
     private final RewardService rewardService;
     private final GoalService goalService;
@@ -62,7 +57,6 @@ public class EventChainService {
             PlayerEventChainMapper playerEventChainMapper,
             PlayerPositionMapper playerPositionMapper,
             MapNodeMapper mapNodeMapper,
-            WorldTileMapper worldTileMapper,
             PlayerService playerService,
             RewardService rewardService,
             GoalService goalService,
@@ -75,7 +69,6 @@ public class EventChainService {
         this.playerEventChainMapper = playerEventChainMapper;
         this.playerPositionMapper = playerPositionMapper;
         this.mapNodeMapper = mapNodeMapper;
-        this.worldTileMapper = worldTileMapper;
         this.playerService = playerService;
         this.rewardService = rewardService;
         this.goalService = goalService;
@@ -122,7 +115,6 @@ public class EventChainService {
         chain.setId(IdWorker.getId());
         chain.setPlayerId(playerId);
         chain.setNodeId(location.node().getId());
-        chain.setTileId(location.tile() == null ? null : location.tile().getId());
         chain.setChainCode(template.getCode());
         chain.setCurrentStep(1);
         chain.setStatus("ACTIVE");
@@ -185,7 +177,7 @@ public class EventChainService {
                             "stepTitle", step.getTitle(),
                             "clue", clue,
                             "summary", step.getTitle() + "：" + clue,
-                            "tileId", chain.getTileId() == null ? "" : chain.getTileId()
+                            "nodeId", chain.getNodeId() == null ? "" : chain.getNodeId()
                     ),
                     "/explore",
                     chain.getExpiresAt()
@@ -294,9 +286,6 @@ public class EventChainService {
     }
 
     private boolean terrainMatches(String terrainTag, ChainLocation location) {
-        if (location.tile() != null && terrainTag.equals(location.tile().getTerrainType())) {
-            return true;
-        }
         String nodeType = location.node().getNodeType() == null ? "" : location.node().getNodeType();
         return switch (terrainTag) {
             case "town" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
@@ -312,9 +301,6 @@ public class EventChainService {
     }
 
     private boolean specialMatches(String special, ChainLocation location) {
-        if (location.tile() != null && special.equals(location.tile().getSpecialLocationType())) {
-            return true;
-        }
         String nodeType = location.node().getNodeType() == null ? "" : location.node().getNodeType();
         return switch (special) {
             case "TOWN" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
@@ -331,9 +317,6 @@ public class EventChainService {
     private List<String> locationTags(ChainLocation location, boolean resources) {
         List<String> tags = new ArrayList<>();
         tags.addAll(parseStringList(resources ? location.node().getResourceTagsJson() : location.node().getEncounterTagsJson()));
-        if (location.tile() != null) {
-            tags.addAll(parseStringList(resources ? location.tile().getResourceTagsJson() : location.tile().getEncounterTagsJson()));
-        }
         return tags.stream().distinct().toList();
     }
 
@@ -360,13 +343,12 @@ public class EventChainService {
             }
             return null;
         }
-        return new ChainLocation(node, tileForNode(node).orElse(null));
+        return new ChainLocation(node);
     }
 
     private ChainLocation locationForChain(PlayerEventChain chain) {
         MapNode node = chain.getNodeId() == null ? null : mapNodeMapper.selectById(chain.getNodeId());
-        WorldTile tile = chain.getTileId() == null ? null : worldTileMapper.selectById(chain.getTileId());
-        return new ChainLocation(node, tile);
+        return new ChainLocation(node);
     }
 
     private String locationName(ChainLocation location) {
@@ -376,47 +358,7 @@ public class EventChainService {
         if (location.node() != null && location.node().getName() != null && !location.node().getName().isBlank()) {
             return location.node().getName();
         }
-        if (location.tile() != null) {
-            return terrainName(location.tile().getTerrainType());
-        }
         return "未知地标";
-    }
-
-    private Optional<WorldTile> tileForNode(MapNode node) {
-        if (node.getAnchorTileId() != null) {
-            WorldTile tile = worldTileMapper.selectById(node.getAnchorTileId());
-            if (tile != null) {
-                return Optional.of(tile);
-            }
-        }
-        if (node.getRegionId() == null) {
-            return Optional.empty();
-        }
-        List<WorldTile> candidates = worldTileMapper.selectList(new LambdaQueryWrapper<WorldTile>()
-                .eq(WorldTile::getRegionId, node.getRegionId()));
-        Comparator<WorldTile> ordering = Comparator
-                .comparing((WorldTile tile) -> tile.getRiskLevel() == null ? Integer.MAX_VALUE : tile.getRiskLevel())
-                .thenComparing(WorldTile::getId);
-        return candidates.stream()
-                .filter(tile -> nodeMatchesTile(node, tile))
-                .min(ordering)
-                .or(() -> candidates.stream().min(ordering));
-    }
-
-    private boolean nodeMatchesTile(MapNode node, WorldTile tile) {
-        String type = node.getNodeType() == null ? "" : node.getNodeType();
-        String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
-        return switch (type) {
-            case "MARKET" -> "TOWN".equals(location) || "plain".equals(tile.getTerrainType());
-            case "FERRY" -> "water".equals(tile.getTerrainType()) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("水") || tag.contains("贝"));
-            case "HERB_FIELD" -> "HERB_FIELD".equals(location) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("草"));
-            case "FOREST" -> "forest".equals(tile.getTerrainType());
-            case "MINE" -> "MINE".equals(location) || "mountain".equals(tile.getTerrainType()) || parseStringList(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("矿"));
-            case "WASTELAND" -> "wasteland".equals(tile.getTerrainType());
-            case "RUINS" -> "RUINS".equals(location) || "ruins".equals(tile.getTerrainType());
-            case "CAVE" -> "plain".equals(tile.getTerrainType());
-            default -> true;
-        };
     }
 
     private EventChainTemplate requireEnabledTemplate(String chainCode) {
@@ -483,7 +425,6 @@ public class EventChainService {
                 template.getName(),
                 chain.getNodeId(),
                 chainNodeName(chain),
-                chain.getTileId(),
                 chain.getCurrentStep(),
                 template.getMaxSteps(),
                 chain.getStatus(),
@@ -511,7 +452,6 @@ public class EventChainService {
         effects.put("status", chain.getStatus());
         effects.put("nodeId", location == null || location.node() == null ? null : location.node().getId());
         effects.put("nodeName", location == null || location.node() == null ? "" : location.node().getName());
-        effects.put("tileId", location == null || location.tile() == null ? null : location.tile().getId());
         effects.put("discoveredClues", parseStringList(chain.getDiscoveredCluesJson()));
         effects.put("routeTarget", routeTarget);
         return new GameResultCardResponse(
@@ -554,9 +494,6 @@ public class EventChainService {
             state.put("nodeId", location.node().getId());
             state.put("nodeName", location.node().getName());
             state.put("nodeType", location.node().getNodeType());
-            state.put("tileId", location.tile() == null ? null : location.tile().getId());
-            state.put("terrainType", location.tile() == null ? "" : location.tile().getTerrainType());
-            state.put("specialLocationType", location.tile() == null ? "" : location.tile().getSpecialLocationType());
             state.put("chainCode", template.getCode());
             state.put("startedAt", LocalDateTime.now().toString());
             return objectMapper.writeValueAsString(state);
@@ -571,7 +508,6 @@ public class EventChainService {
             detail.put("chainCode", template.getCode());
             detail.put("chainName", template.getName());
             detail.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
-            detail.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
             detail.put("step", step.getStepIndex());
             detail.put("choice", choiceCode);
             detail.put("effect", effect);
@@ -588,8 +524,7 @@ public class EventChainService {
             meta.put("chainCode", template.getCode());
             meta.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
             meta.put("nodeName", location == null || location.node() == null ? "" : location.node().getName());
-            meta.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
-            meta.put("terrainType", location == null || location.tile() == null ? "" : location.tile().getTerrainType());
+            meta.put("nodeType", location == null || location.node() == null ? "" : location.node().getNodeType());
             meta.put("status", chain.getStatus());
             meta.put("clues", clues);
             return objectMapper.writeValueAsString(meta);
@@ -604,8 +539,7 @@ public class EventChainService {
         content.put("summary", summary);
         content.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
         content.put("nodeName", location == null || location.node() == null || location.node().getName() == null ? "" : location.node().getName());
-        content.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
-        content.put("terrainName", location == null || location.tile() == null ? "" : terrainName(location.tile().getTerrainType()));
+        content.put("nodeType", location == null || location.node() == null ? "" : location.node().getNodeType());
         playerIntelService.record(
                 playerId,
                 "EVENT_CHAIN",
@@ -636,8 +570,7 @@ public class EventChainService {
         content.put("summary", summary);
         content.put("nodeId", chain.getNodeId() == null ? "" : chain.getNodeId());
         content.put("nodeName", location == null || location.node() == null || location.node().getName() == null ? "" : location.node().getName());
-        content.put("tileId", chain.getTileId() == null ? "" : chain.getTileId());
-        content.put("terrainName", location == null || location.tile() == null ? "" : terrainName(location.tile().getTerrainType()));
+        content.put("nodeType", location == null || location.node() == null ? "" : location.node().getNodeType());
         playerIntelService.record(
                 playerId,
                 "EVENT_CHAIN",
@@ -694,19 +627,6 @@ public class EventChainService {
         }
     }
 
-    private String terrainName(String terrain) {
-        return switch (terrain == null ? "" : terrain) {
-            case "forest" -> "青木林";
-            case "mountain" -> "金锋山";
-            case "water" -> "碧水泽";
-            case "wasteland" -> "炎荒地";
-            case "ruins" -> "古遗迹";
-            case "town" -> "修士集镇";
-            case "plain" -> "厚土原";
-            default -> "未知地形";
-        };
-    }
-
-    private record ChainLocation(MapNode node, WorldTile tile) {
+    private record ChainLocation(MapNode node) {
     }
 }

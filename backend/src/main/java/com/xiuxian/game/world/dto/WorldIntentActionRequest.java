@@ -1,6 +1,6 @@
 package com.xiuxian.game.world.dto;
 
-public record WorldTileIntentActionRequest(
+public record WorldIntentActionRequest(
         String intent
 ) {
 }

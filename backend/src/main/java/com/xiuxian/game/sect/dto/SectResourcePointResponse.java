@@ -4,7 +4,8 @@ import java.time.LocalDateTime;
 
 public record SectResourcePointResponse(
         Long id,
-        Long tileId,
+        Long nodeId,
+        String nodeName,
         String resourceType,
         String resourceName,
         String terrainType,

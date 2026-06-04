@@ -12,7 +12,6 @@ public class MapNode {
     private Long id;
     private String code;
     private Long regionId;
-    private Long anchorTileId;
     private String name;
     private String nodeType;
     private String parentCode;

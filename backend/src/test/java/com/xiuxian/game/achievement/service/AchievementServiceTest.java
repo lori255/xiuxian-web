@@ -288,7 +288,7 @@ class AchievementServiceTest {
         when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(template));
         when(playerAchievementMapper.selectOne(any())).thenReturn(null);
 
-        achievementService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"tileId\":9001,\"step\":3,\"choice\":\"FILE_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"nodeId\":15001,\"step\":3,\"choice\":\"FILE_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}");
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("PATTERN_LEDGER_KEEPER"), eq(0), any());
@@ -300,7 +300,7 @@ class AchievementServiceTest {
     void recordActionIgnoresMarketPatternLedgerAchievementBeforeCompletion() {
         when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(marketPatternLedgerAchievement()));
 
-        achievementService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"tileId\":9001,\"step\":2,\"choice\":\"VERIFY_RUBBING\",\"effect\":\"CLUE\",\"status\":\"ACTIVE\"}");
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 1, "{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"chainName\":\"青云墨账\",\"nodeId\":15001,\"step\":2,\"choice\":\"VERIFY_RUBBING\",\"effect\":\"CLUE\",\"status\":\"ACTIVE\"}");
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());

@@ -17,10 +17,10 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -37,7 +37,7 @@ public class SecretRealmService {
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
     private final PlayerPositionMapper playerPositionMapper;
-    private final WorldTileMapper worldTileMapper;
+    private final MapNodeMapper mapNodeMapper;
     private final RewardService rewardService;
     private final GoalService goalService;
     private final WorldService worldService;
@@ -49,7 +49,7 @@ public class SecretRealmService {
             PlayerService playerService,
             PlayerMapper playerMapper,
             PlayerPositionMapper playerPositionMapper,
-            WorldTileMapper worldTileMapper,
+            MapNodeMapper mapNodeMapper,
             RewardService rewardService,
             GoalService goalService,
             WorldService worldService,
@@ -60,7 +60,7 @@ public class SecretRealmService {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
         this.playerPositionMapper = playerPositionMapper;
-        this.worldTileMapper = worldTileMapper;
+        this.mapNodeMapper = mapNodeMapper;
         this.rewardService = rewardService;
         this.goalService = goalService;
         this.worldService = worldService;
@@ -84,12 +84,12 @@ public class SecretRealmService {
     @Transactional
     public SecretRealmResponse start(Long playerId, String requestedCode) {
         Player player = playerService.requirePlayer(playerId);        ensureNoActiveRun(playerId);
-        WorldTile tile = requireCurrentTile(playerId);
+        MapNode node = requireCurrentNode(playerId);
         SecretRealmTemplate template = requestedCode == null || requestedCode.isBlank()
-                ? matchTemplate(tile, player)
+                ? matchTemplate(node, player)
                 : requireTemplate(requestedCode);
-        if (!entranceMatches(template, tile)) {
-            throw new BusinessException("当前地块暂无该秘境入口");
+        if (!entranceMatches(template, node)) {
+            throw new BusinessException("当前地标暂无该秘境入口");
         }
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
             throw new BusinessException("境界不足，暂不能进入该秘境");
@@ -102,7 +102,7 @@ public class SecretRealmService {
         run.setId(IdWorker.getId());
         run.setPlayerId(playerId);
         run.setRealmCode(template.getCode());
-        run.setTileId(tile.getId());
+        run.setNodeId(node.getId());
         run.setCurrentStep(0);
         run.setStatus("ACTIVE");
         run.setRewardsJson("[]");
@@ -112,7 +112,7 @@ public class SecretRealmService {
         if (spiritStoneCost > 0) {
             messages.add("消耗灵石 " + spiritStoneCost);
         }
-        messages.add("从" + entranceText(tile) + "进入秘境：" + template.getName());
+        messages.add("从" + entranceText(node) + "进入秘境：" + template.getName());
         return toResponse(run, messages);
     }
 
@@ -245,16 +245,16 @@ public class SecretRealmService {
         return run;
     }
 
-    private SecretRealmTemplate matchTemplate(WorldTile tile, Player player) {
+    private SecretRealmTemplate matchTemplate(MapNode node, Player player) {
         List<SecretRealmTemplate> templates = templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
                 .eq(SecretRealmTemplate::getEnabled, 1)
                 .orderByAsc(SecretRealmTemplate::getId));
         for (SecretRealmTemplate template : templates) {
-            if (playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()) && entranceMatches(template, tile)) {
+            if (playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()) && entranceMatches(template, node)) {
                 return template;
             }
         }
-        throw new BusinessException("当前地块暂无可进入秘境");
+        throw new BusinessException("当前地标暂无可进入秘境");
     }
 
     private SecretRealmTemplate requireTemplate(String code) {
@@ -284,7 +284,7 @@ public class SecretRealmService {
 
     private SecretRealmResponse toResponse(PlayerSecretRun run, List<String> messages) {
         SecretRealmTemplate template = requireTemplate(run.getRealmCode());
-        WorldTile tile = run.getTileId() == null ? null : worldTileMapper.selectById(run.getTileId());
+        MapNode node = run.getNodeId() == null ? null : mapNodeMapper.selectById(run.getNodeId());
         JsonNode current = run.getCurrentStep() <= 0 || run.getCurrentStep() > template.getStepCount()
                 ? objectMapper.createObjectNode()
                 : stepSpec(template, run.getCurrentStep());
@@ -292,8 +292,9 @@ public class SecretRealmService {
                 run.getId(),
                 template.getCode(),
                 template.getName(),
-                run.getTileId(),
-                tile == null ? "未知入口" : entranceText(tile),
+                run.getNodeId(),
+                node == null ? "" : node.getName(),
+                node == null ? "未知入口" : entranceText(node),
                 run.getCurrentStep(),
                 template.getStepCount(),
                 run.getStatus(),
@@ -326,59 +327,61 @@ public class SecretRealmService {
         }
     }
 
-    private WorldTile requireCurrentTile(Long playerId) {
+    private MapNode requireCurrentNode(Long playerId) {
         PlayerPosition position = playerPositionMapper.selectById(playerId);
-        if (position == null || position.getTileId() == null) {
-            throw new BusinessException("尚未定位世界地块，请先进入世界地图");
+        if (position == null || position.getCurrentNodeId() == null) {
+            throw new BusinessException("尚未定位地图地标，请先进入世界地图");
         }
-        WorldTile tile = worldTileMapper.selectById(position.getTileId());
-        if (tile == null) {
-            throw new BusinessException("当前世界地块不存在");
+        MapNode node = mapNodeMapper.selectById(position.getCurrentNodeId());
+        if (node == null) {
+            throw new BusinessException("当前地图地标不存在");
         }
-        return tile;
+        return node;
     }
 
-    private boolean entranceMatches(SecretRealmTemplate template, WorldTile tile) {
+    private boolean entranceMatches(SecretRealmTemplate template, MapNode node) {
         try {
-            JsonNode rule = objectMapper.readTree(template.getEntranceTileRuleJson());
+            JsonNode rule = objectMapper.readTree(template.getEntranceRuleJson());
             String terrain = rule.path("terrain").asText("");
-            if (!terrain.isBlank() && !terrain.equals(tile.getTerrainType())) {
+            if (!terrain.isBlank() && !terrainMatches(terrain, node)) {
                 return false;
             }
             String specialLocation = rule.path("specialLocation").asText("");
-            return specialLocation.isBlank() || specialLocation.equals(tile.getSpecialLocationType());
+            return specialLocation.isBlank() || specialMatches(specialLocation, node);
         } catch (Exception exception) {
             return false;
         }
     }
 
-    private String entranceText(WorldTile tile) {
-        String terrain = terrainName(tile.getTerrainType());
-        String location = specialLocationName(tile.getSpecialLocationType());
-        if (!location.isBlank()) {
-            return terrain + "·" + location;
-        }
-        return terrain + "地块";
+    private boolean terrainMatches(String terrain, MapNode node) {
+        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
+        return switch (terrain) {
+            case "ruins" -> "RUINS".equals(nodeType);
+            case "forest" -> "FOREST".equals(nodeType) || "HERB_FIELD".equals(nodeType);
+            case "mountain" -> "MINE".equals(nodeType);
+            case "water" -> "FERRY".equals(nodeType) || "PORT".equals(nodeType) || "MARSH".equals(nodeType) || "REEF".equals(nodeType);
+            case "wasteland" -> "WASTELAND".equals(nodeType) || "VOLCANO".equals(nodeType);
+            case "town" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "plain" -> "FIELD".equals(nodeType) || "CAVE".equals(nodeType);
+            default -> false;
+        };
     }
 
-    private String terrainName(String terrainType) {
-        if ("forest".equals(terrainType)) return "灵木林";
-        if ("ruins".equals(terrainType)) return "古遗迹";
-        if ("mountain".equals(terrainType)) return "山岭";
-        if ("water".equals(terrainType)) return "水泽";
-        if ("wasteland".equals(terrainType)) return "炎荒地";
-        if ("town".equals(terrainType)) return "城镇";
-        if ("plain".equals(terrainType)) return "平原";
-        return "未知地形";
+    private boolean specialMatches(String specialLocation, MapNode node) {
+        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
+        return switch (specialLocation) {
+            case "HERB_FIELD" -> "HERB_FIELD".equals(nodeType);
+            case "RUINS" -> "RUINS".equals(nodeType);
+            case "CAVE" -> "CAVE".equals(nodeType);
+            case "MINE" -> "MINE".equals(nodeType);
+            case "TOWN", "MARKET_TOWN" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "SECRET_REALM" -> "RUINS".equals(nodeType) || "CAVE".equals(nodeType) || "VOLCANO".equals(nodeType);
+            default -> specialLocation.equals(nodeType);
+        };
     }
 
-    private String specialLocationName(String specialLocationType) {
-        if ("HERB_FIELD".equals(specialLocationType)) return "灵草圃";
-        if ("RUINS".equals(specialLocationType)) return "断碑遗迹";
-        if ("CAVE".equals(specialLocationType)) return "洞穴";
-        if ("MARKET_TOWN".equals(specialLocationType)) return "坊市据点";
-        if ("MINE".equals(specialLocationType)) return "灵矿脉";
-        return "";
+    private String entranceText(MapNode node) {
+        return node.getName() == null || node.getName().isBlank() ? "当前地标" : node.getName();
     }
 
     private List<String> parseRewards(String rewardsJson) {
@@ -408,6 +411,7 @@ public class SecretRealmService {
             detail.put("realmCode", template.getCode());
             detail.put("realmName", template.getName());
             detail.put("runId", run.getId());
+            detail.put("nodeId", run.getNodeId() == null ? "" : run.getNodeId());
             detail.put("step", run.getCurrentStep());
             detail.put("status", run.getStatus());
             detail.put("action", action);

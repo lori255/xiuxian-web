@@ -37,12 +37,10 @@ import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.mapper.MapRegionMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -50,11 +48,9 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,7 +79,6 @@ public class ExplorationService {
     private final WorldService worldService;
     private final PlayerPositionMapper playerPositionMapper;
     private final MapNodeMapper mapNodeMapper;
-    private final WorldTileMapper worldTileMapper;
     private final ExploreChoiceParser choiceParser;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
@@ -103,7 +98,6 @@ public class ExplorationService {
             WorldService worldService,
             PlayerPositionMapper playerPositionMapper,
             MapNodeMapper mapNodeMapper,
-            WorldTileMapper worldTileMapper,
             ExploreChoiceParser choiceParser,
             ObjectMapper objectMapper,
             RealtimeEventService realtimeEventService
@@ -122,7 +116,6 @@ public class ExplorationService {
         this.worldService = worldService;
         this.playerPositionMapper = playerPositionMapper;
         this.mapNodeMapper = mapNodeMapper;
-        this.worldTileMapper = worldTileMapper;
         this.choiceParser = choiceParser;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
@@ -217,17 +210,17 @@ public class ExplorationService {
         if (events.isEmpty()) {
             throw new BusinessException("该区域暂无探索事件");
         }
-        TileContext tileContext = currentTileContext(playerId);
-        ExplorationEventTemplate event = pickEvent(events, tileContext, requestedEventCode);
+        NodeContext nodeContext = currentNodeContext(playerId);
+        ExplorationEventTemplate event = pickEvent(events, nodeContext, requestedEventCode);
         List<ExploreSupply> supplies = reserveExploreSupplies(playerId, supplyCodes);
         PlayerExplorationSession session = new PlayerExplorationSession();
         session.setId(IdWorker.getId());
         session.setPlayerId(playerId);
         session.setRegionId(targetRegionId);
-        if (tileContext != null) {
-            session.setTileId(tileContext.tileId());
-            session.setTerrainType(tileContext.terrainType());
-            session.setTileContextJson(tileContextJson(tileContext));
+        if (nodeContext != null) {
+            session.setNodeId(nodeContext.nodeId());
+            session.setTerrainType(nodeContext.nodeType());
+            session.setNodeContextJson(nodeContextJson(nodeContext));
         }
         session.setSupplySnapshotJson(supplySnapshotJson(supplies));
         session.setEventTemplateId(event.getId());
@@ -238,7 +231,7 @@ public class ExplorationService {
         PlayerExplorationState refreshedState = ensureTodayState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
-        return toResponse(session.getId(), event, refreshedState, tileContext, supplies, player);
+        return toResponse(session.getId(), event, refreshedState, nodeContext, supplies, player);
     }
 
     @Transactional
@@ -375,57 +368,18 @@ public class ExplorationService {
         return 2002L;
     }
 
-    private TileContext currentTileContext(Long playerId) {
+    private NodeContext currentNodeContext(Long playerId) {
         PlayerPosition position = playerPositionMapper.selectById(playerId);
         if (position == null) {
             return null;
         }
         MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
-        WorldTile tile;
-        if (node != null) {
-            tile = tileForNode(node).orElse(null);
-            if (tile == null) {
-                return nodeOnlyContext(node);
-            }
-        } else {
-            tile = position.getTileId() == null ? null : worldTileMapper.selectById(position.getTileId());
-        }
-        if (tile == null) {
+        if (node == null) {
             return null;
         }
-        return new TileContext(
-                tile.getId(),
-                tile.getX(),
-                tile.getY(),
-                tile.getTerrainType() == null ? "" : tile.getTerrainType(),
-                terrainName(tile.getTerrainType()),
-                tile.getRiskLevel(),
-                tile.getSpiritDensity(),
-                tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType(),
-                specialLocationName(tile.getSpecialLocationType()),
-                node == null ? null : node.getId(),
-                node == null ? "" : node.getName(),
-                node == null ? "" : node.getNodeType(),
-                node == null ? "" : nodeTypeName(node.getNodeType()),
-                node == null ? "" : node.getContinentName(),
-                node == null ? "" : node.getZoneName(),
-                node == null ? "" : node.getDescription(),
-                tile.getResourceTagsJson() == null ? "[]" : tile.getResourceTagsJson(),
-                tile.getEncounterTagsJson() == null ? "[]" : tile.getEncounterTagsJson()
-        );
-    }
-
-    private TileContext nodeOnlyContext(MapNode node) {
-        return new TileContext(
-                null,
-                null,
-                null,
-                "",
-                "",
-                null,
-                null,
-                "",
-                "",
+        return new NodeContext(
+                node.getDangerLevel(),
+                node.getSpiritDensity(),
                 node.getId(),
                 node.getName() == null ? "" : node.getName(),
                 node.getNodeType() == null ? "" : node.getNodeType(),
@@ -433,46 +387,10 @@ public class ExplorationService {
                 node.getContinentName() == null ? "" : node.getContinentName(),
                 node.getZoneName() == null ? "" : node.getZoneName(),
                 node.getDescription() == null ? "" : node.getDescription(),
-                "[]",
-                "[]"
+                nodeTypeName(node.getNodeType()),
+                node.getResourceTagsJson() == null ? "[]" : node.getResourceTagsJson(),
+                node.getEncounterTagsJson() == null ? "[]" : node.getEncounterTagsJson()
         );
-    }
-
-    private Optional<WorldTile> tileForNode(MapNode node) {
-        if (node.getAnchorTileId() != null) {
-            WorldTile tile = worldTileMapper.selectById(node.getAnchorTileId());
-            if (tile != null) {
-                return Optional.of(tile);
-            }
-        }
-        if (node.getRegionId() == null) {
-            return Optional.empty();
-        }
-        List<WorldTile> candidates = worldTileMapper.selectList(new LambdaQueryWrapper<WorldTile>()
-                .eq(WorldTile::getRegionId, node.getRegionId()));
-        Comparator<WorldTile> ordering = Comparator
-                .comparing((WorldTile tile) -> tile.getRiskLevel() == null ? Integer.MAX_VALUE : tile.getRiskLevel())
-                .thenComparing(WorldTile::getId);
-        return candidates.stream()
-                .filter(tile -> nodeMatchesTile(node, tile))
-                .min(ordering)
-                .or(() -> candidates.stream().min(ordering));
-    }
-
-    private boolean nodeMatchesTile(MapNode node, WorldTile tile) {
-        String type = node.getNodeType() == null ? "" : node.getNodeType();
-        String location = tile.getSpecialLocationType() == null ? "" : tile.getSpecialLocationType();
-        return switch (type) {
-            case "MARKET" -> "TOWN".equals(location) || "plain".equals(tile.getTerrainType());
-            case "FERRY" -> "water".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("水") || tag.contains("贝"));
-            case "HERB_FIELD" -> "HERB_FIELD".equals(location) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("草"));
-            case "FOREST" -> "forest".equals(tile.getTerrainType());
-            case "MINE" -> "MINE".equals(location) || "mountain".equals(tile.getTerrainType()) || parseTags(tile.getResourceTagsJson()).stream().anyMatch(tag -> tag.contains("矿"));
-            case "WASTELAND" -> "wasteland".equals(tile.getTerrainType());
-            case "RUINS" -> "RUINS".equals(location) || "ruins".equals(tile.getTerrainType());
-            case "CAVE" -> "plain".equals(tile.getTerrainType());
-            default -> true;
-        };
     }
 
     private List<String> parseTags(String json) {
@@ -587,48 +505,21 @@ public class ExplorationService {
                 .toList();
     }
 
-    private String tileContextJson(TileContext tileContext) {
+    private String nodeContextJson(NodeContext nodeContext) {
         try {
             Map<String, Object> context = new LinkedHashMap<>();
-            context.put("tileId", tileContext.tileId());
-            context.put("x", tileContext.x());
-            context.put("y", tileContext.y());
-            context.put("terrainType", tileContext.terrainType());
-            context.put("terrainName", tileContext.terrainName());
-            context.put("riskLevel", tileContext.riskLevel());
-            context.put("spiritDensity", tileContext.spiritDensity());
-            context.put("specialLocationType", tileContext.specialLocationType());
-            context.put("specialLocationName", tileContext.specialLocationName());
-            context.put("resourceTagsJson", tileContext.resourceTagsJson());
-            context.put("encounterTagsJson", tileContext.encounterTagsJson());
+            context.put("nodeId", nodeContext.nodeId());
+            context.put("nodeName", nodeContext.nodeName());
+            context.put("nodeType", nodeContext.nodeType());
+            context.put("riskLevel", nodeContext.riskLevel());
+            context.put("spiritDensity", nodeContext.spiritDensity());
+            context.put("specialLocationName", nodeContext.specialLocationName());
+            context.put("resourceTagsJson", nodeContext.resourceTagsJson());
+            context.put("encounterTagsJson", nodeContext.encounterTagsJson());
             return objectMapper.writeValueAsString(context);
         } catch (Exception exception) {
-            throw new BusinessException("探索地块上下文保存失败");
+            throw new BusinessException("探索地标上下文保存失败");
         }
-    }
-
-    private String terrainName(String terrain) {
-        return switch (terrain == null ? "" : terrain) {
-            case "forest" -> "青木林";
-            case "mountain" -> "金锋山";
-            case "water" -> "碧水泽";
-            case "wasteland" -> "炎荒地";
-            case "ruins" -> "古遗迹";
-            case "plain" -> "厚土原";
-            case "town" -> "修士集镇";
-            default -> "未知地形";
-        };
-    }
-
-    private String specialLocationName(String type) {
-        return switch (type == null ? "" : type) {
-            case "TOWN" -> "修士集镇";
-            case "SECRET_REALM" -> "秘境入口";
-            case "MINE" -> "灵矿脉";
-            case "HERB_FIELD" -> "灵草圃";
-            case "RUINS" -> "古修遗迹";
-            default -> "";
-        };
     }
 
     private String nodeTypeName(String nodeType) {
@@ -649,7 +540,7 @@ public class ExplorationService {
             detail.put("event", event.getCode());
             detail.put("eventType", event.getEventType());
             detail.put("regionId", String.valueOf(event.getRegionId()));
-            detail.put("tileId", session.getTileId() == null ? "" : String.valueOf(session.getTileId()));
+            detail.put("nodeId", session.getNodeId() == null ? "" : String.valueOf(session.getNodeId()));
             detail.put("terrainType", session.getTerrainType() == null ? "" : session.getTerrainType());
             detail.put("choice", choiceCode);
             detail.put("success", String.valueOf(success));
@@ -699,7 +590,7 @@ public class ExplorationService {
         meta.put("eventCode", event.getCode());
         meta.put("eventType", event.getEventType());
         meta.put("regionId", event.getRegionId());
-        meta.put("tileId", session.getTileId() == null ? "" : session.getTileId());
+        meta.put("nodeId", session.getNodeId() == null ? "" : session.getNodeId());
         meta.put("terrainType", session.getTerrainType() == null ? "" : session.getTerrainType());
         meta.put("choice", choiceLabel);
         meta.put("risk", risk);
@@ -799,9 +690,9 @@ public class ExplorationService {
         );
     }
 
-    private ExplorationEventTemplate weightedPick(List<ExplorationEventTemplate> events, TileContext tileContext) {
+    private ExplorationEventTemplate weightedPick(List<ExplorationEventTemplate> events, NodeContext nodeContext) {
         List<WeightedExplorationEvent> weightedEvents = events.stream()
-                .map(event -> new WeightedExplorationEvent(event, eventWeight(event, tileContext)))
+                .map(event -> new WeightedExplorationEvent(event, eventWeight(event, nodeContext)))
                 .sorted((left, right) -> Integer.compare(right.weight(), left.weight()))
                 .toList();
         if (weightedEvents.size() > 1 && weightedEvents.get(0).weight() > weightedEvents.get(1).weight()) {
@@ -818,9 +709,9 @@ public class ExplorationService {
         return events.get(0);
     }
 
-    private ExplorationEventTemplate pickEvent(List<ExplorationEventTemplate> events, TileContext tileContext, String requestedEventCode) {
+    private ExplorationEventTemplate pickEvent(List<ExplorationEventTemplate> events, NodeContext nodeContext, String requestedEventCode) {
         if (requestedEventCode == null || requestedEventCode.isBlank()) {
-            return weightedPick(events, tileContext);
+            return weightedPick(events, nodeContext);
         }
         String normalizedCode = requestedEventCode.trim();
         return events.stream()
@@ -829,40 +720,34 @@ public class ExplorationService {
                 .orElseThrow(() -> new BusinessException("指定探索事件不在当前区域"));
     }
 
-    private int eventWeight(ExplorationEventTemplate event, TileContext tileContext) {
+    private int eventWeight(ExplorationEventTemplate event, NodeContext nodeContext) {
         int weight = Math.max(1, event.getWeight() == null ? 1 : event.getWeight());
-        if (tileContext == null) {
+        if (nodeContext == null) {
             return weight;
         }
         int score = weight;
-        String terrain = tileContext.terrainType();
+        String nodeType = nodeContext.nodeType();
         String eventCode = event.getCode() == null ? "" : event.getCode();
         String eventType = event.getEventType() == null ? "" : event.getEventType();
-        if ("forest".equals(terrain) && (eventType.equals("GATHER") || eventCode.contains("HERB"))) {
+        if (("FOREST".equals(nodeType) || "HERB_FIELD".equals(nodeType)) && (eventType.equals("GATHER") || eventCode.contains("HERB") || eventCode.contains("FIELD"))) {
             score += weight;
         }
-        if ("water".equals(terrain) && (eventCode.contains("WATER") || eventCode.contains("POOL"))) {
+        if (("FERRY".equals(nodeType) || "PORT".equals(nodeType) || "REEF".equals(nodeType)) && (eventCode.contains("WATER") || eventCode.contains("POOL") || eventCode.contains("TIDE"))) {
             score += weight;
         }
-        if ("mountain".equals(terrain) && (eventCode.contains("CAVE") || eventCode.contains("SEAL"))) {
+        if (("MINE".equals(nodeType) || "CAVE".equals(nodeType)) && (eventCode.contains("CAVE") || eventCode.contains("SEAL") || eventCode.contains("MINE"))) {
             score += weight;
         }
-        if ("ruins".equals(terrain) && eventCode.contains("RUINS")) {
+        if ("RUINS".equals(nodeType) && eventCode.contains("RUINS")) {
             score += weight * 2;
         }
-        if ("wasteland".equals(terrain) && (eventType.equals("RISK") || eventType.equals("TRAP"))) {
+        if (("WASTELAND".equals(nodeType) || "VOLCANO".equals(nodeType)) && (eventType.equals("RISK") || eventType.equals("TRAP"))) {
             score += weight;
         }
-        if (tileContext.specialLocationType().equals("HERB_FIELD") && eventCode.contains("FIELD")) {
-            score += weight;
-        }
-        if (tileContext.specialLocationType().equals("RUINS") && eventCode.contains("RUINS")) {
-            score += weight * 2;
-        }
-        if (!"[]".equals(tileContext.encounterTagsJson()) && eventType.equals("RISK")) {
+        if (!"[]".equals(nodeContext.encounterTagsJson()) && eventType.equals("RISK")) {
             score += Math.max(2, weight / 2);
         }
-        if (!"[]".equals(tileContext.resourceTagsJson()) && eventType.equals("GATHER")) {
+        if (!"[]".equals(nodeContext.resourceTagsJson()) && eventType.equals("GATHER")) {
             score += Math.max(2, weight / 2);
         }
         return Math.max(1, score);
@@ -945,7 +830,7 @@ public class ExplorationService {
         long cooldownSeconds = state.getNextAvailableAt() == null || !state.getNextAvailableAt().isAfter(now)
                 ? 0
                 : Duration.between(now, state.getNextAvailableAt()).getSeconds();
-        TileContext tileContext = currentTileContext(state.getPlayerId());
+        NodeContext nodeContext = currentNodeContext(state.getPlayerId());
         return new ExploreStatusResponse(
                 state.getDailyLimit(),
                 state.getUsedCount(),
@@ -953,19 +838,16 @@ public class ExplorationService {
                 state.getNextAvailableAt(),
                 Math.max(0, cooldownSeconds),
                 hasActiveSession,
-                tileContext == null ? null : tileContext.tileId(),
-                tileContext == null ? "" : tileContext.terrainType(),
-                tileContext == null ? "" : tileContext.terrainName(),
-                tileContext == null ? null : tileContext.riskLevel(),
-                tileContext == null ? null : tileContext.spiritDensity(),
-                tileContext == null ? "" : tileContext.specialLocationName(),
-                tileContext == null ? null : tileContext.nodeId(),
-                tileContext == null ? "" : tileContext.nodeName(),
-                tileContext == null ? "" : tileContext.nodeType(),
-                tileContext == null ? "" : tileContext.nodeTypeName(),
-                tileContext == null ? "" : tileContext.continentName(),
-                tileContext == null ? "" : tileContext.zoneName(),
-                tileContext == null ? "" : tileContext.nodeDescription(),
+                nodeContext == null ? null : nodeContext.nodeId(),
+                nodeContext == null ? "" : nodeContext.nodeName(),
+                nodeContext == null ? "" : nodeContext.nodeType(),
+                nodeContext == null ? "" : nodeContext.nodeTypeName(),
+                nodeContext == null ? "" : nodeContext.continentName(),
+                nodeContext == null ? "" : nodeContext.zoneName(),
+                nodeContext == null ? "" : nodeContext.nodeDescription(),
+                nodeContext == null ? null : nodeContext.riskLevel(),
+                nodeContext == null ? null : nodeContext.spiritDensity(),
+                nodeContext == null ? "" : nodeContext.specialLocationName(),
                 activeIntelRegionId(state),
                 activeIntelReduction(state, state.getIntelRegionId()),
                 activeIntelRewardHint(state),
@@ -973,7 +855,7 @@ public class ExplorationService {
         );
     }
 
-    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event, PlayerExplorationState state, TileContext tileContext, List<ExploreSupply> supplies, Player player) {
+    private ExploreEventResponse toResponse(Long sessionId, ExplorationEventTemplate event, PlayerExplorationState state, NodeContext nodeContext, List<ExploreSupply> supplies, Player player) {
         int supplyRiskReduction = totalSupplyRiskReduction(supplies);
         int rootRiskReduction = exploreBonusPercent(explorationSpiritRoot(player));
         return new ExploreEventResponse(
@@ -981,12 +863,12 @@ public class ExplorationService {
                 event.getId(),
                 event.getCode(),
                 event.getRegionId(),
-                tileContext == null ? null : tileContext.tileId(),
-                tileContext == null ? "" : tileContext.terrainType(),
-                tileContext == null ? "" : tileContext.terrainName(),
-                tileContext == null ? null : tileContext.riskLevel(),
-                tileContext == null ? null : tileContext.spiritDensity(),
-                tileContext == null ? "" : tileContext.specialLocationName(),
+                nodeContext == null ? null : nodeContext.nodeId(),
+                nodeContext == null ? "" : nodeContext.nodeName(),
+                nodeContext == null ? "" : nodeContext.nodeTypeName(),
+                nodeContext == null ? null : nodeContext.riskLevel(),
+                nodeContext == null ? null : nodeContext.spiritDensity(),
+                nodeContext == null ? "" : nodeContext.specialLocationName(),
                 event.getName(),
                 event.getEventType(),
                 event.getDescription(),
@@ -1107,16 +989,9 @@ public class ExplorationService {
     private record ExploreSupply(Long itemTemplateId, String code, String name, String supplyType, int quantity, int riskReduction, String effectText) {
     }
 
-    private record TileContext(
-            Long tileId,
-            Integer x,
-            Integer y,
-            String terrainType,
-            String terrainName,
+    private record NodeContext(
             Integer riskLevel,
             Integer spiritDensity,
-            String specialLocationType,
-            String specialLocationName,
             Long nodeId,
             String nodeName,
             String nodeType,
@@ -1124,6 +999,7 @@ public class ExplorationService {
             String continentName,
             String zoneName,
             String nodeDescription,
+            String specialLocationName,
             String resourceTagsJson,
             String encounterTagsJson
     ) {

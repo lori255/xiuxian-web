@@ -4,14 +4,12 @@ import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.common.web.ForbiddenException;
 import com.xiuxian.game.player.service.PlayerService;
-import com.xiuxian.game.world.dto.MoveWorldRequest;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
+import com.xiuxian.game.world.dto.WorldActionRequest;
 import com.xiuxian.game.world.dto.WorldChronicleResponse;
-import com.xiuxian.game.world.dto.WorldMapResponse;
+import com.xiuxian.game.world.dto.WorldIntentActionRequest;
 import com.xiuxian.game.world.dto.WorldStateResponse;
-import com.xiuxian.game.world.dto.WorldTileActionRequest;
-import com.xiuxian.game.world.dto.WorldTileIntentActionRequest;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
@@ -42,11 +40,6 @@ public class WorldController {
         return ApiResponse.ok(worldService.listRegions());
     }
 
-    @GetMapping("/map")
-    public ApiResponse<WorldMapResponse> map(@CurrentPlayerId Long playerId) {
-        return ApiResponse.ok(worldMapService.map(playerId));
-    }
-
     @GetMapping("/node-map")
     public ApiResponse<NodeWorldMapResponse> nodeMap(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(worldMapService.nodeMap(playerId));
@@ -57,18 +50,13 @@ public class WorldController {
         return ApiResponse.ok(worldMapService.travel(playerId, request.nodeId()));
     }
 
-    @PostMapping("/move")
-    public ApiResponse<WorldMapResponse> move(@CurrentPlayerId Long playerId, @RequestBody MoveWorldRequest request) {
-        return ApiResponse.ok(worldMapService.move(playerId, request.direction()));
-    }
-
     @PostMapping("/action")
-    public ApiResponse<WorldMapResponse> action(@CurrentPlayerId Long playerId, @RequestBody WorldTileActionRequest request) {
+    public ApiResponse<NodeWorldMapResponse> action(@CurrentPlayerId Long playerId, @RequestBody WorldActionRequest request) {
         return ApiResponse.ok(worldMapService.act(playerId, request.actionCode()));
     }
 
     @PostMapping("/intent-action")
-    public ApiResponse<WorldMapResponse> intentAction(@CurrentPlayerId Long playerId, @RequestBody WorldTileIntentActionRequest request) {
+    public ApiResponse<NodeWorldMapResponse> intentAction(@CurrentPlayerId Long playerId, @RequestBody WorldIntentActionRequest request) {
         return ApiResponse.ok(worldMapService.actIntent(playerId, request.intent()));
     }
 

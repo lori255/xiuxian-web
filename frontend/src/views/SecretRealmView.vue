@@ -48,7 +48,6 @@ const expiresText = computed(() => {
 })
 
 const currentNode = computed(() => world.value?.currentNode || null)
-const currentTile = computed(() => world.value?.currentTile || null)
 const entranceTitle = computed(() => realm.value?.realmName || currentNode.value?.name || '未发现入口')
 const runTitle = computed(() => realm.value?.realmName || '尚未进入秘境')
 const runSubtitle = computed(() => {
@@ -63,17 +62,16 @@ const currentLayerTitle = computed(() => {
 })
 const currentLayerDescription = computed(() => {
   if (realm.value) return `${realm.value.entranceText} · ${realm.value.currentType || '入口'}`
-  return `秘境入口来自当前地标的脚下地块。${entranceHint.value}`
+  return `秘境入口来自当前地标。${entranceHint.value}`
 })
 const entranceContext = computed(() => {
-  if (!currentNode.value) return '秘境入口来自世界地块、事件链或情报。先在世界地图寻找灵草圃、遗迹等特殊地点。'
-  const tileParts = [currentTile.value?.terrainName, currentTile.value?.specialLocationName].filter(Boolean).join(' · ')
-  return `${currentNode.value.continentName} / ${currentNode.value.zoneName} · ${currentNode.value.nodeTypeName}${tileParts ? ` · ${tileParts}` : ''}`
+  if (!currentNode.value) return '秘境入口来自世界地标、事件链或情报。先在世界地图寻找灵草圃、遗迹等特殊地点。'
+  return `${currentNode.value.continentName} / ${currentNode.value.zoneName} · ${currentNode.value.nodeTypeName}`
 })
 const entranceHint = computed(() => {
   if (realm.value?.entranceText) return realm.value.entranceText
   if (!currentNode.value) return '当前位置未定位，先回世界地图选择遗迹、灵田或异常地标。'
-  if (currentNode.value.nodeType === 'RUINS' || currentNode.value.description.includes('秘境') || currentNode.value.description.includes('遗迹')) return '此地灵机异常，可尝试从当前地块探入口。'
+  if (currentNode.value.nodeType === 'RUINS' || currentNode.value.description.includes('秘境') || currentNode.value.description.includes('遗迹')) return '此地灵机异常，可尝试从当前地标探入口。'
   return '当前地标若没有秘境入口，可先探索线索或回世界地图更换地标。'
 })
 const primarySecretAction = computed(() => {
@@ -100,7 +98,7 @@ const primarySecretAction = computed(() => {
   if (!realm.value && currentNode.value) {
     return {
       label: '入口可探',
-      title: '从当前地块进入秘境',
+      title: '从当前地标进入秘境',
       description: entranceHint.value,
       action: '进入秘境',
       command: 'start',

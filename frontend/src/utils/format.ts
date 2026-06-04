@@ -315,7 +315,7 @@ const detailKeyLabels: Record<string, string> = {
   terrain: '地形',
   terrainType: '地形',
   title: '称号',
-  tileId: '地块',
+  nodeId: '地标',
   toLevel: '新层数',
   toRealm: '新境界',
   effect: '效果'

@@ -32,10 +32,10 @@ import com.xiuxian.game.profession.dto.RecipeResponse;
 import com.xiuxian.game.profession.service.ProfessionService;
 import com.xiuxian.game.progression.dto.GameObjectiveResponse;
 import com.xiuxian.game.progression.dto.RecommendationResponse;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.mapper.WorldTileMapper;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -55,7 +55,7 @@ public class GameObjectiveService {
     private final PlayerEventChainMapper playerEventChainMapper;
     private final PlayerSecretRunMapper playerSecretRunMapper;
     private final PlayerPositionMapper playerPositionMapper;
-    private final WorldTileMapper worldTileMapper;
+    private final MapNodeMapper mapNodeMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final MarketListingMapper marketListingMapper;
     private final MarketBuyOrderMapper marketBuyOrderMapper;
@@ -72,7 +72,7 @@ public class GameObjectiveService {
             PlayerEventChainMapper playerEventChainMapper,
             PlayerSecretRunMapper playerSecretRunMapper,
             PlayerPositionMapper playerPositionMapper,
-            WorldTileMapper worldTileMapper,
+            MapNodeMapper mapNodeMapper,
             ItemTemplateMapper itemTemplateMapper,
             MarketListingMapper marketListingMapper,
             MarketBuyOrderMapper marketBuyOrderMapper,
@@ -88,7 +88,7 @@ public class GameObjectiveService {
         this.playerEventChainMapper = playerEventChainMapper;
         this.playerSecretRunMapper = playerSecretRunMapper;
         this.playerPositionMapper = playerPositionMapper;
-        this.worldTileMapper = worldTileMapper;
+        this.mapNodeMapper = mapNodeMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.marketListingMapper = marketListingMapper;
         this.marketBuyOrderMapper = marketBuyOrderMapper;
@@ -210,11 +210,11 @@ public class GameObjectiveService {
             objectives.add(new GameObjectiveResponse(
                     "WORLD",
                     "世界目标",
-                    "WORLD_TILE",
+                    "WORLD_NODE",
                     "",
-                    "当前地块",
+                    "当前地标",
                     "定位世界地图",
-                    "进入世界地图后可查看脚下地块资源、敌踪和特殊地点。",
+                    "进入世界地图后可查看当前地标资源、敌踪和特殊地点。",
                     "来自世界位置",
                     "未知",
                     "/world",
@@ -222,20 +222,20 @@ public class GameObjectiveService {
             ));
             return;
         }
-        WorldTile tile = worldTileMapper.selectById(position.getTileId());
-        if (tile == null) {
+        MapNode node = position.getCurrentNodeId() == null ? null : mapNodeMapper.selectById(position.getCurrentNodeId());
+        if (node == null) {
             return;
         }
         objectives.add(new GameObjectiveResponse(
-                "WORLD_TILE",
+                "WORLD_NODE",
                 "世界目标",
-                "WORLD_TILE",
-                String.valueOf(tile.getId()),
-                terrainName(tile.getTerrainType()) + "地块",
-                "处理当前地块",
-                "侦查、采集、搜索或挑战当前地块，把发现沉淀成情报和后续入口。",
-                tile.getSpecialLocationType() == null || tile.getSpecialLocationType().isBlank() ? "来自当前位置" : "当前位置有特殊地点",
-                riskText(tile.getRiskLevel()),
+                "WORLD_NODE",
+                String.valueOf(node.getId()),
+                node.getName() == null || node.getName().isBlank() ? "当前地标" : node.getName(),
+                "处理当前地标",
+                "侦查、采集、搜索或挑战当前地标，把发现沉淀成情报和后续入口。",
+                node.getNodeType() == null || node.getNodeType().isBlank() ? "来自当前位置" : "当前位置：" + node.getNodeType(),
+                riskText(node.getDangerLevel()),
                 "/world",
                 82
         ));

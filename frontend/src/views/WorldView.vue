@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, ListChecks, MapPinned, MessageSquare, MoreHorizontal, Route, ScrollText, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type TileAction } from '../services/api'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -16,7 +16,7 @@ const world = ref<NodeWorldMap | null>(null)
 const loading = ref(false)
 const traveling = ref<ApiId | null>(null)
 const acting = ref('')
-const selectedAction = ref<TileAction | null>(null)
+const selectedAction = ref<NodeAction | null>(null)
 const selectedContinent = ref('全部')
 const selectedZone = ref('全部')
 const selectedNodeId = ref<ApiId | null>(null)
@@ -43,7 +43,6 @@ type LocationAction = {
 type LocationIntent = 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
 
 const currentNode = computed(() => world.value?.currentNode || null)
-const currentTile = computed(() => world.value?.currentTile || null)
 const activeTraveling = computed(() => Boolean(world.value?.traveling))
 const activeTravelDestination = computed(() => (world.value?.destinationNodeId ? world.value.nodes.find((node) => node.id === world.value?.destinationNodeId) || null : null))
 const activeTravelDestinationName = computed(() => world.value?.destinationName || activeTravelDestination.value?.name || '目的地')
@@ -63,10 +62,10 @@ const intentName = (intent: LocationIntent) => ({
 }[intent])
 
 const intentState = (intent: LocationIntent) => {
-  const actions = currentTile.value?.actions ?? []
+  const actions = currentNode.value?.actions ?? []
   const candidates = intentActionCodes[intent]
     .map((code) => actions.find((action) => action.code === code))
-    .filter((action): action is TileAction => Boolean(action))
+    .filter((action): action is NodeAction => Boolean(action))
   if (candidates.some((action) => action.enabled)) {
     return { enabled: true, disabledReason: '' }
   }
@@ -129,7 +128,7 @@ const selectedNodeContext = computed(() => {
   return node.disabledReason || '路线未明'
 })
 
-const currentTileActionCount = computed(() => selectedNode.value?.current ? selectedNode.value.actions.length : 0)
+const currentNodeActionCount = computed(() => selectedNode.value?.current ? selectedNode.value.actions.length : 0)
 
 const withNodeContext = (path: string) => {
   const node = selectedNode.value
@@ -152,7 +151,7 @@ const locationActions = computed<LocationAction[]>(() => {
   const hasResources = node.resourceTags.length > 0
   const isMarket = nodeType.includes('MARKET') || node.code.includes('MARKET')
   const isRuins = nodeType.includes('RUINS') || node.code.includes('RUINS') || node.description.includes('遗迹')
-  const hasSpecialLocation = Boolean(currentTile.value?.specialLocationType)
+  const hasSpecialLocation = ['MARKET', 'FERRY', 'PORT', 'HERB_FIELD', 'MINE', 'RUINS', 'CAVE', 'SECT', 'SKY_CITY', 'VOID_RIFT', 'ABYSS', 'NECROPOLIS'].some((type) => nodeType.includes(type))
   const resourceState = intentState('RESOURCE')
   const clueState = intentState('CLUE')
   const encounterState = intentState('ENCOUNTER')
@@ -253,7 +252,7 @@ const worldCommandTitle = computed(() => {
 const worldCommandDescription = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return resultCard.value.summary
-  if (activeTraveling.value) return `你仍在${currentNode.value?.name || '当前位置'}，到达前不能再次前往或执行地块行动。尚余 ${formatTravelDuration(travelRemainingSeconds.value)}。`
+  if (activeTraveling.value) return `你仍在${currentNode.value?.name || '当前位置'}，到达前不能再次前往或执行地标行动。尚余 ${formatTravelDuration(travelRemainingSeconds.value)}。`
   if (!node) return '世界页只负责定点和转入；抵达地标后再进入探索、斗法、秘境、坊市或宗门。'
   if (!node.current) {
     return node.reachable
@@ -354,7 +353,7 @@ const travel = async (node: MapNode) => {
   }
 }
 
-const act = async (action: TileAction) => {
+const act = async (action: NodeAction) => {
   if (acting.value) return
   if (!action.enabled) {
     notice.value = action.disabledReason || '当前行动暂不可执行'
@@ -374,7 +373,7 @@ const confirmAction = async () => {
   error.value = ''
   notice.value = ''
   try {
-    const result = await api.actWorldTile(action.code)
+    const result = await api.actWorldAction(action.code)
     resultCard.value = result.resultCard
     log.value.unshift(...result.messages)
     if (!result.resultCard && result.messages.length) {
@@ -424,7 +423,7 @@ const nodeClass = (node: MapNode) => [
   !node.reachable && !node.current ? 'locked' : ''
 ]
 
-const actionIcon = (action: TileAction) => {
+const actionIcon = (action: NodeAction) => {
   if (action.code === 'GATHER' || action.code === 'IDENTIFY_HERB') return Sprout
   if (action.code === 'CHALLENGE' || action.code === 'TRACK') return ShieldAlert
   if (action.code === 'SEARCH' || action.code === 'BREAK_ARRAY') return Search
@@ -483,7 +482,7 @@ const handleWorldCommand = async () => {
   }
 }
 
-const actionTitle = (action: TileAction) => action.enabled ? action.description : action.disabledReason || action.description
+const actionTitle = (action: NodeAction) => action.enabled ? action.description : action.disabledReason || action.description
 
 const travelText = (node: MapNode) => {
   if (node.current) return '驻足中'
@@ -699,7 +698,7 @@ onBeforeUnmount(() => {
         <button type="button" :disabled="!selectedNode?.current" title="查看采集、搜索、挑战等细粒度行动" @click="activeDrawer = 'actions'">
           <ListChecks :size="16" />
           <span>细项</span>
-          <strong>{{ currentTileActionCount }} 个</strong>
+          <strong>{{ currentNodeActionCount }} 个</strong>
         </button>
         <button type="button" title="查看地点日志" @click="activeDrawer = 'log'">
           <ScrollText :size="16" />
@@ -716,7 +715,7 @@ onBeforeUnmount(() => {
           <span>大洲：{{ selectedNode.continentName }}</span>
           <span>地界：{{ selectedNode.zoneName }}</span>
           <span>探索深度：{{ selectedNode.exploreDepth }}</span>
-          <span>底层地块：{{ currentTile?.terrainName || '未定位' }}</span>
+          <span>地标类型：{{ selectedNode.nodeTypeName || '地标' }}</span>
         </div>
         <div class="node-tags">
           <span v-for="tag in selectedNode.resourceTags" :key="`drawer-r-${tag}`" class="tag tag-primary">{{ tag }}</span>
@@ -781,10 +780,10 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div v-if="currentTileActionCount" class="world-advanced-actions">
+          <div v-if="currentNodeActionCount" class="world-advanced-actions">
             <div class="world-advanced-actions__body">
-              <span class="text-label">高级地块行动</span>
-              <strong>{{ currentTileActionCount }} 个底层行动</strong>
+              <span class="text-label">地标行动</span>
+              <strong>{{ currentNodeActionCount }} 个可选行动</strong>
               <p class="text-label world-advanced-actions__hint">采集、搜索、挑战等细项行动可直接处理。</p>
             </div>
 

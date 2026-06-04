@@ -12,7 +12,7 @@ public class PlayerSecretRun {
     private Long id;
     private Long playerId;
     private String realmCode;
-    private Long tileId;
+    private Long nodeId;
     private Integer currentStep;
     private String status;
     private String rewardsJson;

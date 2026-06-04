@@ -16,7 +16,8 @@ import com.xiuxian.game.sect.entity.SectResourcePoint;
 import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectResourcePointMapper;
-import com.xiuxian.game.world.entity.WorldTile;
+import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +43,8 @@ class SectResourcePointServiceTest {
                 mock(PlayerMapper.class),
                 goalService,
                 mock(RankingService.class),
-                mock(RealtimeEventService.class)
+                mock(RealtimeEventService.class),
+                mock(MapNodeMapper.class)
         );
     }
 
@@ -51,7 +53,7 @@ class SectResourcePointServiceTest {
         when(sectMemberMapper.selectOne(any())).thenReturn(member());
         when(resourcePointMapper.selectOne(any())).thenReturn(null);
 
-        List<String> messages = service.registerFromWorldAction(1L, tile(), "GATHER", List.of("灵草", "木系材料"));
+        List<String> messages = service.registerFromWorldAction(1L, node(), "GATHER", List.of("灵草", "木系材料"));
 
         assertThat(messages).containsExactly("宗门资源点：灵草已登记，贡献 +3");
         verify(resourcePointMapper).insert(any(SectResourcePoint.class));
@@ -69,11 +71,11 @@ class SectResourcePointServiceTest {
         return member;
     }
 
-    private WorldTile tile() {
-        WorldTile tile = new WorldTile();
-        tile.setId(9001L);
-        tile.setTerrainType("forest");
-        tile.setRiskLevel(3);
-        return tile;
+    private MapNode node() {
+        MapNode node = new MapNode();
+        node.setId(15001L);
+        node.setNodeType("HERB_FIELD");
+        node.setDangerLevel(3);
+        return node;
     }
 }

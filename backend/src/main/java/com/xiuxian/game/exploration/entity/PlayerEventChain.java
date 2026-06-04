@@ -12,7 +12,6 @@ public class PlayerEventChain {
     private Long id;
     private Long playerId;
     private Long nodeId;
-    private Long tileId;
     private String chainCode;
     private Integer currentStep;
     private String status;

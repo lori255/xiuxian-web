@@ -13,7 +13,7 @@ public class SecretRealmTemplate {
     private String code;
     private String name;
     private String minRealm;
-    private String entranceTileRuleJson;
+    private String entranceRuleJson;
     private String entryCostJson;
     private Integer stepCount;
     private String dropTableJson;

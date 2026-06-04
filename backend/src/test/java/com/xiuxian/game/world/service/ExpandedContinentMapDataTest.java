@@ -17,7 +17,7 @@ class ExpandedContinentMapDataTest {
 
     private static final Path RELEASE_BASELINE = Path.of("src/main/resources/db/migration/V1__release_baseline.sql");
     private static final Pattern NODE_ROW = Pattern.compile(
-            "\\((\\d+), '([^']+)', (\\d+), NULL, '([^']+)', '([^']+)', '([^']*)', '([^']+)', '([^']+)', (\\d+), (\\d+),"
+            "\\((\\d+), '([^']+)', (\\d+), (?:NULL|\\d+), '([^']+)', '([^']+)', '([^']*)', '([^']+)', '([^']+)', (\\d+), (\\d+),"
     );
     private static final Pattern ROUTE_ROW = Pattern.compile(
             "\\((\\d+), (\\d+), (\\d+), '([^']+)', (\\d+), (\\d+), '([^']+)',"
