@@ -4,6 +4,7 @@ import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.common.web.ForbiddenException;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.world.dto.DelveDeeperRequest;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
 import com.xiuxian.game.world.dto.WorldActionRequest;
@@ -58,6 +59,21 @@ public class WorldController {
     @PostMapping("/intent-action")
     public ApiResponse<NodeWorldMapResponse> intentAction(@CurrentPlayerId Long playerId, @RequestBody WorldIntentActionRequest request) {
         return ApiResponse.ok(worldMapService.actIntent(playerId, request.intent()));
+    }
+
+    @PostMapping("/delve/start")
+    public ApiResponse<NodeWorldMapResponse> startDelve(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(worldMapService.startDelve(playerId));
+    }
+
+    @PostMapping("/delve/deeper")
+    public ApiResponse<NodeWorldMapResponse> delveDeeper(@CurrentPlayerId Long playerId, @RequestBody(required = false) DelveDeeperRequest request) {
+        return ApiResponse.ok(worldMapService.delveDeeper(playerId, request == null ? null : request.expectedDepth()));
+    }
+
+    @PostMapping("/delve/bank")
+    public ApiResponse<NodeWorldMapResponse> bankDelve(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(worldMapService.bankDelve(playerId));
     }
 
     @GetMapping("/today")

@@ -1053,12 +1053,33 @@ export interface MapNode {
   encounterTags: string[]
   discoveryLevel: string
   exploreDepth: number
+  maxDepth: number
+  fullyExplored: boolean
+  conquered: boolean
+  depthHint: string
+  coreEntryLabel: string
+  coreEntryRoute: string
   current: boolean
   reachable: boolean
   disabledReason: string
   travelSeconds: number
   spiritStoneCost: number
   actions: NodeAction[]
+}
+
+export interface NodeDelve {
+  nodeId: ApiId
+  nodeName: string
+  currentDepth: number
+  maxDepth: number
+  status: string
+  riskPercent: number
+  lastEventTitle: string
+  lastEventDetail: string
+  pendingHaul: string[]
+  atCore: boolean
+  coreLabel: string
+  coreRoute: string
 }
 
 export interface NodeWorldMap {
@@ -1073,6 +1094,7 @@ export interface NodeWorldMap {
   travelArriveAt: string
   remainingTravelSeconds: number
   resultCard: GameResultCard | null
+  delve: NodeDelve | null
 }
 
 export interface LongTaskTemplate {
@@ -1377,6 +1399,12 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ intent })
   }),
+  startDelve: () => request<NodeWorldMap>('/api/world/delve/start', { method: 'POST' }),
+  delveDeeper: (expectedDepth: number) => request<NodeWorldMap>('/api/world/delve/deeper', {
+    method: 'POST',
+    body: JSON.stringify({ expectedDepth })
+  }),
+  bankDelve: () => request<NodeWorldMap>('/api/world/delve/bank', { method: 'POST' }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

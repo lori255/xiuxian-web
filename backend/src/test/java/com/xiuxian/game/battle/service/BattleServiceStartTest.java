@@ -38,6 +38,7 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.lang.reflect.Method;
 import java.time.Duration;
@@ -118,6 +119,7 @@ class BattleServiceStartTest {
                 goalService,
                 rankingService,
                 worldService,
+                mock(WorldMapService.class),
                 cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),

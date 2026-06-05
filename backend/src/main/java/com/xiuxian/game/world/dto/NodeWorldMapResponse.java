@@ -14,6 +14,7 @@ public record NodeWorldMapResponse(
         String destinationName,
         String travelArriveAt,
         int remainingTravelSeconds,
-        GameResultCardResponse resultCard
+        GameResultCardResponse resultCard,
+        NodeDelveResponse delve
 ) {
 }

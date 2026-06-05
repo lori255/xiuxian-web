@@ -1,7 +1,9 @@
 package com.xiuxian.game.world.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
@@ -20,15 +22,19 @@ import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.MapNodeResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
+import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapRoute;
+import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
+import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -39,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,10 +54,14 @@ public class WorldMapService {
     private static final DateTimeFormatter RESPONSE_TIME_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
+    private static final int DELVE_TTL_MINUTES = 30;
+    private static final double DELVE_SETBACK_KEEP = 0.65;
+    private static final int[] DELVE_DAILY_YIELD = {100, 70, 50, 30, 30};
 
     private final MapNodeMapper mapNodeMapper;
     private final MapRouteMapper mapRouteMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
+    private final PlayerNodeDelveMapper playerNodeDelveMapper;
     private final PlayerPositionMapper playerPositionMapper;
     private final PlayerMapper playerMapper;
     private final WorldService worldService;
@@ -66,6 +77,7 @@ public class WorldMapService {
             MapNodeMapper mapNodeMapper,
             MapRouteMapper mapRouteMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
+            PlayerNodeDelveMapper playerNodeDelveMapper,
             PlayerPositionMapper playerPositionMapper,
             PlayerMapper playerMapper,
             WorldService worldService,
@@ -80,6 +92,7 @@ public class WorldMapService {
         this.mapNodeMapper = mapNodeMapper;
         this.mapRouteMapper = mapRouteMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
+        this.playerNodeDelveMapper = playerNodeDelveMapper;
         this.playerPositionMapper = playerPositionMapper;
         this.playerMapper = playerMapper;
         this.worldService = worldService;
@@ -97,6 +110,7 @@ public class WorldMapService {
         PlayerPosition position = ensurePlayerPosition(playerId);
         Optional<String> settlementMessage = settleCompletedTravel(playerId, position);
         MapNode currentNode = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
         return buildNodeMap(playerId, position, currentNode, settlementMessage.map(List::of).orElseGet(List::of), null);
     }
 
@@ -165,6 +179,425 @@ public class WorldMapService {
         return executeNodeAction(playerId, position, node, selection.actionCode());
     }
 
+    /**
+     * 由斗法结算回调：在某地标完成战斗后，把战果写回该节点的探明度/征服状态，
+     * 让"世界 -> 斗法 -> 世界"形成闭环，而不是各自为政。
+     */
+    @Transactional
+    public List<String> applyNodeBattleOutcome(Long playerId, Long nodeId, boolean victory, boolean coreBattle) {
+        if (nodeId == null || !victory) {
+            return List.of();
+        }
+        MapNode node = mapNodeMapper.selectById(nodeId);
+        if (node == null) {
+            return List.of();
+        }
+        int maxDepth = nodeMaxDepth(node);
+        playerNodeDiscoveryMapper.upsertDiscovery(playerId, nodeId, "EXPLORED", 1, "BATTLE");
+        if (coreBattle) {
+            playerNodeDiscoveryMapper.markConquered(playerId, nodeId, maxDepth);
+            worldService.recordChronicle(playerId, "WORLD_NODE_CONQUER", "征服" + nodeDisplayName(node) + "核心",
+                    "有修士镇压了" + nodeDisplayName(node) + "的核心守关。", nodeOutcomeDetail(node, "CORE_VICTORY"));
+            return List.of("世界：你镇压了" + nodeDisplayName(node) + "核心守关，此地已征服。");
+        }
+        playerNodeDiscoveryMapper.advanceDepth(playerId, nodeId, maxDepth);
+        int depth = currentExploreDepth(playerId, nodeId);
+        return List.of("世界：" + nodeDisplayName(node) + "敌踪已清理，探明度推进至 " + depth + "/" + maxDepth + "。");
+    }
+
+    /**
+     * 由秘境结算回调：贯通某地标的秘境后，把进度写回该节点。
+     * 已探明的地标会被标记为已征服，未探明的地标则推进探明度。
+     */
+    @Transactional
+    public List<String> applyNodeSecretCleared(Long playerId, Long nodeId) {
+        if (nodeId == null) {
+            return List.of();
+        }
+        MapNode node = mapNodeMapper.selectById(nodeId);
+        if (node == null) {
+            return List.of();
+        }
+        int maxDepth = nodeMaxDepth(node);
+        playerNodeDiscoveryMapper.upsertDiscovery(playerId, nodeId, "EXPLORED", 1, "SECRET_REALM");
+        if (currentExploreDepth(playerId, nodeId) >= maxDepth) {
+            playerNodeDiscoveryMapper.markConquered(playerId, nodeId, maxDepth);
+            return List.of("世界：你贯通了" + nodeDisplayName(node) + "的秘境核心，此地已征服。");
+        }
+        playerNodeDiscoveryMapper.advanceDepth(playerId, nodeId, maxDepth);
+        int depth = currentExploreDepth(playerId, nodeId);
+        return List.of("世界：" + nodeDisplayName(node) + "秘境探明推进至 " + depth + "/" + maxDepth + "。");
+    }
+
+    private String nodeOutcomeDetail(MapNode node, String outcome) {
+        try {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("nodeId", String.valueOf(node.getId()));
+            detail.put("nodeName", nodeDisplayName(node));
+            detail.put("nodeType", node.getNodeType() == null ? "" : node.getNodeType());
+            detail.put("outcome", outcome);
+            return objectMapper.writeValueAsString(detail);
+        } catch (Exception exception) {
+            return "{}";
+        }
+    }
+
+    // ===== 地标探幽（push-your-luck）=====
+
+    @Transactional
+    public NodeWorldMapResponse startDelve(Long playerId) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        if (activeDelve(playerId) != null) {
+            return buildNodeMap(playerId, position, node, List.of("你已在" + nodeDisplayName(node) + "探幽，先决定深入或收手。"), null);
+        }
+        int yield = dailyYieldPercent(playerId, node.getId());
+        LocalDateTime now = LocalDateTime.now();
+        PlayerNodeDelve delve = new PlayerNodeDelve();
+        delve.setId(IdWorker.getId());
+        delve.setPlayerId(playerId);
+        delve.setNodeId(node.getId());
+        delve.setCurrentDepth(0);
+        delve.setMaxDepth(nodeMaxDepth(node));
+        delve.setStatus("ACTIVE");
+        delve.setRiskPercent(0);
+        delve.setYieldPercent(yield);
+        delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
+        delve.setStateJson("{}");
+        delve.setStartedAt(now);
+        delve.setExpiresAt(now.plusMinutes(DELVE_TTL_MINUTES));
+        // 第一层为安全甜头，不掷挫折
+        StepReward first = rollDelveEvent(node, 1, yield);
+        applyStep(delve, node, first);
+        playerNodeDelveMapper.insert(delve);
+        List<String> messages = new ArrayList<>();
+        messages.add("你在" + nodeDisplayName(node) + "开始探幽。" + (yield < 100 ? "（今日此地灵机渐薄，收获约 " + yield + "%）" : ""));
+        messages.add(first.title() + "：" + first.detail());
+        return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    @Transactional
+    public NodeWorldMapResponse delveDeeper(Long playerId, Integer expectedDepth) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        PlayerNodeDelve delve = requireActiveDelve(playerId);
+        if (!delve.getNodeId().equals(node.getId())) {
+            throw new BusinessException("探幽地点已变化，请刷新后再深入", "DELVE_NODE_MISMATCH");
+        }
+        if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
+            throw new BusinessException("探幽进度已变化，请刷新后再深入", "DELVE_STEP_STALE");
+        }
+        List<String> messages = new ArrayList<>();
+        int nextDepth = delve.getCurrentDepth() + 1;
+        if (nextDepth >= delve.getMaxDepth()) {
+            messages.addAll(enterCore(delve, node));
+        } else if (ThreadLocalRandom.current().nextInt(100) < delve.getRiskPercent()) {
+            applySetback(delve, node);
+            persistDelve(delve);
+            messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
+        } else {
+            StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
+            applyStep(delve, node, step);
+            persistDelve(delve);
+            messages.add(step.title() + "：" + step.detail());
+        }
+        return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    @Transactional
+    public NodeWorldMapResponse bankDelve(Long playerId) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        PlayerNodeDelve delve = requireActiveDelve(playerId);
+        List<String> messages = new ArrayList<>();
+        messages.add("你在第 " + delve.getCurrentDepth() + " 层收手离去。");
+        messages.addAll(settleDelve(delve, node, "BANKED"));
+        persistDelve(delve);
+        return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    private List<String> enterCore(PlayerNodeDelve delve, MapNode node) {
+        delve.setCurrentDepth(delve.getMaxDepth());
+        CoreEntry core = nodeCoreEntry(node);
+        boolean battleCore = core.route() != null && core.route().contains("/battle");
+        List<String> messages = new ArrayList<>();
+        if (battleCore) {
+            writeState(delve, "抵达核心", "你触及" + nodeDisplayName(node) + "的核心守关。");
+        } else {
+            StepReward boon = coreBoon(node, delve.getYieldPercent());
+            delve.setPendingHaulJson(writeHaul(mergeHaul(readHaul(delve), boon.exp(), boon.spiritStone(), boon.items())));
+            writeState(delve, boon.title(), boon.detail());
+        }
+        messages.addAll(settleDelve(delve, node, "CLEARED"));
+        persistDelve(delve);
+        if (battleCore) {
+            messages.add("已探明" + nodeDisplayName(node) + "至核心，迎战守关即可征服（见「深入核心」）。");
+        } else {
+            messages.addAll(applyNodeSecretCleared(delve.getPlayerId(), node.getId()));
+        }
+        return messages;
+    }
+
+    private void applyStep(PlayerNodeDelve delve, MapNode node, StepReward step) {
+        delve.setPendingHaulJson(writeHaul(mergeHaul(readHaul(delve), step.exp(), step.spiritStone(), step.items())));
+        delve.setCurrentDepth(delve.getCurrentDepth() + 1);
+        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        writeState(delve, step.title(), step.detail());
+    }
+
+    private void applySetback(PlayerNodeDelve delve, MapNode node) {
+        delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve), DELVE_SETBACK_KEEP)));
+        delve.setCurrentDepth(delve.getCurrentDepth() + 1);
+        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        writeState(delve, "狼狈", "你在第 " + delve.getCurrentDepth() + " 层遇袭，散落了部分暂存收获。");
+    }
+
+    private List<String> settleDelve(PlayerNodeDelve delve, MapNode node, String status) {
+        List<String> messages = new ArrayList<>();
+        DelveHaul haul = readHaul(delve);
+        if (!haul.isEmpty()) {
+            RewardSummary reward = rewardService.grant(delve.getPlayerId(), toRewardJson(haul), "WORLD_NODE_DELVE", node.getId() + ":" + delve.getId());
+            messages.addAll(reward.messages());
+        } else {
+            messages.add("此次探幽空手而归。");
+        }
+        playerNodeDiscoveryMapper.upsertDiscovery(delve.getPlayerId(), node.getId(), "EXPLORED", Math.max(1, delve.getCurrentDepth()), "DELVE");
+        goalService.recordAction(delve.getPlayerId(), "EXPLORE", 1, delveDetail(delve, node, status));
+        delve.setStatus(status);
+        delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
+        return messages;
+    }
+
+    private StepReward rollDelveEvent(MapNode node, int depth, int yieldPercent) {
+        List<String> resourceTags = parseTags(node.getResourceTagsJson());
+        int wResource = 45 + (resourceTags.isEmpty() ? 0 : 10);
+        int wClue = 25;
+        int wEmpty = 22;
+        int wWindfall = 8;
+        int roll = ThreadLocalRandom.current().nextInt(wResource + wClue + wEmpty + wWindfall);
+        if (roll < wResource) {
+            GatherReward gather = nodeGatherReward(node);
+            int qty = Math.max(1, scaleYield(Math.min(3, 1 + depth / 2), yieldPercent));
+            return new StepReward("采得灵材", "在第 " + depth + " 层采得" + gather.itemName() + " x" + qty,
+                    scaleYield(6L + depth * 2L, yieldPercent), 0, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+        }
+        roll -= wResource;
+        if (roll < wClue) {
+            return new StepReward("察觉线索", "第 " + depth + " 层留意到一条地脉线索，修为微长", scaleYield(10L + depth * 3L, yieldPercent), 0, List.of());
+        }
+        roll -= wClue;
+        if (roll < wEmpty) {
+            return new StepReward("一无所获", "第 " + depth + " 层空寂无物，唯余更深的去路", scaleYield(3L, yieldPercent), 0, List.of());
+        }
+        GatherReward gather = nodeGatherReward(node);
+        long stone = scaleYield(20L + depth * 10L, yieldPercent);
+        int qty = Math.max(1, scaleYield(2, yieldPercent));
+        return new StepReward("奇遇", "第 " + depth + " 层得一处秘藏：灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
+                scaleYield(15L + depth * 3L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+    }
+
+    private StepReward coreBoon(MapNode node, int yieldPercent) {
+        GatherReward gather = nodeGatherReward(node);
+        int depth = nodeMaxDepth(node);
+        long stone = scaleYield(40L + depth * 15L, yieldPercent);
+        int qty = Math.max(1, scaleYield(3, yieldPercent));
+        return new StepReward("贯通核心", "你贯通" + nodeDisplayName(node) + "核心，获灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
+                scaleYield(30L + depth * 5L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+    }
+
+    private int computeDelveRisk(MapNode node, int stepIndex, int maxDepth) {
+        if (stepIndex >= maxDepth) {
+            return 0;
+        }
+        return Math.min(90, 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node));
+    }
+
+    private NodeDelveResponse toCurrentDelveResponse(Long playerId, MapNode node) {
+        PlayerNodeDelve delve = activeDelve(playerId);
+        if (delve == null || !delve.getNodeId().equals(node.getId())) {
+            return null;
+        }
+        CoreEntry core = nodeCoreEntry(node);
+        boolean atCore = delve.getCurrentDepth() + 1 >= delve.getMaxDepth();
+        return new NodeDelveResponse(
+                node.getId(),
+                nodeDisplayName(node),
+                delve.getCurrentDepth(),
+                delve.getMaxDepth(),
+                delve.getStatus(),
+                delve.getRiskPercent(),
+                readState(delve, "lastEventTitle"),
+                readState(delve, "lastEventDetail"),
+                haulDisplay(readHaul(delve)),
+                atCore,
+                core.label(),
+                core.route()
+        );
+    }
+
+    private PlayerNodeDelve activeDelve(Long playerId) {
+        return playerNodeDelveMapper.selectOne(new LambdaQueryWrapper<PlayerNodeDelve>()
+                .eq(PlayerNodeDelve::getPlayerId, playerId)
+                .eq(PlayerNodeDelve::getStatus, "ACTIVE")
+                .orderByDesc(PlayerNodeDelve::getStartedAt)
+                .last("LIMIT 1"));
+    }
+
+    private PlayerNodeDelve requireActiveDelve(Long playerId) {
+        PlayerNodeDelve delve = activeDelve(playerId);
+        if (delve == null) {
+            throw new BusinessException("没有进行中的探幽", "DELVE_NOT_ACTIVE");
+        }
+        return delve;
+    }
+
+    private void settleExpiredDelve(Long playerId) {
+        List<PlayerNodeDelve> expired = playerNodeDelveMapper.selectList(new LambdaQueryWrapper<PlayerNodeDelve>()
+                .eq(PlayerNodeDelve::getPlayerId, playerId)
+                .eq(PlayerNodeDelve::getStatus, "ACTIVE")
+                .le(PlayerNodeDelve::getExpiresAt, LocalDateTime.now()));
+        for (PlayerNodeDelve delve : expired) {
+            MapNode node = mapNodeMapper.selectById(delve.getNodeId());
+            if (node == null) {
+                delve.setStatus("FAILED");
+            } else {
+                settleDelve(delve, node, "BANKED");
+            }
+            persistDelve(delve);
+        }
+    }
+
+    private int dailyYieldPercent(Long playerId, Long nodeId) {
+        Long done = playerNodeDelveMapper.selectCount(new LambdaQueryWrapper<PlayerNodeDelve>()
+                .eq(PlayerNodeDelve::getPlayerId, playerId)
+                .eq(PlayerNodeDelve::getNodeId, nodeId)
+                .in(PlayerNodeDelve::getStatus, List.of("BANKED", "CLEARED", "FAILED"))
+                .ge(PlayerNodeDelve::getStartedAt, LocalDate.now().atStartOfDay()));
+        int index = done == null ? 0 : done.intValue();
+        return DELVE_DAILY_YIELD[Math.min(index, DELVE_DAILY_YIELD.length - 1)];
+    }
+
+    private void persistDelve(PlayerNodeDelve delve) {
+        playerNodeDelveMapper.updateById(delve);
+    }
+
+    private long scaleYield(long value, int yieldPercent) {
+        return Math.round(value * yieldPercent / 100.0);
+    }
+
+    private int scaleYield(int value, int yieldPercent) {
+        return (int) Math.round(value * yieldPercent / 100.0);
+    }
+
+    private DelveHaul mergeHaul(DelveHaul base, long expAdd, long stoneAdd, List<DelveItem> add) {
+        LinkedHashMap<String, DelveItem> byCode = new LinkedHashMap<>();
+        for (DelveItem item : base.items()) {
+            byCode.put(item.code(), item);
+        }
+        for (DelveItem item : add) {
+            DelveItem existing = byCode.get(item.code());
+            byCode.put(item.code(), existing == null ? item : new DelveItem(item.code(), item.name(), existing.quantity() + item.quantity()));
+        }
+        return new DelveHaul(base.exp() + expAdd, base.spiritStone() + stoneAdd, new ArrayList<>(byCode.values()));
+    }
+
+    private DelveHaul scaleHaul(DelveHaul base, double keep) {
+        List<DelveItem> items = new ArrayList<>();
+        for (DelveItem item : base.items()) {
+            int quantity = (int) Math.floor(item.quantity() * keep);
+            if (quantity > 0) {
+                items.add(new DelveItem(item.code(), item.name(), quantity));
+            }
+        }
+        return new DelveHaul((long) Math.floor(base.exp() * keep), (long) Math.floor(base.spiritStone() * keep), items);
+    }
+
+    private DelveHaul readHaul(PlayerNodeDelve delve) {
+        try {
+            if (delve.getPendingHaulJson() == null || delve.getPendingHaulJson().isBlank()) {
+                return DelveHaul.empty();
+            }
+            return objectMapper.readValue(delve.getPendingHaulJson(), DelveHaul.class);
+        } catch (Exception exception) {
+            return DelveHaul.empty();
+        }
+    }
+
+    private String writeHaul(DelveHaul haul) {
+        try {
+            return objectMapper.writeValueAsString(haul);
+        } catch (Exception exception) {
+            return "{}";
+        }
+    }
+
+    private String toRewardJson(DelveHaul haul) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (DelveItem item : haul.items()) {
+            items.add(itemReward(item.code(), item.quantity()));
+        }
+        return JsonText.of("exp", haul.exp(), "spiritStone", haul.spiritStone(), "items", items);
+    }
+
+    private List<String> haulDisplay(DelveHaul haul) {
+        List<String> display = new ArrayList<>();
+        for (DelveItem item : haul.items()) {
+            display.add(item.name() + " x" + item.quantity());
+        }
+        if (haul.spiritStone() > 0) {
+            display.add("灵石 +" + haul.spiritStone());
+        }
+        if (haul.exp() > 0) {
+            display.add("修为 +" + haul.exp());
+        }
+        return display;
+    }
+
+    private void writeState(PlayerNodeDelve delve, String title, String detail) {
+        delve.setStateJson(JsonText.of("lastEventTitle", title, "lastEventDetail", detail));
+    }
+
+    private String readState(PlayerNodeDelve delve, String key) {
+        try {
+            if (delve.getStateJson() == null || delve.getStateJson().isBlank()) {
+                return "";
+            }
+            JsonNode node = objectMapper.readTree(delve.getStateJson());
+            return node.path(key).asText("");
+        } catch (Exception exception) {
+            return "";
+        }
+    }
+
+    private String delveDetail(PlayerNodeDelve delve, MapNode node, String status) {
+        return JsonText.of("nodeId", String.valueOf(node.getId()), "nodeName", nodeDisplayName(node),
+                "delveId", String.valueOf(delve.getId()), "depth", delve.getCurrentDepth(), "status", status);
+    }
+
+    private record DelveItem(String code, String name, int quantity) {
+    }
+
+    private record StepReward(String title, String detail, long exp, long spiritStone, List<DelveItem> items) {
+    }
+
+    private record DelveHaul(long exp, long spiritStone, List<DelveItem> items) {
+        static DelveHaul empty() {
+            return new DelveHaul(0, 0, List.of());
+        }
+
+        boolean isEmpty() {
+            return exp <= 0 && spiritStone <= 0 && items.isEmpty();
+        }
+    }
+
     private NodeWorldMapResponse executeNodeAction(Long playerId, PlayerPosition position, MapNode node, String normalizedAction) {
         String disabledReason = nodeActionDisabledReason(node, normalizedAction);
         if (disabledReason != null) {
@@ -184,6 +617,14 @@ public class WorldMapService {
         List<String> sectMessages = sectResourcePointService.registerFromWorldAction(playerId, node, normalizedAction, parseTags(node.getResourceTagsJson()));
         if (!sectMessages.isEmpty()) {
             outcome = outcome.withMessages(appendMessages(outcome.messages(), sectMessages));
+        }
+        int maxDepth = nodeMaxDepth(node);
+        if (playerNodeDiscoveryMapper.advanceDepth(playerId, node.getId(), maxDepth) > 0) {
+            int depth = currentExploreDepth(playerId, node.getId());
+            String depthMessage = depth >= maxDepth
+                    ? "（" + nodeDisplayName(node) + "已探明 " + depth + "/" + maxDepth + "，可深入核心）"
+                    : "（" + nodeDisplayName(node) + "探明度提升至 " + depth + "/" + maxDepth + "）";
+            outcome = outcome.withMessages(appendMessages(outcome.messages(), List.of(depthMessage)));
         }
         String detailJson = nodeActionDetailJson(node, normalizedAction, outcome);
         goalService.recordAction(playerId, outcome.goalActionType(), 1, detailJson);
@@ -233,14 +674,20 @@ public class WorldMapService {
                 travelStatus.destinationName(),
                 travelStatus.arriveAt(),
                 travelStatus.remainingSeconds(),
-                resultCard
+                resultCard,
+                toCurrentDelveResponse(playerId, currentNode)
         );
     }
 
     private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId) {
         String disabledReason = routeDisabledReason(route, player);
         boolean reachable = current || (route != null && disabledReason.isBlank());
-        String discoveryLevel = current ? "EXPLORED" : discovery == null ? "DISCOVERED" : discovery.getDiscoveryLevel();
+        String discoveryLevel = discovery != null ? discovery.getDiscoveryLevel() : (current ? "EXPLORED" : "DISCOVERED");
+        int exploreDepth = discovery == null ? 0 : Math.max(0, discovery.getExploreDepth() == null ? 0 : discovery.getExploreDepth());
+        int maxDepth = nodeMaxDepth(node);
+        boolean conquered = "CONQUERED".equals(discoveryLevel);
+        boolean fullyExplored = exploreDepth >= maxDepth;
+        CoreEntry coreEntry = nodeCoreEntry(node);
         return new MapNodeResponse(
                 node.getId(),
                 node.getCode(),
@@ -256,7 +703,13 @@ public class WorldMapService {
                 parseTags(node.getResourceTagsJson()),
                 parseTags(node.getEncounterTagsJson()),
                 discoveryLevel,
-                discovery == null ? 0 : Math.max(0, discovery.getExploreDepth() == null ? 0 : discovery.getExploreDepth()),
+                exploreDepth,
+                maxDepth,
+                fullyExplored,
+                conquered,
+                depthHint(exploreDepth, maxDepth, fullyExplored, conquered, coreEntry),
+                coreEntry.label(),
+                coreEntry.route(),
                 current,
                 reachable,
                 reachable ? "" : disabledReason.isBlank() ? "尚未发现通往此地的路线" : disabledReason,
@@ -401,6 +854,13 @@ public class WorldMapService {
             result.put(discovery.getNodeId(), discovery);
         }
         return result;
+    }
+
+    private int currentExploreDepth(Long playerId, Long nodeId) {
+        PlayerNodeDiscovery discovery = playerNodeDiscoveryMapper.selectOne(new LambdaQueryWrapper<PlayerNodeDiscovery>()
+                .eq(PlayerNodeDiscovery::getPlayerId, playerId)
+                .eq(PlayerNodeDiscovery::getNodeId, nodeId));
+        return discovery == null || discovery.getExploreDepth() == null ? 0 : Math.max(0, discovery.getExploreDepth());
     }
 
     private String routeDisabledReason(MapRoute route, Player player) {
@@ -807,6 +1267,42 @@ public class WorldMapService {
             case "HERB_FIELD", "MINE", "RUINS", "CAVE", "VOID_RIFT", "ABYSS", "NECROPOLIS" -> true;
             default -> false;
         };
+    }
+
+    private int nodeMaxDepth(MapNode node) {
+        int base = 3 + nodeRisk(node) / 3;
+        if (isSecretNode(node)) base += 1;
+        return Math.min(6, Math.max(3, base));
+    }
+
+    private CoreEntry nodeCoreEntry(MapNode node) {
+        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        if (isSecretNode(node)) {
+            return new CoreEntry("深入秘境核心", "/secret-realm");
+        }
+        if (!encounterTags.isEmpty() || nodeRisk(node) >= 4) {
+            return new CoreEntry("迎战地标守关", "/battle?npc=" + npcTemplateIdForNode(node)
+                    + "&sourceType=WORLD_NODE_CORE&sourceId=" + node.getId());
+        }
+        String routeTarget = nodeRouteTarget(node);
+        if (!routeTarget.isBlank()) {
+            return new CoreEntry("深入" + nodeTypeName(node.getNodeType()), routeTarget);
+        }
+        return new CoreEntry("深掘地脉秘藏", "/explore");
+    }
+
+    private String depthHint(int depth, int maxDepth, boolean fullyExplored, boolean conquered, CoreEntry entry) {
+        if (conquered) {
+            return "此地已征服，核心可再次挑战。";
+        }
+        if (fullyExplored) {
+            return "此地已探明，可" + entry.label();
+        }
+        int remain = Math.max(1, maxDepth - depth);
+        return "再探明 " + remain + " 处可解锁「" + entry.label() + "」";
+    }
+
+    private record CoreEntry(String label, String route) {
     }
 
     private String nodeLocationSystem(MapNode node) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  Bell, CheckCircle2, ChevronDown, Compass, Database, History,
+  Bell, CheckCircle2, ChevronDown, Compass, Database, HelpCircle, History,
   LayoutDashboard, LogOut, MapPinned, MessageCircle, MoonStar, PackageCheck,
   RefreshCcw, ShieldCheck, Sparkles, Sun, X,
   type LucideIcon
@@ -51,7 +51,7 @@ const navItems: NavItem[] = [
   { key: 'explore', label: '行动', to: '/explore', icon: Compass, paths: ['/explore', '/battle', '/secret-realm'] },
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
-  { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/guide', '/guide/details', '/chronicle', '/rankings', '/achievements'] },
+  { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/chronicle', '/rankings', '/achievements'] },
   { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true }
 ]
 
@@ -76,8 +76,6 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
   ],
   records: [
     { label: '手札', to: '/records' },
-    { label: '攻略', to: '/guide' },
-    { label: '详解', to: '/guide/details' },
     { label: '纪事', to: '/chronicle' },
     { label: '排行', to: '/rankings' },
     { label: '名望', to: '/achievements' }
@@ -376,6 +374,9 @@ watch(() => route.path, () => {
       </nav>
 
       <footer class="sidebar-footer">
+        <RouterLink class="footer-guide" to="/guide" title="攻略" aria-label="攻略">
+          <HelpCircle :size="16" />
+        </RouterLink>
         <span class="avatar"><Sparkles :size="14" /></span>
         <span class="footer-name">{{ footerText }}</span>
       </footer>
@@ -933,6 +934,25 @@ watch(() => route.path, () => {
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.footer-guide {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.footer-guide:hover,
+.footer-guide.router-link-active {
+  border-color: color-mix(in srgb, var(--color-primary) 35%, transparent);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
 }
 
 .content {

@@ -21,6 +21,7 @@ import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -41,6 +42,7 @@ public class SecretRealmService {
     private final RewardService rewardService;
     private final GoalService goalService;
     private final WorldService worldService;
+    private final WorldMapService worldMapService;
     private final ObjectMapper objectMapper;
 
     public SecretRealmService(
@@ -53,6 +55,7 @@ public class SecretRealmService {
             RewardService rewardService,
             GoalService goalService,
             WorldService worldService,
+            WorldMapService worldMapService,
             ObjectMapper objectMapper
     ) {
         this.templateMapper = templateMapper;
@@ -64,6 +67,7 @@ public class SecretRealmService {
         this.rewardService = rewardService;
         this.goalService = goalService;
         this.worldService = worldService;
+        this.worldMapService = worldMapService;
         this.objectMapper = objectMapper;
     }
 
@@ -205,6 +209,7 @@ public class SecretRealmService {
         run.setStatus("CLAIMED");
         run.setRewardsJson(writeRewards(rewards));
         messages.add("秘境结算完成：" + template.getName());
+        messages.addAll(worldMapService.applyNodeSecretCleared(playerId, run.getNodeId()));
         worldService.recordChronicle(playerId, "SECRET_REALM_CLEAR", "通关" + template.getName(), "有修士贯通了" + template.getName() + "。", actionDetail(run, template, "CLAIM"));
         goalService.recordAction(playerId, "SECRET_REALM", 1, actionDetail(run, template, "CLAIM"));
         return toResponse(run, messages);

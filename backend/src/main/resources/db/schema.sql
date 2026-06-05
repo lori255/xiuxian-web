@@ -1307,6 +1307,27 @@ CREATE TABLE IF NOT EXISTS player_node_discovery (
     CONSTRAINT fk_player_node_discovery_node FOREIGN KEY (node_id) REFERENCES map_node(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS player_node_delve (
+    id BIGINT NOT NULL,
+    player_id BIGINT NOT NULL,
+    node_id BIGINT NOT NULL,
+    current_depth INT NOT NULL DEFAULT 0,
+    max_depth INT NOT NULL DEFAULT 3,
+    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+    risk_percent INT NOT NULL DEFAULT 0,
+    yield_percent INT NOT NULL DEFAULT 100,
+    pending_haul_json TEXT NULL,
+    state_json TEXT NULL,
+    started_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    expires_at DATETIME NULL,
+    PRIMARY KEY (id),
+    INDEX idx_player_node_delve_player (player_id, status),
+    INDEX idx_player_node_delve_node (node_id),
+    CONSTRAINT fk_player_node_delve_player FOREIGN KEY (player_id) REFERENCES player(id),
+    CONSTRAINT fk_player_node_delve_node FOREIGN KEY (node_id) REFERENCES map_node(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT INTO map_region (id, code, parent_id, name, hierarchy_type, region_type, min_realm, cultivation_rate, risk_level, description, sort_order)
 VALUES
     (1001, 'EASTERN_WILDERNESS', NULL, '东荒', 'CONTINENT', 'CONTINENT', 'QI_REFINING', 1.00, 1, '新入道者最常活动的大洲，宗门、坊市和外围险地交错。', 10),

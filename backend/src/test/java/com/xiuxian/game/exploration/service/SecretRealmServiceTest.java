@@ -28,6 +28,7 @@ import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -71,6 +72,7 @@ class SecretRealmServiceTest {
                 rewardService,
                 goalService,
                 worldService,
+                mock(WorldMapService.class),
                 new ObjectMapper()
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());

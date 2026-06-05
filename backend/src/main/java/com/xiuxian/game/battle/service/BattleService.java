@@ -43,6 +43,7 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.Duration;
 import java.time.Instant;
@@ -79,6 +80,7 @@ public class BattleService {
     private final GoalService goalService;
     private final RankingService rankingService;
     private final WorldService worldService;
+    private final WorldMapService worldMapService;
     private final CultivationPathService cultivationPathService;
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
@@ -104,6 +106,7 @@ public class BattleService {
             GoalService goalService,
             RankingService rankingService,
             WorldService worldService,
+            WorldMapService worldMapService,
             CultivationPathService cultivationPathService,
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
@@ -127,6 +130,7 @@ public class BattleService {
         this.goalService = goalService;
         this.rankingService = rankingService;
         this.worldService = worldService;
+        this.worldMapService = worldMapService;
         this.cultivationPathService = cultivationPathService;
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
@@ -918,10 +922,18 @@ public class BattleService {
                         List.of(new BattleFollowUpAction("CHARACTER", "查看路线", "回到角色页查看路线和试炼准备。", "/character", sourceType))
                 );
             }
-            case "WORLD_TILE", "WORLD_NODE" -> new BattleSourceOutcome(
-                    List.of(victory ? "世界：当前地块敌踪已清理，可继续探索或登记结果。" : "世界：敌踪仍会保留，建议先调息或请求援助。"),
-                    List.of(new BattleFollowUpAction("WORLD", "返回地块", "回到世界地图处理敌踪、资源点或后续登记。", "/world", sourceType))
-            );
+            case "WORLD_TILE", "WORLD_NODE", "WORLD_NODE_CORE" -> {
+                Long nodeId = parseNodeId(room.sourceId());
+                boolean coreBattle = "WORLD_NODE_CORE".equals(sourceType);
+                List<String> messages = new ArrayList<>(worldMapService.applyNodeBattleOutcome(playerId, nodeId, victory, coreBattle));
+                if (messages.isEmpty()) {
+                    messages.add(victory ? "世界：当前地块敌踪已清理，可继续探索或登记结果。" : "世界：敌踪仍会保留，建议先调息或请求援助。");
+                }
+                yield new BattleSourceOutcome(
+                        messages,
+                        List.of(new BattleFollowUpAction("WORLD", "返回地块", "回到世界地图处理敌踪、资源点或后续登记。", "/world", sourceType))
+                );
+            }
             default -> BattleSourceOutcome.empty();
         };
     }
@@ -979,6 +991,17 @@ public class BattleService {
 
     private String normalizeSourceType(String sourceType) {
         return sourceType == null || sourceType.isBlank() ? "DIRECT" : sourceType;
+    }
+
+    private Long parseNodeId(String sourceId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(sourceId.trim());
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 
     private String normalizeSourceName(String sourceName, NpcTemplate npc) {
@@ -1041,6 +1064,7 @@ public class BattleService {
             case "SECRET_REALM" -> List.of("秘境 run 增加伤势", "可撤退保留部分奖励");
             case "SECT_EVENT" -> List.of("宗门目标进度不增加", "可向宗门成员求援");
             case "WORLD_TILE", "WORLD_NODE" -> List.of("返回当前地块调息", "敌踪仍会保留一段时间");
+            case "WORLD_NODE_CORE" -> List.of("核心守关未破，地标暂不能征服", "可调息后再次挑战核心");
             default -> List.of("战斗失败会保留战报", "气血最低保留 1 点并退回调息");
         };
     }
@@ -1059,7 +1083,7 @@ public class BattleService {
             case "EVENT_CHAIN" -> List.of("事件链", "记录", "纪事");
             case "SECRET_REALM" -> List.of("秘境", "记录", "纪事");
             case "SECT_EVENT" -> List.of("宗门", "通知", "纪事");
-            case "WORLD_TILE", "WORLD_NODE" -> List.of("世界地图", "记录", "纪事");
+            case "WORLD_TILE", "WORLD_NODE", "WORLD_NODE_CORE" -> List.of("世界地图", "记录", "纪事");
             default -> List.of("战斗记录", "纪事");
         };
     }

@@ -1,13 +1,16 @@
 package com.xiuxian.game.world.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -20,9 +23,12 @@ import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapRoute;
+import com.xiuxian.game.world.entity.PlayerNodeDelve;
+import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
+import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,6 +37,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 @SuppressWarnings("unchecked")
 class WorldMapServiceTest {
@@ -39,6 +46,7 @@ class WorldMapServiceTest {
     private MapNodeMapper mapNodeMapper;
     private MapRouteMapper mapRouteMapper;
     private PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
+    private PlayerNodeDelveMapper playerNodeDelveMapper;
     private PlayerPositionMapper playerPositionMapper;
     private PlayerMapper playerMapper;
     private RewardService rewardService;
@@ -52,6 +60,7 @@ class WorldMapServiceTest {
         mapNodeMapper = mock(MapNodeMapper.class);
         mapRouteMapper = mock(MapRouteMapper.class);
         playerNodeDiscoveryMapper = mock(PlayerNodeDiscoveryMapper.class);
+        playerNodeDelveMapper = mock(PlayerNodeDelveMapper.class);
         playerPositionMapper = mock(PlayerPositionMapper.class);
         playerMapper = mock(PlayerMapper.class);
         rewardService = mock(RewardService.class);
@@ -62,6 +71,7 @@ class WorldMapServiceTest {
                 mapNodeMapper,
                 mapRouteMapper,
                 playerNodeDiscoveryMapper,
+                playerNodeDelveMapper,
                 playerPositionMapper,
                 playerMapper,
                 mock(WorldService.class),
@@ -107,6 +117,114 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void nodeMapExposesDepthProgressAndCoreEntry() {
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        // herbNode: danger 3, secret node -> maxDepth = min(6, max(3, 3 + 3/3 + 1)) = 5
+        assertThat(response.currentNode().maxDepth()).isEqualTo(5);
+        assertThat(response.currentNode().fullyExplored()).isFalse();
+        assertThat(response.currentNode().coreEntryLabel()).isEqualTo("深入秘境核心");
+        assertThat(response.currentNode().coreEntryRoute()).isEqualTo("/secret-realm");
+        assertThat(response.currentNode().depthHint()).contains("深入秘境核心");
+    }
+
+    @Test
+    void gatherActionAdvancesNodeDepthTowardMax() {
+        service.act(PLAYER_ID, "GATHER");
+
+        verify(playerNodeDiscoveryMapper).advanceDepth(eq(PLAYER_ID), eq(15001L), eq(5));
+    }
+
+    @Test
+    void coreBattleVictoryConquersNode() {
+        List<String> messages = service.applyNodeBattleOutcome(PLAYER_ID, 15001L, true, true);
+
+        verify(playerNodeDiscoveryMapper).markConquered(eq(PLAYER_ID), eq(15001L), eq(5));
+        assertThat(messages).anyMatch(message -> message.contains("已征服"));
+    }
+
+    @Test
+    void nodeBattleVictoryAdvancesDepthWithoutConquering() {
+        service.applyNodeBattleOutcome(PLAYER_ID, 15001L, true, false);
+
+        verify(playerNodeDiscoveryMapper).advanceDepth(eq(PLAYER_ID), eq(15001L), eq(5));
+        verify(playerNodeDiscoveryMapper, never()).markConquered(any(), any(), any());
+    }
+
+    @Test
+    void nodeBattleDefeatLeavesNodeUnchanged() {
+        List<String> messages = service.applyNodeBattleOutcome(PLAYER_ID, 15001L, false, true);
+
+        assertThat(messages).isEmpty();
+        verify(playerNodeDiscoveryMapper, never()).markConquered(any(), any(), any());
+        verify(playerNodeDiscoveryMapper, never()).advanceDepth(any(), any(), any());
+    }
+
+    @Test
+    void secretClearedOnFullyExploredNodeConquers() {
+        com.xiuxian.game.world.entity.PlayerNodeDiscovery discovery = new com.xiuxian.game.world.entity.PlayerNodeDiscovery();
+        discovery.setExploreDepth(5);
+        when(playerNodeDiscoveryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(discovery);
+
+        List<String> messages = service.applyNodeSecretCleared(PLAYER_ID, 15001L);
+
+        verify(playerNodeDiscoveryMapper).markConquered(eq(PLAYER_ID), eq(15001L), eq(5));
+        assertThat(messages).anyMatch(message -> message.contains("已征服"));
+    }
+
+    @Test
+    void startDelveOpensActiveRunWithSafeFirstStep() {
+        ArgumentCaptor<PlayerNodeDelve> captor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.startDelve(PLAYER_ID);
+
+        verify(playerNodeDelveMapper).insert(captor.capture());
+        PlayerNodeDelve delve = captor.getValue();
+        assertThat(delve.getStatus()).isEqualTo("ACTIVE");
+        assertThat(delve.getCurrentDepth()).isEqualTo(1);
+        assertThat(delve.getMaxDepth()).isEqualTo(5);
+        assertThat(delve.getRiskPercent()).isGreaterThan(0);
+        assertThat(delve.getYieldPercent()).isEqualTo(100);
+        assertThat(delve.getPendingHaulJson()).isNotBlank();
+    }
+
+    @Test
+    void delveDeeperRejectsStaleStep() {
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
+
+        assertThatThrownBy(() -> service.delveDeeper(PLAYER_ID, 1)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void bankDelveSettlesHaulAndAdvancesExploreDepth() {
+        PlayerNodeDelve delve = activeDelveFixture(15001L, 2, 5);
+        delve.setPendingHaulJson("{\"exp\":20,\"spiritStone\":10,\"items\":[]}");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+
+        ArgumentCaptor<PlayerNodeDelve> savedCaptor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.bankDelve(PLAYER_ID);
+
+        verify(rewardService).grant(eq(PLAYER_ID), any(), eq("WORLD_NODE_DELVE"), eq("15001:" + delve.getId()));
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(2), eq("DELVE"));
+        verify(playerNodeDelveMapper).updateById(savedCaptor.capture());
+        assertThat(savedCaptor.getValue().getStatus()).isEqualTo("BANKED");
+    }
+
+    @Test
+    void delveDeeperAtCoreConquersResourceNode() {
+        // herbNode 是秘境型，到底层走资源核心 -> 征服
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 4, 5));
+        PlayerNodeDiscovery fullyExplored = new PlayerNodeDiscovery();
+        fullyExplored.setExploreDepth(5);
+        when(playerNodeDiscoveryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(fullyExplored);
+
+        service.delveDeeper(PLAYER_ID, 4);
+
+        verify(playerNodeDiscoveryMapper).markConquered(eq(PLAYER_ID), eq(15001L), eq(5));
+    }
+
+    @Test
     void travelStartsNodeRouteWithoutLegacyState() {
         PlayerPosition position = position(15001L);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
@@ -118,6 +236,22 @@ class WorldMapServiceTest {
         assertThat(response.destinationNodeId()).isEqualTo(15002L);
         assertThat(position.getDestinationNodeId()).isEqualTo(15002L);
         assertThat(position.getTravelArriveAt()).isAfter(LocalDateTime.now());
+    }
+
+    private PlayerNodeDelve activeDelveFixture(long nodeId, int depth, int maxDepth) {
+        PlayerNodeDelve delve = new PlayerNodeDelve();
+        delve.setId(999L);
+        delve.setPlayerId(PLAYER_ID);
+        delve.setNodeId(nodeId);
+        delve.setCurrentDepth(depth);
+        delve.setMaxDepth(maxDepth);
+        delve.setStatus("ACTIVE");
+        delve.setRiskPercent(30);
+        delve.setYieldPercent(100);
+        delve.setPendingHaulJson("{\"exp\":0,\"spiritStone\":0,\"items\":[]}");
+        delve.setStateJson("{}");
+        delve.setExpiresAt(LocalDateTime.now().plusMinutes(10));
+        return delve;
     }
 
     private PlayerPosition position(long nodeId) {

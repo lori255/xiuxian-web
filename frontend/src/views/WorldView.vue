@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleDot, ClipboardList, Compass, Home, Landmark, ListChecks, MapPinned, MessageSquare, MoreHorizontal, Route, ScrollText, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
+import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
 import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
@@ -16,7 +16,6 @@ const world = ref<NodeWorldMap | null>(null)
 const loading = ref(false)
 const traveling = ref<ApiId | null>(null)
 const acting = ref('')
-const selectedAction = ref<NodeAction | null>(null)
 const selectedContinent = ref('全部')
 const selectedZone = ref('全部')
 const selectedNodeId = ref<ApiId | null>(null)
@@ -24,7 +23,7 @@ const error = ref('')
 const notice = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
-const activeDrawer = ref<'profile' | 'actions' | 'log' | ''>('')
+const activeDrawer = ref<'actions' | 'log' | ''>('')
 const travelRemainingSeconds = ref(0)
 let travelCountdownTimer: number | undefined
 
@@ -128,7 +127,47 @@ const selectedNodeContext = computed(() => {
   return node.disabledReason || '路线未明'
 })
 
-const currentNodeActionCount = computed(() => selectedNode.value?.current ? selectedNode.value.actions.length : 0)
+const coreEntryReady = computed(() => Boolean(selectedNode.value?.current && selectedNode.value?.fullyExplored && selectedNode.value?.coreEntryRoute))
+
+const navigateCoreEntry = async () => {
+  const node = selectedNode.value
+  if (!node?.coreEntryRoute) return
+  await router.push(node.coreEntryRoute)
+}
+
+const delve = computed(() => world.value?.delve || null)
+const activeDelve = computed(() => (delve.value && delve.value.status === 'ACTIVE') ? delve.value : null)
+const delveBusy = ref(false)
+
+const applyWorldMap = () => {
+  if (!world.value) return
+  resultCard.value = world.value.resultCard
+  selectedNodeId.value = world.value.currentNode.id
+  if (world.value.messages.length) log.value.unshift(...world.value.messages)
+}
+
+const runDelve = async (op: () => Promise<NodeWorldMap>, fallback: string) => {
+  if (delveBusy.value || activeTraveling.value) return
+  delveBusy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    world.value = await op()
+    applyWorldMap()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : fallback
+  } finally {
+    delveBusy.value = false
+  }
+}
+
+const beginDelve = () => runDelve(() => api.startDelve(), '探幽失败')
+const goDeeper = () => {
+  const current = activeDelve.value
+  if (!current) return Promise.resolve()
+  return runDelve(() => api.delveDeeper(current.currentDepth), '深入失败')
+}
+const bankHaul = () => runDelve(() => api.bankDelve(), '收手失败')
 
 const withNodeContext = (path: string) => {
   const node = selectedNode.value
@@ -245,8 +284,8 @@ const worldCommandTitle = computed(() => {
   if (loading.value) return '观测世界地标'
   if (!node) return '先选择一个地标'
   if (!node.current) return node.reachable ? `前往 ${node.name}` : `${node.name} 路线未明`
-  if (primaryLocationAction.value) return primaryLocationAction.value.label
-  return '当前位置待判断'
+  if (activeDelve.value) return `探幽 · 第 ${activeDelve.value.currentDepth} / ${activeDelve.value.maxDepth} 层`
+  return `在 ${node.name} 探幽`
 })
 
 const worldCommandDescription = computed(() => {
@@ -259,7 +298,13 @@ const worldCommandDescription = computed(() => {
       ? `${travelText(node)} 后接入 ${node.nodeTypeName} 的主行动。`
       : node.disabledReason || '需要先发现路线或从相邻地标推进。'
   }
-  return primaryLocationAction.value?.description || '当前位置暂无明确行动，换一个资源、敌踪或特殊地点更清楚的地标。'
+  if (activeDelve.value) {
+    const current = activeDelve.value
+    return current.atCore
+      ? `已抵达核心边缘，下一步可${current.coreLabel}。`
+      : `本层：${current.lastEventDetail || '继续深入'}。下一步风险 ${current.riskPercent}%，可继续深入或收手结算。`
+  }
+  return '在此地探幽：每深入一层都有更高的风险与收获，随时可收手落袋；探明到底可冲击核心。'
 })
 
 const worldCommandMeta = computed(() => {
@@ -268,7 +313,8 @@ const worldCommandMeta = computed(() => {
   if (activeTraveling.value) return '赶路中'
   if (!node) return '世界'
   if (!node.current) return node.reachable ? '赶路' : '未连通'
-  return primaryLocationAction.value?.meta || node.nodeTypeName
+  if (activeDelve.value) return activeDelve.value.atCore ? '核心' : `风险 ${activeDelve.value.riskPercent}%`
+  return '探幽'
 })
 
 const worldResultActionRoute = computed(() => {
@@ -278,21 +324,23 @@ const worldResultActionRoute = computed(() => {
 const worldCommandActionText = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return '查看后续去向'
+  if (delveBusy.value) return '探查中'
   if (acting.value) return '行动中'
   if (activeTraveling.value) return `尚余 ${formatTravelDuration(travelRemainingSeconds.value)}`
   if (loading.value) return '观测中'
   if (!node) return '选择当前地标'
   if (!node.current) return node.reachable ? travelText(node) : '路线未明'
-  return primaryLocationAction.value?.label || '查看细节'
+  if (activeDelve.value) return activeDelve.value.atCore ? activeDelve.value.coreLabel : `深入 ${activeDelve.value.riskPercent}%`
+  return '探幽'
 })
 
 const worldCommandDisabled = computed(() => {
   const node = selectedNode.value
-  if (loading.value || traveling.value || activeTraveling.value || acting.value) return true
+  if (loading.value || traveling.value || activeTraveling.value || acting.value || delveBusy.value) return true
   if (resultCard.value) return !worldResultActionRoute.value
   if (!node) return false
   if (!node.current) return !node.reachable
-  return !primaryLocationAction.value
+  return false
 })
 
 const worldHeaderRegion = computed(() => {
@@ -306,7 +354,7 @@ const worldHeaderChips = computed(() => {
   if (selectedNode.value && selectedNode.value.id !== currentNode.value?.id) chips.push(`选中 ${selectedNode.value.name}`)
   if (activeTraveling.value) chips.push(`赶往 ${activeTravelDestinationName.value}`, `剩余 ${formatTravelDuration(travelRemainingSeconds.value)}`)
   if (resultCard.value) chips.push(resultCard.value.resultTypeName)
-  if (primaryLocationAction.value) chips.push(primaryLocationAction.value.label)
+  if (activeDelve.value) chips.push(`探幽 ${activeDelve.value.currentDepth}/${activeDelve.value.maxDepth}`)
   if (selectedNode.value?.encounterTags.length) chips.push(selectedNode.value.encounterTags[0])
   if (selectedNode.value?.resourceTags.length) chips.push(selectedNode.value.resourceTags[0])
   return chips.slice(0, 5)
@@ -353,42 +401,6 @@ const travel = async (node: MapNode) => {
   }
 }
 
-const act = async (action: NodeAction) => {
-  if (acting.value) return
-  if (!action.enabled) {
-    notice.value = action.disabledReason || '当前行动暂不可执行'
-    return
-  }
-  if ((action.code === 'CHALLENGE' || action.code === 'TRACK') && action.routeTarget) {
-    await router.push(action.routeTarget)
-    return
-  }
-  selectedAction.value = action
-}
-
-const confirmAction = async () => {
-  if (!selectedAction.value) return
-  const action = selectedAction.value
-  acting.value = action.code
-  error.value = ''
-  notice.value = ''
-  try {
-    const result = await api.actWorldAction(action.code)
-    resultCard.value = result.resultCard
-    log.value.unshift(...result.messages)
-    if (!result.resultCard && result.messages.length) {
-      notice.value = result.messages[0]
-    }
-    world.value = await api.nodeWorldMap()
-    selectedNodeId.value = world.value.currentNode.id
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '行动失败'
-  } finally {
-    acting.value = ''
-    selectedAction.value = null
-  }
-}
-
 const executeIntentAction = async (action: LocationAction) => {
   if (!action.intent || acting.value || activeTraveling.value) return
   if (!action.enabled) {
@@ -422,14 +434,6 @@ const nodeClass = (node: MapNode) => [
   selectedNode.value?.id === node.id ? 'selected' : '',
   !node.reachable && !node.current ? 'locked' : ''
 ]
-
-const actionIcon = (action: NodeAction) => {
-  if (action.code === 'GATHER' || action.code === 'IDENTIFY_HERB') return Sprout
-  if (action.code === 'CHALLENGE' || action.code === 'TRACK') return ShieldAlert
-  if (action.code === 'SEARCH' || action.code === 'BREAK_ARRAY') return Search
-  if (action.code === 'ENTER_LOCATION') return MapPinned
-  return Compass
-}
 
 const locationActionIcon = (action: LocationAction) => {
   if (action.intent === 'RESOURCE') return Sprout
@@ -477,12 +481,12 @@ const handleWorldCommand = async () => {
     await travel(node)
     return
   }
-  if (primaryLocationAction.value) {
-    await navigateLocationAction(primaryLocationAction.value)
+  if (activeDelve.value) {
+    await goDeeper()
+    return
   }
+  await beginDelve()
 }
-
-const actionTitle = (action: NodeAction) => action.enabled ? action.description : action.disabledReason || action.description
 
 const travelText = (node: MapNode) => {
   if (node.current) return '驻足中'
@@ -616,6 +620,7 @@ onBeforeUnmount(() => {
                 <strong>{{ node.name }}</strong>
                 <small>{{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}</small>
                 <small>灵气 {{ node.spiritDensity }} · {{ travelText(node) }}</small>
+                <small v-if="node.current || node.exploreDepth > 0">{{ node.conquered ? '已征服' : node.fullyExplored ? '已探明 · 可深入核心' : `探明 ${node.exploreDepth}/${node.maxDepth}` }}</small>
               </span>
               <span class="map-node-card__state">{{ activeTraveling && node.id === world?.destinationNodeId ? '目的地' : node.current ? '当前' : node.reachable ? '可达' : '已知' }}</span>
             </button>
@@ -639,13 +644,25 @@ onBeforeUnmount(() => {
         <div class="node-summary-facts">
           <span>风险 {{ selectedNode.dangerLevel }}</span>
           <span>灵气 {{ selectedNode.spiritDensity }}</span>
-          <span>深度 {{ selectedNode.exploreDepth }}</span>
+          <span :class="{ 'is-full': selectedNode.fullyExplored }">探明 {{ selectedNode.exploreDepth }}/{{ selectedNode.maxDepth }}</span>
+        </div>
+        <div class="node-depth-bar" :title="selectedNode.depthHint" aria-hidden="true">
+          <i v-for="step in selectedNode.maxDepth" :key="step" :class="{ filled: step <= selectedNode.exploreDepth }" />
         </div>
         <div class="node-tags node-tags--compact">
           <span v-for="tag in selectedNode.resourceTags.slice(0, 2)" :key="`r-${tag}`" class="tag tag-primary">{{ tag }}</span>
           <span v-for="tag in selectedNode.encounterTags.slice(0, 2)" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
           <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
         </div>
+      </div>
+
+      <div v-if="coreEntryReady" class="node-core-entry" :class="{ 'is-conquered': selectedNode?.conquered }">
+        <div>
+          <span class="text-label">{{ selectedNode?.conquered ? '已征服核心' : '已探明核心' }}</span>
+          <strong>{{ selectedNode?.coreEntryLabel }}</strong>
+          <small>{{ selectedNode?.depthHint }}</small>
+        </div>
+        <button class="btn btn-small btn-primary" type="button" @click="navigateCoreEntry">{{ selectedNode?.conquered ? '再次挑战' : selectedNode?.coreEntryLabel }}</button>
       </div>
 
       <div v-if="selectedNode && !selectedNode.current" class="node-travel-panel">
@@ -655,75 +672,48 @@ onBeforeUnmount(() => {
         <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后再显示此地可执行的主行动。' }}</span>
       </div>
 
-      <div v-else-if="selectedNode" class="location-command-bar">
-        <button
-          v-if="primaryLocationAction"
-          class="location-command-bar__primary"
-          type="button"
-          :disabled="Boolean(acting) || !primaryLocationAction.enabled"
-          :title="primaryLocationAction.disabledReason || primaryLocationAction.description"
-          @click="navigateLocationAction(primaryLocationAction)">
-          <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
-          <span>
-            <strong>{{ primaryLocationAction.label }}</strong>
-            <small>{{ primaryLocationAction.meta }}</small>
-          </span>
-        </button>
-
-        <div class="location-command-bar__quick">
-          <button
-            v-for="action in supportLocationActions.slice(0, 2)"
-            :key="action.key"
-            class="location-command-bar__quick-action"
-            type="button"
-            :title="action.disabledReason || action.description"
-            :disabled="Boolean(acting) || !action.enabled"
-            @click="navigateLocationAction(action)">
-            <component :is="locationActionIcon(action)" :size="18" />
-            <span>{{ action.label }}</span>
+      <div v-else-if="selectedNode" class="delve-panel">
+        <template v-if="activeDelve">
+          <div class="delve-panel__status">
+            <span class="text-label">探幽中 · 第 {{ activeDelve.currentDepth }} / {{ activeDelve.maxDepth }} 层</span>
+            <strong>{{ activeDelve.lastEventTitle || '继续深入' }}</strong>
+            <small>{{ activeDelve.lastEventDetail }}</small>
+          </div>
+          <div class="delve-panel__haul">
+            <span class="text-label">暂存收获</span>
+            <template v-if="activeDelve.pendingHaul.length">
+              <span v-for="(item, index) in activeDelve.pendingHaul" :key="index" class="tag tag-primary">{{ item }}</span>
+            </template>
+            <span v-else class="text-label">空</span>
+          </div>
+          <div v-if="!activeDelve.atCore" class="delve-panel__risk">
+            <span class="text-label">下一步风险 {{ activeDelve.riskPercent }}%</span>
+            <div class="delve-risk-bar"><i :style="{ width: activeDelve.riskPercent + '%' }" /></div>
+          </div>
+          <div class="delve-panel__actions">
+            <button class="btn btn-primary" type="button" :disabled="delveBusy" @click="goDeeper">
+              {{ delveBusy ? '探查中' : activeDelve.atCore ? activeDelve.coreLabel : `深入（风险 ${activeDelve.riskPercent}%）` }}
+            </button>
+            <button class="btn btn-ghost" type="button" :disabled="delveBusy" @click="bankHaul">收手结算</button>
+          </div>
+        </template>
+        <template v-else>
+          <button class="btn btn-primary delve-panel__start" type="button" :disabled="delveBusy || activeTraveling" @click="beginDelve">
+            {{ delveBusy ? '探查中' : '探幽此地' }}
           </button>
-          <button class="location-command-bar__quick-action" type="button" @click="activeDrawer = 'actions'">
-            <MoreHorizontal :size="18" />
-            <span>全部</span>
-          </button>
-        </div>
+          <p class="text-label delve-panel__hint">逐层深入：每一步 roll 收获与风险，随时收手落袋；探明到底可冲击核心。</p>
+          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">高级行动</button>
+        </template>
       </div>
 
       <div class="node-secondary-links">
-        <button type="button" :disabled="!selectedNode" title="查看地标档案" @click="activeDrawer = 'profile'">
-          <ClipboardList :size="16" />
-          <span>档案</span>
-          <strong>{{ selectedNode?.zoneName || '未选' }}</strong>
-        </button>
-        <button type="button" :disabled="!selectedNode?.current" title="查看采集、搜索、挑战等细粒度行动" @click="activeDrawer = 'actions'">
-          <ListChecks :size="16" />
-          <span>细项</span>
-          <strong>{{ currentNodeActionCount }} 个</strong>
-        </button>
         <button type="button" title="查看地点日志" @click="activeDrawer = 'log'">
           <ScrollText :size="16" />
-          <span>日志</span>
+          <span>地点日志</span>
           <strong>{{ log.length }} 条</strong>
         </button>
       </div>
     </section>
-
-    <SideDrawer :show="activeDrawer === 'profile' && Boolean(selectedNode)" :title="selectedNode?.name || '地标档案'" eyebrow="地标档案" @close="activeDrawer = ''">
-      <div v-if="selectedNode" class="text-flow">
-        <p class="text-value">{{ selectedNode.description }}</p>
-        <div class="node-detail-stats">
-          <span>大洲：{{ selectedNode.continentName }}</span>
-          <span>地界：{{ selectedNode.zoneName }}</span>
-          <span>探索深度：{{ selectedNode.exploreDepth }}</span>
-          <span>地标类型：{{ selectedNode.nodeTypeName || '地标' }}</span>
-        </div>
-        <div class="node-tags">
-          <span v-for="tag in selectedNode.resourceTags" :key="`drawer-r-${tag}`" class="tag tag-primary">{{ tag }}</span>
-          <span v-for="tag in selectedNode.encounterTags" :key="`drawer-e-${tag}`" class="tag tag-warning">{{ tag }}</span>
-          <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
-        </div>
-      </div>
-    </SideDrawer>
 
     <SideDrawer :show="activeDrawer === 'actions' && Boolean(selectedNode)" :title="selectedNode?.current ? '当前位置行动' : '前往地标'" eyebrow="行动选择" @close="activeDrawer = ''">
       <div v-if="selectedNode" class="text-flow">
@@ -779,61 +769,6 @@ onBeforeUnmount(() => {
               </button>
             </div>
           </div>
-
-          <div v-if="currentNodeActionCount" class="world-advanced-actions">
-            <div class="world-advanced-actions__body">
-              <span class="text-label">地标行动</span>
-              <strong>{{ currentNodeActionCount }} 个可选行动</strong>
-              <p class="text-label world-advanced-actions__hint">采集、搜索、挑战等细项行动可直接处理。</p>
-            </div>
-
-            <div v-if="selectedAction" class="world-prepare">
-              <div class="world-prepare__head">
-                <div>
-                  <span class="text-label">行动准备</span>
-                  <strong>{{ selectedAction.name }}</strong>
-                </div>
-                <button class="btn btn-small btn-ghost" type="button" @click="selectedAction = null">收起</button>
-              </div>
-              <div class="world-prepare__body">
-                <div>
-                  <span class="text-label">准备清单</span>
-                  <span v-for="hint in selectedAction.preparationHints" :key="hint">{{ hint }}</span>
-                </div>
-                <div>
-                  <span class="text-label">关联系统</span>
-                  <span v-for="system in selectedAction.linkedSystems" :key="system" class="tag tag-primary">{{ system }}</span>
-                </div>
-                <div>
-                  <span class="text-label">失败风险</span>
-                  <span v-for="risk in selectedAction.failureRisks" :key="risk">{{ risk }}</span>
-                </div>
-              </div>
-              <div class="world-prepare__footer">
-                <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="confirmAction">
-                  {{ acting === selectedAction.code ? '执行中' : '确认行动' }}
-                </button>
-              </div>
-            </div>
-
-            <div class="world-actions node-actions">
-              <button
-                v-for="action in selectedNode.actions"
-                :key="action.code"
-                :class="['world-action', { selected: selectedAction?.code === action.code }]"
-                type="button"
-                :disabled="!action.enabled || Boolean(acting)"
-                :title="actionTitle(action)"
-                @click="act(action)">
-                <component :is="actionIcon(action)" :size="18" />
-                <span>
-                  <strong>{{ action.name }}</strong>
-                  <small>{{ acting === action.code ? '执行中' : action.enabled ? `${action.riskLabel} · ${action.costText}` : '今日已完成' }}</small>
-                  <small>{{ action.enabled ? action.rewardHint : action.disabledReason }}</small>
-                </span>
-              </button>
-            </div>
-          </div>
         </template>
       </div>
     </SideDrawer>
@@ -847,3 +782,136 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.node-depth-bar {
+  display: flex;
+  gap: 4px;
+  margin: 6px 0 2px;
+}
+
+.node-depth-bar i {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.16;
+  transition: opacity 0.2s ease;
+}
+
+.node-depth-bar i.filled {
+  opacity: 0.7;
+}
+
+.node-summary-facts span.is-full {
+  font-weight: 600;
+}
+
+.node-core-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid currentColor;
+  border-radius: 10px;
+  background: rgba(125, 211, 160, 0.08);
+}
+
+.node-core-entry > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.node-core-entry strong {
+  font-size: 0.95rem;
+}
+
+.node-core-entry small {
+  opacity: 0.7;
+}
+
+.node-core-entry.is-conquered {
+  background: rgba(212, 175, 110, 0.1);
+}
+
+.node-core-entry .btn {
+  flex-shrink: 0;
+}
+
+.delve-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  background: rgba(125, 211, 160, 0.06);
+}
+
+.delve-panel__status {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.delve-panel__status strong {
+  font-size: 0.95rem;
+}
+
+.delve-panel__status small {
+  opacity: 0.75;
+}
+
+.delve-panel__haul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.delve-panel__risk {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.delve-risk-bar {
+  height: 6px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.16;
+  overflow: hidden;
+}
+
+.delve-risk-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #d98c6a;
+  opacity: 0.9;
+  transition: width 0.25s ease;
+}
+
+.delve-panel__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.delve-panel__actions .btn {
+  flex: 1;
+}
+
+.delve-panel__start {
+  align-self: flex-start;
+}
+
+.delve-panel__hint {
+  margin: 0;
+  opacity: 0.75;
+}
+</style>
