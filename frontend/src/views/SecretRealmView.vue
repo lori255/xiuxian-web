@@ -50,10 +50,6 @@ const expiresText = computed(() => {
 const currentNode = computed(() => world.value?.currentNode || null)
 const entranceTitle = computed(() => realm.value?.realmName || currentNode.value?.name || '未发现入口')
 const runTitle = computed(() => realm.value?.realmName || '尚未进入秘境')
-const runSubtitle = computed(() => {
-  if (!realm.value) return currentNode.value ? '当前地标可尝试探入口' : '先去世界定位入口'
-  return `${statusText.value} · ${realm.value.currentStep}/${realm.value.stepCount} 层`
-})
 const currentLayerLabel = computed(() => realm.value ? `当前层 ${realm.value.currentStep}/${realm.value.stepCount}` : '入口准备')
 const currentLayerTitle = computed(() => {
   if (realm.value) return realm.value.currentTitle || '未命名层'
@@ -287,61 +283,60 @@ onMounted(load)
         :primary-action="primarySecretAction.action"
         :busy="Boolean(acting)"
         :disabled="loading"
-        @primary="applyPrimarySecretAction" />
+        @primary="applyPrimarySecretAction">
+        <template #actions>
+          <button
+            v-if="realm?.canRetreat"
+            class="btn btn-danger btn-small"
+            type="button"
+            :disabled="Boolean(acting)"
+            @click="retreat"
+          >
+            <LogOut :size="14" />
+            {{ acting === 'retreat' ? '撤出中' : '撤出秘境' }}
+          </button>
+        </template>
+      </PrimaryActionPanel>
 
       <section class="secret-run-details">
-        <header class="secret-run-overview">
+        <header class="secret-run-summary">
           <div class="secret-run-title">
-            <span class="text-label">当前 run</span>
+            <span class="text-label">{{ currentLayerLabel }}</span>
             <strong>{{ runTitle }}</strong>
-            <small>{{ runSubtitle }}</small>
+            <small>{{ currentLayerTitle }}</small>
           </div>
           <span class="tag" :class="realm?.firstClearAvailable ? 'tag-warning' : 'tag-success'">
             {{ !realm ? '入口未开' : realm.firstClearAvailable ? '首通可得' : '首通已记' }}
           </span>
         </header>
 
-        <div class="secret-run-metrics">
-          <div>
-            <span class="text-label">状态</span>
-            <strong>{{ statusText }}</strong>
-          </div>
-          <div>
-            <span class="text-label">层数</span>
-            <strong>{{ realm ? `${realm.currentStep}/${realm.stepCount}` : '-' }}</strong>
-          </div>
-          <div>
-            <span class="text-label">时限</span>
-            <strong>{{ expiresText }}</strong>
-          </div>
-          <div>
-            <span class="text-label">已获奖励</span>
-            <strong>{{ rewards.length }}</strong>
-          </div>
-        </div>
-
-        <section class="secret-current-layer">
-          <div>
-            <span class="text-label">{{ currentLayerLabel }}</span>
-            <h2>{{ currentLayerTitle }}</h2>
-            <p>{{ currentLayerDescription }}</p>
-          </div>
+        <div class="secret-run-summary__body">
+          <p>{{ currentLayerDescription }}</p>
           <div class="secret-progress" aria-label="秘境进度">
             <div class="secret-progress__bar">
               <span :style="{ width: `${progress}%` }" />
             </div>
             <small>{{ progress }}%</small>
           </div>
-        </section>
+        </div>
 
-        <div v-if="realm?.canRetreat" class="secret-actions secret-actions--secondary">
-          <button class="secret-action secret-action--danger" type="button" :disabled="Boolean(acting)" @click="retreat">
-            <LogOut :size="20" />
-            <span>
-              <strong>{{ acting === 'retreat' ? '撤出中' : '撤出秘境' }}</strong>
-              <small>结束本次 run，保留已获记录</small>
-            </span>
-          </button>
+        <div class="secret-run-facts">
+          <div class="secret-run-fact">
+            <span class="text-label">状态</span>
+            <strong>{{ statusText }}</strong>
+          </div>
+          <div class="secret-run-fact">
+            <span class="text-label">层数</span>
+            <strong>{{ realm ? `${realm.currentStep}/${realm.stepCount}` : '-' }}</strong>
+          </div>
+          <div class="secret-run-fact">
+            <span class="text-label">时限</span>
+            <strong>{{ expiresText }}</strong>
+          </div>
+          <div class="secret-run-fact">
+            <span class="text-label">已获奖励</span>
+            <strong>{{ rewards.length }}</strong>
+          </div>
         </div>
       </section>
 
@@ -360,7 +355,7 @@ onMounted(load)
           <span>暂无已结算奖励。</span>
         </div>
         <div v-else class="secret-reward-list">
-          <span v-for="(reward, index) in rewards" :key="index" class="tag tag-primary">{{ reward }}</span>
+          <span v-for="(reward, index) in rewards" :key="index" class="secret-reward-item">{{ reward }}</span>
         </div>
       </div>
 

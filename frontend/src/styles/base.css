@@ -1573,18 +1573,20 @@
 
 .secret-run-details {
   display: grid;
-  gap: 10px;
-  padding: 11px 12px;
-  border: 1px solid var(--color-border);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
   border-radius: 8px;
-  background: var(--color-surface);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 7%, transparent), transparent 70%),
+    var(--color-surface);
 }
 
-.secret-run-overview {
+.secret-run-summary {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
 .secret-run-title {
@@ -1595,16 +1597,15 @@
 
 .secret-run-title strong,
 .secret-run-title small,
-.secret-current-layer h2,
-.secret-current-layer p,
-.secret-run-metrics strong {
+.secret-run-summary__body p,
+.secret-run-fact strong {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .secret-run-title strong {
   color: var(--color-text);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 650;
   white-space: nowrap;
 }
@@ -1615,13 +1616,29 @@
   white-space: nowrap;
 }
 
-.secret-run-metrics {
+.secret-run-summary__body {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.secret-run-summary__body p {
+  display: -webkit-box;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.secret-run-facts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
-.secret-run-metrics > div {
+.secret-run-fact {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -1631,44 +1648,11 @@
   background: var(--color-surface-muted);
 }
 
-.secret-run-metrics strong {
+.secret-run-fact strong {
   color: var(--color-text);
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
-}
-
-.secret-current-layer {
-  display: grid;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
-  border-radius: 8px;
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 7%, transparent), transparent 70%),
-    var(--color-surface-muted);
-}
-
-.secret-current-layer h2 {
-  margin-top: 3px;
-  color: var(--color-text);
-  font-size: 18px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-
-.secret-current-layer p {
-  display: -webkit-box;
-  margin-top: 5px;
-  color: var(--color-muted);
-  font-size: 13px;
-  line-height: 1.5;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.secret-run-details .secret-actions {
-  margin-top: 10px;
 }
 
 .secret-progress {
@@ -1814,12 +1798,26 @@
 }
 
 .secret-reward-list {
-  display: flex;
+  display: grid;
   min-height: 0;
-  flex-wrap: wrap;
-  align-content: flex-start;
-  gap: 8px;
+  align-content: start;
+  gap: 7px;
   overflow-y: auto;
+}
+
+.secret-reward-item {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
+  border-radius: 6px;
+  color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .secret-links {
@@ -5152,6 +5150,7 @@
   .module-flow-panel__hero,
   .module-flow-panel__grid,
   .secret-realm-summary,
+  .secret-run-facts,
   .secret-actions {
     grid-template-columns: 1fr;
   }
