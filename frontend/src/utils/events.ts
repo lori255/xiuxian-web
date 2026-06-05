@@ -14,6 +14,7 @@ export const xiuxianEvents = {
   facilityUpdated: 'xiuxian:facility-updated',
   marketUpdated: 'xiuxian:market-updated',
   rankingUpdated: 'xiuxian:ranking-updated',
+  worldBossUpdated: 'xiuxian:world-boss-updated',
   chatPrivateUpdated: 'xiuxian:chat-private-updated',
   chatPresenceUpdated: 'xiuxian:chat-presence-updated',
   battleChallengeInvite: 'xiuxian:battle-challenge-invite',
@@ -39,6 +40,7 @@ export type XiuxianEventPayloads = {
   [xiuxianEvents.facilityUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.marketUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.rankingUpdated]: RealtimeEvent | undefined
+  [xiuxianEvents.worldBossUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPrivateUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.chatPresenceUpdated]: RealtimeEvent | undefined
   [xiuxianEvents.battleChallengeInvite]: PlayerChallengeInvite

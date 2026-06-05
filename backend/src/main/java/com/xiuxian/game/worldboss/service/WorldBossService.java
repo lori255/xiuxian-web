@@ -1,0 +1,395 @@
+package com.xiuxian.game.worldboss.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.world.service.WorldService;
+import com.xiuxian.game.worldboss.dto.WorldBossAttackResponse;
+import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
+import com.xiuxian.game.worldboss.dto.WorldBossContributionResponse;
+import com.xiuxian.game.worldboss.dto.WorldBossCurrentResponse;
+import com.xiuxian.game.worldboss.dto.WorldBossRewardTierResponse;
+import com.xiuxian.game.worldboss.entity.WorldBossAttackLog;
+import com.xiuxian.game.worldboss.entity.WorldBossContribution;
+import com.xiuxian.game.worldboss.entity.WorldBossSpawn;
+import com.xiuxian.game.worldboss.entity.WorldBossTemplate;
+import com.xiuxian.game.worldboss.mapper.WorldBossAttackLogMapper;
+import com.xiuxian.game.worldboss.mapper.WorldBossContributionMapper;
+import com.xiuxian.game.worldboss.mapper.WorldBossSpawnMapper;
+import com.xiuxian.game.worldboss.mapper.WorldBossTemplateMapper;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class WorldBossService {
+
+    private static final int TOP_LIMIT = 10;
+
+    private final WorldBossTemplateMapper templateMapper;
+    private final WorldBossSpawnMapper spawnMapper;
+    private final WorldBossContributionMapper contributionMapper;
+    private final WorldBossAttackLogMapper attackLogMapper;
+    private final PlayerMapper playerMapper;
+    private final PlayerService playerService;
+    private final RewardService rewardService;
+    private final WorldService worldService;
+    private final RealtimeEventService realtimeEventService;
+    private final ObjectMapper objectMapper;
+
+    public WorldBossService(
+            WorldBossTemplateMapper templateMapper,
+            WorldBossSpawnMapper spawnMapper,
+            WorldBossContributionMapper contributionMapper,
+            WorldBossAttackLogMapper attackLogMapper,
+            PlayerMapper playerMapper,
+            PlayerService playerService,
+            RewardService rewardService,
+            WorldService worldService,
+            RealtimeEventService realtimeEventService,
+            ObjectMapper objectMapper
+    ) {
+        this.templateMapper = templateMapper;
+        this.spawnMapper = spawnMapper;
+        this.contributionMapper = contributionMapper;
+        this.attackLogMapper = attackLogMapper;
+        this.playerMapper = playerMapper;
+        this.playerService = playerService;
+        this.rewardService = rewardService;
+        this.worldService = worldService;
+        this.realtimeEventService = realtimeEventService;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional
+    public WorldBossCurrentResponse current(Long playerId) {
+        WorldBossSpawn spawn = ensureActiveSpawn(LocalDateTime.now());
+        return buildCurrent(playerId, spawn);
+    }
+
+    @Transactional
+    public WorldBossAttackResponse attack(Long playerId, Long spawnId) {
+        Player player = playerService.requirePlayer(playerId);
+        LocalDateTime now = LocalDateTime.now();
+        WorldBossSpawn active = ensureActiveSpawn(now);
+        if (!active.getId().equals(spawnId)) {
+            throw new BusinessException("世界 Boss 已刷新，请重新进入", "WORLD_BOSS_CHANGED");
+        }
+        if (!"ACTIVE".equals(active.getStatus())) {
+            throw new BusinessException("世界 Boss 当前不可挑战", "WORLD_BOSS_NOT_ACTIVE");
+        }
+        WorldBossTemplate template = requireTemplate(active.getBossCode());
+        WorldBossContribution currentContribution = contributionMapper.selectBySpawnAndPlayerForUpdate(active.getId(), playerId);
+        long remainingCooldown = remainingCooldownSeconds(currentContribution, template.getAttackCooldownSeconds(), now);
+        if (remainingCooldown > 0) {
+            throw new BusinessException("攻伐调息中，尚余 " + remainingCooldown + " 秒", "WORLD_BOSS_COOLDOWN");
+        }
+
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        long rawDamage = calculateDamage(stats, template);
+        long actualDamage = Math.max(0, Math.min(rawDamage, active.getRemainingHp()));
+        if (actualDamage <= 0) {
+            throw new BusinessException("世界 Boss 已被击退，请领取贡献奖励", "WORLD_BOSS_DEFEATED");
+        }
+
+        long remainingHp = Math.max(0, active.getRemainingHp() - actualDamage);
+        active.setRemainingHp(remainingHp);
+        active.setUpdatedAt(now);
+        if (remainingHp == 0) {
+            active.setStatus("DEFEATED");
+            active.setDefeatedAt(now);
+            active.setKillerPlayerId(playerId);
+        }
+        int updated = spawnMapper.updateById(active);
+        if (updated != 1) {
+            throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
+        }
+
+        contributionMapper.addContribution(IdWorker.getId(), active.getId(), playerId, actualDamage, now);
+        WorldBossAttackLog log = new WorldBossAttackLog();
+        log.setId(IdWorker.getId());
+        log.setSpawnId(active.getId());
+        log.setPlayerId(playerId);
+        log.setDamage(actualDamage);
+        log.setBossRemainingHp(remainingHp);
+        log.setCreatedAt(now);
+        attackLogMapper.insert(log);
+
+        if (remainingHp == 0) {
+            recordBossDefeated(player, template, actualDamage, active);
+            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(active.getId()), template.getName() + "已被击退");
+        } else {
+            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(active.getId()), template.getName() + "剩余气血 " + remainingHp);
+        }
+        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+
+        WorldBossContribution updatedContribution = contributionMapper.selectBySpawnAndPlayer(active.getId(), playerId);
+        long nextAttackAvailableInSeconds = remainingCooldownSeconds(updatedContribution, template.getAttackCooldownSeconds(), LocalDateTime.now());
+        WorldBossCurrentResponse boss = buildCurrent(playerId, active);
+        return new WorldBossAttackResponse(actualDamage, remainingHp, active.getStatus(), nextAttackAvailableInSeconds, boss);
+    }
+
+    @Transactional
+    public WorldBossClaimResponse claim(Long playerId, Long spawnId) {
+        playerService.requirePlayer(playerId);
+        WorldBossSpawn spawn = requireSpawn(spawnId);
+        WorldBossTemplate template = requireTemplate(spawn.getBossCode());
+        WorldBossContribution contribution = contributionMapper.selectBySpawnAndPlayerForUpdate(spawnId, playerId);
+        if (contribution == null || safeLong(contribution.getDamage()) <= 0) {
+            throw new BusinessException("尚未造成贡献伤害，无法领取", "WORLD_BOSS_NO_CONTRIBUTION");
+        }
+        if (safeInt(contribution.getRewardClaimed()) == 1) {
+            throw new BusinessException("世界 Boss 奖励已领取", "WORLD_BOSS_REWARD_CLAIMED");
+        }
+        RewardTier tier = bestEligibleTier(template, spawn.getMaxHp(), contribution.getDamage())
+                .orElseThrow(() -> new BusinessException("贡献伤害未达到奖励档", "WORLD_BOSS_TIER_NOT_ELIGIBLE"));
+        int marked = contributionMapper.markRewardClaimed(spawnId, playerId, tier.code(), LocalDateTime.now());
+        if (marked != 1) {
+            throw new BusinessException("世界 Boss 奖励已领取", "WORLD_BOSS_REWARD_CLAIMED");
+        }
+        RewardSummary reward = rewardService.grant(playerId, tier.rewardJson(), "WORLD_BOSS", spawnId + ":" + tier.code());
+        realtimeEventService.sendToPlayer(playerId,
+                RealtimeEventService.PLAYER_UPDATED,
+                RealtimeEventService.INVENTORY_UPDATED,
+                RealtimeEventService.WORLD_BOSS_UPDATED);
+        WorldBossCurrentResponse boss = buildCurrent(playerId, requireSpawn(spawnId));
+        return new WorldBossClaimResponse(tier.code(), tier.label(), reward, boss);
+    }
+
+    private WorldBossSpawn ensureActiveSpawn(LocalDateTime now) {
+        spawnMapper.expireOldActive(now);
+        WorldBossSpawn active = spawnMapper.selectActiveForUpdate(now);
+        if (active != null) {
+            return active;
+        }
+        WorldBossTemplate template = firstEnabledTemplate();
+        WorldBossSpawn spawn = new WorldBossSpawn();
+        spawn.setId(IdWorker.getId());
+        spawn.setBossCode(template.getCode());
+        spawn.setStatus("ACTIVE");
+        spawn.setMaxHp(template.getMaxHp());
+        spawn.setRemainingHp(template.getMaxHp());
+        spawn.setStartedAt(now);
+        spawn.setEndsAt(now.plusHours(Math.max(1, template.getDurationHours())));
+        spawn.setCreatedAt(now);
+        spawn.setUpdatedAt(now);
+        int inserted = spawnMapper.insert(spawn);
+        if (inserted != 1) {
+            throw new BusinessException("世界 Boss 刷新失败", "WORLD_BOSS_SPAWN_FAILED");
+        }
+        worldService.recordChronicle(null, "WORLD_BOSS_SPAWN", template.getName() + "现世",
+                template.getName() + "撕裂灵潮现身，各地修士可按造成伤害累计贡献奖励。",
+                "{\"spawnId\":\"" + spawn.getId() + "\",\"bossCode\":\"" + template.getCode() + "\"}");
+        realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "现世");
+        return spawn;
+    }
+
+    private WorldBossCurrentResponse buildCurrent(Long playerId, WorldBossSpawn spawn) {
+        WorldBossTemplate template = requireTemplate(spawn.getBossCode());
+        WorldBossContribution contribution = playerId == null
+                ? null
+                : contributionMapper.selectBySpawnAndPlayer(spawn.getId(), playerId);
+        long myDamage = contribution == null ? 0 : safeLong(contribution.getDamage());
+        List<RewardTier> tiers = rewardTiers(template);
+        WorldBossRewardTierResponse bestEligible = tiers.stream()
+                .filter(tier -> tier.eligible(spawn.getMaxHp(), myDamage))
+                .max(Comparator.comparingLong(tier -> tier.thresholdDamage(spawn.getMaxHp())))
+                .map(tier -> toRewardTierResponse(tier, spawn.getMaxHp(), myDamage))
+                .orElse(null);
+        return new WorldBossCurrentResponse(
+                spawn.getId(),
+                spawn.getBossCode(),
+                template.getName(),
+                template.getRealm(),
+                spawn.getStatus(),
+                safeLong(spawn.getMaxHp()),
+                safeLong(spawn.getRemainingHp()),
+                time(spawn.getStartedAt()),
+                time(spawn.getEndsAt()),
+                time(spawn.getDefeatedAt()),
+                template.getAttackCooldownSeconds(),
+                myDamage,
+                contribution == null ? 0 : safeInt(contribution.getAttackCount()),
+                contribution == null ? null : time(contribution.getLastAttackAt()),
+                remainingCooldownSeconds(contribution, template.getAttackCooldownSeconds(), LocalDateTime.now()),
+                contribution != null && safeInt(contribution.getRewardClaimed()) == 1,
+                contribution == null ? "" : nullToBlank(contribution.getClaimedTier()),
+                bestEligible,
+                tiers.stream().map(tier -> toRewardTierResponse(tier, spawn.getMaxHp(), myDamage)).toList(),
+                topContributions(spawn)
+        );
+    }
+
+    private List<WorldBossContributionResponse> topContributions(WorldBossSpawn spawn) {
+        List<WorldBossContribution> rows = contributionMapper.selectTop(spawn.getId(), TOP_LIMIT);
+        Map<Long, String> names = new HashMap<>();
+        for (WorldBossContribution row : rows) {
+            Player player = playerMapper.selectById(row.getPlayerId());
+            names.put(row.getPlayerId(), player == null ? "未知修士" : player.getNickname());
+        }
+        return rows.stream()
+                .map(row -> new WorldBossContributionResponse(
+                        row.getPlayerId(),
+                        names.getOrDefault(row.getPlayerId(), "未知修士"),
+                        safeLong(row.getDamage()),
+                        safeInt(row.getAttackCount()),
+                        percent(safeLong(row.getDamage()), safeLong(spawn.getMaxHp())),
+                        time(row.getLastAttackAt())
+                ))
+                .toList();
+    }
+
+    private WorldBossRewardTierResponse toRewardTierResponse(RewardTier tier, long maxHp, long myDamage) {
+        return new WorldBossRewardTierResponse(
+                tier.code(),
+                tier.label(),
+                tier.thresholdDamage(maxHp),
+                tier.minPercent(),
+                tier.rewardJson(),
+                tier.eligible(maxHp, myDamage)
+        );
+    }
+
+    private Optional<RewardTier> bestEligibleTier(WorldBossTemplate template, long maxHp, long damage) {
+        return rewardTiers(template).stream()
+                .filter(tier -> tier.eligible(maxHp, damage))
+                .max(Comparator.comparingLong(tier -> tier.thresholdDamage(maxHp)));
+    }
+
+    private List<RewardTier> rewardTiers(WorldBossTemplate template) {
+        try {
+            JsonNode root = objectMapper.readTree(template.getContributionRewardJson());
+            if (!root.isArray()) {
+                throw new BusinessException("世界 Boss 贡献奖励配置必须是数组", "WORLD_BOSS_REWARD_INVALID");
+            }
+            List<RewardTier> tiers = new ArrayList<>();
+            for (JsonNode node : root) {
+                String code = text(node, "code");
+                String label = text(node, "label");
+                long minDamage = Math.max(0, node.path("minDamage").asLong(0));
+                double minPercent = Math.max(0, node.path("minPercent").asDouble(0));
+                JsonNode rewardNode = node.path("reward");
+                if (!rewardNode.isObject()) {
+                    throw new BusinessException("世界 Boss 奖励档缺少 reward", "WORLD_BOSS_REWARD_INVALID");
+                }
+                if (code.isBlank() || label.isBlank()) {
+                    throw new BusinessException("世界 Boss 奖励档缺少 code 或 label", "WORLD_BOSS_REWARD_INVALID");
+                }
+                tiers.add(new RewardTier(code, label, minDamage, minPercent, rewardNode.toString()));
+            }
+            if (tiers.isEmpty()) {
+                throw new BusinessException("世界 Boss 贡献奖励未配置", "WORLD_BOSS_REWARD_INVALID");
+            }
+            return tiers;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException("世界 Boss 贡献奖励配置解析失败", "WORLD_BOSS_REWARD_INVALID");
+        }
+    }
+
+    private String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isTextual() ? value.asText("") : "";
+    }
+
+    private long calculateDamage(EffectivePlayerStats stats, WorldBossTemplate template) {
+        long offense = Math.max(1, stats.attack()) * 9L + Math.max(0, stats.powerScore()) / 4L;
+        long mitigation = Math.max(0, safeInt(template.getDefense())) * 3L;
+        long stamina = Math.max(0, stats.hp()) / 5L + Math.max(0, stats.mp()) / 6L;
+        return Math.max(1, offense + stamina - mitigation);
+    }
+
+    private long remainingCooldownSeconds(WorldBossContribution contribution, Integer cooldownSeconds, LocalDateTime now) {
+        if (contribution == null || contribution.getLastAttackAt() == null) {
+            return 0;
+        }
+        long cooldown = Math.max(0, cooldownSeconds == null ? 60 : cooldownSeconds);
+        long elapsed = Duration.between(contribution.getLastAttackAt(), now).getSeconds();
+        return Math.max(0, cooldown - elapsed);
+    }
+
+    private WorldBossTemplate firstEnabledTemplate() {
+        return templateMapper.selectList(new LambdaQueryWrapper<WorldBossTemplate>()
+                        .eq(WorldBossTemplate::getEnabled, 1)
+                        .orderByAsc(WorldBossTemplate::getId)
+                        .last("LIMIT 1"))
+                .stream()
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("世界 Boss 模板未配置", "WORLD_BOSS_TEMPLATE_MISSING"));
+    }
+
+    private WorldBossTemplate requireTemplate(String bossCode) {
+        WorldBossTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<WorldBossTemplate>()
+                .eq(WorldBossTemplate::getCode, bossCode)
+                .last("LIMIT 1"));
+        if (template == null) {
+            throw new BusinessException("世界 Boss 模板不存在", "WORLD_BOSS_TEMPLATE_MISSING");
+        }
+        return template;
+    }
+
+    private WorldBossSpawn requireSpawn(Long spawnId) {
+        WorldBossSpawn spawn = spawnMapper.selectById(spawnId);
+        if (spawn == null) {
+            throw new BusinessException("世界 Boss 不存在", "WORLD_BOSS_NOT_FOUND");
+        }
+        return spawn;
+    }
+
+    private void recordBossDefeated(Player player, WorldBossTemplate template, long damage, WorldBossSpawn spawn) {
+        worldService.recordChronicle(player.getId(), "WORLD_BOSS_DEFEAT", template.getName() + "被击退",
+                player.getNickname() + "完成最后一击，造成 " + damage + " 点伤害。贡献奖励仍按各自累计伤害领取。",
+                "{\"spawnId\":\"" + spawn.getId() + "\",\"bossCode\":\"" + template.getCode() + "\",\"killerPlayerId\":\"" + player.getId() + "\"}");
+    }
+
+    private long safeLong(Long value) {
+        return value == null ? 0 : value;
+    }
+
+    private int safeInt(Integer value) {
+        return value == null ? 0 : value;
+    }
+
+    private double percent(long value, long max) {
+        if (max <= 0) {
+            return 0;
+        }
+        return Math.round(value * 10000.0 / max) / 100.0;
+    }
+
+    private String time(LocalDateTime value) {
+        return value == null ? null : value.toString();
+    }
+
+    private String nullToBlank(String value) {
+        return value == null ? "" : value;
+    }
+
+    record RewardTier(String code, String label, long minDamage, double minPercent, String rewardJson) {
+        long thresholdDamage(long maxHp) {
+            long percentDamage = minPercent <= 0 ? 0 : (long) Math.ceil(maxHp * minPercent / 100.0);
+            return Math.max(minDamage, percentDamage);
+        }
+
+        boolean eligible(long maxHp, long damage) {
+            return damage >= thresholdDamage(maxHp);
+        }
+    }
+}

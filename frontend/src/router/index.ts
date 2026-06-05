@@ -5,6 +5,7 @@ const AuthView = () => import('../views/AuthView.vue')
 const DashboardView = () => import('../views/DashboardView.vue')
 const CharacterView = () => import('../views/CharacterView.vue')
 const WorldView = () => import('../views/WorldView.vue')
+const WorldBossView = () => import('../views/WorldBossView.vue')
 const ExploreView = () => import('../views/ExploreView.vue')
 const BattleView = () => import('../views/BattleView.vue')
 const SecretRealmView = () => import('../views/SecretRealmView.vue')
@@ -68,6 +69,12 @@ const router = createRouter({
       name: 'world',
       component: WorldView,
       meta: { title: '世界地标', requiresAuth: true }
+    },
+    {
+      path: '/world-boss',
+      name: 'world-boss',
+      component: WorldBossView,
+      meta: { title: '世界Boss', requiresAuth: true }
     },
     {
       path: '/inventory',

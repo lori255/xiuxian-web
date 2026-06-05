@@ -1020,6 +1020,62 @@ export interface WorldState {
   generatedAt: string
 }
 
+export interface WorldBossContribution {
+  playerId: number
+  nickname: string
+  damage: number
+  attackCount: number
+  damagePercent: number
+  lastAttackAt: string | null
+}
+
+export interface WorldBossRewardTier {
+  code: string
+  label: string
+  minDamage: number
+  minPercent: number
+  rewardJson: string
+  eligible: boolean
+}
+
+export interface WorldBossCurrent {
+  spawnId: number
+  bossCode: string
+  name: string
+  realm: string
+  status: string
+  maxHp: number
+  remainingHp: number
+  startedAt: string
+  endsAt: string
+  defeatedAt: string | null
+  attackCooldownSeconds: number
+  myDamage: number
+  myAttackCount: number
+  myLastAttackAt: string | null
+  nextAttackAvailableInSeconds: number
+  rewardClaimed: boolean
+  claimedTier: string
+  bestEligibleTier: WorldBossRewardTier | null
+  rewardTiers: WorldBossRewardTier[]
+  topContributions: WorldBossContribution[]
+}
+
+export interface WorldBossAttack {
+  damage: number
+  remainingHp: number
+  status: string
+  nextAttackAvailableInSeconds: number
+  boss: WorldBossCurrent
+}
+
+export interface WorldBossClaim {
+  tierCode: string
+  tierLabel: string
+  reward: RewardSummary
+  boss: WorldBossCurrent
+}
+
 export interface NodeAction {
   code: string
   name: string
@@ -1401,6 +1457,9 @@ export const api = {
   worldToday: () => request<WorldState>('/api/world/today'),
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
+  currentWorldBoss: () => request<WorldBossCurrent>('/api/world-boss/current', { cache: 'no-store' }),
+  attackWorldBoss: (spawnId: ApiId | number) => request<WorldBossAttack>(`/api/world-boss/${String(spawnId)}/attack`, { method: 'POST' }),
+  claimWorldBoss: (spawnId: ApiId | number) => request<WorldBossClaim>(`/api/world-boss/${String(spawnId)}/claim`, { method: 'POST' }),
   nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map', { cache: 'no-store' }),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
     method: 'POST',

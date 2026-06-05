@@ -13,6 +13,7 @@ public class SpaController {
             "/battle",
             "/explore",
             "/world",
+            "/world-boss",
             "/inventory",
             "/professions",
             "/skills",

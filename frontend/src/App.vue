@@ -30,6 +30,7 @@ type RealtimeEventType =
   | 'FACILITY_UPDATED'
   | 'MARKET_UPDATED'
   | 'RANKING_UPDATED'
+  | 'WORLD_BOSS_UPDATED'
   | 'CHAT_PRIVATE_UPDATED'
   | 'CHAT_PRESENCE_UPDATED'
 
@@ -179,6 +180,7 @@ const localEventName = (event: RealtimeEvent): XiuxianEventName | '' => {
     FACILITY_UPDATED: xiuxianEvents.facilityUpdated,
     MARKET_UPDATED: xiuxianEvents.marketUpdated,
     RANKING_UPDATED: xiuxianEvents.rankingUpdated,
+    WORLD_BOSS_UPDATED: xiuxianEvents.worldBossUpdated,
     CHAT_PRIVATE_UPDATED: xiuxianEvents.chatPrivateUpdated,
     CHAT_PRESENCE_UPDATED: xiuxianEvents.chatPresenceUpdated
   }

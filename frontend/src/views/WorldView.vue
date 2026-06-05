@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Sprout, Store, UsersRound } from '@lucide/vue'
+import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound } from '@lucide/vue'
 import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
@@ -586,6 +586,10 @@ onBeforeUnmount(() => {
           {{ traveling || activeTraveling ? '赶路中' : worldCommandActionText }}
         </button>
         <button class="btn btn-small btn-ghost" type="button" @click="selectedNodeId = currentNode?.id || null">当前位置</button>
+        <button class="btn btn-small btn-ghost" type="button" @click="router.push('/world-boss')">
+          <Skull :size="14" />
+          世界Boss
+        </button>
         <button class="btn btn-small btn-ghost" type="button" :disabled="loading" @click="load">
           {{ loading ? '观测中' : '刷新' }}
         </button>

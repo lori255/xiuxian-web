@@ -19,6 +19,7 @@ public class RealtimeEventService {
     public static final String FACILITY_UPDATED = "FACILITY_UPDATED";
     public static final String MARKET_UPDATED = "MARKET_UPDATED";
     public static final String RANKING_UPDATED = "RANKING_UPDATED";
+    public static final String WORLD_BOSS_UPDATED = "WORLD_BOSS_UPDATED";
     public static final String CHAT_PRIVATE_UPDATED = "CHAT_PRIVATE_UPDATED";
     public static final String CHAT_PRESENCE_UPDATED = "CHAT_PRESENCE_UPDATED";
     public static final String BATTLE_CHALLENGE_INVITE = "BATTLE_CHALLENGE_INVITE";
