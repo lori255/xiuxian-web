@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { RouterView, useRoute, useRouter } from 'vue-router'
 import MainLayout from './layouts/MainLayout.vue'
 import PlayerGiftModal from './components/PlayerGiftModal.vue'
+import PlayerInspectModal from './components/PlayerInspectModal.vue'
 import Modal from './components/Modal.vue'
 import { api, authStore, type PlayerChallengeInvite, type PlayerLongTask, type PlayerProfile } from './services/api'
 import { subscribeRealtime, type RealtimeEvent } from './services/battleSocket'
@@ -360,6 +361,7 @@ onBeforeUnmount(() => {
       </Suspense>
     </RouterView>
     <PlayerGiftModal />
+    <PlayerInspectModal />
     <Modal
       v-if="pendingChallenge"
       :show="true"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
-import { Gift, MessageCircle, Swords } from '@lucide/vue'
+import { Gift, MessageCircle, ShieldCheck, Swords } from '@lucide/vue'
 import { useRouter } from 'vue-router'
 import type { ApiId } from '../services/api'
 import { usePlayerStore } from '../stores/player'
@@ -88,6 +88,15 @@ const challengePlayer = () => {
   })
 }
 
+const inspectPlayer = () => {
+  if (!props.playerId) return
+  closeMenu()
+  emitXiuxianEvent(xiuxianEvents.playerInspectRequested, {
+    playerId: String(props.playerId),
+    nickname: targetName.value
+  })
+}
+
 onBeforeUnmount(removeGlobalListeners)
 </script>
 
@@ -115,6 +124,10 @@ onBeforeUnmount(removeGlobalListeners)
         <span class="text-label">互动</span>
         <strong>{{ targetName }}</strong>
       </div>
+      <button type="button" role="menuitem" @click="inspectPlayer">
+        <ShieldCheck :size="15" />
+        <span>查看面板</span>
+      </button>
       <button type="button" role="menuitem" @click="goChat('chat')">
         <MessageCircle :size="15" />
         <span>私聊</span>

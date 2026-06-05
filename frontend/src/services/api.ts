@@ -153,6 +153,22 @@ export interface Equipment {
   effectJson: string
 }
 
+export interface PlayerInspect {
+  playerId: number
+  nickname: string
+  spiritRoot: string
+  realm: string
+  realmLevel: number
+  hp: number
+  maxHp: number
+  mp: number
+  maxMp: number
+  attack: number
+  defense: number
+  powerScore: number
+  equipment: Equipment[]
+}
+
 export interface StatusEffect {
   code: string
   name: string
@@ -1209,6 +1225,7 @@ export const api = {
   adminResources: (type: string) => request<AdminResource[]>(`/api/admin/resources/${type}`),
   reloadAdminResources: () => request<AdminResourceType[]>('/api/admin/resources/reload', { method: 'POST' }),
   me: () => request<PlayerProfile>('/api/player/me'),
+  inspectPlayer: (playerId: ApiId | number) => request<PlayerInspect>(`/api/player/${String(playerId)}/inspect`),
   skillCatalog: () => request<Skill[]>('/api/skills'),
   learnSkill: (skillId: number) => request<PlayerProfile>('/api/skills/learn', {
     method: 'POST',

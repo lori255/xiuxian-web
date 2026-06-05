@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
@@ -124,6 +125,31 @@ class PlayerServiceTest {
         assertThat(profile.spiritRootEffect().effectTexts())
                 .anySatisfy(text -> assertThat(text).contains("元素亲和", "雷", "10%").doesNotContain("THUNDER"))
                 .anySatisfy(text -> assertThat(text).contains("副业亲和", "探索亲和"));
+    }
+
+    @Test
+    void inspectReturnsPublicCombatPanelOnly() {
+        Player player = goldenCorePlayer();
+        player.setUsername("hidden-account");
+        player.setSpiritRoot("THUNDER");
+        player.setHp(90);
+        player.setMaxHp(120);
+        player.setMp(50);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+        player.setSpiritStone(9999L);
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+
+        PlayerInspectResponse response = playerService.inspect(PLAYER_ID);
+
+        assertThat(response.playerId()).isEqualTo(PLAYER_ID);
+        assertThat(response.nickname()).isEqualTo("金丹道友");
+        assertThat(response.spiritRoot()).isEqualTo("THUNDER");
+        assertThat(response.attack()).isEqualTo(25);
+        assertThat(response.defense()).isEqualTo(9);
+        assertThat(response.powerScore()).isGreaterThan(0);
+        assertThat(response.equipment()).isEmpty();
     }
 
     @Test

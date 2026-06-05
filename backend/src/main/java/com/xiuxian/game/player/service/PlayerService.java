@@ -12,6 +12,7 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.player.dto.EquipmentResponse;
+import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.dto.SpiritRootEffectResponse;
@@ -145,6 +146,26 @@ public class PlayerService {
 
     public PlayerProfileResponse profile(Long playerId) {
         return toProfile(requirePlayer(playerId));
+    }
+
+    public PlayerInspectResponse inspect(Long targetPlayerId) {
+        Player player = requirePlayer(targetPlayerId);
+        EffectivePlayerStats stats = effectiveStats(player);
+        return new PlayerInspectResponse(
+                player.getId(),
+                player.getNickname(),
+                player.getSpiritRoot(),
+                player.getRealm(),
+                player.getRealmLevel(),
+                stats.hp(),
+                stats.maxHp(),
+                stats.mp(),
+                stats.maxMp(),
+                stats.attack(),
+                stats.defense(),
+                stats.powerScore(),
+                equipment(player.getId())
+        );
     }
 
     /**
