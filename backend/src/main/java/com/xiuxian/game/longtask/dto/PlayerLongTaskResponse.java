@@ -9,6 +9,7 @@ public record PlayerLongTaskResponse(
         String taskType,
         String status,
         String slotType,
+        String durationTier,
         String costJson,
         String rewardJson,
         LocalDateTime startedAt,

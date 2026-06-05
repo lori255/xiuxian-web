@@ -1106,8 +1106,18 @@ export interface LongTaskTemplate {
   costJson: string
   rewardJson: string
   slotType: string
+  durationOptions: LongTaskDurationOption[]
   available: boolean
   lockedReason: string
+}
+
+export interface LongTaskDurationOption {
+  tier: string
+  label: string
+  description: string
+  durationMinutes: number
+  costJson: string
+  rewardJson: string
 }
 
 export interface PlayerLongTask {
@@ -1117,6 +1127,7 @@ export interface PlayerLongTask {
   taskType: string
   status: 'RUNNING' | 'READY' | 'CLAIMED' | 'CANCELED' | string
   slotType: string
+  durationTier: string
   costJson: string
   rewardJson: string
   startedAt: string
@@ -1410,9 +1421,9 @@ export const api = {
   }),
   bankDelve: () => request<NodeWorldMap>('/api/world/delve/bank', { method: 'POST' }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
-  startLongTask: (templateCode: string) => request<LongTaskAction>('/api/long-tasks/start', {
+  startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',
-    body: JSON.stringify({ templateCode })
+    body: JSON.stringify({ templateCode, durationTier })
   }),
   claimLongTask: (taskId: string) => request<LongTaskAction>(`/api/long-tasks/${taskId}/claim`, { method: 'POST' }),
   cancelLongTask: (taskId: string) => request<LongTaskAction>(`/api/long-tasks/${taskId}/cancel`, { method: 'POST' }),

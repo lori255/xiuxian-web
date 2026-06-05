@@ -802,6 +802,7 @@ CREATE TABLE IF NOT EXISTS player_long_task (
     template_code VARCHAR(64) NOT NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'RUNNING',
     slot_type VARCHAR(32) NOT NULL DEFAULT 'GENERAL',
+    duration_tier VARCHAR(24) NOT NULL DEFAULT 'BASIC',
     cost_json JSON NOT NULL,
     reward_json JSON NOT NULL,
     started_at DATETIME NOT NULL,

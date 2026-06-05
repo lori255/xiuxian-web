@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Play, RefreshCcw } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
+import { api, type LongTaskDurationOption, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRewardJson, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
@@ -27,6 +27,8 @@ const tick = ref(Date.now())
 const lastLoadedAt = ref(Date.now())
 const error = ref('')
 const pendingCancelTask = ref<PlayerLongTask | null>(null)
+const pendingStartTemplate = ref<LongTaskTemplate | null>(null)
+const pendingDurationTier = ref('BASIC')
 let timer: number | undefined
 let readyRefreshInFlight = false
 
@@ -120,6 +122,41 @@ const rewardText = (json: string) => {
   return formatRewardJson(json, '无固定收益')
 }
 
+const durationOptions = (template: LongTaskTemplate) => {
+  return template.durationOptions?.length
+    ? template.durationOptions
+    : [{ tier: 'BASIC', label: '本程', description: '', durationMinutes: template.durationMinutes, costJson: template.costJson, rewardJson: template.rewardJson }]
+}
+
+const basicOption = (template: LongTaskTemplate) => {
+  return durationOptions(template)[0]
+}
+
+const pendingDurationOption = computed(() => {
+  if (!pendingStartTemplate.value) return null
+  return durationOptions(pendingStartTemplate.value).find((option) => option.tier === pendingDurationTier.value) || durationOptions(pendingStartTemplate.value)[0]
+})
+
+const openStartModal = (template: LongTaskTemplate) => {
+  if (!template.available) return
+  pendingStartTemplate.value = template
+  pendingDurationTier.value = basicOption(template)?.tier || 'BASIC'
+}
+
+const selectDurationTier = (template: LongTaskTemplate, option: LongTaskDurationOption) => {
+  if (pendingStartTemplate.value?.code !== template.code) return
+  pendingDurationTier.value = option.tier
+}
+
+const taskDurationTierLabel = (task: PlayerLongTask) => {
+  const template = data.value.templates.find((item) => item.code === task.templateCode)
+  return template?.durationOptions?.find((option) => option.tier === task.durationTier)?.label || {
+    BASIC: '本程',
+    GARRISON: '驻守',
+    EXPEDITION: '远行'
+  }[task.durationTier || 'BASIC'] || '本程'
+}
+
 const templateMatchesMaterialIntent = (template: LongTaskTemplate) => {
   const intent = professionMaterialIntent.value
   if (!intent) return false
@@ -209,16 +246,22 @@ const handleLongTasksUpdated = () => {
   void load()
 }
 
-const startTask = async (template: LongTaskTemplate) => {
+const startTask = async (template: LongTaskTemplate, durationTier: string) => {
   actingCode.value = template.code
   try {
-    const result = await api.startLongTask(template.code)
+    const result = await api.startLongTask(template.code, durationTier)
     await refreshAfterAction(result.player, result.messages)
+    pendingStartTemplate.value = null
   } catch (err) {
     messages.value.unshift(err instanceof Error ? err.message : '开始失败')
   } finally {
     actingCode.value = ''
   }
+}
+
+const confirmStartTask = async () => {
+  if (!pendingStartTemplate.value || !pendingDurationOption.value) return
+  await startTask(pendingStartTemplate.value, pendingDurationOption.value.tier)
 }
 
 const claimTask = async (task: PlayerLongTask) => {
@@ -262,12 +305,12 @@ const applyPrimaryDispatchAction = async () => {
   }
   if (action.command === 'start-intent') {
     const target = intentMatchedTemplates.value[0]
-    if (target) await startTask(target)
+    if (target) openStartModal(target)
     return
   }
   if (action.command === 'start') {
     const target = availableTemplates.value[0]
-    if (target) await startTask(target)
+    if (target) openStartModal(target)
     return
   }
   await router.push(action.route)
@@ -275,7 +318,7 @@ const applyPrimaryDispatchAction = async () => {
 
 const startIntentDispatch = async () => {
   if (!nextTemplate.value?.available) return
-  await startTask(nextTemplate.value)
+  openStartModal(nextTemplate.value)
 }
 
 onMounted(() => {
@@ -310,7 +353,7 @@ onUnmounted(() => {
           <div v-for="task in activeTasks" :key="task.id" class="item-row">
             <div class="item-row__main">
               <span class="text-value">{{ task.name }}</span>
-              <span class="text-label text-sm text-warning">{{ formatRemaining(task) }}</span>
+              <span class="text-label text-sm text-warning">{{ taskDurationTierLabel(task) }} · {{ formatRemaining(task) }}</span>
             </div>
             <div class="item-row__actions">
               <button v-if="isTaskReady(task)" class="btn btn-small btn-primary" :disabled="Boolean(actingCode)" @click="claimTask(task)">领取</button>
@@ -329,7 +372,7 @@ onUnmounted(() => {
           <div class="dispatch-history__list">
             <div v-for="task in historyTasks.slice(0, 6)" :key="task.id">
               <strong>{{ task.name }}</strong>
-              <span>{{ statusLabel(task.status) }} · {{ taskTypeLabel(task.taskType) }}</span>
+              <span>{{ taskDurationTierLabel(task) }} · {{ statusLabel(task.status) }} · {{ taskTypeLabel(task.taskType) }}</span>
             </div>
             <div v-if="historyTasks.length === 0">
               <strong>暂无历史记录</strong>
@@ -390,16 +433,16 @@ onUnmounted(() => {
                 <span class="tag" :class="template.available ? '' : 'tag-danger'">{{ template.available ? taskTypeLabel(template.taskType) : '未开放' }}</span>
               </header>
               <div class="compact-info-card__meta">
-                <span>{{ formatDuration(template.durationMinutes) }}</span>
+                <span>{{ formatDuration(basicOption(template).durationMinutes) }}</span>
                 <span>{{ formatSlotType(template.slotType) }}</span>
                 <span v-if="templateMatchesMaterialIntent(template)" class="tag tag-primary">匹配缺口</span>
               </div>
               <div class="compact-info-card__lines">
-                <span>收益：{{ rewardText(template.rewardJson) }}</span>
-                <span>消耗：{{ costText(template.costJson) }}</span>
+                <span>收益：{{ rewardText(basicOption(template).rewardJson) }}</span>
+                <span>消耗：{{ costText(basicOption(template).costJson) }}</span>
                 <span v-if="!template.available">{{ template.lockedReason }}</span>
               </div>
-              <button class="btn btn-primary btn-small" :disabled="Boolean(actingCode) || !template.available" @click="startTask(template)">
+              <button class="btn btn-primary btn-small" :disabled="Boolean(actingCode) || !template.available" @click="openStartModal(template)">
                 <Play :size="14" class="inline-icon" />
                 {{ template.available ? (actingCode === template.code ? '派遣中' : '开始') : '未开放' }}
               </button>
@@ -424,7 +467,7 @@ onUnmounted(() => {
               </div>
               <div class="compact-info-card__lines">
                 <span>收益：{{ rewardText(task.rewardJson) }}</span>
-                <span>类型：{{ taskTypeLabel(task.taskType) }}</span>
+                <span>类型：{{ taskDurationTierLabel(task) }} · {{ taskTypeLabel(task.taskType) }}</span>
               </div>
             </article>
             <div v-if="historyTasks.length === 0" class="state-panel state-panel--short">
@@ -451,11 +494,55 @@ onUnmounted(() => {
       <button class="btn btn-danger" :disabled="Boolean(actingCode)" @click="cancelTask(pendingCancelTask)">{{ actingCode ? '处理中' : '确认撤回' }}</button>
     </template>
   </Modal>
+
+  <Modal
+    v-if="pendingStartTemplate"
+    :show="true"
+    @update:show="pendingStartTemplate = null"
+    title="选择派遣时长"
+    :tag="pendingStartTemplate.name">
+    <div class="dispatch-start-modal">
+      <div class="dispatch-start-summary">
+        <span class="text-label">派遣目标</span>
+        <strong>{{ pendingStartTemplate.name }}</strong>
+        <span>{{ taskTypeLabel(pendingStartTemplate.taskType) }} · {{ formatSlotType(pendingStartTemplate.slotType) }}</span>
+      </div>
+
+      <div class="duration-option-grid" role="radiogroup" :aria-label="`${pendingStartTemplate.name} 派遣时长`">
+        <button
+          v-for="option in durationOptions(pendingStartTemplate)"
+          :key="option.tier"
+          type="button"
+          class="duration-option-card"
+          :class="{ active: pendingDurationTier === option.tier }"
+          role="radio"
+          :aria-checked="pendingDurationTier === option.tier"
+          :disabled="Boolean(actingCode)"
+          @click="selectDurationTier(pendingStartTemplate, option)">
+          <span class="duration-option-card__label">{{ option.label }}</span>
+          <strong>{{ formatDuration(option.durationMinutes) }}</strong>
+          <span>收益：{{ rewardText(option.rewardJson) }}</span>
+          <span>消耗：{{ costText(option.costJson) }}</span>
+        </button>
+      </div>
+    </div>
+    <template #footer>
+      <button class="btn btn-ghost" :disabled="Boolean(actingCode)" @click="pendingStartTemplate = null">取消</button>
+      <button class="btn btn-primary" :disabled="Boolean(actingCode) || !pendingDurationOption" @click="confirmStartTask">
+        <Play :size="14" class="inline-icon" />
+        {{ actingCode ? '派遣中' : `开始${pendingDurationOption?.label || ''}` }}
+      </button>
+    </template>
+  </Modal>
 </template>
 
 <style scoped>
 .dispatch-template-card.matched {
   border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+}
+
+.dispatch-template-card {
+  gap: 10px;
 }
 
 .dispatch-template-card.locked {
@@ -468,12 +555,23 @@ onUnmounted(() => {
   min-width: 0;
 }
 
+.dispatch-history__list {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
 .dispatch-history__list > div {
   display: grid;
   grid-template-rows: auto auto;
   gap: 3px;
   min-width: 0;
-  min-height: 0;
+  min-height: 46px;
+  padding: 7px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: var(--color-surface-muted);
 }
 
 .dispatch-history__list strong,
@@ -496,11 +594,12 @@ onUnmounted(() => {
 
 .dispatch-history-grid {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
   align-items: stretch;
 }
 
 .dispatch-history-card {
-  min-height: 0;
+  min-height: 112px;
   grid-template-rows: auto 1fr;
 }
 
@@ -515,6 +614,77 @@ onUnmounted(() => {
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.4;
+}
+
+.dispatch-start-modal {
+  display: grid;
+  gap: 14px;
+}
+
+.dispatch-start-summary {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+}
+
+.dispatch-start-summary strong {
+  color: var(--color-text);
+}
+
+.duration-option-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.duration-option-card {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  min-height: 150px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.duration-option-card strong,
+.duration-option-card span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.duration-option-card strong {
+  color: var(--color-text);
+  font-size: 18px;
+}
+
+.duration-option-card__label {
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.duration-option-card.active {
+  border-color: color-mix(in srgb, var(--color-primary) 62%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+}
+
+.duration-option-card:disabled {
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .duration-option-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 </style>

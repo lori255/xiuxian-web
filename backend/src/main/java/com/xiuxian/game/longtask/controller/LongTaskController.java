@@ -31,7 +31,8 @@ public class LongTaskController {
     @PostMapping("/start")
     public ApiResponse<LongTaskActionResponse> start(@CurrentPlayerId Long playerId, @RequestBody(required = false) StartLongTaskRequest request) {
         String templateCode = request == null ? null : request.templateCode();
-        return ApiResponse.ok(longTaskService.start(playerId, templateCode));
+        String durationTier = request == null ? null : request.durationTier();
+        return ApiResponse.ok(longTaskService.start(playerId, templateCode, durationTier));
     }
 
     @PostMapping("/{id}/claim")

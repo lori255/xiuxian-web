@@ -27,6 +27,7 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -45,6 +46,7 @@ class LongTaskServiceTest {
     private FacilityService facilityService;
     private GoalService goalService;
     private LongTaskService longTaskService;
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
@@ -55,13 +57,15 @@ class LongTaskServiceTest {
         rewardService = mock(RewardService.class);
         facilityService = mock(FacilityService.class);
         goalService = mock(GoalService.class);
+        objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
         longTaskService = new LongTaskService(
                 playerService,
                 playerMapper,
                 templateMapper,
                 playerLongTaskMapper,
                 rewardService,
-                new LongTaskCostParser(new com.fasterxml.jackson.databind.ObjectMapper()),
+                new LongTaskCostParser(objectMapper),
+                objectMapper,
                 facilityService,
                 goalService,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
@@ -84,6 +88,27 @@ class LongTaskServiceTest {
         assertThat(response.task().templateCode()).isEqualTo(TEMPLATE_CODE);
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 20L);
         verify(playerLongTaskMapper).insert(any(PlayerLongTask.class));
+    }
+
+    @Test
+    void startExpeditionUsesExistingTemplateAsLowestTierAndScalesInstanceReward() {
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineSwordBlankTemperingTemplate());
+        when(playerLongTaskMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 192L)).thenReturn(1);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M")).thenReturn(true);
+
+        LongTaskActionResponse response = longTaskService.start(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M", "EXPEDITION");
+
+        ArgumentCaptor<PlayerLongTask> captor = ArgumentCaptor.forClass(PlayerLongTask.class);
+        verify(playerMapper).spendSpiritStone(PLAYER_ID, 192L);
+        verify(playerLongTaskMapper).insert(captor.capture());
+        PlayerLongTask inserted = captor.getValue();
+        assertThat(inserted.getDurationTier()).isEqualTo("EXPEDITION");
+        assertThat(inserted.getCostJson()).isEqualTo("{\"spiritStone\":192}");
+        assertThat(inserted.getRewardJson()).isEqualTo("{\"exp\":1035,\"spiritStone\":110,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":5}]}");
+        assertThat(inserted.getFinishAt()).isEqualTo(inserted.getStartedAt().plusMinutes(600));
+        assertThat(response.task().durationTier()).isEqualTo("EXPEDITION");
+        assertThat(response.messages()).containsExactly("已开始剑坯温养（远行）");
     }
 
     @Test
@@ -203,6 +228,9 @@ class LongTaskServiceTest {
         assertThat(response.templates().get(7).lockedReason()).isBlank();
         assertThat(response.templates().get(8).lockedReason()).isBlank();
         assertThat(response.templates().get(9).lockedReason()).isBlank();
+        assertThat(response.templates().get(1).durationOptions())
+                .extracting(option -> option.tier() + ":" + option.label())
+                .containsExactly("BASIC:本程", "GARRISON:驻守", "EXPEDITION:远行");
     }
 
     private LongTaskTemplate template() {
