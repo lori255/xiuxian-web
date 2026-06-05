@@ -41,6 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorldBossService {
 
     private static final int TOP_LIMIT = 10;
+    private static final int DAILY_ATTACK_LIMIT = 10;
 
     private final WorldBossTemplateMapper templateMapper;
     private final WorldBossSpawnMapper spawnMapper;
@@ -100,6 +101,10 @@ public class WorldBossService {
         if (remainingCooldown > 0) {
             throw new BusinessException("攻伐调息中，尚余 " + remainingCooldown + " 秒", "WORLD_BOSS_COOLDOWN");
         }
+        int todayAttacks = todayAttackCount(playerId, now);
+        if (todayAttacks >= DAILY_ATTACK_LIMIT) {
+            throw new BusinessException("今日世界 Boss 挑战次数已用尽", "WORLD_BOSS_DAILY_LIMIT");
+        }
 
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         long rawDamage = calculateDamage(stats, template);
@@ -142,7 +147,7 @@ public class WorldBossService {
         WorldBossContribution updatedContribution = contributionMapper.selectBySpawnAndPlayer(active.getId(), playerId);
         long nextAttackAvailableInSeconds = remainingCooldownSeconds(updatedContribution, template.getAttackCooldownSeconds(), LocalDateTime.now());
         WorldBossCurrentResponse boss = buildCurrent(playerId, active);
-        return new WorldBossAttackResponse(actualDamage, remainingHp, active.getStatus(), nextAttackAvailableInSeconds, boss);
+        return new WorldBossAttackResponse(actualDamage, remainingHp, active.getStatus(), todayAttacks + 1, DAILY_ATTACK_LIMIT, nextAttackAvailableInSeconds, boss);
     }
 
     @Transactional
@@ -224,6 +229,8 @@ public class WorldBossService {
                 time(spawn.getEndsAt()),
                 time(spawn.getDefeatedAt()),
                 template.getAttackCooldownSeconds(),
+                playerId == null ? 0 : todayAttackCount(playerId, LocalDateTime.now()),
+                DAILY_ATTACK_LIMIT,
                 myDamage,
                 contribution == null ? 0 : safeInt(contribution.getAttackCount()),
                 contribution == null ? null : time(contribution.getLastAttackAt()),
@@ -234,6 +241,12 @@ public class WorldBossService {
                 tiers.stream().map(tier -> toRewardTierResponse(tier, spawn.getMaxHp(), myDamage)).toList(),
                 topContributions(spawn)
         );
+    }
+
+    private int todayAttackCount(Long playerId, LocalDateTime now) {
+        LocalDateTime from = now.toLocalDate().atStartOfDay();
+        LocalDateTime to = from.plusDays(1);
+        return attackLogMapper.countPlayerAttacksBetween(playerId, from, to);
     }
 
     private List<WorldBossContributionResponse> topContributions(WorldBossSpawn spawn) {

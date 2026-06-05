@@ -14,6 +14,8 @@ public record WorldBossCurrentResponse(
         String endsAt,
         String defeatedAt,
         int attackCooldownSeconds,
+        int dailyAttackCount,
+        int dailyAttackLimit,
         long myDamage,
         int myAttackCount,
         String myLastAttackAt,

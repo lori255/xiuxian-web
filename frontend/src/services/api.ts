@@ -1050,6 +1050,8 @@ export interface WorldBossCurrent {
   endsAt: string
   defeatedAt: string | null
   attackCooldownSeconds: number
+  dailyAttackCount: number
+  dailyAttackLimit: number
   myDamage: number
   myAttackCount: number
   myLastAttackAt: string | null
@@ -1065,6 +1067,8 @@ export interface WorldBossAttack {
   damage: number
   remainingHp: number
   status: string
+  dailyAttackCount: number
+  dailyAttackLimit: number
   nextAttackAvailableInSeconds: number
   boss: WorldBossCurrent
 }

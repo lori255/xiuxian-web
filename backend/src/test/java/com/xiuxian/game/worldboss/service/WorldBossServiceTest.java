@@ -19,6 +19,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
+import com.xiuxian.game.worldboss.dto.WorldBossAttackResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
 import com.xiuxian.game.worldboss.entity.WorldBossContribution;
 import com.xiuxian.game.worldboss.entity.WorldBossSpawn;
@@ -41,6 +42,8 @@ class WorldBossServiceTest {
     private WorldBossTemplateMapper templateMapper;
     private WorldBossSpawnMapper spawnMapper;
     private WorldBossContributionMapper contributionMapper;
+    private WorldBossAttackLogMapper attackLogMapper;
+    private PlayerService playerService;
     private RewardService rewardService;
     private WorldBossService worldBossService;
 
@@ -49,8 +52,9 @@ class WorldBossServiceTest {
         templateMapper = mock(WorldBossTemplateMapper.class);
         spawnMapper = mock(WorldBossSpawnMapper.class);
         contributionMapper = mock(WorldBossContributionMapper.class);
+        attackLogMapper = mock(WorldBossAttackLogMapper.class);
         rewardService = mock(RewardService.class);
-        PlayerService playerService = mock(PlayerService.class);
+        playerService = mock(PlayerService.class);
 
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -61,7 +65,7 @@ class WorldBossServiceTest {
                 templateMapper,
                 spawnMapper,
                 contributionMapper,
-                mock(WorldBossAttackLogMapper.class),
+                attackLogMapper,
                 mock(PlayerMapper.class),
                 playerService,
                 rewardService,
@@ -115,6 +119,53 @@ class WorldBossServiceTest {
 
         verify(contributionMapper, never()).markRewardClaimed(anyLong(), anyLong(), any(), any());
         verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("WORLD_BOSS"), any());
+    }
+
+    @Test
+    void attackRejectsWhenDailyLimitReached() {
+        when(spawnMapper.expireOldActive(any(LocalDateTime.class))).thenReturn(0);
+        when(spawnMapper.selectActiveForUpdate(any(LocalDateTime.class))).thenReturn(spawn());
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(contributionMapper.selectBySpawnAndPlayerForUpdate(SPAWN_ID, PLAYER_ID)).thenReturn(null);
+        when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(10);
+
+        assertThatThrownBy(() -> worldBossService.attack(PLAYER_ID, SPAWN_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("今日世界 Boss 挑战次数已用尽");
+
+        verify(spawnMapper, never()).updateById(any(WorldBossSpawn.class));
+        verify(attackLogMapper, never()).insert(any(com.xiuxian.game.worldboss.entity.WorldBossAttackLog.class));
+    }
+
+    @Test
+    void attackReturnsUpdatedDailyCount() {
+        Player player = new Player();
+        player.setId(PLAYER_ID);
+        player.setHp(120);
+        player.setMaxHp(120);
+        player.setMp(80);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+        player.setRealm("QI_REFINING");
+        player.setRealmLevel(1);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.effectiveStats(player)).thenReturn(new com.xiuxian.game.player.service.EffectivePlayerStats(120, 120, 80, 80, 18, 8, 500));
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.expireOldActive(any(LocalDateTime.class))).thenReturn(0);
+        when(spawnMapper.selectActiveForUpdate(any(LocalDateTime.class))).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(contributionMapper.selectBySpawnAndPlayerForUpdate(SPAWN_ID, PLAYER_ID)).thenReturn(null);
+        when(contributionMapper.selectBySpawnAndPlayer(SPAWN_ID, PLAYER_ID)).thenReturn(contribution(300, 0));
+        when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of());
+        when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4, 5);
+        when(spawnMapper.updateById(any(WorldBossSpawn.class))).thenReturn(1);
+
+        WorldBossAttackResponse response = worldBossService.attack(PLAYER_ID, SPAWN_ID);
+
+        assertThat(response.dailyAttackCount()).isEqualTo(5);
+        assertThat(response.dailyAttackLimit()).isEqualTo(10);
+        verify(attackLogMapper).insert(any(com.xiuxian.game.worldboss.entity.WorldBossAttackLog.class));
     }
 
     private WorldBossSpawn spawn() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Activity, Award, Clock, RefreshCcw, Shield, Skull, Swords } from '@lucide/vue'
+import { Activity, Award, Clock, HelpCircle, RefreshCcw, Shield, Skull, Swords } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { api, type WorldBossCurrent } from '../services/api'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
@@ -13,6 +13,7 @@ const claiming = ref(false)
 const error = ref('')
 const notice = ref('')
 const cooldownSeconds = ref(0)
+const tierHelpOpen = ref(false)
 let timer: number | undefined
 
 const hpPercent = computed(() => {
@@ -27,7 +28,8 @@ const myDamagePercent = computed(() => {
 })
 const defeated = computed(() => boss.value?.status === 'DEFEATED')
 const expired = computed(() => boss.value?.status === 'EXPIRED')
-const canAttack = computed(() => Boolean(boss.value && boss.value.status === 'ACTIVE' && cooldownSeconds.value <= 0 && !attacking.value))
+const dailyLimitReached = computed(() => Boolean(boss.value && boss.value.dailyAttackCount >= boss.value.dailyAttackLimit))
+const canAttack = computed(() => Boolean(boss.value && boss.value.status === 'ACTIVE' && cooldownSeconds.value <= 0 && !dailyLimitReached.value && !attacking.value))
 const canClaim = computed(() => Boolean(boss.value?.bestEligibleTier && !boss.value.rewardClaimed && !claiming.value))
 const statusText = computed(() => {
   if (!boss.value) return '观测中'
@@ -44,6 +46,7 @@ const attackButtonText = computed(() => {
   if (attacking.value) return '攻伐中'
   if (defeated.value) return '已击退'
   if (expired.value) return '已结束'
+  if (dailyLimitReached.value) return '今日次数已尽'
   if (cooldownSeconds.value > 0) return `调息 ${cooldownSeconds.value}s`
   return '攻伐一次'
 })
@@ -75,6 +78,7 @@ const load = async (silent = false) => {
     const next = await api.currentWorldBoss()
     boss.value = next
     syncCooldown(next)
+    if (!silent) tierHelpOpen.value = false
   } catch (err) {
     if (!silent) error.value = err instanceof Error ? err.message : '世界 Boss 状态获取失败'
   } finally {
@@ -131,6 +135,10 @@ const refresh = () => {
   void load()
 }
 
+const toggleTierHelp = () => {
+  tierHelpOpen.value = !tierHelpOpen.value
+}
+
 onMounted(() => {
   void load()
   timer = window.setInterval(() => {
@@ -159,6 +167,31 @@ onBeforeUnmount(() => {
           <RefreshCcw :size="14" />
           {{ loading ? '刷新中' : '刷新' }}
         </button>
+        <button
+          class="icon-button tier-help-trigger"
+          type="button"
+          title="查看贡献档"
+          aria-label="查看贡献档"
+          :aria-expanded="tierHelpOpen"
+          @click="toggleTierHelp"
+        >
+          <HelpCircle :size="17" />
+        </button>
+        <div v-if="boss && tierHelpOpen" class="tier-popover">
+          <header>
+            <span class="text-label">贡献档</span>
+            <strong>{{ bestTierText }}</strong>
+          </header>
+          <div class="tier-popover__list">
+            <div v-for="tier in boss.rewardTiers" :key="tier.code" class="tier-popover__row" :class="{ eligible: tier.eligible }">
+              <div>
+                <strong>{{ tier.label }}</strong>
+                <span>{{ tier.minPercent > 0 ? `${tier.minPercent}%` : formatNumber(tier.minDamage) }}</span>
+              </div>
+              <small>{{ formatRewardJson(tier.rewardJson, '无奖励') }}</small>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -183,6 +216,7 @@ onBeforeUnmount(() => {
         <div class="boss-stats">
           <span><Activity :size="16" /> 我的贡献 {{ formatNumber(boss.myDamage) }}</span>
           <span><Swords :size="16" /> 攻伐 {{ boss.myAttackCount }} 次</span>
+          <span><Shield :size="16" /> 今日 {{ boss.dailyAttackCount }}/{{ boss.dailyAttackLimit }}</span>
           <span><Clock :size="16" /> 冷却 {{ boss.attackCooldownSeconds }} 秒</span>
         </div>
         <div class="my-progress">
@@ -204,22 +238,6 @@ onBeforeUnmount(() => {
       </article>
 
       <article class="boss-panel">
-        <header class="panel-title">
-          <span><Award :size="18" /> 贡献档</span>
-          <strong>{{ bestTierText }}</strong>
-        </header>
-        <div class="tier-list">
-          <div v-for="tier in boss.rewardTiers" :key="tier.code" class="tier-row" :class="{ eligible: tier.eligible }">
-            <div>
-              <strong>{{ tier.label }}</strong>
-              <span>{{ tier.minPercent > 0 ? `累计伤害达到 ${tier.minPercent}%` : `累计伤害达到 ${formatNumber(tier.minDamage)}` }}</span>
-            </div>
-            <small>{{ formatRewardJson(tier.rewardJson, '无奖励') }}</small>
-          </div>
-        </div>
-      </article>
-
-      <article class="boss-panel boss-panel--wide">
         <header class="panel-title">
           <span><Shield :size="18" /> 贡献榜</span>
           <strong>仅展示伤害，不按排名发奖</strong>
@@ -247,23 +265,23 @@ onBeforeUnmount(() => {
 <style scoped>
 .world-boss-page {
   display: grid;
-  gap: 16px;
+  gap: 12px;
 }
 
 .world-boss-hero {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   align-items: flex-start;
-  padding: 20px;
+  padding: 14px 16px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   border-radius: 8px;
 }
 
 .world-boss-hero__main h2 {
-  margin: 4px 0 6px;
-  font-size: 28px;
+  margin: 2px 0 4px;
+  font-size: 24px;
 }
 
 .world-boss-hero__main p {
@@ -280,23 +298,80 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+.world-boss-hero__actions {
+  position: relative;
+}
+
+.tier-help-trigger {
+  width: 32px;
+  height: 32px;
+}
+
+.tier-popover {
+  position: absolute;
+  z-index: 20;
+  top: 38px;
+  right: 0;
+  display: grid;
+  gap: 10px;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(520px, calc(100vh - 140px));
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .16);
+}
+
+.tier-popover header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tier-popover__list {
+  display: grid;
+  gap: 8px;
+}
+
+.tier-popover__row {
+  display: grid;
+  grid-template-columns: minmax(86px, .4fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+}
+
+.tier-popover__row.eligible {
+  border-color: rgba(22, 163, 74, .45);
+  background: rgba(22, 163, 74, .08);
+}
+
+.tier-popover__row span,
+.tier-popover__row small {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .boss-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, .82fr);
+  gap: 12px;
 }
 
 .boss-panel {
   display: grid;
-  gap: 14px;
-  padding: 18px;
+  gap: 12px;
+  padding: 14px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
   border-radius: 8px;
-}
-
-.boss-panel--wide {
-  grid-column: 1 / -1;
 }
 
 .panel-title {
@@ -368,33 +443,20 @@ onBeforeUnmount(() => {
   font-size: 13px;
 }
 
-.tier-list,
 .contribution-list {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 
-.tier-row,
 .contribution-row {
   display: grid;
   gap: 8px;
-  padding: 12px;
+  padding: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-surface-muted);
   border-radius: 8px;
 }
 
-.tier-row {
-  grid-template-columns: minmax(96px, .45fr) minmax(0, 1fr);
-}
-
-.tier-row.eligible {
-  border-color: rgba(22, 163, 74, .45);
-  background: rgba(22, 163, 74, .08);
-}
-
-.tier-row span,
-.tier-row small,
 .contribution-row small {
   display: block;
   color: var(--color-muted);
@@ -428,8 +490,18 @@ onBeforeUnmount(() => {
     flex-direction: column;
   }
 
+  .world-boss-hero__actions {
+    align-self: stretch;
+  }
+
+  .tier-popover {
+    left: 0;
+    right: auto;
+    width: min(100%, calc(100vw - 32px));
+  }
+
   .boss-grid,
-  .tier-row,
+  .tier-popover__row,
   .contribution-row {
     grid-template-columns: 1fr;
   }
