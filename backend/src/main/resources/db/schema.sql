@@ -165,7 +165,8 @@ CREATE TABLE IF NOT EXISTS world_boss_template (
     attack INT NOT NULL DEFAULT 0,
     defense INT NOT NULL DEFAULT 0,
     duration_hours INT NOT NULL DEFAULT 72,
-    attack_cooldown_seconds INT NOT NULL DEFAULT 60,
+    attack_cooldown_seconds INT NOT NULL DEFAULT 0,
+    npc_template_id BIGINT NULL,
     contribution_reward_json JSON NOT NULL,
     enabled TINYINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -215,9 +216,12 @@ CREATE TABLE IF NOT EXISTS world_boss_attack_log (
     id BIGINT PRIMARY KEY,
     spawn_id BIGINT NOT NULL,
     player_id BIGINT NOT NULL,
+    battle_room_id VARCHAR(64) NULL,
     damage BIGINT NOT NULL,
     boss_remaining_hp BIGINT NOT NULL,
+    settled TINYINT NOT NULL DEFAULT 1,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_world_boss_attack_room (battle_room_id),
     INDEX idx_world_boss_attack_spawn (spawn_id, created_at),
     INDEX idx_world_boss_attack_player (player_id, created_at),
     CONSTRAINT fk_world_boss_attack_spawn FOREIGN KEY (spawn_id) REFERENCES world_boss_spawn(id),
@@ -1483,8 +1487,47 @@ ON DUPLICATE KEY UPDATE
     unlock_rule_json = VALUES(unlock_rule_json),
     enabled = VALUES(enabled);
 
+INSERT INTO npc_template (
+    id, code, name, npc_type, realm, realm_level, max_hp, max_mp, attack, defense, skills_json, decision_tree_json, drop_table_json, profile_text, opening_line, defeat_line, victory_line, respawn_seconds
+) VALUES (
+    12001,
+    'WORLD_BOSS_MINE_ABYSS_TITAN',
+    '裂矿渊傀',
+    'WORLD_BOSS',
+    'QI_REFINING',
+    9,
+    2200,
+    520,
+    58,
+    20,
+    JSON_ARRAY('BASIC_CLAW', 'BASIC_SWORD_QI'),
+    JSON_OBJECT('rules', JSON_ARRAY(JSON_OBJECT('when', 'enemy_hp_lt_30', 'action', 'BASIC_CLAW'), JSON_OBJECT('when', 'default', 'action', 'BASIC_SWORD_QI'))),
+    JSON_ARRAY(),
+    '世界灵潮凝成的裂矿巨傀，本体气血由世界 Boss 阶段血量承载，房间战斗只记录修士本场造成的有效伤害。',
+    '裂矿渊傀踏碎矿脉，巨掌间灵纹灼亮。',
+    '巨傀裂隙短暂黯淡，残余灵潮仍在世界各地回卷。',
+    '裂矿渊傀震碎护体灵光，将挑战者逼退。',
+    3600
+) ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    npc_type = VALUES(npc_type),
+    realm = VALUES(realm),
+    realm_level = VALUES(realm_level),
+    max_hp = VALUES(max_hp),
+    max_mp = VALUES(max_mp),
+    attack = VALUES(attack),
+    defense = VALUES(defense),
+    skills_json = VALUES(skills_json),
+    decision_tree_json = VALUES(decision_tree_json),
+    drop_table_json = VALUES(drop_table_json),
+    profile_text = VALUES(profile_text),
+    opening_line = VALUES(opening_line),
+    defeat_line = VALUES(defeat_line),
+    victory_line = VALUES(victory_line),
+    respawn_seconds = VALUES(respawn_seconds);
+
 INSERT INTO world_boss_template (
-    id, code, name, realm, max_hp, attack, defense, duration_hours, attack_cooldown_seconds, contribution_reward_json, enabled
+    id, code, name, realm, max_hp, attack, defense, duration_hours, attack_cooldown_seconds, npc_template_id, contribution_reward_json, enabled
 ) VALUES (
     12001,
     'MINE_ABYSS_TITAN',
@@ -1494,7 +1537,8 @@ INSERT INTO world_boss_template (
     52,
     18,
     72,
-    60,
+    0,
+    12001,
     JSON_ARRAY(
         JSON_OBJECT('code', 'PARTICIPATE', 'label', '参与', 'minDamage', 1, 'reward', JSON_OBJECT('exp', 80, 'spiritStone', 20, 'items', JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 1)))),
         JSON_OBJECT('code', 'ASSIST', 'label', '协战', 'minPercent', 0.5, 'reward', JSON_OBJECT('exp', 160, 'spiritStone', 42, 'items', JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 1)))),
@@ -1511,6 +1555,7 @@ INSERT INTO world_boss_template (
     defense = VALUES(defense),
     duration_hours = VALUES(duration_hours),
     attack_cooldown_seconds = VALUES(attack_cooldown_seconds),
+    npc_template_id = VALUES(npc_template_id),
     contribution_reward_json = VALUES(contribution_reward_json),
     enabled = VALUES(enabled);
 

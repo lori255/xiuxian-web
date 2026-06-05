@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Activity, Award, Clock, HelpCircle, RefreshCcw, Shield, Skull, Swords } from '@lucide/vue'
-import { RouterLink } from 'vue-router'
+import { Activity, Award, HelpCircle, RefreshCcw, Shield, Skull, Swords } from '@lucide/vue'
+import { RouterLink, useRouter } from 'vue-router'
 import { api, type WorldBossCurrent } from '../services/api'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatRealm, formatRewardJson } from '../utils/format'
 
 const boss = ref<WorldBossCurrent | null>(null)
+const router = useRouter()
 const loading = ref(false)
 const attacking = ref(false)
 const claiming = ref(false)
 const error = ref('')
 const notice = ref('')
-const cooldownSeconds = ref(0)
 const tierHelpOpen = ref(false)
-let timer: number | undefined
 
 const hpPercent = computed(() => {
   const current = boss.value
@@ -29,7 +28,7 @@ const myDamagePercent = computed(() => {
 const defeated = computed(() => boss.value?.status === 'DEFEATED')
 const expired = computed(() => boss.value?.status === 'EXPIRED')
 const dailyLimitReached = computed(() => Boolean(boss.value && boss.value.dailyAttackCount >= boss.value.dailyAttackLimit))
-const canAttack = computed(() => Boolean(boss.value && boss.value.status === 'ACTIVE' && cooldownSeconds.value <= 0 && !dailyLimitReached.value && !attacking.value))
+const canAttack = computed(() => Boolean(boss.value && boss.value.status === 'ACTIVE' && !dailyLimitReached.value && !attacking.value))
 const canClaim = computed(() => Boolean(boss.value?.bestEligibleTier && !boss.value.rewardClaimed && !claiming.value))
 const statusText = computed(() => {
   if (!boss.value) return '观测中'
@@ -43,12 +42,11 @@ const bestTierText = computed(() => {
   return boss.value.bestEligibleTier ? boss.value.bestEligibleTier.label : '未达档'
 })
 const attackButtonText = computed(() => {
-  if (attacking.value) return '攻伐中'
+  if (attacking.value) return '进入中'
   if (defeated.value) return '已击退'
   if (expired.value) return '已结束'
   if (dailyLimitReached.value) return '今日次数已尽'
-  if (cooldownSeconds.value > 0) return `调息 ${cooldownSeconds.value}s`
-  return '攻伐一次'
+  return '进入战斗'
 })
 const claimButtonText = computed(() => {
   if (claiming.value) return '领取中'
@@ -63,10 +61,6 @@ const formatTime = (value: string | null) => {
   if (!value) return ''
   return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
-const syncCooldown = (nextBoss: WorldBossCurrent) => {
-  cooldownSeconds.value = Math.max(0, Math.ceil(nextBoss.nextAttackAvailableInSeconds || 0))
-}
-
 const load = async (silent = false) => {
   if (loading.value && !silent) return
   loading.value = true
@@ -77,7 +71,6 @@ const load = async (silent = false) => {
   try {
     const next = await api.currentWorldBoss()
     boss.value = next
-    syncCooldown(next)
     if (!silent) tierHelpOpen.value = false
   } catch (err) {
     if (!silent) error.value = err instanceof Error ? err.message : '世界 Boss 状态获取失败'
@@ -93,13 +86,13 @@ const attack = async () => {
   error.value = ''
   notice.value = ''
   try {
-    const result = await api.attackWorldBoss(current.spawnId)
+    const result = await api.startWorldBossBattle(current.spawnId)
     boss.value = result.boss
-    syncCooldown(result.boss)
-    notice.value = `本次造成 ${formatNumber(result.damage)} 点伤害，累计贡献 ${formatNumber(result.boss.myDamage)}。`
+    notice.value = '已进入世界 Boss 战斗，战斗结束后会按本场实际输出登记贡献。'
     emitXiuxianEvent(xiuxianEvents.worldBossUpdated)
+    await router.push(`/battle?room=${encodeURIComponent(result.battle.roomId)}`)
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '攻伐失败'
+    error.value = err instanceof Error ? err.message : '进入战斗失败'
     await load(true)
   } finally {
     attacking.value = false
@@ -109,13 +102,15 @@ const attack = async () => {
 const claim = async () => {
   const current = boss.value
   if (!current || !canClaim.value) return
+  const tierLabel = current.bestEligibleTier?.label || '当前'
+  const confirmed = window.confirm(`确认领取${tierLabel}档世界 Boss 奖励？本阶段 Boss 的贡献奖励每名玩家只能领取一次，领取后不会因为后续贡献变化再次补领。`)
+  if (!confirmed) return
   claiming.value = true
   error.value = ''
   notice.value = ''
   try {
     const result = await api.claimWorldBoss(current.spawnId)
     boss.value = result.boss
-    syncCooldown(result.boss)
     notice.value = result.reward.messages.length ? result.reward.messages.join('，') : `已领取${result.tierLabel}档贡献奖励。`
     emitXiuxianEvent(xiuxianEvents.playerUpdated)
     emitXiuxianEvent(xiuxianEvents.inventoryUpdated)
@@ -141,14 +136,10 @@ const toggleTierHelp = () => {
 
 onMounted(() => {
   void load()
-  timer = window.setInterval(() => {
-    if (cooldownSeconds.value > 0) cooldownSeconds.value -= 1
-  }, 1000)
   addXiuxianEventListener(xiuxianEvents.worldBossUpdated, handleWorldBossUpdated)
 })
 
 onBeforeUnmount(() => {
-  if (timer !== undefined) window.clearInterval(timer)
   removeXiuxianEventListener(xiuxianEvents.worldBossUpdated, handleWorldBossUpdated)
 })
 </script>
@@ -215,9 +206,8 @@ onBeforeUnmount(() => {
         </div>
         <div class="boss-stats">
           <span><Activity :size="16" /> 我的贡献 {{ formatNumber(boss.myDamage) }}</span>
-          <span><Swords :size="16" /> 攻伐 {{ boss.myAttackCount }} 次</span>
+          <span><Swords :size="16" /> 已战 {{ boss.myAttackCount }} 次</span>
           <span><Shield :size="16" /> 今日 {{ boss.dailyAttackCount }}/{{ boss.dailyAttackLimit }}</span>
-          <span><Clock :size="16" /> 冷却 {{ boss.attackCooldownSeconds }} 秒</span>
         </div>
         <div class="my-progress">
           <div class="my-progress__bar">

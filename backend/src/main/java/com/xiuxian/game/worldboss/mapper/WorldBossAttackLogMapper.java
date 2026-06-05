@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface WorldBossAttackLogMapper extends BaseMapper<WorldBossAttackLog> {
@@ -21,5 +22,19 @@ public interface WorldBossAttackLogMapper extends BaseMapper<WorldBossAttackLog>
             @Param("playerId") Long playerId,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to
+    );
+
+    @Update("""
+            UPDATE world_boss_attack_log
+            SET damage = #{damage},
+                boss_remaining_hp = #{bossRemainingHp},
+                settled = 1
+            WHERE battle_room_id = #{battleRoomId}
+              AND settled = 0
+            """)
+    int settleBattleAttempt(
+            @Param("battleRoomId") String battleRoomId,
+            @Param("damage") long damage,
+            @Param("bossRemainingHp") long bossRemainingHp
     );
 }

@@ -12,7 +12,9 @@ public class WorldBossAttackLog {
     private Long id;
     private Long spawnId;
     private Long playerId;
+    private String battleRoomId;
     private Long damage;
     private Long bossRemainingHp;
+    private Integer settled;
     private LocalDateTime createdAt;
 }

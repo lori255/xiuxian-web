@@ -2,7 +2,10 @@ package com.xiuxian.game.worldboss.controller;
 
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
-import com.xiuxian.game.worldboss.dto.WorldBossAttackResponse;
+import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.service.BattleService;
+import com.xiuxian.game.worldboss.dto.WorldBossBattleResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossCurrentResponse;
 import com.xiuxian.game.worldboss.service.WorldBossService;
@@ -17,9 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorldBossController {
 
     private final WorldBossService worldBossService;
+    private final BattleService battleService;
 
-    public WorldBossController(WorldBossService worldBossService) {
+    public WorldBossController(WorldBossService worldBossService, BattleService battleService) {
         this.worldBossService = worldBossService;
+        this.battleService = battleService;
     }
 
     @GetMapping("/current")
@@ -27,9 +32,13 @@ public class WorldBossController {
         return ApiResponse.ok(worldBossService.current(playerId));
     }
 
-    @PostMapping("/{spawnId}/attack")
-    public ApiResponse<WorldBossAttackResponse> attack(@CurrentPlayerId Long playerId, @PathVariable Long spawnId) {
-        return ApiResponse.ok(worldBossService.attack(playerId, spawnId));
+    @PostMapping("/{spawnId}/battle")
+    public ApiResponse<WorldBossBattleResponse> battle(@CurrentPlayerId Long playerId, @PathVariable Long spawnId) {
+        WorldBossService.BattleStartSpec spec = worldBossService.prepareBattleStart(playerId, spawnId);
+        BattleRoom room = battleService.startNpcBattle(playerId,
+                new StartNpcBattleRequest(spec.npcTemplateId(), "WORLD_BOSS", String.valueOf(spec.spawnId()), spec.sourceName()));
+        WorldBossCurrentResponse boss = worldBossService.recordBattleAttempt(playerId, spec.spawnId(), room.roomId());
+        return ApiResponse.ok(new WorldBossBattleResponse(room, boss));
     }
 
     @PostMapping("/{spawnId}/claim")

@@ -22,6 +22,15 @@ public interface WorldBossSpawnMapper extends BaseMapper<WorldBossSpawn> {
             """)
     WorldBossSpawn selectActiveForUpdate(@Param("now") LocalDateTime now);
 
+    @Select("""
+            SELECT *
+            FROM world_boss_spawn
+            WHERE id = #{spawnId}
+            LIMIT 1
+            FOR UPDATE
+            """)
+    WorldBossSpawn selectByIdForUpdate(@Param("spawnId") Long spawnId);
+
     @Update("""
             UPDATE world_boss_spawn
             SET status = 'EXPIRED',

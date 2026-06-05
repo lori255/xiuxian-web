@@ -66,6 +66,7 @@ const secondsLeft = computed(() => {
 
 const currentBattlePlayerId = computed(() => String(player.value?.id ?? ''))
 const isPvpRoom = computed(() => Boolean(room.value?.pvp))
+const isWorldBossRoom = computed(() => room.value?.sourceType === 'WORLD_BOSS')
 const isDefenderSide = computed(() => Boolean(room.value?.pvp && String(room.value.defenderPlayerId ?? '') === currentBattlePlayerId.value))
 const participantFighter = computed(() => isDefenderSide.value ? room.value?.npc : room.value?.player)
 const participantCooldowns = computed(() => isDefenderSide.value ? room.value?.npcCooldowns : room.value?.playerCooldowns)
@@ -159,6 +160,7 @@ const battleRewards = computed(() => {
     .map((reward) => reward.trim())
     .filter(Boolean)
 })
+const worldBossContributionLog = computed(() => (room.value?.battleLog ?? []).find((log) => log.startsWith('世界 Boss：')) || '')
 
 const battleNarrative = computed(() => (room.value?.summary?.narrative ?? []).filter((line) => !line.startsWith('战利品：')))
 const visibleBattleNarrative = computed(() => battleNarrative.value.slice(0, isPvpRoom.value ? 2 : 3))
@@ -190,7 +192,13 @@ const battleNextActions = computed(() => {
         { actionType: 'PROFESSION', label: '炼制补给', routeTarget: '/professions', confirmRequired: false },
         { actionType: 'EXPLORE', label: '换地标', routeTarget: '/world', confirmRequired: false }
       ]
-  const mergedDefaults = isPvpRoom.value ? pvpDefaults : defaults
+  const worldBossDefaults = [
+    { actionType: 'WORLD_BOSS', label: '查看贡献', routeTarget: '/world-boss', confirmRequired: false },
+    { actionType: 'WORLD', label: '回到世界', routeTarget: '/world', confirmRequired: false },
+    { actionType: 'CHARACTER', label: '调整构筑', routeTarget: '/character', confirmRequired: false },
+    { actionType: 'RECORDS', label: '查看复盘', routeTarget: '/records', confirmRequired: false }
+  ]
+  const mergedDefaults = isPvpRoom.value ? pvpDefaults : (isWorldBossRoom.value ? worldBossDefaults : defaults)
   const seen = new Set<string>()
   return [...followUps, ...mergedDefaults].filter((action) => {
     if (!action.routeTarget || seen.has(action.routeTarget)) return false
@@ -203,25 +211,28 @@ const battleResultCard = computed<GameResultCard | null>(() => {
   if (!room.value?.summary || !battleResultOutcome.value) return null
   const won = String(room.value.winnerId ?? '') === currentBattlePlayerId.value
   const pvp = isPvpRoom.value
+  const worldBoss = isWorldBossRoom.value
   return {
     resultType: 'BATTLE',
-    resultTypeName: pvp ? '切磋结果' : '斗法结果',
+    resultTypeName: pvp ? '切磋结果' : (worldBoss ? '世界Boss战报' : '斗法结果'),
     title: battleResultOutcome.value.title,
-    summary: pvp
+    summary: worldBoss
+      ? `${battleResultOutcome.value.subtitle}。${worldBossContributionLog.value || '本场输出已按战斗记录尝试结算为世界 Boss 贡献。'}`
+      : pvp
       ? `${battleResultOutcome.value.subtitle}。切磋战报已归档，可据此调整功法和装备。`
       : `${battleResultOutcome.value.subtitle}。${won ? '战利品和战报已进入背包、坊市与复盘。' : '建议先整理补给、调整构筑或更换目标。'}`,
     severity: won ? 'IMPORTANT' : 'RISK',
     sourceType: room.value.sourceType || 'BATTLE',
     sourceId: room.value.sourceId || room.value.roomId,
     sourceName: room.value.sourceName || room.value.npc.name,
-    routeTarget: pvp ? '/records' : '/inventory',
+    routeTarget: worldBoss ? '/world-boss' : (pvp ? '/records' : '/inventory'),
     highlights: [
       `输出 ${room.value.summary.totalDamageDealt}`,
       `承伤 ${room.value.summary.totalDamageTaken}`,
       `耗灵 ${room.value.summary.totalMpCost}`,
       ...battleRewards.value.slice(0, 2)
     ],
-    linkedSystems: pvp ? ['斗法', '记录', '构筑'] : ['斗法', '背包', '坊市', '复盘'],
+    linkedSystems: worldBoss ? ['世界Boss', '贡献', '复盘'] : (pvp ? ['斗法', '记录', '构筑'] : ['斗法', '背包', '坊市', '复盘']),
     nextRoutes: battleNextActions.value.map((action) => action.routeTarget),
     effects: {
       winnerId: room.value.winnerId,

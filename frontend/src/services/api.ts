@@ -1063,13 +1063,8 @@ export interface WorldBossCurrent {
   topContributions: WorldBossContribution[]
 }
 
-export interface WorldBossAttack {
-  damage: number
-  remainingHp: number
-  status: string
-  dailyAttackCount: number
-  dailyAttackLimit: number
-  nextAttackAvailableInSeconds: number
+export interface WorldBossBattleStart {
+  battle: BattleRoom
   boss: WorldBossCurrent
 }
 
@@ -1462,7 +1457,7 @@ export const api = {
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
   currentWorldBoss: () => request<WorldBossCurrent>('/api/world-boss/current', { cache: 'no-store' }),
-  attackWorldBoss: (spawnId: ApiId | number) => request<WorldBossAttack>(`/api/world-boss/${String(spawnId)}/attack`, { method: 'POST' }),
+  startWorldBossBattle: (spawnId: ApiId | number) => request<WorldBossBattleStart>(`/api/world-boss/${String(spawnId)}/battle`, { method: 'POST' }),
   claimWorldBoss: (spawnId: ApiId | number) => request<WorldBossClaim>(`/api/world-boss/${String(spawnId)}/claim`, { method: 'POST' }),
   nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map', { cache: 'no-store' }),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {

@@ -122,6 +122,7 @@ class BattleServiceStartTest {
                 rankingService,
                 worldService,
                 worldMapService,
+                mock(com.xiuxian.game.worldboss.service.WorldBossService.class),
                 cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),

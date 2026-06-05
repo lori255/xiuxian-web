@@ -9,11 +9,9 @@ import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
-import com.xiuxian.game.worldboss.dto.WorldBossAttackResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossContributionResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossCurrentResponse;
@@ -26,7 +24,6 @@ import com.xiuxian.game.worldboss.mapper.WorldBossAttackLogMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossContributionMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossSpawnMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossTemplateMapper;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -85,8 +82,8 @@ public class WorldBossService {
     }
 
     @Transactional
-    public WorldBossAttackResponse attack(Long playerId, Long spawnId) {
-        Player player = playerService.requirePlayer(playerId);
+    public BattleStartSpec prepareBattleStart(Long playerId, Long spawnId) {
+        playerService.requirePlayer(playerId);
         LocalDateTime now = LocalDateTime.now();
         WorldBossSpawn active = ensureActiveSpawn(now);
         if (!active.getId().equals(spawnId)) {
@@ -96,58 +93,82 @@ public class WorldBossService {
             throw new BusinessException("世界 Boss 当前不可挑战", "WORLD_BOSS_NOT_ACTIVE");
         }
         WorldBossTemplate template = requireTemplate(active.getBossCode());
-        WorldBossContribution currentContribution = contributionMapper.selectBySpawnAndPlayerForUpdate(active.getId(), playerId);
-        long remainingCooldown = remainingCooldownSeconds(currentContribution, template.getAttackCooldownSeconds(), now);
-        if (remainingCooldown > 0) {
-            throw new BusinessException("攻伐调息中，尚余 " + remainingCooldown + " 秒", "WORLD_BOSS_COOLDOWN");
+        int todayAttacks = todayAttackCount(playerId, now);
+        if (todayAttacks >= DAILY_ATTACK_LIMIT) {
+            throw new BusinessException("今日世界 Boss 挑战次数已用尽", "WORLD_BOSS_DAILY_LIMIT");
+        }
+        if (template.getNpcTemplateId() == null || template.getNpcTemplateId() <= 0) {
+            throw new BusinessException("世界 Boss 战斗模板未配置", "WORLD_BOSS_NPC_TEMPLATE_MISSING");
+        }
+        return new BattleStartSpec(active.getId(), template.getNpcTemplateId(), template.getName());
+    }
+
+    @Transactional
+    public WorldBossCurrentResponse recordBattleAttempt(Long playerId, Long spawnId, String battleRoomId) {
+        playerService.requirePlayer(playerId);
+        LocalDateTime now = LocalDateTime.now();
+        WorldBossSpawn active = spawnMapper.selectByIdForUpdate(spawnId);
+        if (active == null || !"ACTIVE".equals(active.getStatus())) {
+            throw new BusinessException("世界 Boss 当前不可挑战", "WORLD_BOSS_NOT_ACTIVE");
         }
         int todayAttacks = todayAttackCount(playerId, now);
         if (todayAttacks >= DAILY_ATTACK_LIMIT) {
             throw new BusinessException("今日世界 Boss 挑战次数已用尽", "WORLD_BOSS_DAILY_LIMIT");
         }
 
-        EffectivePlayerStats stats = playerService.effectiveStats(player);
-        long rawDamage = calculateDamage(stats, template);
-        long actualDamage = Math.max(0, Math.min(rawDamage, active.getRemainingHp()));
-        if (actualDamage <= 0) {
-            throw new BusinessException("世界 Boss 已被击退，请领取贡献奖励", "WORLD_BOSS_DEFEATED");
-        }
-
-        long remainingHp = Math.max(0, active.getRemainingHp() - actualDamage);
-        active.setRemainingHp(remainingHp);
-        active.setUpdatedAt(now);
-        if (remainingHp == 0) {
-            active.setStatus("DEFEATED");
-            active.setDefeatedAt(now);
-            active.setKillerPlayerId(playerId);
-        }
-        int updated = spawnMapper.updateById(active);
-        if (updated != 1) {
-            throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
-        }
-
-        contributionMapper.addContribution(IdWorker.getId(), active.getId(), playerId, actualDamage, now);
         WorldBossAttackLog log = new WorldBossAttackLog();
         log.setId(IdWorker.getId());
         log.setSpawnId(active.getId());
         log.setPlayerId(playerId);
-        log.setDamage(actualDamage);
-        log.setBossRemainingHp(remainingHp);
+        log.setBattleRoomId(battleRoomId);
+        log.setDamage(0L);
+        log.setBossRemainingHp(active.getRemainingHp());
+        log.setSettled(0);
         log.setCreatedAt(now);
         attackLogMapper.insert(log);
+        return buildCurrent(playerId, active);
+    }
 
-        if (remainingHp == 0) {
-            recordBossDefeated(player, template, actualDamage, active);
-            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(active.getId()), template.getName() + "已被击退");
+    @Transactional
+    public BattleContributionResult settleBattleOutcome(Long playerId, Long spawnId, String battleRoomId, long damageDealt) {
+        Player player = playerService.requirePlayer(playerId);
+        WorldBossSpawn spawn = spawnMapper.selectByIdForUpdate(spawnId);
+        if (spawn == null) {
+            return new BattleContributionResult(0, 0, "世界 Boss：本阶段 Boss 已不存在，未能登记贡献。");
+        }
+        WorldBossTemplate template = requireTemplate(spawn.getBossCode());
+        LocalDateTime now = LocalDateTime.now();
+        long actualDamage = Math.max(0, Math.min(Math.max(0, damageDealt), safeLong(spawn.getRemainingHp())));
+        long remainingHp = Math.max(0, safeLong(spawn.getRemainingHp()) - actualDamage);
+        int settled = attackLogMapper.settleBattleAttempt(battleRoomId, actualDamage, remainingHp);
+        if (settled != 1) {
+            return new BattleContributionResult(0, safeLong(spawn.getRemainingHp()), "世界 Boss：本场战斗贡献已登记过，本次不重复结算。");
+        }
+        if (actualDamage > 0) {
+            spawn.setRemainingHp(remainingHp);
+            spawn.setUpdatedAt(now);
+            if (remainingHp == 0 && "ACTIVE".equals(spawn.getStatus())) {
+                spawn.setStatus("DEFEATED");
+                spawn.setDefeatedAt(now);
+                spawn.setKillerPlayerId(playerId);
+            }
+            int updated = spawnMapper.updateById(spawn);
+            if (updated != 1) {
+                throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
+            }
+            contributionMapper.addContribution(IdWorker.getId(), spawn.getId(), playerId, actualDamage, now);
+        }
+        if (remainingHp == 0 && actualDamage > 0) {
+            recordBossDefeated(player, template, actualDamage, spawn);
+            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "已被击退");
         } else {
-            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(active.getId()), template.getName() + "剩余气血 " + remainingHp);
+            realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "剩余气血 " + remainingHp);
         }
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-
-        WorldBossContribution updatedContribution = contributionMapper.selectBySpawnAndPlayer(active.getId(), playerId);
-        long nextAttackAvailableInSeconds = remainingCooldownSeconds(updatedContribution, template.getAttackCooldownSeconds(), LocalDateTime.now());
-        WorldBossCurrentResponse boss = buildCurrent(playerId, active);
-        return new WorldBossAttackResponse(actualDamage, remainingHp, active.getStatus(), todayAttacks + 1, DAILY_ATTACK_LIMIT, nextAttackAvailableInSeconds, boss);
+        String message = actualDamage > 0
+                ? "世界 Boss：本场造成 " + actualDamage + " 点贡献伤害，已计入本阶段累计贡献。"
+                : "世界 Boss：本场未造成有效贡献伤害。";
+        return new BattleContributionResult(actualDamage, remainingHp, message);
     }
 
     @Transactional
@@ -228,13 +249,13 @@ public class WorldBossService {
                 time(spawn.getStartedAt()),
                 time(spawn.getEndsAt()),
                 time(spawn.getDefeatedAt()),
-                template.getAttackCooldownSeconds(),
+                0,
                 playerId == null ? 0 : todayAttackCount(playerId, LocalDateTime.now()),
                 DAILY_ATTACK_LIMIT,
                 myDamage,
                 contribution == null ? 0 : safeInt(contribution.getAttackCount()),
                 contribution == null ? null : time(contribution.getLastAttackAt()),
-                remainingCooldownSeconds(contribution, template.getAttackCooldownSeconds(), LocalDateTime.now()),
+                0,
                 contribution != null && safeInt(contribution.getRewardClaimed()) == 1,
                 contribution == null ? "" : nullToBlank(contribution.getClaimedTier()),
                 bestEligible,
@@ -322,22 +343,6 @@ public class WorldBossService {
         return value.isTextual() ? value.asText("") : "";
     }
 
-    private long calculateDamage(EffectivePlayerStats stats, WorldBossTemplate template) {
-        long offense = Math.max(1, stats.attack()) * 9L + Math.max(0, stats.powerScore()) / 4L;
-        long mitigation = Math.max(0, safeInt(template.getDefense())) * 3L;
-        long stamina = Math.max(0, stats.hp()) / 5L + Math.max(0, stats.mp()) / 6L;
-        return Math.max(1, offense + stamina - mitigation);
-    }
-
-    private long remainingCooldownSeconds(WorldBossContribution contribution, Integer cooldownSeconds, LocalDateTime now) {
-        if (contribution == null || contribution.getLastAttackAt() == null) {
-            return 0;
-        }
-        long cooldown = Math.max(0, cooldownSeconds == null ? 60 : cooldownSeconds);
-        long elapsed = Duration.between(contribution.getLastAttackAt(), now).getSeconds();
-        return Math.max(0, cooldown - elapsed);
-    }
-
     private WorldBossTemplate firstEnabledTemplate() {
         return templateMapper.selectList(new LambdaQueryWrapper<WorldBossTemplate>()
                         .eq(WorldBossTemplate::getEnabled, 1)
@@ -404,5 +409,11 @@ public class WorldBossService {
         boolean eligible(long maxHp, long damage) {
             return damage >= thresholdDamage(maxHp);
         }
+    }
+
+    public record BattleStartSpec(Long spawnId, Long npcTemplateId, String sourceName) {
+    }
+
+    public record BattleContributionResult(long damage, long remainingHp, String message) {
     }
 }

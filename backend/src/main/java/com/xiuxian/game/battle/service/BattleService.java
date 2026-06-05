@@ -45,6 +45,7 @@ import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
+import com.xiuxian.game.worldboss.service.WorldBossService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -81,6 +82,7 @@ public class BattleService {
     private final RankingService rankingService;
     private final WorldService worldService;
     private final WorldMapService worldMapService;
+    private final WorldBossService worldBossService;
     private final CultivationPathService cultivationPathService;
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
@@ -107,6 +109,7 @@ public class BattleService {
             RankingService rankingService,
             WorldService worldService,
             WorldMapService worldMapService,
+            WorldBossService worldBossService,
             CultivationPathService cultivationPathService,
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
@@ -131,6 +134,7 @@ public class BattleService {
         this.rankingService = rankingService;
         this.worldService = worldService;
         this.worldMapService = worldMapService;
+        this.worldBossService = worldBossService;
         this.cultivationPathService = cultivationPathService;
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
@@ -758,10 +762,14 @@ public class BattleService {
             rankingService.evict("power");
         }
         RewardSummary reward = null;
-        if (room.winnerId() != null) {
+        boolean worldBossBattle = "WORLD_BOSS".equals(normalizeSourceType(room.sourceType()));
+        if (room.winnerId() != null && !worldBossBattle) {
             reward = battleRewardResolver.grantWinner(playerId, npcTemplate);
             goalService.recordAction(playerId, "BATTLE", 1, JsonText.of("npc", npcTemplate.getCode()));
             logs.add("战利品：" + String.join("，", reward.messages()));
+        } else if (worldBossBattle) {
+            goalService.recordAction(playerId, "BATTLE", 1,
+                    JsonText.of("npc", npcTemplate.getCode(), "result", room.winnerId() != null ? "VICTORY" : "DEFEAT", "sourceType", room.sourceType()));
         } else {
             goalService.recordAction(playerId, "BATTLE", 1,
                     JsonText.of("npc", npcTemplate.getCode(), "result", "LOSE", "sourceType", room.sourceType()));
@@ -950,6 +958,15 @@ public class BattleService {
                         List.of(new BattleFollowUpAction("WORLD", "返回地块", "回到世界地图处理敌踪、资源点或后续登记。", "/world", sourceType))
                 );
             }
+            case "WORLD_BOSS" -> {
+                Long spawnId = parseLong(room.sourceId());
+                BattleStats stats = BattleStats.from(room.stats());
+                WorldBossService.BattleContributionResult result = worldBossService.settleBattleOutcome(playerId, spawnId, room.roomId(), stats.damageDealt());
+                yield new BattleSourceOutcome(
+                        List.of(result.message()),
+                        List.of(new BattleFollowUpAction("WORLD_BOSS", "查看贡献", "回到世界 Boss 查看累计伤害、贡献档和奖励领取。", "/world-boss", sourceType))
+                );
+            }
             default -> BattleSourceOutcome.empty();
         };
     }
@@ -1034,6 +1051,10 @@ public class BattleService {
     }
 
     private Long parseNodeId(String sourceId) {
+        return parseLong(sourceId);
+    }
+
+    private Long parseLong(String sourceId) {
         if (sourceId == null || sourceId.isBlank()) {
             return null;
         }

@@ -55,9 +55,6 @@ const navItems: NavItem[] = [
 ]
 
 const subMenus: Record<string, { label: string; to: string }[]> = {
-  world: [
-    { label: '地标', to: '/world' }
-  ],
   return: [
     { label: '构筑', to: '/character' },
     { label: '背包', to: '/inventory' },
