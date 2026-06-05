@@ -103,7 +103,7 @@ public class RecordsService {
                         record.getWinnerId() == null ? "战败" : "胜利",
                         record.getBattleLogJson(),
                         record.getCreatedAt(),
-                        resultCard("BATTLE", "战斗记录", record.getWinnerId() == null ? "战斗失败" : "战斗胜利", record.getWinnerId() == null ? "战斗受挫，建议回到准备面板调整补给。" : "战斗完成，战利品和记录已归档。", "BATTLE", String.valueOf(record.getId()), record.getBattleLogJson(), List.of("斗法", "战利品", "记录"), List.of("/battle", "/records"))
+                        resultCard("BATTLE", "战斗记录", record.getWinnerId() == null ? "战斗失败" : "战斗胜利", record.getWinnerId() == null ? "战斗受挫，建议回世界地标重新备战。" : "战斗完成，战利品和记录已归档。", "BATTLE", String.valueOf(record.getId()), record.getBattleLogJson(), List.of("斗法", "战利品", "记录"), List.of("/world?intent=ENCOUNTER", "/records"))
                 )));
     }
 
@@ -119,7 +119,7 @@ public class RecordsService {
                         displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"),
                         session.getResultJson(),
                         session.getResolvedAt() == null ? session.getCreatedAt() : session.getResolvedAt(),
-                        resultCard("EXPLORE", "探索记录", "探索记录", displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"), "EXPLORE", String.valueOf(session.getId()), session.getResultJson(), List.of("探索", "情报", "记录"), List.of("/explore", "/world"))
+                        resultCard("EXPLORE", "探索记录", "探索记录", displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"), "EXPLORE", String.valueOf(session.getId()), session.getResultJson(), List.of("探索", "情报", "记录"), List.of("/world?intent=CLUE", "/world"))
                 )));
     }
 
@@ -207,8 +207,8 @@ public class RecordsService {
 
     private List<String> actionRoutes(String actionType) {
         return switch (actionType == null ? "" : actionType) {
-            case "EXPLORE" -> List.of("/explore", "/world");
-            case "BATTLE" -> List.of("/battle");
+            case "EXPLORE" -> List.of("/world?intent=CLUE", "/world");
+            case "BATTLE" -> List.of("/world?intent=ENCOUNTER");
             case "ITEM_USE", "USE_PILL" -> List.of("/inventory");
             case "SECT", "SECT_CONTRIBUTION", "SECT_SHOP_PURCHASE" -> List.of("/sect");
             default -> List.of("/records");

@@ -155,7 +155,8 @@ public class BattleService {
 
     @Transactional
     public BattleRoom startNpcBattle(Long playerId, StartNpcBattleRequest request) {
-        Player player = playerService.requirePlayer(playerId);        NpcTemplate npc = npcService.requireTemplate(request.npcTemplateId());
+        Player player = playerService.requirePlayer(playerId);
+        NpcTemplate npc = npcService.requireTemplate(requireNpcTemplateId(request.npcTemplateId()));
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         String sourceType = normalizeSourceType(request.sourceType());
         String sourceName = normalizeSourceName(request.sourceName(), npc);
@@ -228,6 +229,21 @@ public class BattleService {
             redisTemplate.delete(activeBattleKey(playerId));
             throw exception;
         }
+    }
+
+    public BattlePrepareResponse prepareSourceBattle(Long playerId, String sourceType, String sourceId, String sourceName) {
+        String normalizedSourceType = normalizeSourceType(sourceType);
+        Long npcTemplateId = resolveSourceNpcTemplateId(normalizedSourceType, sourceId);
+        String resolvedSourceName = resolveSourceName(normalizedSourceType, sourceId, sourceName);
+        return prepareNpcBattle(playerId, npcTemplateId, normalizedSourceType, resolvedSourceName);
+    }
+
+    @Transactional
+    public BattleRoom startSourceBattle(Long playerId, StartNpcBattleRequest request) {
+        String normalizedSourceType = normalizeSourceType(request.sourceType());
+        Long npcTemplateId = resolveSourceNpcTemplateId(normalizedSourceType, request.sourceId());
+        String resolvedSourceName = resolveSourceName(normalizedSourceType, request.sourceId(), request.sourceName());
+        return startNpcBattle(playerId, new StartNpcBattleRequest(npcTemplateId, normalizedSourceType, request.sourceId(), resolvedSourceName, request.supplyCodes()));
     }
 
     @Transactional
@@ -680,7 +696,7 @@ public class BattleService {
         narrative.add(Boolean.TRUE.equals(room.defenderAuto()) ? "防守方离线，本场由系统按已装配功法自动出招" : "双方在线确认切磋，出招记录已归档");
         List<BattleFollowUpAction> followUps = List.of(
                 new BattleFollowUpAction("RECORDS", "查看切磋记录", "复盘双方出招和消耗。", "/records", "PVP"),
-                new BattleFollowUpAction("BATTLE", "继续斗法", "回斗法页寻找下一场切磋或试炼。", "/battle", "PVP"),
+                new BattleFollowUpAction("WORLD", "回世界处理敌踪", "回世界地标选择下一处敌踪或核心守关。", "/world?intent=ENCOUNTER", "PVP"),
                 new BattleFollowUpAction("CHARACTER", "调整构筑", "根据切磋表现调整功法和装备。", "/character", "PVP")
         );
         return new BattleSummary(stats.damageDealt(), stats.damageTaken(), stats.healing(), stats.mpCost(), stats.keyRound(), narrative, followUps);
@@ -881,7 +897,7 @@ public class BattleService {
         boolean protectedRetreat = hasConsumedRetreatTalisman(room);
         actions.add(new BattleFollowUpAction("HEAL", protectedRetreat ? "符护调息" : "回洞府调息", protectedRetreat ? "遁影符已护住退路，回洞府整理状态即可。" : "先恢复伤势和灵力，再决定下一步。", "/facilities", room.sourceType()));
         actions.add(new BattleFollowUpAction("SECT_HELP", "进入宗门求援", "向宗门成员发送求援信号。", "/sect", room.sourceType()));
-        actions.add(new BattleFollowUpAction("PREPARE", "重新备战", "回到斗法页调整补给和功法。", "/battle", room.sourceType()));
+        actions.add(new BattleFollowUpAction("PREPARE", "回世界备战", "回到世界地标重新选择敌踪、补给和功法。", "/world?intent=ENCOUNTER", room.sourceType()));
         if (reward != null && !reward.messages().isEmpty()) {
             actions.add(new BattleFollowUpAction("REVIEW", "查看掉落", "复盘本场掉落和材料用途。", "/records", room.sourceType()));
         }
@@ -898,14 +914,14 @@ public class BattleService {
                 goalService.recordAction(playerId, "EXPLORE", 1, detail);
                 yield new BattleSourceOutcome(
                         List.of(victory ? "事件链：战斗胜利已标记为后续推进条件。" : hasConsumedRetreatTalisman(room) ? "事件链：遁影符护住退路，战败转入保守撤退分支。" : "事件链：战败已转入受伤、撤退或求援分支。"),
-                        List.of(new BattleFollowUpAction("EXPLORE", victory ? "继续事件链" : "回到线索分支", "回到探索页处理这条事件链的后续选择。", "/explore", sourceType))
+                        List.of(new BattleFollowUpAction("EXPLORE", victory ? "继续线索" : "回到线索分支", "回到世界地标处理这条线索的后续选择。", "/world?intent=CLUE", sourceType))
                 );
             }
             case "SECRET_REALM" -> {
                 goalService.recordAction(playerId, "EXPLORE", 1, detail);
                 yield new BattleSourceOutcome(
                         List.of(victory ? "秘境：守关战胜利已写入本次秘境推进。" : hasConsumedRetreatTalisman(room) ? "秘境：遁影符抵消部分撤退压力，已获普通奖励更稳定。" : "秘境：战败会提高撤退和伤势压力。"),
-                        List.of(new BattleFollowUpAction("SECRET_REALM", victory ? "继续秘境" : "撤退结算", "回到秘境页继续推进或结算已获奖励。", "/secret-realm", sourceType))
+                        List.of(new BattleFollowUpAction("SECRET_REALM", victory ? "回世界入核心" : "回世界撤退", "回到世界地标决定继续深入核心或整理撤退收益。", "/world?intent=SECRET_REALM", sourceType))
                 );
             }
             case "SECT_EVENT", "SECT_GOAL" -> {
@@ -991,6 +1007,30 @@ public class BattleService {
 
     private String normalizeSourceType(String sourceType) {
         return sourceType == null || sourceType.isBlank() ? "DIRECT" : sourceType;
+    }
+
+    private Long requireNpcTemplateId(Long npcTemplateId) {
+        if (npcTemplateId == null || npcTemplateId <= 0) {
+            throw new BusinessException("斗法目标缺失，请从世界地图选择敌踪或核心守关", "BATTLE_TARGET_REQUIRED");
+        }
+        return npcTemplateId;
+    }
+
+    private Long resolveSourceNpcTemplateId(String sourceType, String sourceId) {
+        if ("WORLD_NODE".equals(sourceType) || "WORLD_NODE_CORE".equals(sourceType)) {
+            return worldMapService.battleNpcTemplateIdForSource(sourceType, sourceId);
+        }
+        throw new BusinessException("斗法目标缺失，请从世界地图选择敌踪或核心守关", "BATTLE_SOURCE_REQUIRED");
+    }
+
+    private String resolveSourceName(String sourceType, String sourceId, String sourceName) {
+        if (sourceName != null && !sourceName.isBlank()) {
+            return sourceName;
+        }
+        if ("WORLD_NODE".equals(sourceType) || "WORLD_NODE_CORE".equals(sourceType)) {
+            return worldMapService.battleSourceName(sourceType, sourceId);
+        }
+        return sourceName;
     }
 
     private Long parseNodeId(String sourceId) {

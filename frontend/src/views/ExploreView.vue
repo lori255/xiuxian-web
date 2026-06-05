@@ -115,7 +115,7 @@ const exploreCommandDescription = computed(() => {
   if (event.value) return event.value.description
   if (resultCard.value) return resultCard.value.summary
   if (inCultivation.value) return '闭关状态会锁住游历、斗法和事件链，出关后再继续当前路线。'
-  if (!status.value?.currentNodeId) return '世界地图负责定点，探索页只处理当前位置的事件、线索和收益去向。'
+  if (!status.value?.currentNodeId) return '世界地图负责定点，事件执行页只处理当前位置的事件、线索和收益去向。'
   if (startDisabledReason.value) return `${exploreSourceText.value} · ${currentNodeText.value}`
   return `${exploreSourceText.value} · ${currentLocationDescription.value}`
 })

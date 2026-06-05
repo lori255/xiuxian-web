@@ -92,9 +92,9 @@ const primaryPreparation = computed(() => {
     return {
       label: '状态恢复',
       title: '先用丹药补齐气血灵力',
-      description: '当前状态偏低，先筛出丹药处理，再回到斗法、秘境或探索。',
+      description: '当前状态偏低，先筛出丹药处理，再回世界选择敌踪、核心或资源地标。',
       action: '筛选丹药',
-      route: '/battle',
+      route: '/world?intent=PREPARE',
       mode: 'READY',
       command: 'filter'
     }
@@ -437,7 +437,7 @@ onUnmounted(() => {
                           @click="useItem(item)">
                     {{ useDisabledReason(item) || '使用' }}
                   </button>
-                  <RouterLink v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost" to="/battle">备战</RouterLink>
+                  <RouterLink v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost" to="/world?intent=PREPARE">整备</RouterLink>
                   <RouterLink v-if="item.itemType === 'PILL' || item.itemType === 'MATERIAL'" class="btn btn-small btn-ghost" to="/market">行情</RouterLink>
                   <RouterLink v-if="item.itemType === 'MATERIAL'" class="btn btn-small btn-primary" to="/professions">炼制</RouterLink>
                 </div>

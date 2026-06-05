@@ -16,6 +16,34 @@ type ResultActionCandidate = {
   origin: ResultActionOrigin
 }
 
+export type WorldRouteIntent = 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE' | 'SECRET_REALM'
+
+export const worldIntentRoute = (intent: WorldRouteIntent) => `/world?intent=${encodeURIComponent(intent)}`
+
+export const worldCenteredRoute = (route: string) => {
+  const base = resultRouteBase(route)
+  if (base === '/explore') {
+    return route.includes('chainCode=') ? route : worldIntentRoute('CLUE')
+  }
+  if (base === '/secret-realm') {
+    return worldIntentRoute('SECRET_REALM')
+  }
+  if (base === '/battle') {
+    return route.includes('room=') || route.includes('sourceType=') ? route : worldIntentRoute('ENCOUNTER')
+  }
+  return route
+}
+
+const worldIntentFromRoute = (route: string): WorldRouteIntent | null => {
+  if (!route.startsWith('/world') || !route.includes('?')) return null
+  const query = route.split('?')[1] || ''
+  const intent = new URLSearchParams(query).get('intent')?.toUpperCase()
+  if (intent === 'RESOURCE' || intent === 'CLUE' || intent === 'ENCOUNTER' || intent === 'PREPARE' || intent === 'SECRET_REALM') {
+    return intent
+  }
+  return null
+}
+
 const resultOriginPriority: Record<ResultActionOrigin, number> = {
   routeTarget: -18,
   nextAction: -12,
@@ -62,9 +90,9 @@ const actionTypeRouteHints: Record<string, string> = {
   SOCIAL: '/social',
   INTEL: '/social',
   WORLD: '/world',
-  EXPLORE: '/explore',
-  BATTLE: '/battle',
-  SECRET_REALM: '/secret-realm',
+  EXPLORE: worldIntentRoute('CLUE'),
+  BATTLE: worldIntentRoute('ENCOUNTER'),
+  SECRET_REALM: worldIntentRoute('SECRET_REALM'),
   RECORD: '/records',
   RECORDS: '/records',
   ACHIEVEMENT: '/achievements',
@@ -96,6 +124,12 @@ export const resultRoutePriority: Record<string, number> = {
 export const resultRouteBase = (route: string) => route.split('?')[0] || route
 
 export const resultRouteLabel = (route: string) => {
+  const intent = worldIntentFromRoute(route)
+  if (intent === 'RESOURCE') return '回世界采集'
+  if (intent === 'CLUE') return '回世界找线索'
+  if (intent === 'ENCOUNTER') return '回世界处理敌踪'
+  if (intent === 'PREPARE') return '回世界整备'
+  if (intent === 'SECRET_REALM') return '回世界入核心'
   const base = resultRouteBase(route)
   if (base.startsWith('/battle')) return '去斗法'
   const labels: Record<string, string> = {
@@ -121,6 +155,12 @@ export const resultRouteLabel = (route: string) => {
 }
 
 export const resultRouteShortLabel = (route: string) => {
+  const intent = worldIntentFromRoute(route)
+  if (intent === 'RESOURCE') return '资源'
+  if (intent === 'CLUE') return '线索'
+  if (intent === 'ENCOUNTER') return '敌踪'
+  if (intent === 'PREPARE') return '整备'
+  if (intent === 'SECRET_REALM') return '核心'
   const base = resultRouteBase(route)
   if (base.startsWith('/battle')) return '斗法'
   const labels: Record<string, string> = {
@@ -146,6 +186,12 @@ export const resultRouteShortLabel = (route: string) => {
 }
 
 export const resultRouteLoopTitle = (route: string, fallback = '执行当前目标') => {
+  const intent = worldIntentFromRoute(route)
+  if (intent === 'RESOURCE') return '世界采集资源'
+  if (intent === 'CLUE') return '世界寻找线索'
+  if (intent === 'ENCOUNTER') return '世界处理敌踪'
+  if (intent === 'PREPARE') return '世界整备交互'
+  if (intent === 'SECRET_REALM') return '世界深入核心'
   const base = resultRouteBase(route)
   if (base.startsWith('/battle')) return '斗法处理敌踪'
   if (base.startsWith('/secret-realm')) return '秘境深入'
@@ -169,17 +215,17 @@ export const resultActionKey = (action: ResultNextAction) => `${action.actionTyp
 export const defaultResultFallbackRoutes = ['/inventory', '/market', '/professions', '/character', '/world', '/records']
 
 export const normalizeResultRoute = (route: string): ResultNextAction => ({
-  actionType: resultRouteBase(route),
-  label: resultRouteLabel(route),
-  routeTarget: route,
+  actionType: resultRouteBase(worldCenteredRoute(route)),
+  label: resultRouteLabel(worldCenteredRoute(route)),
+  routeTarget: worldCenteredRoute(route),
   confirmRequired: false
 })
 
 const hasRoute = (card: GameResultCard | null | undefined, route: string) => {
-  const base = resultRouteBase(route)
-  if (card?.routeTarget && resultRouteBase(card.routeTarget) === base) return true
-  if ((card?.nextActions || []).some((action) => resultRouteBase(action.routeTarget) === base)) return true
-  return (card?.nextRoutes || []).some((nextRoute) => resultRouteBase(nextRoute) === base)
+  const base = resultRouteBase(worldCenteredRoute(route))
+  if (card?.routeTarget && resultRouteBase(worldCenteredRoute(card.routeTarget)) === base) return true
+  if ((card?.nextActions || []).some((action) => resultRouteBase(worldCenteredRoute(action.routeTarget)) === base)) return true
+  return (card?.nextRoutes || []).some((nextRoute) => resultRouteBase(worldCenteredRoute(nextRoute)) === base)
 }
 
 const resultType = (card: GameResultCard | null | undefined) => (card?.resultType || '').toUpperCase()
@@ -190,7 +236,8 @@ export const resultRoutePriorityFor = (
   action: ResultNextAction,
   origin: ResultActionOrigin = 'nextAction'
 ) => {
-  const base = resultRouteBase(action.routeTarget)
+  const routeTarget = worldCenteredRoute(action.routeTarget)
+  const base = resultRouteBase(routeTarget)
   const type = resultType(card)
   const severity = resultSeverity(card)
   const rawLinkedSystems = card?.linkedSystems || []
@@ -269,7 +316,7 @@ export const resultNextActions = (
 ) => {
   const source: ResultActionCandidate[] = [
     ...(card?.routeTarget ? [{ action: normalizeResultRoute(card.routeTarget), origin: 'routeTarget' as const }] : []),
-    ...((actions?.length ? actions : card?.nextActions || []).map((action) => ({ action, origin: 'nextAction' as const }))),
+    ...((actions?.length ? actions : card?.nextActions || []).map((action) => ({ action: { ...action, routeTarget: worldCenteredRoute(action.routeTarget), label: action.label || resultRouteLabel(worldCenteredRoute(action.routeTarget)) }, origin: 'nextAction' as const }))),
     ...((card?.nextRoutes || []).map((route) => ({ action: normalizeResultRoute(route), origin: 'nextRoute' as const }))),
     ...(fallbackRoutes.map((route) => ({ action: normalizeResultRoute(route), origin: 'fallback' as const })))
   ].map((candidate, index) => ({ ...candidate, index }))
@@ -278,8 +325,9 @@ export const resultNextActions = (
     .filter((candidate) => candidate.action.routeTarget)
     .filter((candidate) => {
       const base = resultRouteBase(candidate.action.routeTarget)
-      if (seen.has(base)) return false
-      seen.add(base)
+      const key = candidate.action.routeTarget.startsWith('/world?intent=') ? candidate.action.routeTarget : base
+      if (seen.has(key)) return false
+      seen.add(key)
       return true
     })
     .sort((left, right) => {

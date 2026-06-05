@@ -87,11 +87,11 @@ const primarySectAction = computed<PrimarySectAction>(() => {
     return {
       label: '资源点风险',
       title: `${urgentPoint.resourceName} 需要先清剿`,
-      description: '高风险资源点会卡住稳定收益，先回斗法处理，再回宗门看资源去向。',
+      description: '高风险资源点会卡住稳定收益，先回世界处理敌踪，再回宗门看资源去向。',
       action: '去清剿',
       command: 'clear-risk',
       panel: 'resources',
-      route: '/battle',
+      route: '/world?intent=ENCOUNTER',
       point: urgentPoint
     }
   }
@@ -462,7 +462,7 @@ onUnmounted(() => {
                   </div>
                   <div class="item-row__actions">
                     <button class="btn-link" type="button" @click="router.push(point.routeTarget || '/world')">[前往]</button>
-                    <button v-if="point.riskLevel >= 3" class="btn-link link-danger" type="button" @click="router.push('/battle')">[清剿]</button>
+                    <button v-if="point.riskLevel >= 3" class="btn-link link-danger" type="button" @click="router.push('/world?intent=ENCOUNTER')">[清剿]</button>
                   </div>
               </div>
               <div v-if="resourcePoints.length === 0" class="empty-block empty-block--compact">暂无宗门资源点。去世界采集或侦查后会自动登记。</div>

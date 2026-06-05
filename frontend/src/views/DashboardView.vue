@@ -253,10 +253,10 @@ const loopCards = computed(() => [
     key: 'action',
     num: '03',
     stage: '行动',
-    status: primaryObjective.value?.riskText || '探索 / 斗法 / 秘境',
+    status: primaryObjective.value?.riskText || '世界地标行动',
     action: '推进主线',
     recommended: Boolean(primaryObjective.value),
-    run: () => router.push(primaryObjective.value?.routeTarget || '/explore')
+    run: () => router.push(primaryObjective.value?.routeTarget || '/world?intent=CLUE')
   },
   {
     key: 'return',

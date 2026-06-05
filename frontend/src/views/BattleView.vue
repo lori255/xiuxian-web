@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { api, authStore, type BattlePrepare, type BattleRoom, type GameResultCard, type InventoryItem, type NodeWorldMap, type NpcTemplate, type PlayerProfile, type Skill, type TrainingSimulation } from '../services/api'
+import { api, authStore, type BattlePrepare, type BattleRoom, type GameResultCard, type InventoryItem, type NodeWorldMap, type Skill } from '../services/api'
 import { subscribeBattle } from '../services/battleSocket'
 import { usePlayerStore } from '../stores/player'
-import { formatElement, formatRealm, formatRealmWithLevel, formatStatus } from '../utils/format'
+import { formatElement, formatRealmWithLevel, formatStatus } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import NextActions from '../components/NextActions.vue'
@@ -15,7 +15,6 @@ const router = useRouter()
 const route = useRoute()
 const playerStore = usePlayerStore()
 const player = playerStore.player
-const npcs = ref<NpcTemplate[]>([])
 const inventory = ref<InventoryItem[]>([])
 const room = ref<BattleRoom | null>(null)
 const prepare = ref<BattlePrepare | null>(null)
@@ -24,11 +23,9 @@ const loading = ref(true)
 const error = ref('')
 const now = ref(Date.now())
 const actingSkillId = ref<number | null>(null)
-const startingNpcId = ref<number | null>(null)
+const startingBattle = ref(false)
 const selectedStance = ref('BALANCED')
-const simulatingNpcId = ref<number | null>(null)
-const preparingNpcId = ref<number | null>(null)
-const simulation = ref<TrainingSimulation | null>(null)
+const preparingSource = ref(false)
 const selectedSupplyCodes = ref<string[]>([])
 let unsubscribe: (() => void) | null = null
 let timer: number | undefined
@@ -45,7 +42,6 @@ const usableSkills = computed<Skill[]>(() => (player.value?.skills ?? []).filter
 const battleSupplies = computed(() => inventory.value.filter((item) => item.code === 'SHADOW_RETREAT_TALISMAN' && item.quantity > 0))
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
 const currentNode = computed(() => world.value?.currentNode || null)
-const currentNodeHasEncounters = computed(() => Boolean(currentNode.value && (currentNode.value.encounterTags.length > 0 || currentNode.value.dangerLevel >= 3)))
 const routeSourceType = computed(() => typeof route.query.sourceType === 'string' ? route.query.sourceType : null)
 const routeSourceId = computed(() => typeof route.query.sourceId === 'string' ? route.query.sourceId : null)
 const routeSourceName = computed(() => typeof route.query.sourceName === 'string' ? route.query.sourceName : null)
@@ -55,21 +51,14 @@ const battleContextDescription = computed(() => {
   const traces = currentNode.value.encounterTags.length ? `敌踪：${currentNode.value.encounterTags.join('、')}` : '暂无明确敌踪'
   return `${currentNode.value.continentName} / ${currentNode.value.zoneName} · 风险 ${currentNode.value.dangerLevel} · ${traces}`
 })
-const hasRouteBattleSource = computed(() => Boolean(routeSourceType.value || routeSourceName.value))
-const battleEntryTitle = computed(() => hasRouteBattleSource.value ? `目标来源：${routeSourceName.value || routeSourceType.value}` : battleContextTitle.value)
+const hasRouteBattleSource = computed(() => Boolean(routeSourceType.value && routeSourceId.value))
 const battleEntryDescription = computed(() => {
   if (!hasRouteBattleSource.value) return battleContextDescription.value
-  return `由${routeSourceName.value || '目标推荐'}带入斗法准备；系统会按该来源记录战报、目标进度和后续去向。`
+  return `由${routeSourceName.value || '世界地图'}带入斗法准备；系统会按该来源记录战报、目标进度和后续去向。`
 })
-const battleSourceType = computed(() => routeSourceType.value || (currentNode.value ? 'WORLD_NODE' : null))
-const battleSourceId = computed(() => routeSourceId.value || (currentNode.value ? String(currentNode.value.id) : null))
+const battleSourceType = computed(() => routeSourceType.value)
+const battleSourceId = computed(() => routeSourceId.value)
 const battleSourceName = computed(() => routeSourceName.value || currentNode.value?.name || null)
-const localNpcTargets = computed(() => {
-  if (!currentNode.value) return npcs.value
-  const regionId = currentNode.value.regionId
-  const preferred = npcs.value.filter((npc) => npc.regionId === regionId || npc.regionName === currentNode.value?.zoneName)
-  return preferred.length ? preferred : npcs.value
-})
 const secondsLeft = computed(() => {
   if (!room.value) return 0
   return Math.max(0, Math.ceil((new Date(room.value.turnDeadline).getTime() - now.value) / 1000))
@@ -184,7 +173,7 @@ const battleNextActions = computed(() => {
   }))
   const pvpDefaults = [
     { actionType: 'RECORDS', label: '查看复盘', routeTarget: '/records', confirmRequired: false },
-    { actionType: 'BATTLE', label: '继续斗法', routeTarget: '/battle', confirmRequired: false },
+    { actionType: 'WORLD', label: '处理敌踪', routeTarget: '/world?intent=ENCOUNTER', confirmRequired: false },
     { actionType: 'CHARACTER', label: '调整构筑', routeTarget: '/character', confirmRequired: false },
     { actionType: 'RANKINGS', label: '寻找对手', routeTarget: '/rankings', confirmRequired: false }
   ]
@@ -246,59 +235,42 @@ const battleResultCard = computed<GameResultCard | null>(() => {
   }
 })
 
-const targetSummary = computed(() => {
-  const danger = localNpcTargets.value.filter((npc) => npc.recommendationLevel === 'DANGER' || npc.recommendationLevel === 'AVOID').length
-  const viable = localNpcTargets.value.length - danger
-  return {
-    total: localNpcTargets.value.length,
-    viable,
-    danger
-  }
-})
-const primaryBattleTarget = computed(() => {
-  const targets = localNpcTargets.value
-  if (!targets.length) return null
-  return targets.find((npc) => npc.recommendationLevel === 'SAFE')
-    || targets.find((npc) => npc.recommendationLevel === 'EVEN')
-    || targets.find((npc) => npc.recommendationLevel === 'DANGER')
-    || targets[0]
+const battleSourceLabel = computed(() => {
+  if (routeSourceType.value === 'WORLD_NODE_CORE') return '地标核心'
+  if (routeSourceType.value === 'WORLD_NODE') return '地标敌踪'
+  return '未选择来源'
 })
 const battleCommandTitle = computed(() => {
   if (prepare.value) return `备战：${prepare.value.npcName}`
-  if (!currentNode.value) return '先从世界地图定位敌踪'
-  if (!primaryBattleTarget.value) return '当前位置暂无可用目标'
-  if (currentNodeHasEncounters.value) return `追踪 ${primaryBattleTarget.value.name}`
-  return `常规切磋：${primaryBattleTarget.value.name}`
+  if (!hasRouteBattleSource.value) return '从世界地图选择斗法目标'
+  return `读取${battleSourceLabel.value}`
 })
 const battleCommandDescription = computed(() => {
   if (prepare.value) return `${prepare.value.recommendation} · 胜率 ${prepare.value.estimatedWinRate}% · ${prepare.value.sourceName || battleContextTitle.value}`
-  if (!currentNode.value) return '世界地图决定斗法目标池。先去风险地标，再从敌踪进入斗法。'
-  if (!primaryBattleTarget.value) return '可以换一个风险更高或有敌踪的地标。'
-  return `${battleContextDescription.value} · 推荐先推演，再进入备战。`
+  if (!hasRouteBattleSource.value) return '斗法目标由世界地图、敌踪挑战或地标核心决定。当前页面不会从 URL 读取 NPC。'
+  return `${battleEntryDescription.value} · 进入备战后可确认战力差距、补给和撤退代价。`
 })
 const battleCommandActionText = computed(() => {
   if (prepare.value) return '确认开战'
-  if (!currentNode.value) return '去世界'
-  if (!primaryBattleTarget.value) return '换地标'
-  return '备战推荐目标'
+  if (!hasRouteBattleSource.value) return '去世界'
+  return '读取备战'
 })
 const handleBattleCommand = async () => {
   if (prepare.value) {
-    await startBattle(prepare.value.npcTemplateId, prepare.value.sourceType, prepare.value.sourceName)
+    await startBattle()
     return
   }
-  if (!currentNode.value || !primaryBattleTarget.value) {
+  if (!hasRouteBattleSource.value) {
     await router.push('/world')
     return
   }
-  await prepareBattle(primaryBattleTarget.value.id, battleSourceType.value, battleSourceName.value)
+  await prepareBattle()
 }
 
 const battleFlowChips = computed(() => [
-  hasRouteBattleSource.value ? '目标推荐' : currentNodeHasEncounters.value ? '地标敌踪' : '常规切磋',
-  `目标 ${targetSummary.value.total}`,
-  `可试 ${targetSummary.value.viable}`,
-  `高危 ${targetSummary.value.danger}`
+  battleSourceLabel.value,
+  battleSourceName.value || '来源待确认',
+  currentNode.value ? `风险 ${currentNode.value.dangerLevel}` : '未定位'
 ])
 
 const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, index) => {
@@ -354,9 +326,8 @@ const load = async () => {
   }
   loading.value = true
   try {
-    const [profile, npcList, bag, nodeMap] = await Promise.all([playerStore.refreshPlayer(), api.npcs(), api.inventory(), api.nodeWorldMap()])
+    const [profile, bag, nodeMap] = await Promise.all([playerStore.refreshPlayer(), api.inventory(), api.nodeWorldMap()])
     playerStore.setPlayer(profile)
-    npcs.value = npcList
     inventory.value = bag
     world.value = nodeMap
     const roomQuery = typeof route.query.room === 'string' ? route.query.room : ''
@@ -368,9 +339,8 @@ const load = async () => {
       })
       return
     }
-    const npcQuery = typeof route.query.npc === 'string' ? Number(route.query.npc) : 0
-    if (npcQuery > 0 && npcList.some((npc) => npc.id === npcQuery) && !room.value && !startingNpcId.value) {
-      await prepareBattle(npcQuery, battleSourceType.value, battleSourceName.value)
+    if (hasRouteBattleSource.value && !room.value && !startingBattle.value && !preparingSource.value) {
+      await prepareBattle()
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '加载失败'
@@ -379,25 +349,32 @@ const load = async () => {
   }
 }
 
-const prepareBattle = async (npcTemplateId: number, sourceType: string | null = null, sourceName: string | null = null) => {
+const prepareBattle = async () => {
+  if (!battleSourceType.value || !battleSourceId.value) {
+    error.value = '请先从世界地图选择敌踪或核心守关'
+    return
+  }
   error.value = ''
-  preparingNpcId.value = npcTemplateId
+  preparingSource.value = true
   try {
-    prepare.value = await api.battlePrepare(npcTemplateId, sourceType, sourceName)
+    prepare.value = await api.battleSourcePrepare(battleSourceType.value, battleSourceId.value, battleSourceName.value)
     selectedSupplyCodes.value = []
-    simulation.value = null
   } catch (err) {
     error.value = err instanceof Error ? err.message : '备战情报读取失败'
   } finally {
-    preparingNpcId.value = null
+    preparingSource.value = false
   }
 }
 
-const startBattle = async (npcTemplateId: number, sourceType: string | null = null, sourceName: string | null = null) => {
+const startBattle = async () => {
+  if (!battleSourceType.value || !battleSourceId.value) {
+    error.value = '请先从世界地图选择敌踪或核心守关'
+    return
+  }
   error.value = ''
-  startingNpcId.value = npcTemplateId
+  startingBattle.value = true
   try {
-    room.value = await api.startNpcBattle(npcTemplateId, sourceType || battleSourceType.value, battleSourceId.value, sourceName || battleSourceName.value, selectedSupplyCodes.value)
+    room.value = await api.startSourceBattle(battleSourceType.value, battleSourceId.value, prepare.value?.sourceName || battleSourceName.value, selectedSupplyCodes.value)
     selectedStance.value = 'BALANCED'
     inventory.value = await api.inventory()
     selectedSupplyCodes.value = []
@@ -409,19 +386,7 @@ const startBattle = async (npcTemplateId: number, sourceType: string | null = nu
   } catch (err) {
     error.value = err instanceof Error ? err.message : '开战失败'
   } finally {
-    startingNpcId.value = null
-  }
-}
-
-const simulateNpc = async (npcTemplateId: number) => {
-  error.value = ''
-  simulatingNpcId.value = npcTemplateId
-  try {
-    simulation.value = await api.simulateTraining(npcTemplateId)
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '推演失败'
-  } finally {
-    simulatingNpcId.value = null
+    startingBattle.value = false
   }
 }
 
@@ -468,7 +433,7 @@ onBeforeUnmount(() => {
   <div class="full-height">
     <div v-if="error" class="global-toast">{{ error }}</div>
 
-    <div v-if="error && loading === false && !player && npcs.length === 0" class="view-container">
+    <div v-if="error && loading === false && !player && !world" class="view-container">
       <section class="state-panel state-panel--tall">
         <strong>斗法数据载入失败</strong>
         <span>{{ error }}</span>
@@ -491,7 +456,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- 非战斗状态：妖兽试炼/切磋列表 -->
+    <!-- 非战斗状态：世界来源备战 -->
     <SplitLayout v-else-if="!room" narrow-title="论道与试炼">
       <template #aside>
         <div v-if="player" class="flex-col gap-2">
@@ -508,16 +473,16 @@ onBeforeUnmount(() => {
         </div>
         <div class="battle-side-metrics">
           <div>
-            <span class="text-label">目标</span>
-            <strong>{{ targetSummary.total }}</strong>
+            <span class="text-label">来源</span>
+            <strong>{{ hasRouteBattleSource ? '已选' : '未选' }}</strong>
           </div>
           <div>
-            <span class="text-label">可试</span>
-            <strong>{{ targetSummary.viable }}</strong>
+            <span class="text-label">类型</span>
+            <strong>{{ battleSourceLabel }}</strong>
           </div>
           <div>
-            <span class="text-label">高危</span>
-            <strong>{{ targetSummary.danger }}</strong>
+            <span class="text-label">地标</span>
+            <strong>{{ battleSourceName || '待定' }}</strong>
           </div>
         </div>
       </template>
@@ -528,16 +493,10 @@ onBeforeUnmount(() => {
           :title="battleCommandTitle"
           :description="battleCommandDescription"
           :chips="battleFlowChips"
-          :primary-action="startingNpcId || preparingNpcId ? '处理中' : battleCommandActionText"
-          :busy="Boolean(preparingNpcId) || Boolean(startingNpcId)"
+          :primary-action="startingBattle || preparingSource ? '处理中' : battleCommandActionText"
+          :busy="preparingSource || startingBattle"
           :disabled="inCultivation"
-          @primary="handleBattleCommand">
-          <template #actions>
-            <button v-if="primaryBattleTarget" class="btn btn-ghost" type="button" :disabled="simulatingNpcId === primaryBattleTarget.id || inCultivation" @click="simulateNpc(primaryBattleTarget.id)">
-              {{ simulatingNpcId === primaryBattleTarget.id ? '推演中' : '先推演' }}
-            </button>
-          </template>
-        </PrimaryActionPanel>
+          @primary="handleBattleCommand" />
 
         <div v-if="prepare" class="battle-prepare-panel">
           <div class="battle-prepare-panel__head">
@@ -610,30 +569,15 @@ onBeforeUnmount(() => {
             </div>
             <div class="flex-row gap-2">
               <button class="btn btn-ghost btn-small" type="button" @click="prepare = null">稍后再战</button>
-              <button class="btn btn-danger btn-small" type="button" :disabled="startingNpcId === prepare.npcTemplateId || inCultivation" @click="startBattle(prepare.npcTemplateId, prepare.sourceType, prepare.sourceName)">
-                {{ startingNpcId === prepare.npcTemplateId ? '开战中' : '确认开战' }}
+              <button class="btn btn-danger btn-small" type="button" :disabled="startingBattle || inCultivation" @click="startBattle">
+                {{ startingBattle ? '开战中' : '确认开战' }}
               </button>
             </div>
           </div>
         </div>
 
-        <!-- 推演结果面板 -->
-        <div v-if="simulation" class="surface-note surface-note--loose">
-          <div class="flex-row items-center justify-between">
-            <span class="text-value">木人推演 · {{ simulation.npcName }}</span>
-            <span class="tag" :class="simulation.estimatedWinRate > 50 ? 'tag-success' : 'tag-danger'">胜率预估 {{ simulation.estimatedWinRate }}%</span>
-          </div>
-          <div class="flex-row gap-4">
-            <span class="text-label">战力对比：{{ simulation.playerPowerScore }} vs {{ simulation.npcPowerScore }}</span>
-            <span class="text-label">预计鏖战 {{ simulation.estimatedRounds }} 回合</span>
-          </div>
-          <div class="flex-col gap-1">
-            <span v-for="line in simulation.narrative" :key="line" class="text-label">{{ line }}</span>
-          </div>
-        </div>
-
         <section v-if="!prepare" class="battle-target-details">
-          <span class="text-label">斗法目标由世界地图决定：在地标对敌踪发起挑战或迎战核心守关，即会带入对应目标。</span>
+          <span class="text-label">斗法目标由世界地图决定：在地标对敌踪发起挑战或迎战核心守关，即会带入对应来源。</span>
           <RouterLink class="btn btn-small btn-ghost" to="/world">回到世界地图</RouterLink>
         </section>
       </template>

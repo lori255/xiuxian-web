@@ -258,7 +258,7 @@ public class GameObjectiveService {
                         "当前事件链停在第 " + chain.getCurrentStep() + " 步，继续选择会生成战斗、市场、秘境或材料后续。",
                         "来自进行中的事件链",
                         "限时：" + chain.getExpiresAt().toLocalTime().withNano(0),
-                        "/explore",
+                        "/world?intent=CLUE",
                         90
                 )));
     }
@@ -286,7 +286,7 @@ public class GameObjectiveService {
                 claim ? "当前秘境已经贯通，先结算首通和最终奖励。" : "秘境推进到第 " + Math.max(0, run.getCurrentStep() == null ? 0 : run.getCurrentStep()) + " 层，继续深入可获得分层奖励。",
                 "来自进行中的秘境",
                 claim ? "待结算" : "限时至 " + run.getExpiresAt().toLocalTime().withNano(0),
-                "/secret-realm",
+                "/world?intent=SECRET_REALM",
                 claim ? 94 : 89
         ));
     }
@@ -332,7 +332,7 @@ public class GameObjectiveService {
                     intel.summary(),
                     "来自近期情报",
                     intel.expiresAt() == null ? "未设时限" : "有效至 " + intel.expiresAt().toLocalDate(),
-                    intel.routeTarget(),
+                    worldCenteredRoute(intel.routeTarget()),
                     priority--
             ));
         }
@@ -369,7 +369,7 @@ public class GameObjectiveService {
                             : "当前坊市可售数量偏少，可前往世界寻找" + material.getName() + "，或查看已有卖单判断行情。",
                     coreLight || brineInk ? "来自金丹材料缺口" : "来自坊市供给缺口",
                     material.getSourceText() == null || material.getSourceText().isBlank() ? "推荐探索产地" : "产地：" + material.getSourceText(),
-                    coreLight ? "/secret-realm" : "/world",
+                    coreLight ? "/world?intent=SECRET_REALM" : "/world",
                     coreLight ? 79 : brineInk ? 78 : priority--
             ));
         }
@@ -528,7 +528,7 @@ public class GameObjectiveService {
                 "3014",
                 "丹纹守影",
                 "挑战丹纹守影",
-                "已掌握丹纹护身后，可以前往斗法页推演丹纹守影；它会以同源护身纹路试探你的金丹构筑。",
+                "已掌握丹纹护身后，可以回世界地标处理敌踪；守影类目标会从世界来源带入斗法准备，用来检验金丹构筑。",
                 "来自丹纹护身后续",
                 "推荐先备丹并检查护符",
                 battleRoute(3014L, sourceType, sourceName),
@@ -1228,9 +1228,15 @@ public class GameObjectiveService {
     }
 
     private String battleRoute(Long npcTemplateId, String sourceType, String sourceName) {
-        return "/battle?npc=" + npcTemplateId
-                + "&sourceType=" + encodeRouteParam(sourceType)
-                + "&sourceName=" + encodeRouteParam(sourceName);
+        return "/world?intent=ENCOUNTER";
+    }
+
+    private String worldCenteredRoute(String route) {
+        if (route == null || route.isBlank()) return route;
+        if (route.equals("/battle") || route.startsWith("/battle?npc=")) return "/world?intent=ENCOUNTER";
+        if (route.equals("/explore")) return "/world?intent=CLUE";
+        if (route.equals("/secret-realm")) return "/world?intent=SECRET_REALM";
+        return route;
     }
 
     private String eventChainRoute(String chainCode, String sourceType, String sourceName) {
@@ -1287,7 +1293,7 @@ public class GameObjectiveService {
 
     private String professionMaterialRoute(RecipeMaterialResponse missing) {
         if ("CORE_LIGHT_FRAGMENT".equals(missing.code())) {
-            return "/secret-realm";
+            return "/world?intent=SECRET_REALM";
         }
         if ("BRINE_SPIRIT_INK".equals(missing.code())) {
             return "/sect";

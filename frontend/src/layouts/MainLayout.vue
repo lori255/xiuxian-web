@@ -87,9 +87,9 @@ const officeNavLabels: Record<string, string> = {
 }
 
 const officeSubLabels: Record<string, string> = {
-  '/explore': '任务处理',
-  '/battle': '风险处理',
-  '/secret-realm': '专项项目',
+  '/explore': '世界线索',
+  '/battle': '世界斗法',
+  '/secret-realm': '世界核心',
   '/character': '账户',
   '/inventory': '库存',
   '/skills': '能力',
@@ -110,9 +110,9 @@ const officeSubLabels: Record<string, string> = {
 const officePageTitles: Record<string, string> = {
   '/': '工作台',
   '/world': '区域看板',
-  '/explore': '任务中心',
-  '/battle': '风险处理',
-  '/secret-realm': '专项项目',
+  '/explore': '世界线索',
+  '/battle': '世界斗法',
+  '/secret-realm': '世界核心',
   '/character': '账户资产',
   '/inventory': '库存管理',
   '/skills': '能力配置',

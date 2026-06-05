@@ -40,6 +40,7 @@ type LocationAction = {
 }
 
 type LocationIntent = 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
+type WorldPageIntent = LocationIntent | 'SECRET_REALM'
 
 const currentNode = computed(() => world.value?.currentNode || null)
 const activeTraveling = computed(() => Boolean(world.value?.traveling))
@@ -77,7 +78,15 @@ const intentState = (intent: LocationIntent) => {
   }
 }
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
-const materialExploreRoute = computed(() => professionMaterialIntent.value ? { path: '/explore', query: route.query } : '/explore')
+const routeWorldIntent = computed<WorldPageIntent | null>(() => {
+  const raw = typeof route.query.intent === 'string' ? route.query.intent.toUpperCase() : ''
+  if (raw === 'RESOURCE' || raw === 'CLUE' || raw === 'ENCOUNTER' || raw === 'PREPARE' || raw === 'SECRET_REALM') return raw
+  return professionMaterialIntent.value ? 'RESOURCE' : null
+})
+const requestedLocationIntent = computed<LocationIntent | null>(() => {
+  if (routeWorldIntent.value === 'SECRET_REALM') return 'CLUE'
+  return routeWorldIntent.value
+})
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
 const continents = computed(() => ['全部', ...(world.value?.continents || [])])
 const zones = computed(() => {
@@ -245,7 +254,9 @@ const primaryLocationAction = computed<LocationAction | null>(() => {
   const hasResources = node.resourceTags.length > 0
   let preferred: LocationAction | undefined
 
-  if (professionMaterialIntent.value && hasResources) {
+  if (requestedLocationIntent.value) {
+    preferred = actions.find((action) => action.intent === requestedLocationIntent.value)
+  } else if (professionMaterialIntent.value && hasResources) {
     preferred = actions.find((action) => action.intent === 'RESOURCE')
   } else if (hasEncounters) {
     preferred = actions.find((action) => action.intent === 'ENCOUNTER')
@@ -263,6 +274,18 @@ const primaryLocationAction = computed<LocationAction | null>(() => {
 })
 
 const supportLocationActions = computed(() => locationActions.value.filter((action) => action.key !== primaryLocationAction.value?.key))
+const requestedWorldAction = computed(() => {
+  const node = selectedNode.value
+  if (!node?.current) return null
+  if (routeWorldIntent.value === 'SECRET_REALM' && coreEntryReady.value && node.coreEntryRoute === '/secret-realm') {
+    return {
+      label: node.coreEntryLabel,
+      description: '当前地标已探明核心，可从世界入口进入秘境执行页。'
+    }
+  }
+  if (!requestedLocationIntent.value) return null
+  return locationActions.value.find((action) => action.intent === requestedLocationIntent.value && action.enabled) || null
+})
 
 const locationLoopTitle = computed(() => {
   const node = selectedNode.value
@@ -288,6 +311,7 @@ const worldCommandTitle = computed(() => {
   if (!node) return '先选择一个地标'
   if (!node.current) return node.reachable ? `前往 ${node.name}` : `${node.name} 路线未明`
   if (activeDelve.value) return `探幽 · 第 ${activeDelve.value.currentDepth} / ${activeDelve.value.maxDepth} 层`
+  if (requestedWorldAction.value) return requestedWorldAction.value.label
   return `在 ${node.name} 探幽`
 })
 
@@ -307,6 +331,7 @@ const worldCommandDescription = computed(() => {
       ? `已抵达核心边缘，下一步可${current.coreLabel}。`
       : `本层：${current.lastEventDetail || '继续深入'}。下一步风险 ${current.riskPercent}%，可继续深入或收手结算。`
   }
+  if (requestedWorldAction.value) return requestedWorldAction.value.description
   return '在此地探幽：每深入一层都有更高的风险与收获，随时可收手落袋；探明到底可冲击核心。'
 })
 
@@ -334,6 +359,7 @@ const worldCommandActionText = computed(() => {
   if (!node) return '选择当前地标'
   if (!node.current) return node.reachable ? travelText(node) : '路线未明'
   if (activeDelve.value) return activeDelve.value.atCore ? activeDelve.value.coreLabel : `深入 ${activeDelve.value.riskPercent}%`
+  if (requestedWorldAction.value) return requestedWorldAction.value.label
   return '探幽'
 })
 
@@ -458,10 +484,6 @@ const navigateLocationAction = async (action: LocationAction) => {
     return
   }
   if (!action.route) return
-  if (action.route === '/explore' && professionMaterialIntent.value) {
-    await router.push(materialExploreRoute.value)
-    return
-  }
   if (action.route === '/explore' || action.route === '/battle' || action.route === '/secret-realm') {
     await router.push(withNodeContext(action.route))
     return
@@ -486,6 +508,14 @@ const handleWorldCommand = async () => {
   }
   if (activeDelve.value) {
     await goDeeper()
+    return
+  }
+  if (routeWorldIntent.value === 'SECRET_REALM' && coreEntryReady.value && node.coreEntryRoute === '/secret-realm') {
+    await navigateCoreEntry()
+    return
+  }
+  if (requestedLocationIntent.value && primaryLocationAction.value?.intent === requestedLocationIntent.value) {
+    await executeIntentAction(primaryLocationAction.value)
     return
   }
   await beginDelve()
@@ -581,7 +611,7 @@ onBeforeUnmount(() => {
         :origin-label="professionMaterialIntent.originLabel"
         :material-name="professionMaterialIntent.materialName"
         :description="professionMaterialIntent.source || (professionMaterialIntent.recipeName ? `用于 ${professionMaterialIntent.recipeName}` : '优先寻找资源地标和采集行动。')">
-        <button class="btn btn-small btn-primary" type="button" @click="router.push(materialExploreRoute)">去探索事件</button>
+        <button class="btn btn-small btn-primary" type="button" @click="activeDrawer = 'actions'">查看地标行动</button>
       </MaterialIntentStrip>
 
       <div class="node-map-control">

@@ -68,6 +68,7 @@ class BattleServiceStartTest {
     private GoalService goalService;
     private RankingService rankingService;
     private WorldService worldService;
+    private WorldMapService worldMapService;
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
     private SimpMessagingTemplate messagingTemplate;
@@ -90,6 +91,7 @@ class BattleServiceStartTest {
         goalService = mock(GoalService.class);
         rankingService = mock(RankingService.class);
         worldService = mock(WorldService.class);
+        worldMapService = mock(WorldMapService.class);
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
@@ -119,7 +121,7 @@ class BattleServiceStartTest {
                 goalService,
                 rankingService,
                 worldService,
-                mock(WorldMapService.class),
+                worldMapService,
                 cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
@@ -249,6 +251,34 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void prepareSourceBattleResolvesWorldNodeTargetWithoutNpcUrl() {
+        when(worldMapService.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("青云渡");
+
+        BattlePrepareResponse response = battleService.prepareSourceBattle(PLAYER_ID, "WORLD_NODE_CORE", "15001", null);
+
+        assertThat(response.npcTemplateId()).isEqualTo(NPC_ID);
+        assertThat(response.sourceType()).isEqualTo("WORLD_NODE_CORE");
+        assertThat(response.sourceName()).isEqualTo("青云渡");
+    }
+
+    @Test
+    void startSourceBattleResolvesWorldNodeTargetWithoutNpcUrl() {
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(worldMapService.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("青云渡");
+
+        BattleRoom room = battleService.startSourceBattle(PLAYER_ID, new StartNpcBattleRequest(null, "WORLD_NODE_CORE", "15001", null));
+
+        assertThat(room.npcTemplateId()).isEqualTo(NPC_ID);
+        assertThat(room.sourceType()).isEqualTo("WORLD_NODE_CORE");
+        assertThat(room.sourceId()).isEqualTo("15001");
+        assertThat(room.sourceName()).isEqualTo("青云渡");
+        verify(valueOperations).setIfAbsent(eq("battle:active:" + PLAYER_ID), eq(room.roomId()), any(Duration.class));
+    }
+
+    @Test
     void finishedEventChainBattleAddsSourceOutcomeAndFollowUp() throws Exception {
         BattleRoom finishedRoom = finishedRoom("EVENT_CHAIN", "chain-1", "灵草圃线索", null);
 
@@ -260,7 +290,7 @@ class BattleServiceStartTest {
         assertThat(enriched.battleLog()).anySatisfy(log -> assertThat(log).contains("事件链：战败已转入受伤、撤退或求援分支"));
         assertThat(enriched.summary().followUpActions())
                 .extracting(BattleFollowUpAction::routeTarget)
-                .contains("/explore", "/sect", "/battle");
+                .contains("/world?intent=CLUE", "/sect", "/world?intent=ENCOUNTER");
         verify(goalService).recordAction(eq(PLAYER_ID), eq("BATTLE"), eq(1), contains("\"sourceType\":\"EVENT_CHAIN\""));
         verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), contains("\"outcome\":\"DEFEAT\""));
         verify(battleRecordMapper).insert(any(com.xiuxian.game.battle.model.BattleRecord.class));

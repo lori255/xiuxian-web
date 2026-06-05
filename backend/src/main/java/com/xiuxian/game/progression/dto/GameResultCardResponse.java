@@ -118,13 +118,17 @@ public record GameResultCardResponse(
         return switch (route == null ? "" : route) {
             case "/" -> "返回洞府";
             case "/world" -> "返回世界";
-            case "/explore" -> "继续探索";
-            case "/battle" -> "重新备战";
+            case "/world?intent=CLUE" -> "回世界找线索";
+            case "/world?intent=ENCOUNTER" -> "回世界处理敌踪";
+            case "/world?intent=SECRET_REALM" -> "回世界入核心";
+            case "/world?intent=PREPARE" -> "回世界整备";
+            case "/explore" -> "回世界找线索";
+            case "/battle" -> "回世界处理敌踪";
             case "/sect" -> "进入宗门";
             case "/market" -> "查看坊市";
             case "/inventory" -> "查看背包";
             case "/records" -> "查看记录";
-            case "/secret-realm" -> "进入秘境";
+            case "/secret-realm" -> "回世界入核心";
             default -> "前往";
         };
     }

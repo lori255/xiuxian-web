@@ -33,6 +33,8 @@ import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -273,6 +275,7 @@ public class WorldMapService {
         StepReward first = rollDelveEvent(node, 1, yield);
         applyStep(delve, node, first);
         playerNodeDelveMapper.insert(delve);
+        persistDelveProgress(delve, node);
         List<String> messages = new ArrayList<>();
         messages.add("你在" + nodeDisplayName(node) + "开始探幽。" + (yield < 100 ? "（今日此地灵机渐薄，收获约 " + yield + "%）" : ""));
         messages.add(first.title() + "：" + first.detail());
@@ -300,11 +303,13 @@ public class WorldMapService {
         } else if (ThreadLocalRandom.current().nextInt(100) < delve.getRiskPercent()) {
             applySetback(delve, node);
             persistDelve(delve);
+            persistDelveProgress(delve, node);
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
             StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
             applyStep(delve, node, step);
             persistDelve(delve);
+            persistDelveProgress(delve, node);
             messages.add(step.title() + "：" + step.detail());
         }
         return buildNodeMap(playerId, position, node, messages, null);
@@ -487,6 +492,10 @@ public class WorldMapService {
 
     private void persistDelve(PlayerNodeDelve delve) {
         playerNodeDelveMapper.updateById(delve);
+    }
+
+    private void persistDelveProgress(PlayerNodeDelve delve, MapNode node) {
+        playerNodeDiscoveryMapper.upsertDiscovery(delve.getPlayerId(), node.getId(), "EXPLORED", Math.max(1, delve.getCurrentDepth()), "DELVE");
     }
 
     private long scaleYield(long value, int yieldPercent) {
@@ -905,11 +914,11 @@ public class WorldMapService {
         actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceTags.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceTags.stream().map(this::tagName).toList()), nodeRouteHint(node), "", !resourceTags.isEmpty(), resourceTags.isEmpty() ? "此地暂未发现可采集资源" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "SEARCH", "搜索", "寻找隐藏事件、秘境入口或过路 NPC。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", "可能触发事件链", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForNode(node), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "BREAK_ARRAY", "破阵", "尝试破解遗迹、秘境或灵脉阵纹，优先打开非战斗入口。", riskLabel(riskLevel), riskLevel, "消耗灵力或符箓", canBreakArray(node) ? "可能开启秘境、遗迹或隐藏通路" : "暂无明显阵纹", nodeRouteHint(node), canBreakArray(node) ? nodeRouteTarget(node) : "", canBreakArray(node), canBreakArray(node) ? "" : "此地没有可破解阵纹", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "IDENTIFY_HERB", "辨药", "辨认草脉药性，提升材料品质判断，并可能形成炼丹或坊市情报。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "消耗少量时间", canIdentifyHerb(node, resourceTags) ? "可能获得药性情报" : "暂无可辨药材", nodeRouteHint(node), "/market", canIdentifyHerb(node, resourceTags), canIdentifyHerb(node, resourceTags) ? "" : "此地暂无可辨认药材", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "NEGOTIATE", "交涉", "与城镇、商旅或守地修士交涉，可能转为交易、委托或避免战斗。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "可能消耗灵石或声望", canNegotiate(node) ? "可能获得交易和委托线索" : "暂无可交涉对象", nodeRouteHint(node), canNegotiate(node) ? "/market" : "", canNegotiate(node), canNegotiate(node) ? "" : "此地没有稳定交涉对象", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForNode(node), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "CAMP", "扎营", "整理伤势、记录地标和补给情况，为下一次探索或战斗做准备。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", "获得少量修为并记录地点日志", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "REGISTER", "登记", "把资源点、敌踪或入口整理成宗门/社交/市场可消费的情报。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", canRegister(node, resourceTags, encounterTags) ? "登记后可进入宗门、情报或行情循环" : "暂无可登记发现", nodeRouteHint(node), "/sect", canRegister(node, resourceTags, encounterTags), canRegister(node, resourceTags, encounterTags) ? "" : "此地暂无可登记发现", currentPath, completedActionCodes));
         if (isEnterableNode(node)) {
@@ -1020,7 +1029,7 @@ public class WorldMapService {
         if (!encounterTags.isEmpty()) {
             messages.add("敌踪：" + String.join("、", encounterTags) + "。建议先检查丹药、装备耐久和主修技能。");
         }
-        String routeTarget = encounterTags.isEmpty() ? "" : "/battle?npc=" + npcTemplateIdForNode(node);
+        String routeTarget = encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE");
         return new ActionOutcome(messages, JsonText.of("exp", Math.max(4, nodeSpirit(node) / 12)), "EXPLORE", "", "", routeTarget);
     }
 
@@ -1051,7 +1060,7 @@ public class WorldMapService {
     private ActionOutcome nodeTrackOutcome(MapNode node) {
         List<String> encounterTags = parseTags(node.getEncounterTagsJson());
         String enemy = encounterTags.isEmpty() ? "敌踪" : encounterTags.get(0);
-        return new ActionOutcome(List.of("你沿着" + enemy + "留下的痕迹追踪，确认了可备战的遭遇位置。", "敌踪已转成斗法准备入口，建议先检查补给和撤退代价。"), "", "BATTLE", "", "", "/battle?npc=" + npcTemplateIdForNode(node));
+        return new ActionOutcome(List.of("你沿着" + enemy + "留下的痕迹追踪，确认了可备战的遭遇位置。", "敌踪已转成斗法准备入口，建议先检查补给和撤退代价。"), "", "BATTLE", "", "", battleRouteForNode(node, "WORLD_NODE"));
     }
 
     private ActionOutcome nodeBreakArrayOutcome(MapNode node) {
@@ -1074,7 +1083,7 @@ public class WorldMapService {
         String enemy = encounterTags.isEmpty() ? "拦路敌人" : encounterTags.get(0);
         String title = nodeRisk(node) >= 5 ? "高危地标出现敌踪" : "";
         String summary = title.isBlank() ? "" : "有修士在" + nodeDisplayName(node) + "锁定了" + enemy + "。";
-        return new ActionOutcome(List.of("你锁定了" + enemy + "的活动范围。", "已为你标记战斗目标，进入斗法页后会直接遭遇对应敌人。"), "", "BATTLE", title, summary, "/battle?npc=" + npcTemplateIdForNode(node));
+        return new ActionOutcome(List.of("你锁定了" + enemy + "的活动范围。", "已为你标记战斗目标，世界会带入对应斗法目标。"), "", "BATTLE", title, summary, battleRouteForNode(node, "WORLD_NODE"));
     }
 
     private ActionOutcome nodeCampOutcome(MapNode node) {
@@ -1224,8 +1233,8 @@ public class WorldMapService {
         routes.add("/inventory");
         if ("GATHER".equals(actionCode) || "IDENTIFY_HERB".equals(actionCode)) routes.add("/professions");
         if ("GATHER".equals(actionCode) || "SEARCH".equals(actionCode) || "IDENTIFY_HERB".equals(actionCode) || "NEGOTIATE".equals(actionCode)) routes.add("/market");
-        if ("CHALLENGE".equals(actionCode) || "SCOUT".equals(actionCode) || "TRACK".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/battle" : routeTarget);
-        if ("BREAK_ARRAY".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/secret-realm" : routeTarget);
+        if ("CHALLENGE".equals(actionCode) || "SCOUT".equals(actionCode) || "TRACK".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/world?intent=ENCOUNTER" : routeTarget);
+        if ("BREAK_ARRAY".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/world?intent=SECRET_REALM" : routeTarget);
         if ("REGISTER".equals(actionCode)) routes.addAll(List.of("/sect", "/social"));
         if ("ENTER_LOCATION".equals(actionCode) && routeTarget != null && !routeTarget.isBlank()) routes.add(routeTarget);
         if ("CAMP".equals(actionCode)) routes.add("/facilities");
@@ -1281,14 +1290,13 @@ public class WorldMapService {
             return new CoreEntry("深入秘境核心", "/secret-realm");
         }
         if (!encounterTags.isEmpty() || nodeRisk(node) >= 4) {
-            return new CoreEntry("迎战地标守关", "/battle?npc=" + npcTemplateIdForNode(node)
-                    + "&sourceType=WORLD_NODE_CORE&sourceId=" + node.getId());
+            return new CoreEntry("迎战地标守关", battleRouteForNode(node, "WORLD_NODE_CORE"));
         }
         String routeTarget = nodeRouteTarget(node);
         if (!routeTarget.isBlank()) {
             return new CoreEntry("深入" + nodeTypeName(node.getNodeType()), routeTarget);
         }
-        return new CoreEntry("深掘地脉秘藏", "/explore");
+        return new CoreEntry("深掘地脉秘藏", "/world?intent=CLUE");
     }
 
     private String depthHint(int depth, int maxDepth, boolean fullyExplored, boolean conquered, CoreEntry entry) {
@@ -1344,6 +1352,44 @@ public class WorldMapService {
             case "SECT" -> "/sect";
             default -> "";
         };
+    }
+
+    public Long battleNpcTemplateIdForSource(String sourceType, String sourceId) {
+        return npcTemplateIdForNode(requireBattleSourceNode(sourceType, sourceId));
+    }
+
+    public String battleSourceName(String sourceType, String sourceId) {
+        return nodeDisplayName(requireBattleSourceNode(sourceType, sourceId));
+    }
+
+    private MapNode requireBattleSourceNode(String sourceType, String sourceId) {
+        if (!"WORLD_NODE".equals(sourceType) && !"WORLD_NODE_CORE".equals(sourceType)) {
+            throw new BusinessException("斗法来源无效", "BATTLE_SOURCE_INVALID");
+        }
+        if (sourceId == null || sourceId.isBlank()) {
+            throw new BusinessException("斗法来源缺失", "BATTLE_SOURCE_REQUIRED");
+        }
+        Long nodeId;
+        try {
+            nodeId = Long.valueOf(sourceId);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException("斗法来源无效", "BATTLE_SOURCE_INVALID");
+        }
+        MapNode node = mapNodeMapper.selectById(nodeId);
+        if (node == null) {
+            throw new BusinessException("斗法地标不存在", "BATTLE_SOURCE_NOT_FOUND");
+        }
+        return node;
+    }
+
+    private String battleRouteForNode(MapNode node, String sourceType) {
+        return "/battle?sourceType=" + encodeRouteParam(sourceType)
+                + "&sourceId=" + node.getId()
+                + "&sourceName=" + encodeRouteParam(nodeDisplayName(node));
+    }
+
+    private String encodeRouteParam(String value) {
+        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
     private Long npcTemplateIdForNode(MapNode node) {

@@ -656,7 +656,7 @@ public class ExplorationService {
         List<String> highlights = new ArrayList<>();
         highlights.add("决断：" + choiceLabel);
         highlights.addAll(messages);
-        List<String> routes = new ArrayList<>(List.of("/explore", "/world"));
+        List<String> routes = new ArrayList<>(List.of("/world?intent=CLUE", "/world"));
         if (reward != null && (!reward.items().isEmpty() || reward.spiritStone() > 0)) {
             routes.add("/inventory");
             routes.add("/market");
@@ -681,7 +681,7 @@ public class ExplorationService {
                 "EXPLORE",
                 String.valueOf(session.getId()),
                 event.getName(),
-                "/explore",
+                "/world?intent=CLUE",
                 highlights,
                 List.of("探索", "情报", "记录"),
                 routes.stream().distinct().toList(),

@@ -122,11 +122,11 @@ class GameObjectiveServiceTest {
         assertThat(objectives).anySatisfy(objective -> {
             assertThat(objective.objectiveType()).isEqualTo("SECRET_REALM");
             assertThat(objective.title()).isEqualTo("继续秘境：灵矿心窟");
-            assertThat(objective.routeTarget()).isEqualTo("/secret-realm");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=SECRET_REALM");
         });
         assertThat(objectives).anySatisfy(objective -> {
             assertThat(objective.title()).isEqualTo("发现敌踪：山林妖兽");
-            assertThat(objective.routeTarget()).isEqualTo("/battle?npc=3001");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=ENCOUNTER");
             assertThat(objective.reason()).isEqualTo("来自近期情报");
         });
         assertThat(objectives).anySatisfy(objective -> {
@@ -190,7 +190,7 @@ class GameObjectiveServiceTest {
         assertThat(objectives).anySatisfy(objective -> {
             assertThat(objective.objectiveType()).isEqualTo("SECRET_REALM");
             assertThat(objective.title()).isEqualTo("继续秘境：金丹照影台");
-            assertThat(objective.routeTarget()).isEqualTo("/secret-realm");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=SECRET_REALM");
         });
         assertThat(objectives)
                 .extracting(GameObjectiveResponse::objectiveType)
@@ -209,7 +209,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.sourceName()).isEqualTo("丹光碎片");
             assertThat(objective.description()).contains("丹压丸", "金丹照影台");
             assertThat(objective.reason()).isEqualTo("来自金丹材料缺口");
-            assertThat(objective.routeTarget()).isEqualTo("/secret-realm");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=SECRET_REALM");
         });
     }
 
@@ -289,7 +289,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.sourceId()).isEqualTo("CORE_LIGHT_SWORD_RECIPE");
             assertThat(objective.title()).isEqualTo("补齐材料：丹光碎片");
             assertThat(objective.description()).contains("丹光碎片 x2");
-            assertThat(objective.routeTarget()).isEqualTo("/secret-realm");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=SECRET_REALM");
         });
     }
 
@@ -577,8 +577,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.title()).isEqualTo("挑战矿槽试剑影");
             assertThat(objective.description()).contains("矿槽温锋剑", "筑基过渡剑");
             assertThat(objective.reason()).isEqualTo("来自温锋初淬后续");
-            assertThat(objective.routeTarget())
-                    .isEqualTo("/battle?npc=3015&sourceType=CULTIVATION_PATH&sourceName=%E6%B8%A9%E9%94%8B%E5%88%9D%E6%B7%AC%E5%90%8E%E7%BB%AD");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=ENCOUNTER");
             assertThat(objective.priority()).isEqualTo(80);
         });
     }
@@ -1229,8 +1228,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.title()).isEqualTo("挑战丹纹守影");
             assertThat(objective.description()).contains("丹纹护身", "金丹构筑");
             assertThat(objective.reason()).isEqualTo("来自丹纹护身后续");
-            assertThat(objective.routeTarget())
-                    .isEqualTo("/battle?npc=3014&sourceType=CULTIVATION_PATH&sourceName=%E4%B8%B9%E7%BA%B9%E6%8A%A4%E8%BA%AB%E5%90%8E%E7%BB%AD");
+            assertThat(objective.routeTarget()).isEqualTo("/world?intent=ENCOUNTER");
             assertThat(objective.priority()).isEqualTo(86);
         });
     }
@@ -1906,7 +1904,7 @@ class GameObjectiveServiceTest {
                 "青木林",
                 "发现敌踪：山林妖兽",
                 "敌踪在青木林边缘出现",
-                "/battle?npc=3001",
+                "/world?intent=ENCOUNTER",
                 "PRIVATE",
                 LocalDateTime.now().plusDays(1),
                 LocalDateTime.now()

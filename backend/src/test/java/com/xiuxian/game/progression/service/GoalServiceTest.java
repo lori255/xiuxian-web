@@ -1489,7 +1489,7 @@ class GoalServiceTest {
         assertThat(response.type()).isEqualTo("BATTLE");
         assertThat(response.title()).isEqualTo("试剑矿槽残影");
         assertThat(response.description()).contains("矿槽试剑影", "温锋初淬", "筑基战力");
-        assertThat(response.route()).isEqualTo("/battle?npc=3015&sourceType=DAILY_TASK&sourceName=%E7%9F%BF%E6%A7%BD%E8%AF%95%E5%89%91");
+        assertThat(response.route()).isEqualTo("/world?intent=ENCOUNTER");
     }
 
     @Test
@@ -2184,7 +2184,7 @@ class GoalServiceTest {
                     "DAILY_CORE_PATTERN_CHARM_TEMPERING", "DAILY_CORE_PATTERN_CHARM_PATROL" -> "/long-tasks";
             case "DAILY_SECT_MINE_SWORD_BLANK", "DAILY_SECT_MINE_SWORD_TRIAL_REVIEW",
                     "DAILY_SECT_MINE_SWORD_DOSSIER_COPY" -> "/sect";
-            case "DAILY_MINE_SWORD_TRIAL_SHADE" -> "/battle?npc=3015&sourceType=DAILY_TASK&sourceName=%E7%9F%BF%E6%A7%BD%E8%AF%95%E5%89%91";
+            case "DAILY_MINE_SWORD_TRIAL_SHADE" -> "/world?intent=ENCOUNTER";
             case "DAILY_CORE_SEED_PILL", "DAILY_CORE_PRESSURE_PILL", "DAILY_CORE_LIGHT_SWORD",
                     "DAILY_MINE_SWORD_BLANK_EDGE", "DAILY_MINE_SWORD_DOSSIER_SIGIL",
                     "DAILY_CORE_PATTERN_TALISMAN", "DAILY_CORE_PATTERN_SETTLED_CHARM" -> "/professions";

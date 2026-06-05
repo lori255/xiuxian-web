@@ -119,9 +119,9 @@ const primarySecretAction = computed(() => {
     label: '寻找入口',
     title: currentNode.value ? '追踪当前地标线索' : '先去世界定位地标',
     description: entranceHint.value,
-    action: currentNode.value ? '去探索' : '去世界',
+    action: currentNode.value ? '回世界找线索' : '去世界',
     command: 'route',
-    route: currentNode.value ? '/explore' : '/world'
+    route: currentNode.value ? '/world?intent=CLUE' : '/world'
   }
 })
 const secretFlowChips = computed(() => [
@@ -369,9 +369,9 @@ onMounted(load)
           <Flag :size="14" />
           去世界寻找入口
         </RouterLink>
-        <RouterLink class="btn btn-ghost btn-small" to="/explore">
+        <RouterLink class="btn btn-ghost btn-small" to="/world?intent=CLUE">
           <Sparkles :size="14" />
-          追踪事件线索
+          回世界追踪线索
         </RouterLink>
       </div>
     </section>

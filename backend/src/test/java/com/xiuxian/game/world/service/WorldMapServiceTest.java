@@ -107,6 +107,17 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void nodeMapRestoresActiveDelveAfterRefresh() {
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        assertThat(response.delve()).isNotNull();
+        assertThat(response.delve().currentDepth()).isEqualTo(2);
+        assertThat(response.delve().status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void gatherActionRecordsNodeDetailAndReturnsNodeMap() {
         NodeWorldMapResponse response = service.act(PLAYER_ID, "GATHER");
 
@@ -186,6 +197,7 @@ class WorldMapServiceTest {
         assertThat(delve.getRiskPercent()).isGreaterThan(0);
         assertThat(delve.getYieldPercent()).isEqualTo(100);
         assertThat(delve.getPendingHaulJson()).isNotBlank();
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(1), eq("DELVE"));
     }
 
     @Test
@@ -193,6 +205,15 @@ class WorldMapServiceTest {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
 
         assertThatThrownBy(() -> service.delveDeeper(PLAYER_ID, 1)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void delveDeeperPersistsIntermediateProgressForRefresh() {
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
+
+        service.delveDeeper(PLAYER_ID, 2);
+
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(3), eq("DELVE"));
     }
 
     @Test

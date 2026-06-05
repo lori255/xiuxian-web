@@ -367,7 +367,7 @@ public class GoalService {
         }
         for (DailyTaskResponse task : tasks) {
             if ("BATTLE".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "BATTLE", "挑战低阶 NPC", "通过战斗获取掉落并推进每日战斗目标。", "/battle");
+                return taskRecommendation(task, "BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", "/world?intent=ENCOUNTER");
             }
         }
         for (DailyTaskResponse task : tasks) {
@@ -375,14 +375,23 @@ public class GoalService {
                 return taskRecommendation(task, "PROFESSION_CRAFT", "处理副业炼制", "今日目标需要完成副业炼制，先检查配方材料和成功率。", "/professions");
             }
         }
-        return new RecommendationResponse("BATTLE", "挑战低阶 NPC", "通过战斗获取掉落并推进每日战斗目标。", "/battle");
+        return new RecommendationResponse("BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", "/world?intent=ENCOUNTER");
     }
 
     private RecommendationResponse taskRecommendation(DailyTaskResponse task, String action, String fallbackTitle, String fallbackDescription, String fallbackRoute) {
         String title = task.recommendationTitle() == null || task.recommendationTitle().isBlank() ? fallbackTitle : task.recommendationTitle();
         String description = task.shortDesc() == null || task.shortDesc().isBlank() ? fallbackDescription : task.shortDesc();
-        String route = task.routeTarget() == null || task.routeTarget().isBlank() ? fallbackRoute : task.routeTarget();
+        String route = worldCenteredRoute(task.routeTarget() == null || task.routeTarget().isBlank() ? fallbackRoute : task.routeTarget());
         return new RecommendationResponse(action, title, description, route);
+    }
+
+    private String worldCenteredRoute(String route) {
+        if (route == null || route.isBlank()) return route;
+        if (route.equals("/battle")) return "/world?intent=ENCOUNTER";
+        if (route.equals("/explore")) return "/world?intent=CLUE";
+        if (route.equals("/secret-realm")) return "/world?intent=SECRET_REALM";
+        if (route.startsWith("/battle?npc=")) return "/world?intent=ENCOUNTER";
+        return route;
     }
 
     private boolean hasUsablePill(Long playerId) {

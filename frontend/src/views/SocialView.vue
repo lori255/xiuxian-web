@@ -44,7 +44,7 @@ const iconFor = (card: SocialCard) => {
 }
 
 const actionRoute = (card: SocialCard, action: string) => {
-  if (action.includes('备战')) return '/battle'
+  if (action.includes('备战')) return '/world?intent=ENCOUNTER'
   return card.routeTarget || '/'
 }
 

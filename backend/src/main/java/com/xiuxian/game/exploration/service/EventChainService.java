@@ -129,8 +129,8 @@ public class EventChainService {
                 "有修士在" + locationName(location) + "发现了可追踪的连续线索。",
                 chainMeta(chain, template, location, List.of())
         );
-        recordChainIntel(playerId, chain, template, location, "事件链已开启，可继续追踪后续线索。", "/explore");
-        return toResponse(chain, List.of("发现事件链：" + template.getName()), resultCard(chain, template, location, "事件链已开启，可继续追踪后续线索。", "/explore", List.of("发现事件链：" + template.getName())));
+        recordChainIntel(playerId, chain, template, location, "事件链已开启，可回世界追踪后续线索。", "/world?intent=CLUE");
+        return toResponse(chain, List.of("发现事件链：" + template.getName()), resultCard(chain, template, location, "事件链已开启，可回世界追踪后续线索。", "/world?intent=CLUE", List.of("发现事件链：" + template.getName())));
     }
 
     @Transactional
@@ -212,7 +212,7 @@ public class EventChainService {
         }
         goalService.recordAction(playerId, "EXPLORE", 1, chainActionDetail(chain, template, step, choiceCode, effect));
         ChainLocation chainLocation = locationForChain(chain);
-        String resultRouteTarget = finish ? completionRouteTarget(choiceRouteTarget, effect) : "/explore";
+        String resultRouteTarget = finish ? completionRouteTarget(choiceRouteTarget, effect) : "/world?intent=CLUE";
         if (finish) {
             worldService.recordChronicle(
                     playerId,
@@ -445,6 +445,7 @@ public class EventChainService {
     }
 
     private GameResultCardResponse resultCard(PlayerEventChain chain, EventChainTemplate template, ChainLocation location, String summary, String routeTarget, List<String> highlights) {
+        String normalizedRouteTarget = worldCenteredRoute(routeTarget);
         Map<String, Object> effects = new LinkedHashMap<>();
         effects.put("chainId", chain.getId());
         effects.put("chainCode", chain.getChainCode());
@@ -453,7 +454,7 @@ public class EventChainService {
         effects.put("nodeId", location == null || location.node() == null ? null : location.node().getId());
         effects.put("nodeName", location == null || location.node() == null ? "" : location.node().getName());
         effects.put("discoveredClues", parseStringList(chain.getDiscoveredCluesJson()));
-        effects.put("routeTarget", routeTarget);
+        effects.put("routeTarget", normalizedRouteTarget);
         return new GameResultCardResponse(
                 "CLUE",
                 "事件链结果",
@@ -462,10 +463,10 @@ public class EventChainService {
                 "EVENT_CHAIN",
                 String.valueOf(chain.getId()),
                 template.getName(),
-                routeTarget,
+                normalizedRouteTarget,
                 highlights,
                 parseStringList(template.getLinkedSystemsJson()),
-                List.of("/explore", "/world", "/battle", "/market"),
+                List.of("/world?intent=CLUE", "/world", "/world?intent=ENCOUNTER", "/market"),
                 effects,
                 "EVENT_CHAIN:" + chain.getId() + ":" + chain.getCurrentStep()
         );
@@ -482,7 +483,7 @@ public class EventChainService {
                         choice.path("label").asText(""),
                         choice.path("risk").asInt(0),
                         choice.path("effect").asText("CLUE"),
-                        choice.path("routeTarget").asText(""),
+                        worldCenteredRoute(choice.path("routeTarget").asText("")),
                         choice.path("reward").isObject() ? choice.path("reward").toString() : "{}"
                 ))
                 .toList();
@@ -597,15 +598,24 @@ public class EventChainService {
 
     private String completionRouteTarget(String routeTarget, String effect) {
         if (routeTarget != null && !routeTarget.isBlank()) {
-            return routeTarget.trim();
+            return worldCenteredRoute(routeTarget);
         }
         return switch (effect == null ? "" : effect) {
             case "MARKET" -> "/market";
             case "SECT" -> "/sect";
-            case "SECRET_REALM" -> "/secret-realm";
-            case "BATTLE" -> "/battle";
-            default -> "/explore";
+            case "SECRET_REALM" -> "/world?intent=SECRET_REALM";
+            case "BATTLE" -> "/world?intent=ENCOUNTER";
+            default -> "/world?intent=CLUE";
         };
+    }
+
+    private String worldCenteredRoute(String route) {
+        if (route == null || route.isBlank()) return route;
+        String trimmed = route.trim();
+        if (trimmed.equals("/battle") || trimmed.startsWith("/battle?npc=")) return "/world?intent=ENCOUNTER";
+        if (trimmed.equals("/explore")) return "/world?intent=CLUE";
+        if (trimmed.equals("/secret-realm")) return "/world?intent=SECRET_REALM";
+        return trimmed;
     }
 
     private List<String> parseStringList(String json) {

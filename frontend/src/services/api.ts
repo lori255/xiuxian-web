@@ -1390,7 +1390,7 @@ export const api = {
   worldToday: () => request<WorldState>('/api/world/today'),
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
-  nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map'),
+  nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map', { cache: 'no-store' }),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
     method: 'POST',
     body: JSON.stringify({ nodeId: String(nodeId) })
@@ -1460,9 +1460,14 @@ export const api = {
   npcs: () => request<NpcTemplate[]>('/api/npc/challenges'),
   refreshNpc: () => request<unknown[]>('/api/npc/refresh', { method: 'POST' }),
   battlePrepare: (npcTemplateId: number, sourceType?: string | null, sourceName?: string | null) => request<BattlePrepare>(`/api/battle/npc/${npcTemplateId}/prepare${sourceType || sourceName ? `?${new URLSearchParams({ ...(sourceType ? { sourceType } : {}), ...(sourceName ? { sourceName } : {}) }).toString()}` : ''}`),
+  battleSourcePrepare: (sourceType: string, sourceId: string, sourceName?: string | null) => request<BattlePrepare>(`/api/battle/source/prepare?${new URLSearchParams({ sourceType, sourceId, ...(sourceName ? { sourceName } : {}) }).toString()}`),
   startNpcBattle: (npcTemplateId: number, sourceType?: string | null, sourceId?: string | null, sourceName?: string | null, supplyCodes: string[] = []) => request<BattleRoom>('/api/battle/npc/start', {
     method: 'POST',
     body: JSON.stringify({ npcTemplateId, sourceType, sourceId, sourceName, supplyCodes })
+  }),
+  startSourceBattle: (sourceType: string, sourceId: string, sourceName?: string | null, supplyCodes: string[] = []) => request<BattleRoom>('/api/battle/source/start', {
+    method: 'POST',
+    body: JSON.stringify({ sourceType, sourceId, sourceName, supplyCodes })
   }),
   simulateTraining: (npcTemplateId: number) => request<TrainingSimulation>('/api/battle/training/simulate', {
     method: 'POST',

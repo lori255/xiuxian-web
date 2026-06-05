@@ -40,6 +40,14 @@ public class BattleController {
         return ApiResponse.ok(battleService.startNpcBattle(playerId, request));
     }
 
+    @PostMapping("/source/start")
+    public ApiResponse<BattleRoom> startSourceBattle(
+            @CurrentPlayerId Long playerId,
+            @RequestBody StartNpcBattleRequest request
+    ) {
+        return ApiResponse.ok(battleService.startSourceBattle(playerId, request));
+    }
+
     @PostMapping("/player/challenge")
     public ApiResponse<PlayerChallengeResponse> challengePlayer(
             @CurrentPlayerId Long playerId,
@@ -64,6 +72,16 @@ public class BattleController {
             @RequestParam(required = false) String sourceName
     ) {
         return ApiResponse.ok(battleService.prepareNpcBattle(playerId, npcTemplateId, sourceType, sourceName));
+    }
+
+    @GetMapping("/source/prepare")
+    public ApiResponse<BattlePrepareResponse> prepareSourceBattle(
+            @CurrentPlayerId Long playerId,
+            @RequestParam String sourceType,
+            @RequestParam String sourceId,
+            @RequestParam(required = false) String sourceName
+    ) {
+        return ApiResponse.ok(battleService.prepareSourceBattle(playerId, sourceType, sourceId, sourceName));
     }
 
     @PostMapping("/training/simulate")

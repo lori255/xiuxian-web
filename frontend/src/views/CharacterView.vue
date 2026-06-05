@@ -348,7 +348,7 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="character-summary-links">
-              <RouterLink class="btn btn-small btn-ghost" to="/battle">去斗法验证</RouterLink>
+              <RouterLink class="btn btn-small btn-ghost" to="/world?intent=ENCOUNTER">去世界处理敌踪</RouterLink>
               <RouterLink class="btn btn-small btn-ghost" to="/world">去世界检验</RouterLink>
             </div>
           </div>

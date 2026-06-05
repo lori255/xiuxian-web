@@ -107,11 +107,11 @@ const primarySkillAction = computed(() => {
   }
   return {
     label: '构筑完成',
-    title: '斗法验证功法构筑',
-    description: `主动 ${activeSkills.value.length} 门，被动 ${passiveSkills.value.length} 门，下一步用战斗验证。`,
-    action: '斗法',
+    title: '回世界验证功法构筑',
+    description: `主动 ${activeSkills.value.length} 门，被动 ${passiveSkills.value.length} 门，下一步在世界地标处理敌踪验证。`,
+    action: '处理敌踪',
     command: 'route',
-    route: '/battle'
+    route: '/world?intent=ENCOUNTER'
   }
 })
 const skillFlowChips = computed(() => [
