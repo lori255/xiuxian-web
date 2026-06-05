@@ -3,7 +3,7 @@ UPDATE daily_task_template
 SET route_target = '/world?intent=ENCOUNTER',
     recommendation_title = '处理世界敌踪',
     short_desc = '今日目标需要击破矿槽试剑影，先回世界地标处理敌踪或核心守关。'
-WHERE task_code = 'DAILY_MINE_SWORD_TRIAL_SHADE';
+WHERE code = 'DAILY_MINE_SWORD_TRIAL_SHADE';
 
 UPDATE event_step_template
 SET choices_json = REPLACE(
