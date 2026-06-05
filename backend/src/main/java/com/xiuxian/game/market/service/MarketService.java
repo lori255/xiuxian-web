@@ -760,4 +760,5 @@ public class MarketService {
 
     private record TradeSnapshot(String tradeType, Long unitPrice, Long totalPrice, LocalDateTime tradedAt) {
     }
+
 }

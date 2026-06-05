@@ -48,7 +48,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
   { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/explore', '/battle', '/secret-realm'] },
-  { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social'] },
+  { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/merchant', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/chronicle', '/rankings', '/achievements'] },
   { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true }
@@ -61,6 +61,7 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
     { label: '技能', to: '/skills' },
     { label: '副业', to: '/professions' },
     { label: '坊市', to: '/market' },
+    { label: '商人', to: '/merchant' },
     { label: '宗门', to: '/sect' },
     { label: '互助', to: '/social' }
   ],
@@ -96,6 +97,7 @@ const officeSubLabels: Record<string, string> = {
   '/skills': '能力',
   '/professions': '生产',
   '/market': '交易',
+  '/merchant': '商人',
   '/sect': '组织',
   '/social': '协作',
   '/facilities': '设施',
@@ -120,6 +122,7 @@ const officePageTitles: Record<string, string> = {
   '/skills': '能力配置',
   '/professions': '生产管理',
   '/market': '交易市场',
+  '/merchant': '系统商人',
   '/sect': '组织协作',
   '/social': '协作消息',
   '/facilities': '设施管理',

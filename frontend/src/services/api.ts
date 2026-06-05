@@ -674,6 +674,83 @@ export interface MarketBuyOrderAction {
   messages: string[]
 }
 
+export interface MerchantInfo {
+  id: number
+  code: string
+  name: string
+  description: string
+  buyMarkupPercent: number
+  sellDiscountPercent: number
+  dailySpecialCount: number
+}
+
+export interface MerchantOffer {
+  offerId: string
+  merchantId: number
+  merchantName: string
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  realmRequired: string
+  sourceText: string
+  description: string
+  offerType: string
+  estimateUnitPrice: number
+  buyPrice: number
+  sellPrice: number
+  stockLimit: number
+  remainingStock: number
+  rarityWeight: number
+  refreshDate: string
+}
+
+export interface MerchantSellableItem {
+  playerItemId: number
+  itemTemplateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  realmRequired: string
+  sourceText: string
+  description: string
+  quantity: number
+  estimateUnitPrice: number
+  sellPrice: number
+}
+
+export interface MerchantOverview {
+  merchant: MerchantInfo
+  normalOffers: MerchantOffer[]
+  dailySpecialOffers: MerchantOffer[]
+  sellableItems: MerchantSellableItem[]
+}
+
+export interface MerchantTradeAction {
+  player: PlayerProfile
+  inventory: InventoryItem[]
+  offer: MerchantOffer | null
+  soldItem: MerchantSellableItem | null
+  messages: string[]
+}
+
+export interface MerchantTradeRecord {
+  id: string
+  merchantId: number
+  merchantName: string
+  itemTemplateId: number
+  code: string
+  name: string
+  tradeType: string
+  quantity: number
+  unitPrice: number
+  totalPrice: number
+  estimateUnitPrice: number
+  createdAt: string
+}
+
 export interface MarketCatalogItem {
   itemTemplateId: number
   code: string
@@ -1401,6 +1478,16 @@ export const api = {
   }),
   fulfillMarketBuyOrder: (orderId: string) => request<MarketBuyOrderAction>(`/api/market/buy-orders/${orderId}/fulfill`, { method: 'POST' }),
   cancelMarketBuyOrder: (orderId: string) => request<MarketBuyOrderAction>(`/api/market/buy-orders/${orderId}/cancel`, { method: 'POST' }),
+  merchantOverview: () => request<MerchantOverview>('/api/merchant/offers'),
+  buyMerchantOffer: (offerId: string, quantity = 1) => request<MerchantTradeAction>('/api/merchant/buy', {
+    method: 'POST',
+    body: JSON.stringify({ offerId, quantity })
+  }),
+  sellToMerchant: (itemTemplateId: number, quantity = 1) => request<MerchantTradeAction>('/api/merchant/sell', {
+    method: 'POST',
+    body: JSON.stringify({ itemTemplateId, quantity })
+  }),
+  merchantTrades: () => request<MerchantTradeRecord[]>('/api/merchant/trades'),
   recentRewards: () => request<RewardRecord[]>('/api/rewards/recent'),
   achievements: () => request<Achievement[]>('/api/achievements'),
   titles: () => request<Title[]>('/api/titles'),

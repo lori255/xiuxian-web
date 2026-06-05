@@ -11,6 +11,7 @@ const BattleView = () => import('../views/BattleView.vue')
 const SecretRealmView = () => import('../views/SecretRealmView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
 const MarketView = () => import('../views/MarketView.vue')
+const MerchantView = () => import('../views/MerchantView.vue')
 const ProfessionsView = () => import('../views/ProfessionsView.vue')
 const SkillsView = () => import('../views/SkillsView.vue')
 const SectView = () => import('../views/SectView.vue')
@@ -153,6 +154,12 @@ const router = createRouter({
       name: 'market',
       component: MarketView,
       meta: { title: '坊市流转', requiresAuth: true }
+    },
+    {
+      path: '/merchant',
+      name: 'merchant',
+      component: MerchantView,
+      meta: { title: '系统商人', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/social',
