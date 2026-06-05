@@ -42,9 +42,9 @@ public class PlayerService {
     private static final int MAX_EQUIPPED_SKILLS = 4;
     private static final int MAX_SKILL_LEVEL = 10;
     public static final int MAX_EQUIPMENT_LEVEL = 10;
-    // 脱战自然（呼吸）恢复速率，明显低于闭关（闭关气血 0.25/时辰、灵力 0.35/时辰）。
+    // 脱战自然（呼吸）恢复速率，明显低于闭关（闭关气血 0.50/时辰、灵力 0.35/时辰）。
     // 任何读取面板的时刻按真实流逝时间惰性结算，离线/在线一致，无需前端轮询。
-    public static final double NATURAL_HP_RECOVERY_PER_HOUR_RATIO = 0.10;
+    public static final double NATURAL_HP_RECOVERY_PER_HOUR_RATIO = 0.20;
     public static final double NATURAL_MP_RECOVERY_PER_HOUR_RATIO = 0.15;
 
     private final PlayerMapper playerMapper;

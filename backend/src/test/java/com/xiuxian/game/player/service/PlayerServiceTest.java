@@ -157,15 +157,15 @@ class PlayerServiceTest {
         Player player = idlePlayer();
         player.setLastOnlineAt(LocalDateTime.now().minusHours(1));
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
-        // 1 小时真实流逝：气血 floor(120*0.10*1)=12，灵力 floor(80*0.15*1)=12。
-        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(12), eq(12), any(LocalDateTime.class), any(LocalDateTime.class)))
+        // 1 小时真实流逝：气血 floor(120*0.20*1)=24，灵力 floor(80*0.15*1)=12。
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(24), eq(12), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(1);
 
         playerService.profileWithNaturalRecovery(PLAYER_ID);
 
-        assertThat(player.getHp()).isEqualTo(72);
+        assertThat(player.getHp()).isEqualTo(84);
         assertThat(player.getMp()).isEqualTo(22);
-        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(12), eq(12), any(LocalDateTime.class), any(LocalDateTime.class));
+        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(24), eq(12), any(LocalDateTime.class), any(LocalDateTime.class));
     }
 
     @Test

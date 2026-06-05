@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CultivationService {
 
-    private static final double HP_RECOVERY_PER_HOUR_RATIO = 0.25;
+    private static final double HP_RECOVERY_PER_HOUR_RATIO = 0.50;
     private static final double MP_RECOVERY_PER_HOUR_RATIO = 0.35;
 
     private final PlayerService playerService;

@@ -18,6 +18,8 @@ public class SpaController {
             "/skills",
             "/achievements",
             "/records",
+            "/guide",
+            "/guide/details",
             "/chronicle",
             "/rankings",
             "/sect",
