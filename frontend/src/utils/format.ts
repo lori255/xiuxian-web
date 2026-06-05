@@ -53,6 +53,8 @@ const elementLabels: Record<string, string> = {
   FIRE: '火',
   EARTH: '土',
   THUNDER: '雷',
+  WIND: '风',
+  ICE: '冰',
   BEAST: '兽',
   MIXED: '混元'
 }

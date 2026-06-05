@@ -18,6 +18,7 @@ const ChatView = () => import('../views/ChatView.vue')
 const AchievementsView = () => import('../views/AchievementsView.vue')
 const RecordsView = () => import('../views/RecordsView.vue')
 const GuideView = () => import('../views/GuideView.vue')
+const GuideDetailView = () => import('../views/GuideDetailView.vue')
 const ChronicleView = () => import('../views/ChronicleView.vue')
 const RankingsView = () => import('../views/RankingsView.vue')
 const LongTasksView = () => import('../views/LongTasksView.vue')
@@ -26,6 +27,11 @@ const AdminResourcesView = () => import('../views/AdminResourcesView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, _from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.hash) return { el: to.hash, top: 12, behavior: 'smooth' }
+    return { top: 0 }
+  },
   routes: [
     {
       path: '/',
@@ -98,6 +104,12 @@ const router = createRouter({
       name: 'guide',
       component: GuideView,
       meta: { title: '攻略更新', requiresAuth: true }
+    },
+    {
+      path: '/guide/details',
+      name: 'guide-details',
+      component: GuideDetailView,
+      meta: { title: '详细攻略', requiresAuth: true }
     },
     {
       path: '/chronicle',

@@ -1,0 +1,566 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import {
+  ArrowLeft,
+  BookOpen,
+  Boxes,
+  ChartNoAxesColumnIncreasing,
+  ChevronRight,
+  Compass,
+  Gem,
+  MapPinned,
+  ScrollText,
+  ShieldCheck,
+  Sparkles
+} from '@lucide/vue'
+import { formatElement } from '../utils/format'
+
+type SpiritRootGuide = {
+  code: string
+  name: string
+  obtain: string
+  base: [number, number, number, number]
+  growth: [number, number, number, number]
+  cultivationBase: number
+  breakthrough: number
+  elementDamage: number
+  profession: number
+  explore: number
+  affinity: string[]
+  note: string
+}
+
+type DetailSection = {
+  id: string
+  title: string
+  eyebrow: string
+  icon: unknown
+  summary: string
+  points: string[]
+}
+
+const spiritRoots: SpiritRootGuide[] = [
+  { code: 'FIVE_ELEMENTS', name: '五行杂灵根', obtain: '初始随机', base: [6, 6, 1, 1], growth: [1, 1, 0, 0], cultivationBase: 0, breakthrough: 0, elementDamage: 2, profession: 0, explore: 0, affinity: ['METAL', 'WOOD', 'WATER', 'FIRE', 'EARTH'], note: '覆盖五行亲和但加成较低，适合新手过渡。' },
+  { code: 'MIXED', name: '四属性灵根', obtain: '初始随机', base: [10, 10, 1, 1], growth: [1, 1, 1, 1], cultivationBase: 2, breakthrough: 1, elementDamage: 3, profession: 1, explore: 1, affinity: ['WOOD', 'WATER', 'FIRE', 'EARTH'], note: '均衡型，前期没有明显短板。' },
+  { code: 'WOOD', name: '木灵根', obtain: '初始随机', base: [24, 8, 0, 2], growth: [3, 1, 0, 1], cultivationBase: 5, breakthrough: 2, elementDamage: 8, profession: 3, explore: 3, affinity: ['WOOD'], note: '气血和副业探索更稳，适合偏长期经营。' },
+  { code: 'FIRE', name: '火灵根', obtain: '初始随机', base: [8, 10, 4, 0], growth: [1, 1, 3, 0], cultivationBase: 4, breakthrough: 2, elementDamage: 8, profession: 3, explore: 1, affinity: ['FIRE'], note: '攻击成长突出，适合更主动的斗法路线。' },
+  { code: 'METAL', name: '金灵根', obtain: '初始随机', base: [10, 6, 3, 2], growth: [1, 0, 3, 2], cultivationBase: 3, breakthrough: 2, elementDamage: 8, profession: 3, explore: 2, affinity: ['METAL'], note: '攻击和防御兼顾，装备成型后表现稳定。' },
+  { code: 'WATER', name: '水灵根', obtain: '初始随机', base: [14, 18, 0, 1], growth: [1, 4, 0, 1], cultivationBase: 6, breakthrough: 3, elementDamage: 8, profession: 3, explore: 3, affinity: ['WATER'], note: '灵力和修炼效率好，适合频繁施法和闭关。' },
+  { code: 'EARTH', name: '土灵根', obtain: '初始随机', base: [26, 4, 0, 4], growth: [4, 0, 0, 4], cultivationBase: 3, breakthrough: 2, elementDamage: 8, profession: 2, explore: 3, affinity: ['EARTH'], note: '气血防御很高，容错强但输出依赖装备功法。' },
+  { code: 'WIND', name: '风灵根', obtain: '初始随机', base: [10, 16, 3, 1], growth: [1, 3, 3, 1], cultivationBase: 7, breakthrough: 4, elementDamage: 9, profession: 2, explore: 5, affinity: ['WIND'], note: '探索亲和最高的一档，适合跑图和事件链。' },
+  { code: 'ICE', name: '冰灵根', obtain: '初始低概率 / 筑基 5 层重塑', base: [18, 20, 2, 3], growth: [2, 4, 2, 2], cultivationBase: 8, breakthrough: 5, elementDamage: 9, profession: 3, explore: 4, affinity: ['ICE', 'WATER'], note: '兼具灵力、防御和双元素亲和，中期泛用性强。' },
+  { code: 'THUNDER', name: '雷灵根', obtain: '初始低概率 / 筑基 5 层重塑', base: [12, 18, 6, 1], growth: [1, 3, 5, 1], cultivationBase: 9, breakthrough: 5, elementDamage: 10, profession: 2, explore: 5, affinity: ['THUNDER'], note: '攻击和元素爆发最强，中期斗法优先级高。' },
+  { code: 'HEAVENLY', name: '天灵根', obtain: '初始极低概率 / 金丹 1 层重塑', base: [30, 30, 5, 5], growth: [3, 3, 3, 3], cultivationBase: 14, breakthrough: 8, elementDamage: 5, profession: 4, explore: 4, affinity: ['METAL', 'WOOD', 'WATER', 'FIRE', 'EARTH'], note: '高基础与高修炼突破，五行功法都能吃到亲和。' },
+  { code: 'CHAOS', name: '混沌灵根', obtain: '初始极低概率 / 金丹 7 层重塑', base: [40, 40, 7, 7], growth: [4, 4, 4, 4], cultivationBase: 18, breakthrough: 10, elementDamage: 4, profession: 6, explore: 6, affinity: ['METAL', 'WOOD', 'WATER', 'FIRE', 'EARTH', 'WIND', 'ICE', 'THUNDER'], note: '全属性最高，亲和覆盖最广，适合后期终局构筑。' }
+]
+
+const rootChangeRows = [
+  { target: '雷灵根', require: '筑基 5 层', stone: '5,000', cooldown: '168 小时', materials: '雷劫髓 x1 / 无垢玉髓 x3 / 镇灵符 x2' },
+  { target: '冰灵根', require: '筑基 5 层', stone: '5,000', cooldown: '168 小时', materials: '玄冰灵核 x1 / 无垢玉髓 x3 / 护脉丹 x2' },
+  { target: '天灵根', require: '金丹 1 层', stone: '20,000', cooldown: '336 小时', materials: '天髓晶 x1 / 造化灵液 x5' },
+  { target: '混沌灵根', require: '金丹 7 层', stone: '50,000', cooldown: '720 小时', materials: '混沌源核 x1 / 五行本源 x5 / 造化灵液 x10' }
+]
+
+const sections: DetailSection[] = [
+  {
+    id: 'spirit-root',
+    title: '灵根具体加成',
+    eyebrow: '角色底盘',
+    icon: Sparkles,
+    summary: '灵根同时提供固定属性、百分比成长、修炼突破、元素亲和、副业亲和和探索亲和。',
+    points: [
+      '固定属性会直接进入角色面板，气血、灵力、攻击、防御分别独立加成。',
+      '百分比成长用于放大对应属性，装备和称号成型后价值更明显。',
+      '元素亲和只作用于匹配元素的技能效果，亲和元素越多，能吃到加成的功法范围越广。',
+      '修炼加成会按境界放大：练气为 100%，筑基为 120%，金丹为 140%，元婴为 160%。'
+    ]
+  },
+  {
+    id: 'power',
+    title: '战力与属性公式',
+    eyebrow: '判断能否开战',
+    icon: ChartNoAxesColumnIncreasing,
+    summary: '战力用于估算挑战风险，但实战还会受到功法类型、冷却、灵力和耐久影响。',
+    points: [
+      '气血决定容错，灵力决定持续施法能力，攻击影响输出，防御降低承伤。',
+      '灵根、装备、称号和功法被动都会进入属性池，战力只是属性池的压缩结果。',
+      '战力接近时优先检查技能元素是否吃灵根亲和，以及装备耐久是否过低。',
+      '连续失败时不要只补攻击，气血、防御和恢复丹药往往能更快降低翻车率。'
+    ]
+  },
+  {
+    id: 'equipment',
+    title: '装备整备优先级',
+    eyebrow: '背包到战力',
+    icon: ShieldCheck,
+    summary: '装备先补齐槽位，再处理强化、修理和替换。',
+    points: [
+      '四个核心槽位是法器、护甲、护符、步履，空槽位的损失通常大于低级装备的品阶差。',
+      '法器优先看攻击，护甲优先看防御和气血，护符和步履适合补短板。',
+      '耐久过低会拖累实战稳定性，高风险斗法和秘境前先修理。',
+      '强化消耗灵石和材料，建议优先强化长期会保留的上品以上装备。'
+    ]
+  },
+  {
+    id: 'world-actions',
+    title: '世界行动类型',
+    eyebrow: '地图选择',
+    icon: MapPinned,
+    summary: '不同地标的资源、线索、敌踪会影响当天最值得投入的行动。',
+    points: [
+      '采集适合补材料缺口，材料会继续流向副业、强化、宗门和坊市。',
+      '搜索和破阵适合找事件链、秘境入口或稀有材料来源。',
+      '追踪和挑战适合推进斗法目标，出手前先检查气血、灵力、丹药和战力差。',
+      '登记类行动可能把资源点接入宗门或记录系统，长期收益通常比单次奖励更重要。'
+    ]
+  },
+  {
+    id: 'exploration',
+    title: '探索风险与收益',
+    eyebrow: '事件推进',
+    icon: Compass,
+    summary: '探索不是无脑刷材料，而是用当前位置、风险、选择和灵根亲和共同结算。',
+    points: [
+      '探索亲和越高，越适合处理高风险地标和事件链。',
+      '风险高不等于一定收益高，缺什么材料就去找对应来源，不要只看稀有标签。',
+      '事件链经常需要多次推进，途中获得的情报和入口也属于收益。',
+      '状态不佳时先扎营、回背包服丹或切换到低风险采集。'
+    ]
+  },
+  {
+    id: 'economy',
+    title: '副业和坊市循环',
+    eyebrow: '材料变现',
+    icon: Boxes,
+    summary: '材料的价值取决于当前缺口，最优处理方式可能是炼制、交付求购、上架或保留。',
+    points: [
+      '副业优先处理自己常用丹药、符箓和重塑材料辅材。',
+      '坊市现货适合快速补缺口，求购适合缺稀有材料但不急于当天完成。',
+      '多余材料先查是否有人求购，再决定上架或留给宗门与强化。',
+      '闭关期间不能炼制或交易，整理资产前先回洞府出关。'
+    ]
+  },
+  {
+    id: 'spirit-root-change',
+    title: '灵根重塑路线',
+    eyebrow: '中后期规划',
+    icon: Gem,
+    summary: '第一版重塑是 100% 成功，但有境界、灵石、材料和冷却限制。',
+    points: [
+      '筑基 5 层后可以规划雷灵根或冰灵根，二者分别偏爆发和泛用。',
+      '金丹 1 层开放天灵根，适合五行功法和高速修炼突破。',
+      '金丹 7 层开放混沌灵根，材料最重但覆盖所有亲和元素。',
+      '重塑材料主要来自高危探索、秘境首通、宗门高阶兑换、副业炼制和坊市流转。'
+    ]
+  }
+]
+
+const quickIndex = computed(() => sections.map((section) => ({ id: section.id, title: section.title, icon: section.icon })))
+const rootWeights: Record<string, number> = {
+  FIVE_ELEMENTS: 260,
+  MIXED: 210,
+  WOOD: 95,
+  FIRE: 95,
+  METAL: 95,
+  WATER: 95,
+  EARTH: 95,
+  WIND: 36,
+  ICE: 28,
+  THUNDER: 24,
+  HEAVENLY: 10,
+  CHAOS: 2
+}
+const rootTotalWeight = Object.values(rootWeights).reduce((total, weight) => total + weight, 0)
+
+const formatPercentChance = (root: SpiritRootGuide) => {
+  const weight = rootWeights[root.code]
+  return `${root.obtain}，初始约 ${(weight / rootTotalWeight * 100).toFixed(1)}%`
+}
+
+const affinityText = (root: SpiritRootGuide) => root.affinity.map(formatElement).join('、') || '无'
+const statText = (values: [number, number, number, number], suffix = '') => `血 ${values[0]}${suffix} / 灵 ${values[1]}${suffix} / 攻 ${values[2]}${suffix} / 防 ${values[3]}${suffix}`
+const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBase}% / 筑基 +${Math.round(root.cultivationBase * 1.2)}% / 金丹 +${Math.round(root.cultivationBase * 1.4)}%`
+</script>
+
+<template>
+  <div class="view-container guide-detail-shell">
+    <div class="guide-detail-page">
+      <section class="detail-hero">
+        <div class="detail-hero__copy">
+          <RouterLink class="back-link" to="/guide">
+            <ArrowLeft :size="16" />
+            <span>返回攻略概览</span>
+          </RouterLink>
+          <span class="text-label">详细攻略</span>
+          <h1>系统数值与功能详解</h1>
+          <p>概览页负责给方向，本页负责查具体数值、系统规则、材料来源和中后期规划。</p>
+        </div>
+        <div class="detail-hero__panel">
+          <BookOpen :size="20" />
+          <strong>{{ sections.length }} 个详解章节</strong>
+          <small>支持从概览页通过超链接直接跳到指定段落。</small>
+        </div>
+      </section>
+
+      <section class="detail-layout">
+        <aside class="detail-index" aria-label="详细攻略索引">
+          <div class="detail-index__head">
+            <ScrollText :size="18" />
+            <span>章节索引</span>
+          </div>
+          <a v-for="item in quickIndex" :key="item.id" :href="`#${item.id}`">
+            <component :is="item.icon" :size="16" />
+            <span>{{ item.title }}</span>
+          </a>
+        </aside>
+
+        <main class="detail-content">
+          <section
+            v-for="section in sections"
+            :id="section.id"
+            :key="section.id"
+            class="detail-section">
+            <div class="detail-section__head">
+              <div>
+                <span class="text-label">{{ section.eyebrow }}</span>
+                <h2>{{ section.title }}</h2>
+              </div>
+              <component :is="section.icon" :size="20" />
+            </div>
+            <p>{{ section.summary }}</p>
+            <ul>
+              <li v-for="point in section.points" :key="point">{{ point }}</li>
+            </ul>
+
+            <div v-if="section.id === 'spirit-root'" class="root-detail-block">
+              <div class="root-table-wrap">
+                <table class="root-table">
+                  <thead>
+                    <tr>
+                      <th>灵根</th>
+                      <th>获取</th>
+                      <th>固定属性</th>
+                      <th>成长</th>
+                      <th>修炼 / 突破</th>
+                      <th>亲和</th>
+                      <th>副业 / 探索</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="root in spiritRoots" :key="root.code">
+                      <td>
+                        <strong>{{ root.name }}</strong>
+                        <small>{{ root.note }}</small>
+                      </td>
+                      <td>{{ formatPercentChance(root) }}</td>
+                      <td>{{ statText(root.base) }}</td>
+                      <td>{{ statText(root.growth, '%') }}</td>
+                      <td>{{ cultivationText(root) }} / 突破 +{{ root.breakthrough }}%</td>
+                      <td>{{ affinityText(root) }} 技能 +{{ root.elementDamage }}%</td>
+                      <td>副业 +{{ root.profession }}% / 探索 +{{ root.explore }}%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="detail-note">
+                <Sparkles :size="16" />
+                <span>表中的修炼加成为练气、筑基、金丹显示值；元婴阶段继续按基础值的 160% 显示。固定属性和成长百分比会在角色面板中合并展示。</span>
+              </div>
+            </div>
+
+            <div v-if="section.id === 'spirit-root-change'" class="change-grid">
+              <article v-for="row in rootChangeRows" :key="row.target" class="change-card">
+                <div>
+                  <span class="text-label">{{ row.require }}</span>
+                  <h3>{{ row.target }}</h3>
+                </div>
+                <p>{{ row.materials }}</p>
+                <div class="change-card__meta">
+                  <span>灵石 {{ row.stone }}</span>
+                  <span>冷却 {{ row.cooldown }}</span>
+                </div>
+              </article>
+            </div>
+
+            <RouterLink v-if="section.id !== 'spirit-root-change'" class="section-next-link" :to="{ hash: '#spirit-root-change' }">
+              <span>查看灵根重塑材料</span>
+              <ChevronRight :size="14" />
+            </RouterLink>
+          </section>
+        </main>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.guide-detail-shell {
+  overflow: auto;
+}
+
+.guide-detail-page {
+  display: grid;
+  gap: 12px;
+  min-height: 100%;
+}
+
+.detail-hero,
+.detail-section,
+.detail-index,
+.detail-hero__panel,
+.change-card {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.detail-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 14px;
+  align-items: end;
+  padding: 16px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 9%, transparent), transparent 56%),
+    var(--color-surface-muted);
+}
+
+.detail-hero__copy,
+.detail-hero__panel,
+.detail-section,
+.change-card {
+  display: grid;
+  gap: 8px;
+}
+
+.detail-hero h1,
+.detail-section h2,
+.change-card h3 {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.detail-hero h1 {
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.detail-hero p,
+.detail-section p,
+.detail-section li,
+.change-card p,
+.detail-note {
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+
+.detail-hero p,
+.detail-section p,
+.change-card p {
+  margin: 0;
+}
+
+.back-link,
+.section-next-link,
+.detail-index a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.back-link:hover,
+.section-next-link:hover,
+.detail-index a:hover {
+  text-decoration: underline;
+}
+
+.detail-hero__panel {
+  padding: 12px;
+}
+
+.detail-hero__panel svg,
+.detail-section__head svg,
+.detail-index svg,
+.detail-note svg {
+  color: var(--color-primary);
+}
+
+.detail-hero__panel strong {
+  color: var(--color-text);
+}
+
+.detail-hero__panel small {
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+
+.detail-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.detail-index {
+  position: sticky;
+  top: 0;
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+}
+
+.detail-index__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 8px;
+  color: var(--color-text);
+  font-weight: 700;
+}
+
+.detail-index a {
+  width: 100%;
+  padding: 8px;
+  border-radius: 6px;
+  color: var(--color-text);
+}
+
+.detail-index a:hover {
+  background: var(--color-primary-soft);
+}
+
+.detail-content {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.detail-section {
+  scroll-margin-top: 12px;
+  padding: 14px;
+}
+
+.detail-section__head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.detail-section ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.root-detail-block {
+  display: grid;
+  gap: 10px;
+}
+
+.root-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.root-table {
+  width: 100%;
+  min-width: 980px;
+  border-collapse: collapse;
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.root-table th,
+.root-table td {
+  padding: 9px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.root-table th {
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.root-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.root-table td:first-child {
+  min-width: 160px;
+}
+
+.root-table strong,
+.root-table small {
+  display: block;
+}
+
+.root-table small {
+  margin-top: 4px;
+  color: var(--color-muted);
+  line-height: 1.45;
+}
+
+.detail-note {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 22%, var(--color-border));
+  border-radius: 8px;
+  background: var(--color-primary-soft);
+  font-size: 13px;
+}
+
+.change-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.change-card {
+  padding: 12px;
+}
+
+.change-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.change-card__meta span {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 12px;
+}
+
+.section-next-link {
+  width: fit-content;
+}
+
+@media (max-width: 900px) {
+  .detail-hero,
+  .detail-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-index {
+    position: static;
+  }
+
+  .change-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

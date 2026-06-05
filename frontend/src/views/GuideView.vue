@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  ChevronRight,
   Compass,
   Hammer,
   History,
@@ -14,6 +15,7 @@ import {
   Sparkles,
   Swords
 } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
 import Tabs from '../components/Tabs.vue'
 
 type GuideSection = {
@@ -22,6 +24,7 @@ type GuideSection = {
   eyebrow: string
   summary: string
   points: string[]
+  details?: { label: string; to: string }[]
 }
 
 type UpdateEntry = {
@@ -65,6 +68,11 @@ const guideSections: GuideSection[] = [
       '气血、灵力、攻击、防御都会进入战力计算，不要只堆攻击。',
       '称号和灵根提供长期属性，解锁后记得去角色和名望页检查。',
       '连续战败时先回整备页处理装备、功法、丹药和耐久。'
+    ],
+    details: [
+      { label: '灵根具体加成', to: '/guide/details#spirit-root' },
+      { label: '战力与属性公式', to: '/guide/details#power' },
+      { label: '装备整备优先级', to: '/guide/details#equipment' }
     ]
   },
   {
@@ -78,6 +86,10 @@ const guideSections: GuideSection[] = [
       '敌踪地标适合追踪和挑战，开战前检查状态、补给和战力差距。',
       '赶路期间不能反复改道，抵达后地图记录会更新。',
       '地图会随发现记录、路线和境界逐渐展开。'
+    ],
+    details: [
+      { label: '世界行动类型详解', to: '/guide/details#world-actions' },
+      { label: '探索风险与收益', to: '/guide/details#exploration' }
     ]
   },
   {
@@ -91,6 +103,10 @@ const guideSections: GuideSection[] = [
       '多余丹药和材料可以上架坊市，优先交付已有求购。',
       '灵石要预留给功法、强化、修理、购买材料和破境准备。',
       '闭关中不能换装、交易、炼制或服丹，处理资产前先出关。'
+    ],
+    details: [
+      { label: '副业和坊市循环', to: '/guide/details#economy' },
+      { label: '灵根重塑材料来源', to: '/guide/details#spirit-root-change' }
     ]
   },
   {
@@ -194,6 +210,11 @@ const quickLinks = [
           <span class="text-label">修行手册</span>
           <h1>攻略与更新进度</h1>
           <p>这里汇总当前版本的核心玩法、每日流程、系统入口和最近更新内容。</p>
+          <RouterLink class="guide-detail-link" to="/guide/details">
+            <ScrollText :size="16" />
+            <span>打开详细攻略索引</span>
+            <ChevronRight :size="15" />
+          </RouterLink>
         </div>
         <Tabs v-model="activeMode" :tabs="modes" />
       </section>
@@ -233,6 +254,12 @@ const quickLinks = [
               <ol>
                 <li v-for="point in activeGuideSection.points" :key="point">{{ point }}</li>
               </ol>
+              <div v-if="activeGuideSection.details?.length" class="guide-deep-links">
+                <RouterLink v-for="detail in activeGuideSection.details" :key="detail.to" :to="detail.to">
+                  <span>{{ detail.label }}</span>
+                  <ChevronRight :size="14" />
+                </RouterLink>
+              </div>
             </section>
 
             <section class="guide-quick-grid">
@@ -324,6 +351,23 @@ const quickLinks = [
   margin: 0;
   color: var(--color-muted);
   line-height: 1.6;
+}
+
+.guide-detail-link,
+.guide-deep-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.guide-detail-link:hover,
+.guide-deep-links a:hover {
+  text-decoration: underline;
 }
 
 .guide-stat-grid {
@@ -448,6 +492,20 @@ const quickLinks = [
   padding-left: 20px;
   color: var(--color-text);
   line-height: 1.55;
+}
+
+.guide-deep-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.guide-deep-links a {
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
+  border-radius: 6px;
+  background: var(--color-primary-soft);
 }
 
 .guide-quick-grid {

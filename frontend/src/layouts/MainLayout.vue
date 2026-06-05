@@ -51,7 +51,7 @@ const navItems: NavItem[] = [
   { key: 'explore', label: '行动', to: '/explore', icon: Compass, paths: ['/explore', '/battle', '/secret-realm'] },
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
-  { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/guide', '/chronicle', '/rankings', '/achievements'] },
+  { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/guide', '/guide/details', '/chronicle', '/rankings', '/achievements'] },
   { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true }
 ]
 
@@ -77,6 +77,7 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
   records: [
     { label: '手札', to: '/records' },
     { label: '攻略', to: '/guide' },
+    { label: '详解', to: '/guide/details' },
     { label: '纪事', to: '/chronicle' },
     { label: '排行', to: '/rankings' },
     { label: '名望', to: '/achievements' }
@@ -108,6 +109,7 @@ const officeSubLabels: Record<string, string> = {
   '/long-tasks': '流程',
   '/records': '记录',
   '/guide': '帮助',
+  '/guide/details': '手册',
   '/chronicle': '日志',
   '/rankings': '排行',
   '/achievements': '绩效'
@@ -130,6 +132,7 @@ const officePageTitles: Record<string, string> = {
   '/long-tasks': '流程任务',
   '/records': '操作记录',
   '/guide': '帮助中心',
+  '/guide/details': '详细手册',
   '/chronicle': '系统日志',
   '/rankings': '数据排行',
   '/achievements': '绩效指标',
