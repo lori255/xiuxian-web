@@ -17,6 +17,7 @@ const SocialView = () => import('../views/SocialView.vue')
 const ChatView = () => import('../views/ChatView.vue')
 const AchievementsView = () => import('../views/AchievementsView.vue')
 const RecordsView = () => import('../views/RecordsView.vue')
+const GuideView = () => import('../views/GuideView.vue')
 const ChronicleView = () => import('../views/ChronicleView.vue')
 const RankingsView = () => import('../views/RankingsView.vue')
 const LongTasksView = () => import('../views/LongTasksView.vue')
@@ -91,6 +92,12 @@ const router = createRouter({
       name: 'records',
       component: RecordsView,
       meta: { title: '修行复盘', requiresAuth: true }
+    },
+    {
+      path: '/guide',
+      name: 'guide',
+      component: GuideView,
+      meta: { title: '攻略更新', requiresAuth: true }
     },
     {
       path: '/chronicle',

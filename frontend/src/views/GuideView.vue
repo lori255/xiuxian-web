@@ -1,0 +1,555 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  BookOpen,
+  CalendarDays,
+  CheckCircle2,
+  Compass,
+  Hammer,
+  History,
+  MapPinned,
+  PackageCheck,
+  ScrollText,
+  ShieldCheck,
+  Sparkles,
+  Swords
+} from '@lucide/vue'
+import Tabs from '../components/Tabs.vue'
+
+type GuideSection = {
+  key: string
+  title: string
+  eyebrow: string
+  summary: string
+  points: string[]
+}
+
+type UpdateEntry = {
+  date: string
+  title: string
+  tag: string
+  summary: string
+  items: string[]
+}
+
+const activeMode = ref<'guide' | 'updates'>('guide')
+const activeSection = ref('daily')
+
+const modes = [
+  { key: 'guide', label: '玩法攻略' },
+  { key: 'updates', label: '更新进度' }
+]
+
+const guideSections: GuideSection[] = [
+  {
+    key: 'daily',
+    title: '每日修行流程',
+    eyebrow: '入门主线',
+    summary: '上线先看洞府，再按修炼、世界、行动、整备、内务的顺序推进。',
+    points: [
+      '回洞府查看今日目标、推荐行动、可领取奖励和派遣提醒。',
+      '闭关有收益时先出关结算；破境材料齐全时再尝试冲关。',
+      '去世界选择当前可达地标，按资源、线索、敌踪或整备需求行动。',
+      '探索、斗法或秘境后回背包，把战利品转成装备、丹药、材料或灵石。',
+      '下线前安排长期派遣，适合时再开始闭关。'
+    ]
+  },
+  {
+    key: 'growth',
+    title: '成长优先级',
+    eyebrow: '角色变强',
+    summary: '战力不是单一数值，境界、装备、功法、称号和灵根都会影响战斗表现。',
+    points: [
+      '前期先装满四件装备，再考虑强化和修理。',
+      '功法最多装配四门，优先补满空位，再升级常用或已装配功法。',
+      '气血、灵力、攻击、防御都会进入战力计算，不要只堆攻击。',
+      '称号和灵根提供长期属性，解锁后记得去角色和名望页检查。',
+      '连续战败时先回整备页处理装备、功法、丹药和耐久。'
+    ]
+  },
+  {
+    key: 'world',
+    title: '世界与行动',
+    eyebrow: '地点选择',
+    summary: '世界地图决定你能遇到什么资源、事件和敌人，当前位置很重要。',
+    points: [
+      '资源地标适合采集材料，材料会流入副业、强化、宗门和坊市。',
+      '线索地标适合搜索、破阵和进入特殊地点，可能接上事件链或秘境。',
+      '敌踪地标适合追踪和挑战，开战前检查状态、补给和战力差距。',
+      '赶路期间不能反复改道，抵达后地图记录会更新。',
+      '地图会随发现记录、路线和境界逐渐展开。'
+    ]
+  },
+  {
+    key: 'economy',
+    title: '资源循环',
+    eyebrow: '背包到收益',
+    summary: '材料和丹药不要长期堆在背包里，要让它们进入副业、交易和强化循环。',
+    points: [
+      '有更好装备时先换装，低评分装备再考虑出售。',
+      '缺材料时先看副业页来源，再去坊市现货、求购或安排派遣。',
+      '多余丹药和材料可以上架坊市，优先交付已有求购。',
+      '灵石要预留给功法、强化、修理、购买材料和破境准备。',
+      '闭关中不能换装、交易、炼制或服丹，处理资产前先出关。'
+    ]
+  },
+  {
+    key: 'social',
+    title: '社交与追榜',
+    eyebrow: '看人学构筑',
+    summary: '排行榜、宗门、聊天里的道号都可以作为互动入口。',
+    points: [
+      '右键玩家道号可以查看公开面板、私聊、赠送物品或发起切磋。',
+      '公开面板只展示战斗相关信息，不展示账号、背包、灵石和位置。',
+      '排行榜适合观察高战玩家的境界、战力和装备方向。',
+      '宗门提供任务、贡献、资源点和商店，是中期稳定收益来源。',
+      '世界纪事和手札记录适合复盘最近收益和全服动态。'
+    ]
+  }
+]
+
+const updateEntries: UpdateEntry[] = [
+  {
+    date: '2026-06-05',
+    title: '玩家公开面板上线',
+    tag: '社交',
+    summary: '右键道号可以查看自己或其他玩家的公开战斗面板。',
+    items: [
+      '新增公开面板接口，展示境界、战力、攻击、防御、气血、灵力和装备。',
+      '聊天、排行榜、宗门成员等道号入口统一支持右键查看。',
+      '装备格支持鼠标悬停查看品阶、等级、耐久、基础加成、词缀和描述。',
+      '自己的道号也可以右键查看面板，对自己隐藏私聊、赠送和切磋操作。'
+    ]
+  },
+  {
+    date: '2026-06-05',
+    title: '洞府目标刷新修复',
+    tag: '体验',
+    summary: '长期派遣领取后，洞府首页会正确刷新今日目标和支线牵引。',
+    items: [
+      '洞府首页加载时强制刷新角色和今日目标，避免缓存旧状态。',
+      '派遣开始、领取或撤回后同步刷新目标缓存。',
+      '解决领取长任务后回洞府仍看到旧支线的问题。'
+    ]
+  },
+  {
+    date: '2026-06-04',
+    title: '世界地图迁移为地标模型',
+    tag: '世界',
+    summary: '世界页从区域选择升级为地标移动和当前位置行动。',
+    items: [
+      '新增地标、路线、当前位置和发现记录模型。',
+      '世界行动按当前位置提供资源、线索、敌踪和整备入口。',
+      '探索、事件链、秘境等系统开始跟随当前地标上下文。'
+    ]
+  },
+  {
+    date: '2026-06-04',
+    title: '探索地点上下文修复',
+    tag: '探索',
+    summary: '探索和事件链更准确地使用当前地标，减少旧地点数据干扰。',
+    items: [
+      '修复事件链回退到旧地块的问题。',
+      '按当前位置过滤事件链和探索推荐。',
+      '优化洞府和探索页目标显示。'
+    ]
+  },
+  {
+    date: '近期',
+    title: '核心循环完善',
+    tag: '玩法',
+    summary: '当前版本已经形成修炼、探索、斗法、背包、功法、副业、坊市、宗门和派遣闭环。',
+    items: [
+      '洞府提供今日目标、推荐行动、修炼和破境入口。',
+      '背包支持丹药使用、装备穿戴、出售和一键换装。',
+      '坊市支持现货、求购、我的挂单和价格信号。',
+      '设施和长期派遣支持离线收益与材料补缺口。'
+    ]
+  }
+]
+
+const sectionTabs = computed(() => guideSections.map((section) => ({ key: section.key, label: section.title })))
+const activeGuideSection = computed(() => guideSections.find((section) => section.key === activeSection.value) || guideSections[0])
+
+const guideStats = [
+  { icon: Sparkles, label: '主循环', value: '修炼 -> 行动 -> 整备' },
+  { icon: Swords, label: '战斗成长', value: '装备 / 功法 / 境界' },
+  { icon: PackageCheck, label: '资源流转', value: '背包 / 副业 / 坊市' },
+  { icon: ShieldCheck, label: '长期收益', value: '设施 / 派遣 / 宗门' }
+]
+
+const quickLinks = [
+  { icon: Compass, title: '不知道做什么', text: '先回洞府看推荐行动和今日目标。' },
+  { icon: MapPinned, title: '缺材料', text: '按副业缺口去世界、坊市或派遣补齐。' },
+  { icon: Swords, title: '打不过', text: '检查气血灵力、装备耐久、功法槽位和丹药。' },
+  { icon: Hammer, title: '背包满收益低', text: '把材料炼制、出售、求购或用于强化。' }
+]
+</script>
+
+<template>
+  <div class="view-container">
+    <div class="guide-page">
+      <section class="guide-hero">
+        <div class="guide-hero__copy">
+          <span class="text-label">修行手册</span>
+          <h1>攻略与更新进度</h1>
+          <p>这里汇总当前版本的核心玩法、每日流程、系统入口和最近更新内容。</p>
+        </div>
+        <Tabs v-model="activeMode" :tabs="modes" />
+      </section>
+
+      <template v-if="activeMode === 'guide'">
+        <section class="guide-stat-grid">
+          <article v-for="stat in guideStats" :key="stat.label" class="guide-stat-card">
+            <component :is="stat.icon" :size="18" />
+            <span>{{ stat.label }}</span>
+            <strong>{{ stat.value }}</strong>
+          </article>
+        </section>
+
+        <section class="guide-layout">
+          <aside class="guide-index">
+            <div class="guide-index__head">
+              <BookOpen :size="18" />
+              <span>攻略章节</span>
+            </div>
+            <button
+              v-for="section in guideSections"
+              :key="section.key"
+              type="button"
+              :class="{ active: activeSection === section.key }"
+              @click="activeSection = section.key"
+            >
+              <strong>{{ section.title }}</strong>
+              <small>{{ section.eyebrow }}</small>
+            </button>
+          </aside>
+
+          <main class="guide-content">
+            <section class="guide-section-card">
+              <span class="text-label">{{ activeGuideSection.eyebrow }}</span>
+              <h2>{{ activeGuideSection.title }}</h2>
+              <p>{{ activeGuideSection.summary }}</p>
+              <ol>
+                <li v-for="point in activeGuideSection.points" :key="point">{{ point }}</li>
+              </ol>
+            </section>
+
+            <section class="guide-quick-grid">
+              <article v-for="link in quickLinks" :key="link.title" class="guide-tip-card">
+                <component :is="link.icon" :size="18" />
+                <strong>{{ link.title }}</strong>
+                <span>{{ link.text }}</span>
+              </article>
+            </section>
+          </main>
+        </section>
+      </template>
+
+      <template v-else>
+        <section class="update-layout">
+          <div class="update-summary">
+            <CalendarDays :size="20" />
+            <div>
+              <span class="text-label">更新进度</span>
+              <strong>{{ updateEntries.length }} 条记录</strong>
+              <small>按最近更新时间倒序展示，后续发版时在本页追加记录。</small>
+            </div>
+          </div>
+
+          <div class="update-timeline">
+            <article v-for="entry in updateEntries" :key="`${entry.date}-${entry.title}`" class="update-card">
+              <div class="update-card__date">
+                <History :size="16" />
+                <span>{{ entry.date }}</span>
+              </div>
+              <div class="update-card__body">
+                <div class="update-card__head">
+                  <div>
+                    <span class="tag tag-primary">{{ entry.tag }}</span>
+                    <h2>{{ entry.title }}</h2>
+                  </div>
+                  <CheckCircle2 :size="18" />
+                </div>
+                <p>{{ entry.summary }}</p>
+                <ul>
+                  <li v-for="item in entry.items" :key="item">{{ item }}</li>
+                </ul>
+              </div>
+            </article>
+          </div>
+        </section>
+      </template>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.guide-page {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  gap: 12px;
+}
+
+.guide-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  align-items: end;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-primary) 8%, transparent), transparent 58%),
+    var(--color-surface-muted);
+}
+
+.guide-hero__copy {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.guide-hero h1 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.guide-hero p,
+.guide-section-card p,
+.update-card p {
+  margin: 0;
+  color: var(--color-muted);
+  line-height: 1.6;
+}
+
+.guide-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-stat-card,
+.guide-tip-card,
+.guide-section-card,
+.guide-index,
+.update-summary,
+.update-card__body {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.guide-stat-card {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px;
+}
+
+.guide-stat-card svg,
+.guide-tip-card svg,
+.guide-index__head svg,
+.update-summary svg,
+.update-card__date svg,
+.update-card__head svg {
+  color: var(--color-primary);
+}
+
+.guide-stat-card span,
+.guide-tip-card span,
+.update-summary small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.guide-stat-card strong,
+.guide-tip-card strong {
+  color: var(--color-text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.guide-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.guide-index {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px;
+}
+
+.guide-index__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 4px 8px;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.guide-index button {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.guide-index button:hover,
+.guide-index button.active {
+  border-color: color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
+  background: var(--color-primary-soft);
+}
+
+.guide-index small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.guide-content {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.guide-section-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.guide-section-card h2,
+.update-card h2 {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.guide-section-card ol,
+.update-card ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--color-text);
+  line-height: 1.55;
+}
+
+.guide-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.guide-tip-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+}
+
+.update-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 12px;
+  min-height: 0;
+}
+
+.update-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 10px;
+  padding: 12px;
+}
+
+.update-summary > div {
+  display: grid;
+  gap: 4px;
+}
+
+.update-summary strong {
+  color: var(--color-text);
+}
+
+.update-timeline {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.update-card {
+  display: grid;
+  grid-template-columns: 118px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.update-card__date {
+  display: flex;
+  align-items: start;
+  gap: 6px;
+  padding-top: 12px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.update-card__body {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+}
+
+.update-card__head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.update-card__head > div {
+  display: grid;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .guide-hero,
+  .guide-layout,
+  .update-layout,
+  .update-card {
+    grid-template-columns: 1fr;
+  }
+
+  .guide-stat-grid,
+  .guide-quick-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .update-card__date {
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .guide-stat-grid,
+  .guide-quick-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
