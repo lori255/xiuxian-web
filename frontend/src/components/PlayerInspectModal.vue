@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
             <span>防御</span>
             <strong>{{ panel.defense }}</strong>
           </div>
-          <div class="inspect-stat">
+          <div class="inspect-stat inspect-stat--vitals">
             <HeartPulse :size="18" />
             <span>气血 / 灵力</span>
             <strong>{{ panel.hp }}/{{ panel.maxHp }} · {{ panel.mp }}/{{ panel.maxMp }}</strong>
@@ -275,15 +275,18 @@ onBeforeUnmount(() => {
 }
 
 .inspect-stat strong {
-  overflow: hidden;
   color: var(--color-text);
   font-size: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .inspect-stat--power strong {
   color: var(--color-warning);
+}
+
+.inspect-stat--vitals {
+  grid-column: span 2;
 }
 
 .inspect-equipment {

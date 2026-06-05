@@ -48,7 +48,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 const openMenu = async (event: MouseEvent) => {
   event.preventDefault()
   event.stopPropagation()
-  if (!props.playerId || isSelf.value) {
+  if (!props.playerId) {
     closeMenu()
     return
   }
@@ -104,7 +104,7 @@ onBeforeUnmount(removeGlobalListeners)
   <span
     class="player-action-name"
     :class="{ 'player-action-name--self': isSelf, 'player-action-name--block': props.block }"
-    :title="isSelf ? targetName : `${targetName} · 右键互动`"
+    :title="`${targetName} · 右键查看面板`"
     @contextmenu="openMenu"
   >
     <slot>{{ targetName }}</slot>
@@ -128,15 +128,15 @@ onBeforeUnmount(removeGlobalListeners)
         <ShieldCheck :size="15" />
         <span>查看面板</span>
       </button>
-      <button type="button" role="menuitem" @click="goChat('chat')">
+      <button v-if="!isSelf" type="button" role="menuitem" @click="goChat('chat')">
         <MessageCircle :size="15" />
         <span>私聊</span>
       </button>
-      <button type="button" role="menuitem" @click="goChat('gift')">
+      <button v-if="!isSelf" type="button" role="menuitem" @click="goChat('gift')">
         <Gift :size="15" />
         <span>赠送物品</span>
       </button>
-      <button type="button" role="menuitem" @click="challengePlayer">
+      <button v-if="!isSelf" type="button" role="menuitem" @click="challengePlayer">
         <Swords :size="15" />
         <span>切磋</span>
       </button>
@@ -162,8 +162,7 @@ onBeforeUnmount(removeGlobalListeners)
 }
 
 .player-action-name--self {
-  cursor: default;
-  text-decoration: none;
+  cursor: context-menu;
 }
 
 .player-action-name--block {
