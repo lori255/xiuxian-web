@@ -1066,6 +1066,7 @@ export interface WorldBossCurrent {
 export interface WorldBossBattleStart {
   battle: BattleRoom
   boss: WorldBossCurrent
+  notice: string
 }
 
 export interface WorldBossClaim {

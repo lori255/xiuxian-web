@@ -4,6 +4,7 @@ import com.xiuxian.game.battle.model.BattleRoom;
 
 public record WorldBossBattleResponse(
         BattleRoom battle,
-        WorldBossCurrentResponse boss
+        WorldBossCurrentResponse boss,
+        String notice
 ) {
 }

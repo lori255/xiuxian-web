@@ -146,7 +146,7 @@ class WorldBossServiceTest {
         when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of());
         when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4, 5);
 
-        WorldBossCurrentResponse response = worldBossService.recordBattleAttempt(PLAYER_ID, SPAWN_ID, "room-1");
+        WorldBossCurrentResponse response = worldBossService.recordBattleAttempt(PLAYER_ID, startSpec(), "room-1");
 
         assertThat(response.dailyAttackCount()).isEqualTo(5);
         assertThat(response.dailyAttackLimit()).isEqualTo(10);
@@ -155,6 +155,37 @@ class WorldBossServiceTest {
         assertThat(captor.getValue().getBattleRoomId()).isEqualTo("room-1");
         assertThat(captor.getValue().getDamage()).isZero();
         assertThat(captor.getValue().getSettled()).isZero();
+    }
+
+    @Test
+    void recordBattleDamageAddsContributionBeforeBossIsDefeated() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(attackLogMapper.addBattleDamage("room-1", 1200, 78800)).thenReturn(1);
+        when(spawnMapper.updateById(any(WorldBossSpawn.class))).thenReturn(1);
+
+        WorldBossService.BattleContributionResult result = worldBossService.recordBattleDamage(PLAYER_ID, SPAWN_ID, "room-1", 1200);
+
+        assertThat(result.damage()).isEqualTo(1200);
+        assertThat(result.remainingHp()).isEqualTo(78800);
+        verify(contributionMapper).addContribution(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class));
+    }
+
+    @Test
+    void recordBattleDamageStopsWhenBossAlreadyDefeated() {
+        WorldBossSpawn spawn = spawn();
+        spawn.setStatus("DEFEATED");
+        spawn.setRemainingHp(0L);
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+
+        WorldBossService.BattleContributionResult result = worldBossService.recordBattleDamage(PLAYER_ID, SPAWN_ID, "room-1", 1200);
+
+        assertThat(result.damage()).isZero();
+        assertThat(result.message()).contains("Boss 已被击退");
+        verify(attackLogMapper, never()).addBattleDamage(any(), anyLong(), anyLong());
+        verify(contributionMapper, never()).addContribution(anyLong(), anyLong(), anyLong(), anyLong(), any(LocalDateTime.class));
     }
 
     private WorldBossSpawn spawn() {
@@ -184,6 +215,10 @@ class WorldBossServiceTest {
                 ]
                 """);
         return template;
+    }
+
+    private WorldBossService.BattleStartSpec startSpec() {
+        return new WorldBossService.BattleStartSpec(SPAWN_ID, "TEST_BOSS", 12001L, "试炼Boss");
     }
 
     private WorldBossContribution contribution(long damage, int claimed) {

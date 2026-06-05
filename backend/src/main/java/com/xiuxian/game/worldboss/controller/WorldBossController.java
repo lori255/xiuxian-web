@@ -35,10 +35,11 @@ public class WorldBossController {
     @PostMapping("/{spawnId}/battle")
     public ApiResponse<WorldBossBattleResponse> battle(@CurrentPlayerId Long playerId, @PathVariable Long spawnId) {
         WorldBossService.BattleStartSpec spec = worldBossService.prepareBattleStart(playerId, spawnId);
-        BattleRoom room = battleService.startNpcBattle(playerId,
-                new StartNpcBattleRequest(spec.npcTemplateId(), "WORLD_BOSS", String.valueOf(spec.spawnId()), spec.sourceName()));
-        WorldBossCurrentResponse boss = worldBossService.recordBattleAttempt(playerId, spec.spawnId(), room.roomId());
-        return ApiResponse.ok(new WorldBossBattleResponse(room, boss));
+        BattleRoom room = battleService.startWorldBossBattle(playerId,
+                new StartNpcBattleRequest(spec.npcTemplateId(), "WORLD_BOSS", String.valueOf(spec.spawnId()), spec.sourceName()),
+                spec);
+        WorldBossCurrentResponse boss = worldBossService.current(playerId);
+        return ApiResponse.ok(new WorldBossBattleResponse(room, boss, "若 Boss 在战斗中被其他修士击退，只有击退前已经登记的有效伤害会计入贡献。"));
     }
 
     @PostMapping("/{spawnId}/claim")

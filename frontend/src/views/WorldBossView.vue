@@ -88,7 +88,7 @@ const attack = async () => {
   try {
     const result = await api.startWorldBossBattle(current.spawnId)
     boss.value = result.boss
-    notice.value = '已进入世界 Boss 战斗，战斗结束后会按本场实际输出登记贡献。'
+    notice.value = result.notice || '已进入世界 Boss 战斗，战斗中造成的有效伤害会实时登记贡献。'
     emitXiuxianEvent(xiuxianEvents.worldBossUpdated)
     await router.push(`/battle?room=${encodeURIComponent(result.battle.roomId)}`)
   } catch (err) {

@@ -100,16 +100,19 @@ public class WorldBossService {
         if (template.getNpcTemplateId() == null || template.getNpcTemplateId() <= 0) {
             throw new BusinessException("世界 Boss 战斗模板未配置", "WORLD_BOSS_NPC_TEMPLATE_MISSING");
         }
-        return new BattleStartSpec(active.getId(), template.getNpcTemplateId(), template.getName());
+        return new BattleStartSpec(active.getId(), active.getBossCode(), template.getNpcTemplateId(), template.getName());
     }
 
     @Transactional
-    public WorldBossCurrentResponse recordBattleAttempt(Long playerId, Long spawnId, String battleRoomId) {
+    public WorldBossCurrentResponse recordBattleAttempt(Long playerId, BattleStartSpec spec, String battleRoomId) {
         playerService.requirePlayer(playerId);
         LocalDateTime now = LocalDateTime.now();
-        WorldBossSpawn active = spawnMapper.selectByIdForUpdate(spawnId);
+        WorldBossSpawn active = spawnMapper.selectByIdForUpdate(spec.spawnId());
         if (active == null || !"ACTIVE".equals(active.getStatus())) {
             throw new BusinessException("世界 Boss 当前不可挑战", "WORLD_BOSS_NOT_ACTIVE");
+        }
+        if (!active.getBossCode().equals(spec.bossCode())) {
+            throw new BusinessException("世界 Boss 已刷新，请重新进入", "WORLD_BOSS_CHANGED");
         }
         int todayAttacks = todayAttackCount(playerId, now);
         if (todayAttacks >= DAILY_ATTACK_LIMIT) {
@@ -130,45 +133,69 @@ public class WorldBossService {
     }
 
     @Transactional
-    public BattleContributionResult settleBattleOutcome(Long playerId, Long spawnId, String battleRoomId, long damageDealt) {
+    public BattleContributionResult recordBattleDamage(Long playerId, Long spawnId, String battleRoomId, long damageDelta) {
+        if (damageDelta <= 0) {
+            return new BattleContributionResult(0, 0, "");
+        }
         Player player = playerService.requirePlayer(playerId);
         WorldBossSpawn spawn = spawnMapper.selectByIdForUpdate(spawnId);
         if (spawn == null) {
-            return new BattleContributionResult(0, 0, "世界 Boss：本阶段 Boss 已不存在，未能登记贡献。");
+            return new BattleContributionResult(0, 0, "世界 Boss：本阶段 Boss 已不存在，后续伤害未登记。");
         }
         WorldBossTemplate template = requireTemplate(spawn.getBossCode());
+        if (!"ACTIVE".equals(spawn.getStatus()) || safeLong(spawn.getRemainingHp()) <= 0) {
+            return new BattleContributionResult(0, safeLong(spawn.getRemainingHp()), "世界 Boss：Boss 已被击退，后续伤害不再计入贡献。");
+        }
         LocalDateTime now = LocalDateTime.now();
-        long actualDamage = Math.max(0, Math.min(Math.max(0, damageDealt), safeLong(spawn.getRemainingHp())));
+        long actualDamage = Math.max(0, Math.min(damageDelta, safeLong(spawn.getRemainingHp())));
         long remainingHp = Math.max(0, safeLong(spawn.getRemainingHp()) - actualDamage);
-        int settled = attackLogMapper.settleBattleAttempt(battleRoomId, actualDamage, remainingHp);
-        if (settled != 1) {
-            return new BattleContributionResult(0, safeLong(spawn.getRemainingHp()), "世界 Boss：本场战斗贡献已登记过，本次不重复结算。");
+        if (actualDamage <= 0) {
+            return new BattleContributionResult(0, remainingHp, "世界 Boss：Boss 已被击退，后续伤害不再计入贡献。");
         }
-        if (actualDamage > 0) {
-            spawn.setRemainingHp(remainingHp);
-            spawn.setUpdatedAt(now);
-            if (remainingHp == 0 && "ACTIVE".equals(spawn.getStatus())) {
-                spawn.setStatus("DEFEATED");
-                spawn.setDefeatedAt(now);
-                spawn.setKillerPlayerId(playerId);
-            }
-            int updated = spawnMapper.updateById(spawn);
-            if (updated != 1) {
-                throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
-            }
-            contributionMapper.addContribution(IdWorker.getId(), spawn.getId(), playerId, actualDamage, now);
+        int logged = attackLogMapper.addBattleDamage(battleRoomId, actualDamage, remainingHp);
+        if (logged != 1) {
+            return new BattleContributionResult(0, remainingHp, "世界 Boss：本场战斗贡献已登记过，本次不重复结算。");
         }
-        if (remainingHp == 0 && actualDamage > 0) {
+        spawn.setRemainingHp(remainingHp);
+        spawn.setUpdatedAt(now);
+        if (remainingHp == 0) {
+            spawn.setStatus("DEFEATED");
+            spawn.setDefeatedAt(now);
+            spawn.setKillerPlayerId(playerId);
+        }
+        int updated = spawnMapper.updateById(spawn);
+        if (updated != 1) {
+            throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
+        }
+        contributionMapper.addContribution(IdWorker.getId(), spawn.getId(), playerId, actualDamage, now);
+        if (remainingHp == 0) {
             recordBossDefeated(player, template, actualDamage, spawn);
             realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "已被击退");
         } else {
             realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "剩余气血 " + remainingHp);
         }
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        String message = actualDamage > 0
-                ? "世界 Boss：本场造成 " + actualDamage + " 点贡献伤害，已计入本阶段累计贡献。"
+        return new BattleContributionResult(actualDamage, remainingHp, "");
+    }
+
+    @Transactional
+    public BattleContributionResult settleBattleOutcome(Long playerId, Long spawnId, String battleRoomId, long damageDealt) {
+        WorldBossSpawn spawn = spawnMapper.selectByIdForUpdate(spawnId);
+        if (spawn == null) {
+            return new BattleContributionResult(0, 0, "世界 Boss：本阶段 Boss 已不存在，未能登记贡献。");
+        }
+        long remainingHp = safeLong(spawn.getRemainingHp());
+        int settled = attackLogMapper.settleBattleAttempt(battleRoomId, remainingHp);
+        if (settled != 1) {
+            return new BattleContributionResult(0, safeLong(spawn.getRemainingHp()), "世界 Boss：本场战斗贡献已登记过，本次不重复结算。");
+        }
+        String message = damageDealt > 0
+                ? "世界 Boss：本场有效伤害已按每回合实时登记；战报总输出 " + damageDealt + "，Boss 被击退后的输出不计入贡献。"
                 : "世界 Boss：本场未造成有效贡献伤害。";
-        return new BattleContributionResult(actualDamage, remainingHp, message);
+        if (!"ACTIVE".equals(spawn.getStatus()) || remainingHp <= 0) {
+            message += " Boss 已被击退，后续伤害不再计入贡献。";
+        }
+        return new BattleContributionResult(0, remainingHp, message);
     }
 
     @Transactional
@@ -411,7 +438,7 @@ public class WorldBossService {
         }
     }
 
-    public record BattleStartSpec(Long spawnId, Long npcTemplateId, String sourceName) {
+    public record BattleStartSpec(Long spawnId, String bossCode, Long npcTemplateId, String sourceName) {
     }
 
     public record BattleContributionResult(long damage, long remainingHp, String message) {

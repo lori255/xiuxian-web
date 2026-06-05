@@ -17,7 +17,9 @@ import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRecord;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
+import com.xiuxian.game.battle.mapper.BattleRoomStateMapper;
 import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.model.BattleRoomState;
 import com.xiuxian.game.battle.model.BattleStats;
 import com.xiuxian.game.battle.model.BattleSummary;
 import com.xiuxian.game.battle.model.BattleSupply;
@@ -49,6 +51,7 @@ import com.xiuxian.game.worldboss.service.WorldBossService;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -58,6 +61,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,6 +81,7 @@ public class BattleService {
     private final NpcService npcService;
     private final NpcDecisionService npcDecisionService;
     private final BattleRecordMapper battleRecordMapper;
+    private final BattleRoomStateMapper battleRoomStateMapper;
     private final BattleRewardResolver battleRewardResolver;
     private final GoalService goalService;
     private final RankingService rankingService;
@@ -104,6 +109,7 @@ public class BattleService {
             NpcService npcService,
             NpcDecisionService npcDecisionService,
             BattleRecordMapper battleRecordMapper,
+            BattleRoomStateMapper battleRoomStateMapper,
             BattleRewardResolver battleRewardResolver,
             GoalService goalService,
             RankingService rankingService,
@@ -129,6 +135,7 @@ public class BattleService {
         this.npcService = npcService;
         this.npcDecisionService = npcDecisionService;
         this.battleRecordMapper = battleRecordMapper;
+        this.battleRoomStateMapper = battleRoomStateMapper;
         this.battleRewardResolver = battleRewardResolver;
         this.goalService = goalService;
         this.rankingService = rankingService;
@@ -159,6 +166,18 @@ public class BattleService {
 
     @Transactional
     public BattleRoom startNpcBattle(Long playerId, StartNpcBattleRequest request) {
+        return startNpcBattleInternal(playerId, request, null);
+    }
+
+    @Transactional
+    public BattleRoom startWorldBossBattle(Long playerId, StartNpcBattleRequest request, WorldBossService.BattleStartSpec spec) {
+        if (!"WORLD_BOSS".equals(normalizeSourceType(request.sourceType())) || !String.valueOf(spec.spawnId()).equals(request.sourceId())) {
+            throw new BusinessException("世界 Boss 战斗来源不匹配", "WORLD_BOSS_BATTLE_SOURCE_INVALID");
+        }
+        return startNpcBattleInternal(playerId, request, room -> worldBossService.recordBattleAttempt(playerId, spec, room.roomId()));
+    }
+
+    private BattleRoom startNpcBattleInternal(Long playerId, StartNpcBattleRequest request, java.util.function.Consumer<BattleRoom> beforeCreate) {
         Player player = playerService.requirePlayer(playerId);
         NpcTemplate npc = npcService.requireTemplate(requireNpcTemplateId(request.npcTemplateId()));
         EffectivePlayerStats stats = playerService.effectiveStats(player);
@@ -226,6 +245,9 @@ public class BattleService {
                     null,
                     List.of("战斗开始：" + sourceName + "：" + player.getNickname() + " 遭遇 " + npc.getName())
             );
+            if (beforeCreate != null) {
+                beforeCreate.accept(room);
+            }
             createRoom(room);
             publish(room);
             return room;
@@ -456,7 +478,12 @@ public class BattleService {
     private BattleRoom readRoom(String roomId) {
         Object raw = redisTemplate.opsForValue().get(roomKey(roomId));
         if (raw == null) {
-            throw new BusinessException("战斗房间不存在或已过期");
+            BattleRoomState state = battleRoomStateMapper.selectById(roomId);
+            if (state == null || state.getRoomJson() == null || state.getRoomJson().isBlank()) {
+                throw new BusinessException("战斗房间不存在或已过期");
+            }
+            raw = state.getRoomJson();
+            redisTemplate.opsForValue().set(roomKey(roomId), String.valueOf(raw), Duration.ofMinutes(roomTtlMinutes));
         }
         try {
             return objectMapper.readValue(String.valueOf(raw), BattleRoom.class);
@@ -531,7 +558,8 @@ public class BattleService {
             String stance = BattleEngine.normalizeStance(request.stance());
             BattleRoom nextRoom = resolveRound(playerId, room, npcTemplate, playerSkill, stance, false);
             saveResolvedRoom(room, nextRoom);
-            BattleRoom responseRoom = applyFinishedBattleEffects(playerId, nextRoom, npcTemplate);
+            BattleRoom contributionRoom = applyWorldBossRoundDamage(room, nextRoom);
+            BattleRoom responseRoom = applyFinishedBattleEffects(playerId, contributionRoom, npcTemplate);
             publish(responseRoom);
             return responseRoom;
         } finally {
@@ -567,7 +595,24 @@ public class BattleService {
     private BattleRoom resolveExpiredTurnLocked(BattleRoom room, NpcTemplate npcTemplate) {
         BattleRoom nextRoom = resolveRound(room.playerId(), room, npcTemplate, null, "BALANCED", true);
         saveResolvedRoom(room, nextRoom);
-        return applyFinishedBattleEffects(room.playerId(), nextRoom, npcTemplate);
+        BattleRoom contributionRoom = applyWorldBossRoundDamage(room, nextRoom);
+        return applyFinishedBattleEffects(room.playerId(), contributionRoom, npcTemplate);
+    }
+
+    @Scheduled(fixedDelayString = "${game.battle.timeout-sweep-ms:5000}", initialDelayString = "${game.battle.timeout-sweep-ms:5000}")
+    @Transactional
+    public void settleExpiredActiveRooms() {
+        List<BattleRoomState> states = battleRoomStateMapper.selectExpiredActive(LocalDateTime.now(), 100);
+        for (BattleRoomState state : states) {
+            try {
+                BattleRoom room = readRoom(state.getRoomId());
+                if ("ACTIVE".equals(room.status()) && isTurnExpired(room)) {
+                    resolveExpiredTurn(room);
+                }
+            } catch (BusinessException ignored) {
+                // Concurrent settlement or corrupt persisted room; player-facing reads still report the concrete error.
+            }
+        }
     }
 
     private BattleRoom usePlayerChallengeSkill(Long playerId, BattleRoom room, BattleActionRequest request) {
@@ -1275,27 +1320,93 @@ public class BattleService {
 
     private void createRoom(BattleRoom room) {
         try {
-            redisTemplate.opsForValue().set(roomKey(room.roomId()), objectMapper.writeValueAsString(room), Duration.ofMinutes(roomTtlMinutes));
+            String raw = objectMapper.writeValueAsString(room);
+            redisTemplate.opsForValue().set(roomKey(room.roomId()), raw, Duration.ofMinutes(roomTtlMinutes));
+            persistRoomState(room, raw);
         } catch (JsonProcessingException exception) {
             throw new BusinessException("战斗状态保存失败");
         }
     }
 
+    private BattleRoom applyWorldBossRoundDamage(BattleRoom previousRoom, BattleRoom nextRoom) {
+        if (!"WORLD_BOSS".equals(normalizeSourceType(nextRoom.sourceType()))) {
+            return nextRoom;
+        }
+        int previousDamage = BattleStats.from(previousRoom.stats()).damageDealt();
+        int nextDamage = BattleStats.from(nextRoom.stats()).damageDealt();
+        int damageDelta = Math.max(0, nextDamage - previousDamage);
+        WorldBossService.BattleContributionResult result = worldBossService.recordBattleDamage(
+                nextRoom.playerId(),
+                parseLong(nextRoom.sourceId()),
+                nextRoom.roomId(),
+                damageDelta
+        );
+        if (result.message() == null || result.message().isBlank()) {
+            return nextRoom;
+        }
+        BattleRoom enrichedRoom = appendBattleLog(nextRoom, result.message());
+        createRoom(enrichedRoom);
+        return enrichedRoom;
+    }
+
+    private BattleRoom appendBattleLog(BattleRoom room, String message) {
+        List<String> logs = new ArrayList<>(room.battleLog());
+        logs.add(message);
+        return new BattleRoom(
+                room.roomId(),
+                roomVersion(room),
+                room.playerId(),
+                room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                room.pendingPlayerSkillId(),
+                room.pendingPlayerStance(),
+                room.pendingDefenderSkillId(),
+                room.pendingDefenderStance(),
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
+                room.status(),
+                room.roundNumber(),
+                room.turnDeadline(),
+                room.player(),
+                room.npc(),
+                room.supplies(),
+                room.playerCooldowns(),
+                room.npcCooldowns(),
+                room.winnerId(),
+                room.stats(),
+                room.summary(),
+                logs
+        );
+    }
+
     private void saveResolvedRoom(BattleRoom previousRoom, BattleRoom nextRoom) {
         try {
-            Long saved = redisTemplate.execute(
-                    saveRoomIfVersionScript,
-                    List.of(roomKey(previousRoom.roomId())),
-                    String.valueOf(roomVersion(previousRoom)),
-                    objectMapper.writeValueAsString(nextRoom),
-                    String.valueOf(Duration.ofMinutes(roomTtlMinutes).getSeconds())
-            );
+            String nextRaw = objectMapper.writeValueAsString(nextRoom);
+            Long saved = saveRoomIfVersion(previousRoom, nextRaw);
+            if (!Long.valueOf(1L).equals(saved) && redisTemplate.opsForValue().get(roomKey(previousRoom.roomId())) == null) {
+                redisTemplate.opsForValue().set(roomKey(previousRoom.roomId()), objectMapper.writeValueAsString(previousRoom), Duration.ofMinutes(roomTtlMinutes));
+                saved = saveRoomIfVersion(previousRoom, nextRaw);
+            }
             if (!Long.valueOf(1L).equals(saved)) {
                 throw new BusinessException("战斗状态已变化，请刷新");
             }
+            persistRoomState(nextRoom, nextRaw);
         } catch (JsonProcessingException exception) {
             throw new BusinessException("战斗状态保存失败");
         }
+    }
+
+    private Long saveRoomIfVersion(BattleRoom previousRoom, String nextRoomJson) {
+        return redisTemplate.execute(
+                saveRoomIfVersionScript,
+                List.of(roomKey(previousRoom.roomId())),
+                String.valueOf(roomVersion(previousRoom)),
+                nextRoomJson,
+                String.valueOf(Duration.ofMinutes(roomTtlMinutes).getSeconds())
+        );
     }
 
     private void reserveActiveBattleSlot(Long playerId, String roomId) {
@@ -1309,19 +1420,44 @@ public class BattleService {
     private void clearInactiveActiveBattle(Long playerId) {
         Object activeRoomId = redisTemplate.opsForValue().get(activeBattleKey(playerId));
         if (activeRoomId == null) {
-            return;
+            BattleRoomState activeState = battleRoomStateMapper.selectActiveByPlayer(playerId);
+            if (activeState == null) {
+                return;
+            }
+            activeRoomId = activeState.getRoomId();
         }
         BattleRoom room;
         try {
             room = readRoom(String.valueOf(activeRoomId));
         } catch (BusinessException exception) {
-            redisTemplate.delete(activeBattleKey(playerId));
-            return;
-        }
-        if ("ACTIVE".equals(room.status())) {
+            BattleRoomState state = battleRoomStateMapper.selectById(String.valueOf(activeRoomId));
+            if (state == null || !"ACTIVE".equals(state.getStatus())) {
+                redisTemplate.delete(activeBattleKey(playerId));
+                return;
+            }
             throw new BusinessException("已有进行中的战斗");
         }
+        if ("ACTIVE".equals(room.status()) && isTurnExpired(room)) {
+            room = resolveExpiredTurn(room);
+        }
+        if ("ACTIVE".equals(room.status())) {
+            redisTemplate.opsForValue().set(activeBattleKey(playerId), room.roomId(), Duration.ofMinutes(roomTtlMinutes));
+            return;
+        }
         redisTemplate.delete(activeBattleKey(playerId));
+    }
+
+    private void persistRoomState(BattleRoom room, String roomJson) {
+        battleRoomStateMapper.upsert(
+                room.roomId(),
+                room.playerId(),
+                room.defenderPlayerId(),
+                normalizeSourceType(room.sourceType()),
+                room.sourceId(),
+                room.status(),
+                room.turnDeadline() == null ? null : LocalDateTime.ofInstant(room.turnDeadline(), ZoneId.systemDefault()),
+                roomJson
+        );
     }
 
     private void publish(BattleRoom room) {

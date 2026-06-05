@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
+import com.xiuxian.game.battle.mapper.BattleRoomStateMapper;
 import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleFollowUpAction;
 import com.xiuxian.game.battle.model.BattleRoom;
@@ -64,6 +65,7 @@ class BattleServiceStartTest {
     private PlayerSkillMapper playerSkillMapper;
     private SkillMapper skillMapper;
     private BattleRecordMapper battleRecordMapper;
+    private BattleRoomStateMapper battleRoomStateMapper;
     private BattleRewardResolver battleRewardResolver;
     private GoalService goalService;
     private RankingService rankingService;
@@ -87,6 +89,7 @@ class BattleServiceStartTest {
         playerSkillMapper = mock(PlayerSkillMapper.class);
         skillMapper = mock(SkillMapper.class);
         battleRecordMapper = mock(BattleRecordMapper.class);
+        battleRoomStateMapper = mock(BattleRoomStateMapper.class);
         battleRewardResolver = mock(BattleRewardResolver.class);
         goalService = mock(GoalService.class);
         rankingService = mock(RankingService.class);
@@ -117,6 +120,7 @@ class BattleServiceStartTest {
                 npcService,
                 mock(NpcDecisionService.class),
                 battleRecordMapper,
+                battleRoomStateMapper,
                 battleRewardResolver,
                 goalService,
                 rankingService,
