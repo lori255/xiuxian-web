@@ -142,6 +142,60 @@ class CultivationServiceTest {
     }
 
     @Test
+    void startRestUsesConditionalAtomicUpdate() {
+        Player player = player(LocalDateTime.now().minusHours(1).withNano(0));
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.isResting(player)).thenReturn(false, true, true);
+        when(playerService.isInCultivation(player)).thenReturn(false);
+        when(playerMapper.startResting(eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(1);
+
+        CultivationStatusResponse response = cultivationService.startRest(PLAYER_ID);
+
+        assertThat(response.resting()).isTrue();
+        assertThat(response.gainedExp()).isZero();
+        assertThat(player.getCultivationStatus()).isEqualTo("RESTING");
+        verify(playerMapper).startResting(eq(PLAYER_ID), any(LocalDateTime.class));
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void settleRestRecoversVitalsWithoutExpGain() {
+        LocalDateTime startedAt = LocalDateTime.now().minusMinutes(30).withNano(0);
+        Player player = player(startedAt);
+        player.setHp(60);
+        player.setCultivationStatus("RESTING");
+        player.setCultivationStartedAt(startedAt);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.isResting(player)).thenReturn(true, true, false, false);
+        when(playerMapper.settleResting(
+                eq(PLAYER_ID),
+                eq(60),
+                eq(60),
+                eq(startedAt),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
+
+        CultivationStatusResponse response = cultivationService.settleRest(PLAYER_ID);
+
+        assertThat(response.settled()).isTrue();
+        assertThat(response.resting()).isFalse();
+        assertThat(response.gainedExp()).isZero();
+        assertThat(response.recoveredHp()).isEqualTo(60);
+        assertThat(response.recoveredMp()).isEqualTo(60);
+        assertThat(player.getHp()).isEqualTo(120);
+        assertThat(player.getMp()).isEqualTo(70);
+        assertThat(player.getCultivationStatus()).isEqualTo("IDLE");
+        verify(playerMapper).settleResting(
+                eq(PLAYER_ID),
+                eq(60),
+                eq(60),
+                eq(startedAt),
+                any(LocalDateTime.class)
+        );
+        verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
     void settleFailsWhenConditionalUpdateLosesRace() {
         LocalDateTime startedAt = LocalDateTime.now().minusHours(2).withNano(0);
         Player player = player(startedAt);

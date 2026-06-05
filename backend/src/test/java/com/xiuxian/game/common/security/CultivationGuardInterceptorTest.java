@@ -36,7 +36,7 @@ class CultivationGuardInterceptorTest {
     @Test
     void readRequestsAlwaysPass() {
         assertThat(interceptor.preHandle(request("GET", "/api/world/map"), response, new Object())).isTrue();
-        verify(playerService, never()).requireNotInCultivation(anyLong());
+        verify(playerService, never()).requireNotBusy(anyLong());
     }
 
     @Test
@@ -44,13 +44,13 @@ class CultivationGuardInterceptorTest {
         assertThat(interceptor.preHandle(request("POST", "/api/chat/private"), response, new Object())).isTrue();
         assertThat(interceptor.preHandle(request("POST", "/api/cultivation/settle"), response, new Object())).isTrue();
         assertThat(interceptor.preHandle(request("POST", "/api/battle/training/simulate"), response, new Object())).isTrue();
-        verify(playerService, never()).requireNotInCultivation(anyLong());
+        verify(playerService, never()).requireNotBusy(anyLong());
     }
 
     @Test
     void guardedWriteBlockedWhileCultivating() {
         doThrow(new BusinessException("正在闭关中，请先出关"))
-                .when(playerService).requireNotInCultivation(1L);
+                .when(playerService).requireNotBusy(1L);
 
         assertThatThrownBy(() -> interceptor.preHandle(request("POST", "/api/world/move"), response, new Object()))
                 .isInstanceOf(BusinessException.class)
@@ -60,7 +60,7 @@ class CultivationGuardInterceptorTest {
     @Test
     void guardedWritePassesWhenNotCultivating() {
         assertThat(interceptor.preHandle(request("POST", "/api/world/move"), response, new Object())).isTrue();
-        verify(playerService).requireNotInCultivation(1L);
+        verify(playerService).requireNotBusy(1L);
     }
 
     private HttpServletRequest request(String method, String uri) {

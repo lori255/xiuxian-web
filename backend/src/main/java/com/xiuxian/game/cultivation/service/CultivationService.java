@@ -32,6 +32,9 @@ public class CultivationService {
 
     private static final double HP_RECOVERY_PER_HOUR_RATIO = 0.50;
     private static final double MP_RECOVERY_PER_HOUR_RATIO = 0.35;
+    // 打坐：专注调养气血灵力、不计修为，恢复速率明显高于闭关。
+    private static final double REST_HP_RECOVERY_PER_HOUR_RATIO = 2.00;
+    private static final double REST_MP_RECOVERY_PER_HOUR_RATIO = 1.50;
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -84,6 +87,9 @@ public class CultivationService {
     @Transactional
     public CultivationStatusResponse start(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
+        if (playerService.isResting(player)) {
+            throw new BusinessException("正在打坐中，请先收功再闭关");
+        }
         if (playerService.isInCultivation(player)) {
             long offlineSeconds = cultivationSeconds(player);
             CultivationRateContext rateContext = cultivationRateContext(player);
@@ -131,11 +137,115 @@ public class CultivationService {
         return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, true, rateContext);
     }
 
+    public CultivationStatusResponse restStatus(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        long restSeconds = restingSeconds(player);
+        int recoveredHp = calculateHpRecovery(player, restSeconds, REST_HP_RECOVERY_PER_HOUR_RATIO);
+        int recoveredMp = calculateMpRecovery(player, restSeconds, REST_MP_RECOVERY_PER_HOUR_RATIO);
+        return toRestStatusResponse(player, restSeconds, recoveredHp, recoveredMp, false);
+    }
+
+    @Transactional
+    public CultivationStatusResponse startRest(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        if (playerService.isResting(player)) {
+            return restStatus(playerId);
+        }
+        if (playerService.isInCultivation(player)) {
+            throw new BusinessException("正在闭关中，请先出关再打坐");
+        }
+        LocalDateTime startedAt = LocalDateTime.now();
+        int updated = playerMapper.startResting(playerId, startedAt);
+        if (updated != 1) {
+            throw new BusinessException("打坐状态已变化，请重试");
+        }
+        player.setCultivationStatus("RESTING");
+        player.setCultivationStartedAt(startedAt);
+        notifyPlayerState(playerId);
+        return toRestStatusResponse(player, 0, 0, 0, false);
+    }
+
+    @Transactional
+    public CultivationStatusResponse settleRest(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        if (!playerService.isResting(player)) {
+            throw new BusinessException("尚未打坐，无需收功");
+        }
+        long restSeconds = restingSeconds(player);
+        int recoveredHp = calculateHpRecovery(player, restSeconds, REST_HP_RECOVERY_PER_HOUR_RATIO);
+        int recoveredMp = calculateMpRecovery(player, restSeconds, REST_MP_RECOVERY_PER_HOUR_RATIO);
+        LocalDateTime startedAt = player.getCultivationStartedAt();
+        LocalDateTime settledAt = LocalDateTime.now();
+        int updated = playerMapper.settleResting(playerId, recoveredHp, recoveredMp, startedAt, settledAt);
+        if (updated != 1) {
+            throw new BusinessException("打坐状态已变化，请重试");
+        }
+        player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoveredHp));
+        player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoveredMp));
+        player.setLastOnlineAt(settledAt);
+        player.setCultivationStatus("IDLE");
+        player.setCultivationStartedAt(null);
+        notifyPlayerState(playerId);
+        return toRestStatusResponse(player, restSeconds, recoveredHp, recoveredMp, true);
+    }
+
+    private long restingSeconds(Player player) {
+        if (!playerService.isResting(player)) {
+            return 0;
+        }
+        long seconds = Duration.between(player.getCultivationStartedAt(), LocalDateTime.now()).toSeconds();
+        return Math.max(0, Math.min(seconds, maxOfflineHours * 3600));
+    }
+
+    private CultivationStatusResponse toRestStatusResponse(Player player, long restSeconds, int recoveredHp, int recoveredMp, boolean settled) {
+        return new CultivationStatusResponse(
+                playerService.toProfile(player),
+                restSeconds,
+                0,
+                0,
+                0,
+                0,
+                breakthroughRequirementService.materialStatus(player.getId(), player),
+                "REST",
+                buildRestNarrative(player, restSeconds, recoveredHp, recoveredMp, settled),
+                settled,
+                false,
+                playerService.isResting(player),
+                player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString(),
+                recoveredHp,
+                recoveredMp
+        );
+    }
+
+    private List<String> buildRestNarrative(Player player, long restSeconds, int recoveredHp, int recoveredMp, boolean settled) {
+        List<String> narrative = new ArrayList<>();
+        if (!playerService.isResting(player) && !settled) {
+            narrative.add("你尚未开始打坐。打坐专注调养气血与灵力，恢复远快于平日吐纳，但不积累修为。");
+            narrative.add("打坐期间与闭关一样会锁定探索、战斗、服丹等行动，收功后即可继续行动。");
+            return narrative;
+        }
+        narrative.add("你就地盘膝打坐 " + formatDuration(restSeconds) + "，摒除杂念，引导真气温养经脉。");
+        if (recoveredHp > 0) {
+            narrative.add("气血翻涌渐平，本次可" + (settled ? "恢复" : "预期恢复") + "气血 " + recoveredHp + " 点。");
+        }
+        if (recoveredMp > 0) {
+            narrative.add("灵力顺经回流，本次可" + (settled ? "恢复" : "预期恢复") + "灵力 " + recoveredMp + " 点。");
+        }
+        if (recoveredHp <= 0 && recoveredMp <= 0) {
+            narrative.add(settled ? "气血灵力本已充盈，这次打坐权当静心。" : "气血灵力已接近圆满，继续打坐收益有限。");
+        }
+        narrative.add(settled ? "你缓缓收功起身，神完气足。" : "收功后，恢复的气血与灵力会立即归位。");
+        return narrative;
+    }
+
     @Transactional
     public BreakthroughResponse breakthrough(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
         if (playerService.isInCultivation(player)) {
             throw new BusinessException("正在闭关中，请先出关");
+        }
+        if (playerService.isResting(player)) {
+            throw new BusinessException("正在打坐中，请先收功");
         }
         long requiredExp = playerService.nextBreakthroughExp(player);
         long requiredStone = 50L * Math.max(1, player.getRealmLevel()) * (playerService.realmIndex(player.getRealm()) + 1);
@@ -326,6 +436,10 @@ public class CultivationService {
     }
 
     private int calculateHpRecovery(Player player, long seconds) {
+        return calculateHpRecovery(player, seconds, HP_RECOVERY_PER_HOUR_RATIO);
+    }
+
+    private int calculateHpRecovery(Player player, long seconds, double ratePerHour) {
         if (seconds < 60) {
             return 0;
         }
@@ -335,11 +449,15 @@ public class CultivationService {
         if (missingHp <= 0) {
             return 0;
         }
-        int recoveredHp = (int) Math.floor(maxHp * HP_RECOVERY_PER_HOUR_RATIO * seconds / 3600.0);
+        int recoveredHp = (int) Math.floor(maxHp * ratePerHour * seconds / 3600.0);
         return Math.min(missingHp, Math.max(0, recoveredHp));
     }
 
     private int calculateMpRecovery(Player player, long seconds) {
+        return calculateMpRecovery(player, seconds, MP_RECOVERY_PER_HOUR_RATIO);
+    }
+
+    private int calculateMpRecovery(Player player, long seconds, double ratePerHour) {
         if (seconds < 60) {
             return 0;
         }
@@ -349,7 +467,7 @@ public class CultivationService {
         if (missingMp <= 0) {
             return 0;
         }
-        int recoveredMp = (int) Math.floor(maxMp * MP_RECOVERY_PER_HOUR_RATIO * seconds / 3600.0);
+        int recoveredMp = (int) Math.floor(maxMp * ratePerHour * seconds / 3600.0);
         return Math.min(missingMp, Math.max(0, recoveredMp));
     }
 
@@ -367,6 +485,7 @@ public class CultivationService {
                 buildCultivationNarrative(player, offlineSeconds, gain, recoveredHp, recoveredMp, eventType, settled, rateContext.ratePerHour()),
                 settled,
                 playerService.isInCultivation(player),
+                playerService.isResting(player),
                 player.getCultivationStartedAt() == null ? null : player.getCultivationStartedAt().toString(),
                 recoveredHp,
                 recoveredMp

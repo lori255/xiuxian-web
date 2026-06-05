@@ -9,11 +9,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * 统一闭关守卫：闭关（CULTIVATING）期间拒绝一切会改变玩家状态的写请求
+ * 统一修行状态守卫：闭关（CULTIVATING）或打坐（RESTING）期间拒绝一切会改变玩家状态的写请求
  * （POST/PUT/PATCH/DELETE）。少数自助 / 运营 / 社交端点豁免。
  *
  * <p>集中在此处校验后，新增写端点默认即受保护，无需在各 service 手动调用
- * {@code requireNotInCultivation}。
+ * {@code requireNotBusy}。
  */
 @Component
 public class CultivationGuardInterceptor implements HandlerInterceptor {
@@ -46,7 +46,7 @@ public class CultivationGuardInterceptor implements HandlerInterceptor {
             return true;
         }
         Long playerId = jwtService.requirePlayerId(request.getHeader("Authorization"));
-        playerService.requireNotInCultivation(playerId);
+        playerService.requireNotBusy(playerId);
         return true;
     }
 

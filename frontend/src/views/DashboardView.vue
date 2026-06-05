@@ -39,6 +39,7 @@ const longTasks = ref<LongTaskList>({ templates: [], tasks: [] })
 const chronicles = ref<WorldChronicle[]>([])
 const objectives = ref<GameObjective[]>([])
 const error = ref('')
+const notice = ref('')
 const isLoading = ref(false)
 const actingLongTaskId = ref('')
 const breakthroughResult = ref<{ success: boolean; event: string; narrative: string[] } | null>(null)
@@ -52,9 +53,10 @@ const progress = computed(() => {
 })
 
 const inCultivation = computed(() => Boolean(cultivation.value?.inCultivation))
+const inRest = computed(() => Boolean(player.value?.cultivationStatus === 'RESTING'))
 const breakthroughMaterials = computed(() => cultivation.value?.breakthroughMaterials || [])
 const missingMaterials = computed(() => breakthroughMaterials.value.filter(m => !m.sufficient))
-const breakthroughReady = computed(() => missingMaterials.value.length === 0 && !inCultivation.value)
+const breakthroughReady = computed(() => missingMaterials.value.length === 0 && !inCultivation.value && !inRest.value)
 
 const facilities = computed(() => facilityOverview.value?.facilities || [])
 const unlockedFacilities = computed(() => facilities.value.filter(f => f.unlocked))
@@ -142,6 +144,25 @@ const previewExitCultivation = async () => {
   } catch (err) { error.value = err instanceof Error ? err.message : '获取状态失败' }
 }
 
+const startRest = async () => {
+  try {
+    const result = await api.startRest()
+    playerStore.setPlayer(result.player)
+    emit('profile-updated', result.player)
+  } catch (err) { error.value = err instanceof Error ? err.message : '打坐失败' }
+}
+
+const exitRest = async () => {
+  try {
+    const result = await api.settleRest()
+    playerStore.setPlayer(result.player)
+    emit('profile-updated', result.player)
+    const hp = result.recoveredHp || 0
+    const mp = result.recoveredMp || 0
+    notice.value = hp > 0 || mp > 0 ? `收功完毕，恢复气血 ${hp} · 灵力 ${mp}` : '收功完毕，气血灵力已充盈'
+  } catch (err) { error.value = err instanceof Error ? err.message : '收功失败' }
+}
+
 const breakthrough = async () => {
   try {
     const result = await api.breakthrough()
@@ -197,12 +218,14 @@ const worldBuffsText = computed(() => {
 
 const commandTitle = computed(() => {
   if (inCultivation.value) return '闭关运转中'
+  if (inRest.value) return '打坐疗复中'
   if (breakthroughReady.value) return '破境机缘已至'
   return primaryObjective.value?.title || goals.value?.recommendation?.title || '今日修行已开局'
 })
 
 const commandDescription = computed(() => {
   if (inCultivation.value) return `丹田仍在周天流转，当前可结算 ${cultivation.value?.gainedExp || 0} 修为。`
+  if (inRest.value) return '气血与灵力正快速回升（打坐：气血 200%/时辰、灵力 150%/时辰），可随时收功结算。'
   if (breakthroughReady.value) return '所需材料已齐，当前状态适合尝试冲关破境。'
   return primaryObjective.value?.description || goals.value?.recommendation?.description || '按修炼、世界、行动、整备、内务顺序推进，收益会自然进入角色成长。'
 })
@@ -212,10 +235,10 @@ const loopCards = computed(() => [
     key: 'cultivation',
     num: '01',
     stage: '修炼',
-    status: inCultivation.value ? `闭关中 · +${cultivation.value?.gainedExp || 0}` : breakthroughReady.value ? '可破境' : `修速 ${cultivation.value?.ratePerHour || 0}/h`,
-    action: inCultivation.value ? '出关结算' : breakthroughReady.value ? '尝试破境' : '入定闭关',
-    recommended: inCultivation.value || breakthroughReady.value,
-    run: () => inCultivation.value ? previewExitCultivation() : breakthroughReady.value ? breakthrough() : startCultivation()
+    status: inCultivation.value ? `闭关中 · +${cultivation.value?.gainedExp || 0}` : inRest.value ? '打坐疗复中' : breakthroughReady.value ? '可破境' : `修速 ${cultivation.value?.ratePerHour || 0}/h`,
+    action: inCultivation.value ? '出关结算' : inRest.value ? '收功疗复' : breakthroughReady.value ? '尝试破境' : '入定闭关',
+    recommended: inCultivation.value || inRest.value || breakthroughReady.value,
+    run: () => inCultivation.value ? previewExitCultivation() : inRest.value ? exitRest() : breakthroughReady.value ? breakthrough() : startCultivation()
   },
   {
     key: 'world',
@@ -309,6 +332,7 @@ onUnmounted(() => {
 
     <template v-else>
       <div v-if="error" class="dash-error">{{ error }}</div>
+      <div v-else-if="notice" class="dash-notice">{{ notice }}</div>
 
       <main class="dash-main">
       <section v-if="worldState" class="world-state-banner">
@@ -332,8 +356,10 @@ onUnmounted(() => {
         <p class="command-desc">{{ commandDescription }}</p>
         <div class="btn-row">
           <button v-if="inCultivation" class="btn btn-primary" @click="previewExitCultivation">出关结算 +{{ cultivation.gainedExp }}</button>
+          <button v-else-if="inRest" class="btn btn-primary" @click="exitRest">收功疗复</button>
           <button v-else-if="breakthroughReady" class="btn btn-primary" @click="breakthrough">尝试破境</button>
           <button v-else class="btn btn-primary" @click="startCultivation">入定闭关</button>
+          <button v-if="!inCultivation && !inRest" class="btn btn-ghost" @click="startRest">打坐疗复</button>
           <button v-if="primaryObjective" class="btn btn-ghost" @click="router.push(primaryObjective.routeTarget || '/')">推进主线</button>
           <button
             v-if="readyLongTasks.length > 0"
@@ -368,9 +394,13 @@ onUnmounted(() => {
           <div class="utility-title">洞府</div>
           <div class="utility-main">{{ unlockedFacilities.length }}/{{ facilities.length }} 处设施已开</div>
           <div class="utility-actions">
-            <button class="utility-btn" :class="{ urgent: inCultivation }" @click="inCultivation ? previewExitCultivation() : startCultivation()">
-              <span>{{ inCultivation ? '出关' : '闭关' }}</span>
-              <strong>{{ inCultivation ? `+${cultivation.gainedExp}` : '入定' }}</strong>
+            <button class="utility-btn" :class="{ urgent: inCultivation || inRest }" @click="inCultivation ? previewExitCultivation() : inRest ? exitRest() : startCultivation()">
+              <span>{{ inCultivation ? '出关' : inRest ? '收功' : '闭关' }}</span>
+              <strong>{{ inCultivation ? `+${cultivation.gainedExp}` : inRest ? '疗复' : '入定' }}</strong>
+            </button>
+            <button v-if="!inCultivation && !inRest" class="utility-btn" @click="startRest">
+              <span>打坐</span>
+              <strong>疗复</strong>
             </button>
             <button class="utility-btn" @click="router.push('/facilities')">
               <span>设施</span>
@@ -499,6 +529,19 @@ onUnmounted(() => {
   transform: translateX(-50%);
   border-radius: 6px;
   background: var(--color-danger);
+  color: #fff;
+  padding: 8px 16px;
+  font-size: 13px;
+}
+
+.dash-notice {
+  position: fixed;
+  top: 70px;
+  left: 50%;
+  z-index: 200;
+  transform: translateX(-50%);
+  border-radius: 6px;
+  background: var(--color-success, #2e7d32);
   color: #fff;
   padding: 8px 16px;
   font-size: 13px;

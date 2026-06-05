@@ -73,7 +73,7 @@ public interface PlayerMapper extends BaseMapper<Player> {
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}
               AND deleted = 0
-              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+              AND (cultivation_status IS NULL OR cultivation_status NOT IN ('CULTIVATING', 'RESTING'))
             """)
     int startCultivation(
             @Param("playerId") Long playerId,
@@ -105,13 +105,48 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
+            SET cultivation_status = 'RESTING',
+                cultivation_started_at = #{startedAt},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND (cultivation_status IS NULL OR cultivation_status NOT IN ('CULTIVATING', 'RESTING'))
+            """)
+    int startResting(
+            @Param("playerId") Long playerId,
+            @Param("startedAt") LocalDateTime startedAt
+    );
+
+    @Update("""
+            UPDATE player
+            SET hp = LEAST(max_hp, hp + #{healHp}),
+                mp = LEAST(max_mp, mp + #{restoreMp}),
+                last_online_at = #{settledAt},
+                cultivation_status = 'IDLE',
+                cultivation_started_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND cultivation_status = 'RESTING'
+              AND cultivation_started_at = #{startedAt}
+            """)
+    int settleResting(
+            @Param("playerId") Long playerId,
+            @Param("healHp") int healHp,
+            @Param("restoreMp") int restoreMp,
+            @Param("startedAt") LocalDateTime startedAt,
+            @Param("settledAt") LocalDateTime settledAt
+    );
+
+    @Update("""
+            UPDATE player
             SET hp = LEAST(max_hp, hp + #{recoverHp}),
                 mp = LEAST(max_mp, mp + #{recoverMp}),
                 last_online_at = #{settledAt},
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}
               AND deleted = 0
-              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+              AND (cultivation_status IS NULL OR cultivation_status NOT IN ('CULTIVATING', 'RESTING'))
               AND last_online_at = #{previousLastOnlineAt}
             """)
     int recoverIdleVitals(

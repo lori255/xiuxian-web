@@ -234,6 +234,7 @@ export interface CultivationStatus {
   narrative: string[]
   settled: boolean
   inCultivation: boolean
+  resting: boolean
   cultivationStartedAt: string | null
   recoveredHp: number
   recoveredMp: number
@@ -1274,6 +1275,9 @@ export const api = {
   startCultivation: () => request<CultivationStatus>('/api/cultivation/start', { method: 'POST' }),
   settleCultivation: () => request<CultivationStatus>('/api/cultivation/settle', { method: 'POST' }),
   breakthrough: () => request<{ success: boolean; event: string; narrative: string[]; player: PlayerProfile }>('/api/cultivation/breakthrough', { method: 'POST' }),
+  restStatus: () => request<CultivationStatus>('/api/cultivation/rest/status'),
+  startRest: () => request<CultivationStatus>('/api/cultivation/rest/start', { method: 'POST' }),
+  settleRest: () => request<CultivationStatus>('/api/cultivation/rest/settle', { method: 'POST' }),
   todayGoals: () => request<TodayGoals>('/api/goals/today'),
   gameObjectives: () => request<GameObjective[]>('/api/goals/objectives'),
   claimGoal: (taskCode: string) => request<{ task: DailyTask; reward: RewardSummary; player: PlayerProfile }>(`/api/goals/${taskCode}/claim`, { method: 'POST' }),

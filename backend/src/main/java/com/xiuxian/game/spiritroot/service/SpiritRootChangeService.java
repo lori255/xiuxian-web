@@ -127,8 +127,11 @@ public class SpiritRootChangeService {
     public SpiritRootChangeResponse change(Long playerId, String targetRoot) {
         ChangeConfig config = config(targetRoot);
         Player player = playerService.lockPlayerForUpdate(playerId);
-        if ("CULTIVATING".equals(player.getCultivationStatus())) {
+        if (playerService.isInCultivation(player)) {
             throw new BusinessException("闭关中不能重塑灵根");
+        }
+        if (playerService.isResting(player)) {
+            throw new BusinessException("打坐中不能重塑灵根");
         }
         SpiritRootProfile fromRoot = SpiritRootProfile.of(player.getSpiritRoot());
         SpiritRootProfile toRoot = SpiritRootProfile.of(config.targetRoot());

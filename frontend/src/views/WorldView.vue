@@ -162,10 +162,13 @@ const runDelve = async (op: () => Promise<NodeWorldMap>, fallback: string) => {
 }
 
 const beginDelve = () => runDelve(() => api.startDelve(), '探幽失败')
-const goDeeper = () => {
+const goDeeper = async () => {
   const current = activeDelve.value
-  if (!current) return Promise.resolve()
-  return runDelve(() => api.delveDeeper(current.currentDepth), '深入失败')
+  if (!current) return
+  // 抵达战斗核心：先结算本次探幽（落袋暂存收获、标记探明到底），再直接转入迎战守关。
+  const toBattleCore = current.atCore && Boolean(current.coreRoute) && current.coreRoute.includes('/battle')
+  await runDelve(() => api.delveDeeper(current.currentDepth), toBattleCore ? '迎战失败' : '深入失败')
+  if (toBattleCore && !error.value) await router.push(current.coreRoute)
 }
 const bankHaul = () => runDelve(() => api.bankDelve(), '收手失败')
 
@@ -697,9 +700,13 @@ onBeforeUnmount(() => {
             <button class="btn btn-ghost" type="button" :disabled="delveBusy" @click="bankHaul">收手结算</button>
           </div>
         </template>
+        <template v-else-if="coreEntryReady && !selectedNode.conquered">
+          <p class="text-label delve-panel__hint">已探明至核心，{{ selectedNode.coreEntryLabel }}即可征服此地。</p>
+          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">高级行动</button>
+        </template>
         <template v-else>
           <button class="btn btn-primary delve-panel__start" type="button" :disabled="delveBusy || activeTraveling" @click="beginDelve">
-            {{ delveBusy ? '探查中' : '探幽此地' }}
+            {{ delveBusy ? '探查中' : (selectedNode.conquered || selectedNode.fullyExplored) ? '再探此地' : '探幽此地' }}
           </button>
           <p class="text-label delve-panel__hint">逐层深入：每一步 roll 收获与风险，随时收手落袋；探明到底可冲击核心。</p>
           <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">高级行动</button>

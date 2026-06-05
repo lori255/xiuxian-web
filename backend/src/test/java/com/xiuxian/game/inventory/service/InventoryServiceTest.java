@@ -119,7 +119,7 @@ class InventoryServiceTest {
                 new ItemEffectSpec(ItemEffectType.RESTORE_MP, 35),
                 new ItemEffectSpec(ItemEffectType.ADD_EXP, 40)
         ));
-        when(playerMapper.applyItemEffectStats(PLAYER_ID, 0, 35, 40L)).thenReturn(1);
+        when(playerMapper.applyItemEffectStats(PLAYER_ID, 0, 28, 40L)).thenReturn(1);
         when(statusEffectMapper.upsertStatusEffect(
                 anyLong(),
                 eq(PLAYER_ID),
@@ -136,7 +136,7 @@ class InventoryServiceTest {
 
         inventoryService.useItem(PLAYER_ID, 6002L, 1);
 
-        verify(playerMapper).applyItemEffectStats(PLAYER_ID, 0, 35, 40L);
+        verify(playerMapper).applyItemEffectStats(PLAYER_ID, 0, 28, 40L);
         verify(playerMapper, never()).updateById(any(Player.class));
     }
 

@@ -180,8 +180,8 @@ public class PlayerService {
     }
 
     private void settleNaturalRecovery(Player player) {
-        if ("CULTIVATING".equals(player.getCultivationStatus())) {
-            // 闭关出关时单独结算气血灵力，此处避免双重恢复。
+        if ("CULTIVATING".equals(player.getCultivationStatus()) || "RESTING".equals(player.getCultivationStatus())) {
+            // 闭关/打坐出关时单独结算气血灵力，此处避免双重恢复。
             return;
         }
         LocalDateTime previous = player.getLastOnlineAt();
@@ -706,14 +706,29 @@ public class PlayerService {
     }
 
     public void requireNotInCultivation(Long playerId) {
+        requireNotBusy(playerId);
+    }
+
+    public void requireNotBusy(Long playerId) {
         Player player = requirePlayer(playerId);
         if (isInCultivation(player)) {
             throw new BusinessException("正在闭关中，请先出关");
+        }
+        if (isResting(player)) {
+            throw new BusinessException("正在打坐中，请先收功");
         }
     }
 
     public boolean isInCultivation(Player player) {
         return "CULTIVATING".equals(cultivationStatus(player)) && player.getCultivationStartedAt() != null;
+    }
+
+    public boolean isResting(Player player) {
+        return "RESTING".equals(cultivationStatus(player)) && player.getCultivationStartedAt() != null;
+    }
+
+    public boolean isBusy(Player player) {
+        return isInCultivation(player) || isResting(player);
     }
 
     private String cultivationStatus(Player player) {

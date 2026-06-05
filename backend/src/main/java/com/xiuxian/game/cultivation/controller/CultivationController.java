@@ -39,4 +39,19 @@ public class CultivationController {
     public ApiResponse<BreakthroughResponse> breakthrough(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(cultivationService.breakthrough(playerId));
     }
+
+    @GetMapping("/rest/status")
+    public ApiResponse<CultivationStatusResponse> restStatus(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(cultivationService.restStatus(playerId));
+    }
+
+    @PostMapping("/rest/start")
+    public ApiResponse<CultivationStatusResponse> startRest(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(cultivationService.startRest(playerId));
+    }
+
+    @PostMapping("/rest/settle")
+    public ApiResponse<CultivationStatusResponse> settleRest(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(cultivationService.settleRest(playerId));
+    }
 }

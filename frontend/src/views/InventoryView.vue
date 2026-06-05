@@ -181,8 +181,8 @@ const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
     for (const effect of parsed.effects || []) {
       const value = effect.value || 0
       switch (effect.type) {
-        case 'HEAL_HP': effects.push({ type: 'HEAL_HP', label: `气血 +${value}` }); break
-        case 'RESTORE_MP': effects.push({ type: 'RESTORE_MP', label: `灵力 +${value}` }); break
+        case 'HEAL_HP': effects.push({ type: 'HEAL_HP', label: `气血 +${value}%` }); break
+        case 'RESTORE_MP': effects.push({ type: 'RESTORE_MP', label: `灵力 +${value}%` }); break
         case 'ADD_EXP': effects.push({ type: 'ADD_EXP', label: `修为 +${value}` }); break
         case 'CLEAR_PILL_TOXIN': effects.push({ type: 'CLEAR_PILL_TOXIN', label: '清丹毒' }); break
         case 'REDUCE_PILL_TOXIN': effects.push({ type: 'REDUCE_PILL_TOXIN', label: `化丹毒 ${value} 层` }); break

@@ -505,12 +505,15 @@ public class InventoryService {
             int value = effect.value() * quantity;
             switch (effect.type()) {
                 case HEAL_HP -> {
-                    healHp += value;
-                    messages.add("恢复气血 " + Math.min(value, Math.max(0, player.getMaxHp() - player.getHp())));
+                    // 数值按最大气血百分比生效，随境界提升保持有效。
+                    int heal = Math.round(Math.max(1, player.getMaxHp()) * value / 100.0f);
+                    healHp += heal;
+                    messages.add("恢复气血 " + Math.min(heal, Math.max(0, player.getMaxHp() - player.getHp())) + "（" + value + "%）");
                 }
                 case RESTORE_MP -> {
-                    restoreMp += value;
-                    messages.add("恢复灵力 " + Math.min(value, Math.max(0, player.getMaxMp() - player.getMp())));
+                    int restore = Math.round(Math.max(1, player.getMaxMp()) * value / 100.0f);
+                    restoreMp += restore;
+                    messages.add("恢复灵力 " + Math.min(restore, Math.max(0, player.getMaxMp() - player.getMp())) + "（" + value + "%）");
                 }
                 case ADD_EXP -> {
                     exp += value;

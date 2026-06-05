@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  Bell, CheckCircle2, ChevronDown, Compass, Database, HelpCircle, History,
+  Bell, CheckCircle2, ChevronDown, Database, HelpCircle, History,
   LayoutDashboard, LogOut, MapPinned, MessageCircle, MoonStar, PackageCheck,
   RefreshCcw, ShieldCheck, Sparkles, Sun, X,
   type LucideIcon
@@ -47,8 +47,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
-  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world'] },
-  { key: 'explore', label: '行动', to: '/explore', icon: Compass, paths: ['/explore', '/battle', '/secret-realm'] },
+  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/explore', '/battle', '/secret-realm'] },
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/chronicle', '/rankings', '/achievements'] },
@@ -56,11 +55,6 @@ const navItems: NavItem[] = [
 ]
 
 const subMenus: Record<string, { label: string; to: string }[]> = {
-  explore: [
-    { label: '探索', to: '/explore' },
-    { label: '斗法', to: '/battle' },
-    { label: '秘境', to: '/secret-realm' }
-  ],
   return: [
     { label: '构筑', to: '/character' },
     { label: '背包', to: '/inventory' },

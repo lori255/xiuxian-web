@@ -9,7 +9,6 @@ import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import NextActions from '../components/NextActions.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
-import SideDrawer from '../components/SideDrawer.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 
 const router = useRouter()
@@ -31,7 +30,6 @@ const simulatingNpcId = ref<number | null>(null)
 const preparingNpcId = ref<number | null>(null)
 const simulation = ref<TrainingSimulation | null>(null)
 const selectedSupplyCodes = ref<string[]>([])
-const showTargetDrawer = ref(false)
 let unsubscribe: (() => void) | null = null
 let timer: number | undefined
 let timeoutRefreshing = false
@@ -42,13 +40,6 @@ const stances = [
   { key: 'DEFENSE', label: '守', title: '守势', desc: '承伤降低，伤害略降' },
   { key: 'CHARGE', label: '蓄', title: '蓄势', desc: '本回合承伤提高，下次出招强化' }
 ]
-
-const recommendationClass = (level: string) => ({
-  safe: level === 'SAFE',
-  even: level === 'EVEN',
-  danger: level === 'DANGER',
-  avoid: level === 'AVOID'
-})
 
 const usableSkills = computed<Skill[]>(() => (player.value?.skills ?? []).filter((skill) => skill.equipped && skill.type !== 'PASSIVE'))
 const battleSupplies = computed(() => inventory.value.filter((item) => item.code === 'SHADOW_RETREAT_TALISMAN' && item.quantity > 0))
@@ -641,15 +632,9 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <section class="battle-target-details">
-          <header class="battle-target-head">
-            <div>
-              <span class="text-label">{{ currentNodeHasEncounters ? '当前位置敌踪' : '更多可挑战目标' }}</span>
-              <h3>{{ localNpcTargets.length }} 个目标</h3>
-            </div>
-            <button class="btn btn-small btn-ghost" type="button" @click="showTargetDrawer = true">选择目标</button>
-          </header>
-          <span class="text-label">主行动优先推荐一个目标，其余目标放入目标抽屉手动挑选。</span>
+        <section v-if="!prepare" class="battle-target-details">
+          <span class="text-label">斗法目标由世界地图决定：在地标对敌踪发起挑战或迎战核心守关，即会带入对应目标。</span>
+          <RouterLink class="btn btn-small btn-ghost" to="/world">回到世界地图</RouterLink>
         </section>
       </template>
     </SplitLayout>
@@ -813,37 +798,5 @@ onBeforeUnmount(() => {
       </div>
 
     </div>
-
-    <SideDrawer :show="showTargetDrawer" title="可挑战目标" eyebrow="斗法目标" @close="showTargetDrawer = false">
-      <div class="scroll-area item-list battle-target-list">
-        <article v-for="npc in localNpcTargets" :key="npc.id" class="item-row item-row--stack">
-          <div class="item-row__main">
-            <div class="item-row__title">
-              <span class="text-value">{{ npc.name }}</span>
-              <span class="tag">{{ formatRealmWithLevel(npc.realm, npc.realmLevel) }}</span>
-              <span class="text-label">战力 {{ npc.powerScore }}</span>
-            </div>
-            <div class="flex-row gap-2">
-              <span class="tag">{{ npc.regionName || '未知区域' }}</span>
-              <span class="text-label">区域门槛 {{ formatRealm(npc.regionMinRealm || npc.realm) }}</span>
-              <span v-if="npc.regionRiskLevel !== null" class="text-label">风险 {{ npc.regionRiskLevel }}</span>
-            </div>
-            <span class="text-label">{{ npc.profileText }}</span>
-          </div>
-
-          <div class="item-row__actions">
-            <span class="text-label text-sm" :class="recommendationClass(npc.recommendationLevel)">
-              {{ npc.recommendation }}
-            </span>
-            <button class="btn btn-small btn-ghost" :disabled="simulatingNpcId === npc.id || inCultivation" @click="simulateNpc(npc.id)">
-              {{ simulatingNpcId === npc.id ? '推演中' : '推演' }}
-            </button>
-            <button class="btn btn-small btn-danger" :disabled="preparingNpcId === npc.id || inCultivation" @click="prepareBattle(npc.id, battleSourceType, battleSourceName)">
-              {{ preparingNpcId === npc.id ? '备战中' : '备战' }}
-            </button>
-          </div>
-        </article>
-      </div>
-    </SideDrawer>
   </div>
 </template>
