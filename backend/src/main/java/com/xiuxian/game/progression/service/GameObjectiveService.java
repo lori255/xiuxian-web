@@ -18,10 +18,8 @@ import com.xiuxian.game.market.entity.MarketBuyOrder;
 import com.xiuxian.game.market.entity.MarketListing;
 import com.xiuxian.game.market.mapper.MarketBuyOrderMapper;
 import com.xiuxian.game.market.mapper.MarketListingMapper;
-import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.battle.model.BattleRecord;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
-import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
@@ -36,8 +34,6 @@ import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -176,7 +172,7 @@ public class GameObjectiveService {
         RecommendationResponse recommendation = goalService.recommendations(playerId);
         objectives.add(new GameObjectiveResponse(
                 recommendation.type(),
-                objectiveTypeName(recommendation.type()),
+                GameObjectivePresentation.objectiveTypeName(recommendation.type()),
                 "GOAL",
                 recommendation.type(),
                 "今日目标",
@@ -235,7 +231,7 @@ public class GameObjectiveService {
                 "处理当前地标",
                 "侦查、采集、搜索或挑战当前地标，把发现沉淀成情报和后续入口。",
                 node.getNodeType() == null || node.getNodeType().isBlank() ? "来自当前位置" : "当前位置：" + node.getNodeType(),
-                riskText(node.getDangerLevel()),
+                GameObjectivePresentation.riskText(node.getDangerLevel()),
                 "/world",
                 82
         ));
@@ -281,8 +277,8 @@ public class GameObjectiveService {
                 "秘境目标",
                 "SECRET_REALM",
                 String.valueOf(run.getId()),
-                realmName(run.getRealmCode()),
-                claim ? "结算秘境：" + realmName(run.getRealmCode()) : "继续秘境：" + realmName(run.getRealmCode()),
+                GameObjectivePresentation.realmName(run.getRealmCode()),
+                claim ? "结算秘境：" + GameObjectivePresentation.realmName(run.getRealmCode()) : "继续秘境：" + GameObjectivePresentation.realmName(run.getRealmCode()),
                 claim ? "当前秘境已经贯通，先结算首通和最终奖励。" : "秘境推进到第 " + Math.max(0, run.getCurrentStep() == null ? 0 : run.getCurrentStep()) + " 层，继续深入可获得分层奖励。",
                 "来自进行中的秘境",
                 claim ? "待结算" : "限时至 " + run.getExpiresAt().toLocalTime().withNano(0),
@@ -332,7 +328,7 @@ public class GameObjectiveService {
                     intel.summary(),
                     "来自近期情报",
                     intel.expiresAt() == null ? "未设时限" : "有效至 " + intel.expiresAt().toLocalDate(),
-                    worldCenteredRoute(intel.routeTarget()),
+                    GameObjectivePresentation.worldCenteredRoute(intel.routeTarget()),
                     priority--
             ));
         }
@@ -408,13 +404,13 @@ public class GameObjectiveService {
         ProfessionOverviewResponse overview = professionService.overview(playerId);
         int added = 0;
         List<RecipeResponse> recipes = overview.recipes().stream()
-                .sorted(Comparator.comparingInt(this::professionObjectivePriority).reversed())
+                .sorted(Comparator.comparingInt(GameObjectivePresentation::professionObjectivePriority).reversed())
                 .toList();
         for (RecipeResponse recipe : recipes) {
             if (added >= 2) {
                 return;
             }
-            int priority = professionObjectivePriority(recipe);
+            int priority = GameObjectivePresentation.professionObjectivePriority(recipe);
             if (Boolean.TRUE.equals(recipe.canCraft())) {
                 RecipeOutputResponse output = recipe.outputs().isEmpty() ? null : recipe.outputs().get(0);
                 objectives.add(new GameObjectiveResponse(
@@ -423,10 +419,10 @@ public class GameObjectiveService {
                         "PROFESSION_RECIPE",
                         recipe.code(),
                         recipe.name(),
-                        professionCraftTitle(recipe),
+                        GameObjectivePresentation.professionCraftTitle(recipe),
                         output == null
                                 ? "材料已备齐，可前往副业页完成炼制。"
-                                : "材料已备齐，可" + professionActionVerb(recipe) + " " + output.name() + " x" + output.quantity() + "，产物可自用或进入坊市。",
+                                : "材料已备齐，可" + GameObjectivePresentation.professionActionVerb(recipe) + " " + output.name() + " x" + output.quantity() + "，产物可自用或进入坊市。",
                         "来自副业可制作配方",
                         recipe.usageTags().isEmpty() ? "可转化材料价值" : "用途：" + recipe.usageTags().get(0),
                         "/professions",
@@ -453,7 +449,7 @@ public class GameObjectiveService {
                     recipe.name() + " 还缺 " + missing.name() + " x" + lack + "，先去产地或坊市补足材料。",
                     "来自副业配方缺口",
                     missing.sourceText() == null || missing.sourceText().isBlank() ? "缺口：" + lack : "产地：" + missing.sourceText(),
-                    professionMaterialRoute(missing),
+                    GameObjectivePresentation.professionMaterialRoute(missing),
                     priority
             ));
             added++;
@@ -463,8 +459,8 @@ public class GameObjectiveService {
     private void appendSkillObjectives(Long playerId, List<GameObjectiveResponse> objectives) {
         playerService.skillCatalog(playerId).stream()
                 .filter(skill -> !skill.learned())
-                .sorted(Comparator.comparingInt(this::skillObjectivePriority).reversed())
-                .filter(skill -> skillObjectivePriority(skill) >= 80)
+                .sorted(Comparator.comparingInt(GameObjectivePresentation::skillObjectivePriority).reversed())
+                .filter(skill -> GameObjectivePresentation.skillObjectivePriority(skill) >= 80)
                 .limit(1)
                 .forEach(skill -> objectives.add(new GameObjectiveResponse(
                         "LEARN_SKILL",
@@ -473,41 +469,12 @@ public class GameObjectiveService {
                         skill.code(),
                         skill.name(),
                         "参悟功法：" + skill.name(),
-                        skillObjectiveDescription(skill),
+                        GameObjectivePresentation.skillObjectiveDescription(skill),
                         "来自当前可学功法",
                         "消耗：" + skill.upgradeExpCost() + " 修为 / " + skill.upgradeSpiritStoneCost() + " 灵石",
                         "/skills",
-                        skillObjectivePriority(skill)
+                        GameObjectivePresentation.skillObjectivePriority(skill)
                 )));
-    }
-
-    private int skillObjectivePriority(SkillResponse skill) {
-        if (skill == null || skill.learned()) {
-            return 0;
-        }
-        if ("CORE_PATTERN_GUARD".equals(skill.code())) {
-            return 88;
-        }
-        if ("CORE_PATTERN_REFLOW".equals(skill.code())) {
-            return 86;
-        }
-        if (skill.code() != null && skill.code().startsWith("CORE_")) {
-            return 85;
-        }
-        if ("FOUNDATION".equals(skill.realmRequired())) {
-            return 80;
-        }
-        return 72;
-    }
-
-    private String skillObjectiveDescription(SkillResponse skill) {
-        if ("CORE_PATTERN_GUARD".equals(skill.code())) {
-            return "丹纹护身能把丹纹护符、丹纹复描和金丹期斗法串起来；学会后可在构筑页装配，用于抵住金丹照影类高压回合。";
-        }
-        if ("CORE_PATTERN_REFLOW".equals(skill.code())) {
-            return "丹纹回息承接定佩巡纹后的回压痕路，装配后提升灵力、防御，并小幅降低探索风险，适合继续深入金丹照影台周边。";
-        }
-        return "当前已有可学习功法：" + skill.name() + "，学习后可装配进战斗构筑或作为后续成就目标。";
     }
 
     private void appendCorePatternBattleObjective(Long playerId, List<GameObjectiveResponse> objectives) {
@@ -531,7 +498,7 @@ public class GameObjectiveService {
                 "已掌握丹纹护身后，可以回世界地标处理敌踪；守影类目标会从世界来源带入斗法准备，用来检验金丹构筑。",
                 "来自丹纹护身后续",
                 "推荐先备丹并检查护符",
-                battleRoute(3014L, sourceType, sourceName),
+                GameObjectivePresentation.battleRoute(3014L, sourceType, sourceName),
                 86
         ));
     }
@@ -651,7 +618,7 @@ public class GameObjectiveService {
                 "矿槽温锋剑完成初淬后，可以回黑石矿脉挑战矿槽试剑影；它以矿气和残留剑痕检验这把筑基过渡剑是否稳住锋意。",
                 "来自温锋初淬后续",
                 "推荐先备丹并检查武器耐久",
-                battleRoute(3015L, sourceType, sourceName),
+                GameObjectivePresentation.battleRoute(3015L, sourceType, sourceName),
                 80
         ));
     }
@@ -742,7 +709,7 @@ public class GameObjectiveService {
                 "宗门复核完成后，可以去青云坊把回炉记录、黑铁矿气和遗迹剑片行情整理成卷宗；这是矿槽温锋剑路线的收束节点，主要回补筑基材料与坊市线索。",
                 "来自试剑归宗后续",
                 "推荐地点：青云坊",
-                eventChainRoute("MINE_SWORD_TRIAL_DOSSIER", sourceType, sourceName),
+                GameObjectivePresentation.eventChainRoute("MINE_SWORD_TRIAL_DOSSIER", sourceType, sourceName),
                 82
         ));
     }
@@ -1076,7 +1043,7 @@ public class GameObjectiveService {
                 "守影定纹完成后，金丹照影台外侧会残留可复核的丹纹余痕；追踪回廊可补充潮灵墨、丹光碎片，并把护符路线接到长期派遣和副业。",
                 "来自守影定纹后续",
                 "推荐地点：金丹照影台",
-                eventChainRoute("CORE_PATTERN_CORRIDOR", sourceType, sourceName),
+                GameObjectivePresentation.eventChainRoute("CORE_PATTERN_CORRIDOR", sourceType, sourceName),
                 84
         ));
     }
@@ -1227,83 +1194,6 @@ public class GameObjectiveService {
         return task;
     }
 
-    private String battleRoute(Long npcTemplateId, String sourceType, String sourceName) {
-        return "/world?intent=ENCOUNTER";
-    }
-
-    private String worldCenteredRoute(String route) {
-        if (route == null || route.isBlank()) return route;
-        if (route.equals("/battle") || route.startsWith("/battle?npc=")) return "/world?intent=ENCOUNTER";
-        if (route.equals("/explore")) return "/world?intent=CLUE";
-        if (route.equals("/secret-realm")) return "/world?intent=SECRET_REALM";
-        return route;
-    }
-
-    private String eventChainRoute(String chainCode, String sourceType, String sourceName) {
-        return "/explore?chainCode=" + encodeRouteParam(chainCode)
-                + "&sourceType=" + encodeRouteParam(sourceType)
-                + "&sourceName=" + encodeRouteParam(sourceName);
-    }
-
-    private String encodeRouteParam(String value) {
-        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
-    }
-
-    private int professionObjectivePriority(RecipeResponse recipe) {
-        if (recipe == null) {
-            return 70;
-        }
-        if ("CORE_PATTERN_SETTLED_CHARM_RECIPE".equals(recipe.code())) {
-            return 88;
-        }
-        if ("CORE_PATTERN_TALISMAN_RECIPE".equals(recipe.code())) {
-            return 87;
-        }
-        if ("CORE_LIGHT_SWORD_RECIPE".equals(recipe.code())) {
-            return 86;
-        }
-        if (recipe.code() != null && recipe.code().startsWith("CORE_")) {
-            return 84;
-        }
-        if ("ARTIFACT".equals(recipe.professionCode())) {
-            return 78;
-        }
-        return 75;
-    }
-
-    private String professionCraftTitle(RecipeResponse recipe) {
-        if ("ARTIFACT".equals(recipe.professionCode())) {
-            return "锻造装备：" + recipe.name();
-        }
-        if ("TALISMAN".equals(recipe.professionCode())) {
-            return "绘制符箓：" + recipe.name();
-        }
-        return "炼制补给：" + recipe.name();
-    }
-
-    private String professionActionVerb(RecipeResponse recipe) {
-        if ("ARTIFACT".equals(recipe.professionCode())) {
-            return "锻造";
-        }
-        if ("TALISMAN".equals(recipe.professionCode())) {
-            return "绘制";
-        }
-        return "炼制";
-    }
-
-    private String professionMaterialRoute(RecipeMaterialResponse missing) {
-        if ("CORE_LIGHT_FRAGMENT".equals(missing.code())) {
-            return "/world?intent=SECRET_REALM";
-        }
-        if ("BRINE_SPIRIT_INK".equals(missing.code())) {
-            return "/sect";
-        }
-        if ("CORE_PATTERN_TALISMAN".equals(missing.code())) {
-            return "/professions";
-        }
-        return "/world";
-    }
-
     private void appendBattleRecoveryObjectives(Long playerId, List<GameObjectiveResponse> objectives) {
         BattleRecord recentLoss = battleRecordMapper.selectOne(new LambdaQueryWrapper<BattleRecord>()
                 .eq(BattleRecord::getAttackerId, playerId)
@@ -1330,58 +1220,4 @@ public class GameObjectiveService {
         ));
     }
 
-    private String objectiveTypeName(String type) {
-        return switch (type == null ? "" : type) {
-            case "CLAIM" -> "领奖目标";
-            case "BREAKTHROUGH" -> "破境目标";
-            case "USE_PILL" -> "补给目标";
-            case "EXPLORE", "WORLD_TILE", "WORLD" -> "探索目标";
-            case "BATTLE", "ENCOUNTER" -> "战斗目标";
-            case "BATTLE_HELP" -> "求援目标";
-            case "EVENT_CHAIN" -> "事件链";
-            case "SELECT_PATH", "PATH_GROWTH" -> "路线目标";
-            case "LEARN_SKILL" -> "功法目标";
-            case "RESOURCE", "MARKET_DEMAND", "MARKET_BUY_ORDER" -> "资源目标";
-            case "PROFESSION_CRAFT", "PROFESSION_MATERIAL" -> "副业目标";
-            case "SECRET_REALM" -> "秘境目标";
-            case "REALM_STAGE" -> "境界阶段";
-            default -> "修行目标";
-        };
-    }
-
-    private String terrainName(String terrain) {
-        return switch (terrain == null ? "" : terrain) {
-            case "forest" -> "青木林";
-            case "mountain" -> "金锋山";
-            case "water" -> "碧水泽";
-            case "wasteland" -> "炎荒地";
-            case "ruins" -> "古遗迹";
-            case "plain" -> "厚土原";
-            default -> "未知";
-        };
-    }
-
-    private String riskText(Integer riskLevel) {
-        int risk = riskLevel == null ? 0 : riskLevel;
-        if (risk >= 6) {
-            return "高风险 " + risk;
-        }
-        if (risk >= 3) {
-            return "有风险 " + risk;
-        }
-        return "低风险 " + risk;
-    }
-
-    private String realmName(String realmCode) {
-        return switch (realmCode == null ? "" : realmCode) {
-            case "HERB_GARDEN_REALM" -> "灵圃小境";
-            case "RUIN_SWORD_REALM" -> "断碑剑境";
-            case "MINE_HEART_REALM" -> "灵矿心窟";
-            case "QINGXI_WATER_REALM" -> "清溪水府";
-            case "FLAME_BONE_CRYPT" -> "炎骨窟";
-            case "ASH_REFINING_VAULT" -> "灰烬熔窟";
-            case "CORE_LIGHT_DAIS" -> "金丹照影台";
-            default -> "未知秘境";
-        };
-    }
 }
