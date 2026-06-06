@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -113,6 +115,7 @@ class SecretRealmServiceTest {
         assertThat(response.canContinue()).isTrue();
         assertThat(response.messages()).contains("消耗灵石 12");
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 12L);
+        verify(explorationStateMapper).update(isNull(), any(UpdateWrapper.class));
         verify(runMapper).insert(any(PlayerSecretRun.class));
     }
 
@@ -192,6 +195,7 @@ class SecretRealmServiceTest {
     void advanceFinishesRunWhenFinalStepReached() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(nonBattleFinalTemplate());
+        clearInvocations(explorationStateMapper);
 
         SecretRealmResponse response = service.advance(PLAYER_ID);
 
@@ -199,6 +203,7 @@ class SecretRealmServiceTest {
         assertThat(response.currentStep()).isEqualTo(3);
         assertThat(response.canClaim()).isTrue();
         assertThat(response.messages()).contains("秘境已贯通，可结算首通与最终奖励");
+        verify(explorationStateMapper, never()).update(isNull(), any(UpdateWrapper.class));
         verify(goalService).recordAction(eq(PLAYER_ID), eq("SECRET_REALM"), eq(1), any());
     }
 
@@ -206,6 +211,7 @@ class SecretRealmServiceTest {
     void advanceBattleStepCreatesBattleRoomAndWaitsForResult() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
         when(battleService.startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class))).thenReturn(battleRoom());
+        clearInvocations(explorationStateMapper);
 
         SecretRealmResponse response = service.advance(PLAYER_ID);
 
@@ -214,6 +220,7 @@ class SecretRealmServiceTest {
         assertThat(response.battleRoomId()).isEqualTo("battle-room-1");
         assertThat(response.canContinue()).isFalse();
         assertThat(response.messages()).contains("已开启真实战斗房间，胜利后继续推进秘境。");
+        verify(explorationStateMapper, never()).update(isNull(), any(UpdateWrapper.class));
         verify(battleService).startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class));
     }
 

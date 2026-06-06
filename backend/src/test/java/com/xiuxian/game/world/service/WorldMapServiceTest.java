@@ -10,7 +10,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.exploration.entity.PlayerExplorationState;
+import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
+import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -32,6 +36,7 @@ import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +57,7 @@ class WorldMapServiceTest {
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerActionLogMapper playerActionLogMapper;
+    private PlayerExplorationStateMapper playerExplorationStateMapper;
     private SectResourcePointService sectResourcePointService;
     private WorldMapService service;
 
@@ -66,6 +72,7 @@ class WorldMapServiceTest {
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         playerActionLogMapper = mock(PlayerActionLogMapper.class);
+        playerExplorationStateMapper = mock(PlayerExplorationStateMapper.class);
         sectResourcePointService = mock(SectResourcePointService.class);
         service = new WorldMapService(
                 mapNodeMapper,
@@ -78,6 +85,7 @@ class WorldMapServiceTest {
                 goalService,
                 rewardService,
                 playerActionLogMapper,
+                new ExplorationAttemptService(playerExplorationStateMapper),
                 mock(PlayerIntelService.class),
                 sectResourcePointService,
                 mock(CultivationPathService.class),
@@ -92,6 +100,8 @@ class WorldMapServiceTest {
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player());
         when(playerActionLogMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(playerActionLogMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(playerExplorationStateMapper.selectById(PLAYER_ID)).thenReturn(explorationState());
+        when(playerExplorationStateMapper.update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class))).thenReturn(1);
         when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(14, 0, List.of("凝露草 x2"), List.of("获得修为 14", "获得物品 凝露草 x2")));
         when(sectResourcePointService.registerFromWorldAction(any(), any(), any(), any())).thenReturn(List.of());
     }
@@ -197,6 +207,7 @@ class WorldMapServiceTest {
         assertThat(delve.getRiskPercent()).isGreaterThan(0);
         assertThat(delve.getYieldPercent()).isEqualTo(100);
         assertThat(delve.getPendingHaulJson()).isNotBlank();
+        verify(playerExplorationStateMapper).update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(1), eq("DELVE"));
     }
 
@@ -213,6 +224,7 @@ class WorldMapServiceTest {
 
         service.delveDeeper(PLAYER_ID, 2);
 
+        verify(playerExplorationStateMapper, never()).update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(3), eq("DELVE"));
     }
 
@@ -287,6 +299,15 @@ class WorldMapServiceTest {
         player.setId(PLAYER_ID);
         player.setRealm("QI_REFINING");
         return player;
+    }
+
+    private PlayerExplorationState explorationState() {
+        PlayerExplorationState state = new PlayerExplorationState();
+        state.setPlayerId(PLAYER_ID);
+        state.setStateDate(LocalDate.now());
+        state.setDailyLimit(5);
+        state.setUsedCount(0);
+        return state;
     }
 
     private MapNode herbNode() {

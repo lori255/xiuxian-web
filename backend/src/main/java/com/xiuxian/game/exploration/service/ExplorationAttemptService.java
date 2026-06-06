@@ -59,15 +59,18 @@ public class ExplorationAttemptService {
     }
 
     public void consumeAttempt(PlayerExplorationState state) {
+        LocalDateTime nextAvailableAt = LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS);
         int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
                 .eq("player_id", state.getPlayerId())
                 .eq("state_date", state.getStateDate())
                 .eq("used_count", state.getUsedCount())
                 .set("used_count", state.getUsedCount() + 1)
-                .set("next_available_at", LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS)));
+                .set("next_available_at", nextAvailableAt));
         if (updated != 1) {
             throw new BusinessException("探索状态已变化，请重试");
         }
+        state.setUsedCount(state.getUsedCount() + 1);
+        state.setNextAvailableAt(nextAvailableAt);
     }
 
     public int saveIntel(Long playerId, Long regionId, int riskReduction, String rewardHint, LocalDateTime expiresAt) {

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.exploration.entity.PlayerExplorationState;
+import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -70,6 +72,7 @@ public class WorldMapService {
     private final GoalService goalService;
     private final RewardService rewardService;
     private final PlayerActionLogMapper playerActionLogMapper;
+    private final ExplorationAttemptService explorationAttemptService;
     private final PlayerIntelService playerIntelService;
     private final SectResourcePointService sectResourcePointService;
     private final CultivationPathService cultivationPathService;
@@ -86,6 +89,7 @@ public class WorldMapService {
             GoalService goalService,
             RewardService rewardService,
             PlayerActionLogMapper playerActionLogMapper,
+            ExplorationAttemptService explorationAttemptService,
             PlayerIntelService playerIntelService,
             SectResourcePointService sectResourcePointService,
             CultivationPathService cultivationPathService,
@@ -101,6 +105,7 @@ public class WorldMapService {
         this.goalService = goalService;
         this.rewardService = rewardService;
         this.playerActionLogMapper = playerActionLogMapper;
+        this.explorationAttemptService = explorationAttemptService;
         this.playerIntelService = playerIntelService;
         this.sectResourcePointService = sectResourcePointService;
         this.cultivationPathService = cultivationPathService;
@@ -256,6 +261,8 @@ public class WorldMapService {
         if (activeDelve(playerId) != null) {
             return buildNodeMap(playerId, position, node, List.of("你已在" + nodeDisplayName(node) + "探幽，先决定深入或收手。"), null);
         }
+        PlayerExplorationState exploreState = explorationAttemptService.ensureTodayState(playerId);
+        explorationAttemptService.validateAvailable(playerId, exploreState);
         int yield = dailyYieldPercent(playerId, node.getId());
         LocalDateTime now = LocalDateTime.now();
         PlayerNodeDelve delve = new PlayerNodeDelve();
@@ -275,6 +282,7 @@ public class WorldMapService {
         StepReward first = rollDelveEvent(node, 1, yield);
         applyStep(delve, node, first);
         playerNodeDelveMapper.insert(delve);
+        explorationAttemptService.consumeAttempt(exploreState);
         persistDelveProgress(delve, node);
         List<String> messages = new ArrayList<>();
         messages.add("你在" + nodeDisplayName(node) + "开始探幽。" + (yield < 100 ? "（今日此地灵机渐薄，收获约 " + yield + "%）" : ""));

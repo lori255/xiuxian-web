@@ -110,10 +110,13 @@ public class SecretRealmService {
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
             throw new BusinessException("境界不足，暂不能进入该秘境");
         }
+        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
+        explorationAttemptService.validateAvailable(playerId, state);
         long spiritStoneCost = entrySpiritStoneCost(template);
         if (spiritStoneCost > 0 && playerMapper.spendSpiritStone(playerId, spiritStoneCost) != 1) {
             throw new BusinessException("灵石不足，无法进入秘境");
         }
+        explorationAttemptService.consumeAttempt(state);
         PlayerSecretRun run = new PlayerSecretRun();
         run.setId(IdWorker.getId());
         run.setPlayerId(playerId);
@@ -141,10 +144,7 @@ public class SecretRealmService {
             throw new BusinessException("秘境已抵达尽头，请结算");
         }
         JsonNode step = stepSpec(template, nextStep);
-        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
-        explorationAttemptService.validateAvailable(playerId, state);
         if (isBattleStep(step)) {
-            explorationAttemptService.consumeAttempt(state);
             BattleRoom battleRoom = battleService.startNpcBattle(playerId, new StartNpcBattleRequest(
                     stepNpcTemplateId(template, step),
                     "SECRET_REALM",
@@ -167,7 +167,6 @@ public class SecretRealmService {
             run.setStatus("WAITING_BATTLE");
             return toResponse(run, List.of("遭遇守关战：" + step.path("title").asText("未知层"), "已开启真实战斗房间，胜利后继续推进秘境。"));
         }
-        explorationAttemptService.consumeAttempt(state);
         List<String> rewards = parseRewards(run.getRewardsJson());
         List<String> messages = new ArrayList<>();
         JsonNode rewardNode = step.path("reward");
