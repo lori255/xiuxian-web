@@ -130,6 +130,7 @@ class BattleServiceStartTest {
                 cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
+                mock(org.springframework.context.ApplicationEventPublisher.class),
                 redisTemplate,
                 messagingTemplate,
                 objectMapper,

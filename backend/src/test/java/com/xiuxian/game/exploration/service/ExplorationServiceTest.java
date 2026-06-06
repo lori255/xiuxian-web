@@ -77,7 +77,7 @@ class ExplorationServiceTest {
         service = new ExplorationService(
                 eventTemplateMapper,
                 sessionMapper,
-                stateMapper,
+                new ExplorationAttemptService(stateMapper),
                 mapRegionMapper,
                 playerService,
                 mock(PlayerMapper.class),

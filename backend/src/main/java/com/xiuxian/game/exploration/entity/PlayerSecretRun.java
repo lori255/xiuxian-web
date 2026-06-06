@@ -14,6 +14,8 @@ public class PlayerSecretRun {
     private String realmCode;
     private Long nodeId;
     private Integer currentStep;
+    private Integer pendingStep;
+    private String battleRoomId;
     private String status;
     private String rewardsJson;
     private LocalDateTime expiresAt;

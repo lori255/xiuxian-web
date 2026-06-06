@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.BattleActionRequest;
+import com.xiuxian.game.battle.event.SecretRealmBattleFinishedEvent;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
@@ -58,6 +59,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -91,6 +93,7 @@ public class BattleService {
     private final CultivationPathService cultivationPathService;
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
+    private final ApplicationEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
@@ -119,6 +122,7 @@ public class BattleService {
             CultivationPathService cultivationPathService,
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
+            ApplicationEventPublisher eventPublisher,
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
             ObjectMapper objectMapper,
@@ -145,6 +149,7 @@ public class BattleService {
         this.cultivationPathService = cultivationPathService;
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
+        this.eventPublisher = eventPublisher;
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
@@ -972,6 +977,7 @@ public class BattleService {
             }
             case "SECRET_REALM" -> {
                 goalService.recordAction(playerId, "EXPLORE", 1, detail);
+                eventPublisher.publishEvent(new SecretRealmBattleFinishedEvent(playerId, room.sourceId(), room.roomId(), victory));
                 yield new BattleSourceOutcome(
                         List.of(victory ? "秘境：守关战胜利已写入本次秘境推进。" : hasConsumedRetreatTalisman(room) ? "秘境：遁影符抵消部分撤退压力，已获普通奖励更稳定。" : "秘境：战败会提高撤退和伤势压力。"),
                         List.of(new BattleFollowUpAction("SECRET_REALM", victory ? "回世界入核心" : "回世界撤退", "回到世界地标决定继续深入核心或整理撤退收益。", "/world?intent=SECRET_REALM", sourceType))

@@ -19,7 +19,6 @@ import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
-import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -57,8 +56,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ExplorationService {
-    private static final int DAILY_EXPLORE_LIMIT = 5;
-    private static final int EXPLORE_COOLDOWN_SECONDS = 60;
     private static final int INTEL_COST_SPIRIT_STONE = 18;
     private static final int INTEL_RISK_REDUCTION = 12;
     private static final String CLEAR_TOXIN_PILL_CODE = "CLEAR_TOXIN_PILL";
@@ -67,7 +64,7 @@ public class ExplorationService {
 
     private final ExplorationEventTemplateMapper eventTemplateMapper;
     private final PlayerExplorationSessionMapper sessionMapper;
-    private final PlayerExplorationStateMapper stateMapper;
+    private final ExplorationAttemptService explorationAttemptService;
     private final MapRegionMapper mapRegionMapper;
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -86,7 +83,7 @@ public class ExplorationService {
     public ExplorationService(
             ExplorationEventTemplateMapper eventTemplateMapper,
             PlayerExplorationSessionMapper sessionMapper,
-            PlayerExplorationStateMapper stateMapper,
+            ExplorationAttemptService explorationAttemptService,
             MapRegionMapper mapRegionMapper,
             PlayerService playerService,
             PlayerMapper playerMapper,
@@ -104,7 +101,7 @@ public class ExplorationService {
     ) {
         this.eventTemplateMapper = eventTemplateMapper;
         this.sessionMapper = sessionMapper;
-        this.stateMapper = stateMapper;
+        this.explorationAttemptService = explorationAttemptService;
         this.mapRegionMapper = mapRegionMapper;
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -123,7 +120,7 @@ public class ExplorationService {
 
     public ExploreStatusResponse status(Long playerId) {
         playerService.requirePlayer(playerId);
-        PlayerExplorationState state = ensureTodayState(playerId);
+        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         boolean hasActiveSession = hasActiveSession(playerId);
         return toStatusResponse(state, hasActiveSession);
     }
@@ -162,20 +159,15 @@ public class ExplorationService {
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法打听情报");
         }
-        PlayerExplorationState state = ensureTodayState(playerId);
+        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         String rewardHint = buildRewardHint(targetRegionId);
         LocalDateTime expiresAt = LocalDate.now().plusDays(1).atStartOfDay();
-        int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
-                .eq("player_id", playerId)
-                .set("intel_region_id", targetRegionId)
-                .set("intel_risk_reduction", INTEL_RISK_REDUCTION)
-                .set("intel_reward_hint", rewardHint)
-                .set("intel_expires_at", expiresAt));
+        int updated = explorationAttemptService.saveIntel(playerId, targetRegionId, INTEL_RISK_REDUCTION, rewardHint, expiresAt);
         if (updated != 1) {
             throw new BusinessException("探索情报保存失败");
         }
         notifyExploreState(playerId);
-        PlayerExplorationState refreshed = ensureTodayState(playerId);
+        PlayerExplorationState refreshed = explorationAttemptService.ensureTodayState(playerId);
         return new ExploreIntelResponse(
                 targetRegionId,
                 region.getName(),
@@ -194,7 +186,7 @@ public class ExplorationService {
 
     @Transactional
     public ExploreEventResponse start(Long playerId, Long regionId, List<String> supplyCodes, String requestedEventCode) {
-        Player player = playerService.requirePlayer(playerId);        PlayerExplorationState state = ensureTodayState(playerId);
+        Player player = playerService.requirePlayer(playerId);        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         validateStartAvailability(playerId, state);
         Long targetRegionId = targetRegionId(player, regionId);
         MapRegion region = mapRegionMapper.selectById(targetRegionId);
@@ -227,8 +219,8 @@ public class ExplorationService {
         session.setStatus("ACTIVE");
         session.setExpiresAt(LocalDateTime.now().plusMinutes(10));
         sessionMapper.insert(session);
-        consumeExploreAttempt(state);
-        PlayerExplorationState refreshedState = ensureTodayState(playerId);
+        explorationAttemptService.consumeAttempt(state);
+        PlayerExplorationState refreshedState = explorationAttemptService.ensureTodayState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.EXPLORE_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
         return toResponse(session.getId(), event, refreshedState, nodeContext, supplies, player);
@@ -280,7 +272,7 @@ public class ExplorationService {
             }
         }
 
-        PlayerExplorationState state = ensureTodayState(playerId);
+        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         List<ExploreSupply> supplies = parseSupplySnapshot(session.getSupplySnapshotJson());
         int supplyRiskReduction = totalSupplyRiskReduction(supplies);
         SpiritRootProfile spiritRoot = explorationSpiritRoot(player);
@@ -753,56 +745,11 @@ public class ExplorationService {
         return Math.max(1, score);
     }
 
-    private PlayerExplorationState ensureTodayState(Long playerId) {
-        LocalDate today = LocalDate.now();
-        PlayerExplorationState state = stateMapper.selectById(playerId);
-        if (state == null) {
-            state = new PlayerExplorationState();
-            state.setPlayerId(playerId);
-            state.setStateDate(today);
-            state.setDailyLimit(DAILY_EXPLORE_LIMIT);
-            state.setUsedCount(0);
-            stateMapper.insert(state);
-            return state;
-        }
-        if (!today.equals(state.getStateDate())) {
-            state.setStateDate(today);
-            state.setDailyLimit(DAILY_EXPLORE_LIMIT);
-            state.setUsedCount(0);
-            state.setNextAvailableAt(null);
-            state.setIntelRegionId(null);
-            state.setIntelRiskReduction(0);
-            state.setIntelRewardHint("");
-            state.setIntelExpiresAt(null);
-            stateMapper.updateById(state);
-        }
-        return state;
-    }
-
     private void validateStartAvailability(Long playerId, PlayerExplorationState state) {
         if (hasActiveSession(playerId)) {
             throw new BusinessException("已有未结算的探索事件");
         }
-        if (state.getUsedCount() >= state.getDailyLimit()) {
-            throw new BusinessException("今日探索次数已用尽");
-        }
-        LocalDateTime now = LocalDateTime.now();
-        if (state.getNextAvailableAt() != null && state.getNextAvailableAt().isAfter(now)) {
-            long seconds = Math.max(1, Duration.between(now, state.getNextAvailableAt()).getSeconds());
-            throw new BusinessException("探索冷却中，剩余 " + seconds + " 秒");
-        }
-    }
-
-    private void consumeExploreAttempt(PlayerExplorationState state) {
-        int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
-                .eq("player_id", state.getPlayerId())
-                .eq("state_date", state.getStateDate())
-                .eq("used_count", state.getUsedCount())
-                .set("used_count", state.getUsedCount() + 1)
-                .set("next_available_at", LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS)));
-        if (updated != 1) {
-            throw new BusinessException("探索状态已变化，请重试");
-        }
+        explorationAttemptService.validateAvailable(playerId, state);
     }
 
     private boolean hasActiveSession(Long playerId) {
@@ -953,12 +900,7 @@ public class ExplorationService {
     }
 
     private void clearIntel(Long playerId) {
-        stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
-                .eq("player_id", playerId)
-                .set("intel_region_id", null)
-                .set("intel_risk_reduction", 0)
-                .set("intel_reward_hint", "")
-                .set("intel_expires_at", null));
+        explorationAttemptService.clearIntel(playerId);
     }
 
     private String buildRewardHint(Long regionId) {

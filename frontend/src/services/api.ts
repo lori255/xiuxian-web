@@ -902,6 +902,8 @@ export interface SecretRealm {
   status: string
   currentTitle: string
   currentType: string
+  pendingStep: number | null
+  battleRoomId: string | null
   rewardsJson: string
   firstClearAvailable: boolean
   canContinue: boolean

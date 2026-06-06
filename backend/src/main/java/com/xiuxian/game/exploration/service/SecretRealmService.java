@@ -5,12 +5,17 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.battle.event.SecretRealmBattleFinishedEvent;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
 import com.xiuxian.game.exploration.entity.PlayerSecretRun;
 import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
 import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
+import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
@@ -28,6 +33,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +49,8 @@ public class SecretRealmService {
     private final GoalService goalService;
     private final WorldService worldService;
     private final WorldMapService worldMapService;
+    private final BattleService battleService;
+    private final ExplorationAttemptService explorationAttemptService;
     private final ObjectMapper objectMapper;
 
     public SecretRealmService(
@@ -56,6 +64,8 @@ public class SecretRealmService {
             GoalService goalService,
             WorldService worldService,
             WorldMapService worldMapService,
+            BattleService battleService,
+            ExplorationAttemptService explorationAttemptService,
             ObjectMapper objectMapper
     ) {
         this.templateMapper = templateMapper;
@@ -68,6 +78,8 @@ public class SecretRealmService {
         this.goalService = goalService;
         this.worldService = worldService;
         this.worldMapService = worldMapService;
+        this.battleService = battleService;
+        this.explorationAttemptService = explorationAttemptService;
         this.objectMapper = objectMapper;
     }
 
@@ -76,7 +88,7 @@ public class SecretRealmService {
         expireOldRuns(playerId);
         PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
                 .eq(PlayerSecretRun::getPlayerId, playerId)
-                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "READY_TO_CLAIM"))
+                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "WAITING_BATTLE", "READY_TO_CLAIM"))
                 .and(wrapper -> wrapper.eq(PlayerSecretRun::getStatus, "READY_TO_CLAIM")
                         .or()
                         .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now()))
@@ -129,6 +141,33 @@ public class SecretRealmService {
             throw new BusinessException("秘境已抵达尽头，请结算");
         }
         JsonNode step = stepSpec(template, nextStep);
+        PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
+        explorationAttemptService.validateAvailable(playerId, state);
+        if (isBattleStep(step)) {
+            explorationAttemptService.consumeAttempt(state);
+            BattleRoom battleRoom = battleService.startNpcBattle(playerId, new StartNpcBattleRequest(
+                    stepNpcTemplateId(template, step),
+                    "SECRET_REALM",
+                    run.getId() + ":" + nextStep,
+                    template.getName() + "·" + step.path("title").asText("守关战"),
+                    null
+            ));
+            int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                    .eq("id", run.getId())
+                    .eq("player_id", playerId)
+                    .eq("status", "ACTIVE")
+                    .set("pending_step", nextStep)
+                    .set("battle_room_id", battleRoom.roomId())
+                    .set("status", "WAITING_BATTLE"));
+            if (updated != 1) {
+                throw new BusinessException("秘境状态已变化，请重试");
+            }
+            run.setPendingStep(nextStep);
+            run.setBattleRoomId(battleRoom.roomId());
+            run.setStatus("WAITING_BATTLE");
+            return toResponse(run, List.of("遭遇守关战：" + step.path("title").asText("未知层"), "已开启真实战斗房间，胜利后继续推进秘境。"));
+        }
+        explorationAttemptService.consumeAttempt(state);
         List<String> rewards = parseRewards(run.getRewardsJson());
         List<String> messages = new ArrayList<>();
         JsonNode rewardNode = step.path("reward");
@@ -164,18 +203,48 @@ public class SecretRealmService {
 
     @Transactional
     public SecretRealmResponse retreat(Long playerId) {
-        PlayerSecretRun run = requireActiveRun(playerId);
+        PlayerSecretRun run = requireOpenRun(playerId);
+        if ("WAITING_BATTLE".equals(run.getStatus())) {
+            throw new BusinessException("守关战进行中，请先完成战斗");
+        }
         SecretRealmTemplate template = requireTemplate(run.getRealmCode());
         runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
                 .eq("id", run.getId())
                 .eq("player_id", playerId)
-                .eq("status", "ACTIVE")
+                .in("status", List.of("ACTIVE", "WAITING_BATTLE"))
                 .set("status", "RETIRED")
+                .set("pending_step", null)
+                .set("battle_room_id", null)
                 .set("completed_at", LocalDateTime.now()));
         run.setStatus("RETIRED");
+        run.setPendingStep(null);
+        run.setBattleRoomId(null);
         run.setCompletedAt(LocalDateTime.now());
         goalService.recordAction(playerId, "SECRET_REALM", 1, actionDetail(run, template, "RETREAT"));
         return toResponse(run, List.of("撤出秘境：" + template.getName()));
+    }
+
+    @EventListener
+    @Transactional
+    public void onSecretRealmBattleFinished(SecretRealmBattleFinishedEvent event) {
+        if (!event.victory()) {
+            return;
+        }
+        BattleSource source = parseBattleSource(event.sourceId());
+        if (source == null) {
+            return;
+        }
+        PlayerSecretRun run = runMapper.selectById(source.runId());
+        if (run == null
+                || !event.playerId().equals(run.getPlayerId())
+                || !"WAITING_BATTLE".equals(run.getStatus())
+                || !source.step().equals(run.getPendingStep())
+                || !event.roomId().equals(run.getBattleRoomId())) {
+            return;
+        }
+        SecretRealmTemplate template = requireTemplate(run.getRealmCode());
+        JsonNode step = stepSpec(template, source.step());
+        completeStep(run, template, step, source.step(), List.of("守关战胜利：" + step.path("title").asText("未知层")));
     }
 
     @Transactional
@@ -218,7 +287,7 @@ public class SecretRealmService {
     private void expireOldRuns(Long playerId) {
         runMapper.selectList(new LambdaQueryWrapper<PlayerSecretRun>()
                         .eq(PlayerSecretRun::getPlayerId, playerId)
-                        .eq(PlayerSecretRun::getStatus, "ACTIVE")
+                        .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "WAITING_BATTLE"))
                         .le(PlayerSecretRun::getExpiresAt, LocalDateTime.now()))
                 .forEach(run -> {
                     run.setStatus("EXPIRED");
@@ -231,6 +300,8 @@ public class SecretRealmService {
                 .eq(PlayerSecretRun::getPlayerId, playerId)
                 .and(wrapper -> wrapper.eq(PlayerSecretRun::getStatus, "READY_TO_CLAIM")
                         .or()
+                        .eq(PlayerSecretRun::getStatus, "WAITING_BATTLE")
+                        .or()
                         .eq(PlayerSecretRun::getStatus, "ACTIVE")
                         .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now())));
         if (count != null && count > 0) {
@@ -242,6 +313,18 @@ public class SecretRealmService {
         PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
                 .eq(PlayerSecretRun::getPlayerId, playerId)
                 .eq(PlayerSecretRun::getStatus, "ACTIVE")
+                .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now())
+                .last("LIMIT 1"));
+        if (run == null) {
+            throw new BusinessException("暂无进行中的秘境");
+        }
+        return run;
+    }
+
+    private PlayerSecretRun requireOpenRun(Long playerId) {
+        PlayerSecretRun run = runMapper.selectOne(new LambdaQueryWrapper<PlayerSecretRun>()
+                .eq(PlayerSecretRun::getPlayerId, playerId)
+                .in(PlayerSecretRun::getStatus, List.of("ACTIVE", "WAITING_BATTLE"))
                 .gt(PlayerSecretRun::getExpiresAt, LocalDateTime.now())
                 .last("LIMIT 1"));
         if (run == null) {
@@ -290,9 +373,10 @@ public class SecretRealmService {
     private SecretRealmResponse toResponse(PlayerSecretRun run, List<String> messages) {
         SecretRealmTemplate template = requireTemplate(run.getRealmCode());
         MapNode node = run.getNodeId() == null ? null : mapNodeMapper.selectById(run.getNodeId());
-        JsonNode current = run.getCurrentStep() <= 0 || run.getCurrentStep() > template.getStepCount()
+        int displayStep = "WAITING_BATTLE".equals(run.getStatus()) && run.getPendingStep() != null ? run.getPendingStep() : run.getCurrentStep();
+        JsonNode current = displayStep <= 0 || displayStep > template.getStepCount()
                 ? objectMapper.createObjectNode()
-                : stepSpec(template, run.getCurrentStep());
+                : stepSpec(template, displayStep);
         return new SecretRealmResponse(
                 run.getId(),
                 template.getCode(),
@@ -303,8 +387,10 @@ public class SecretRealmService {
                 run.getCurrentStep(),
                 template.getStepCount(),
                 run.getStatus(),
-                current.path("title").asText(run.getCurrentStep() <= 0 ? "入口" : "秘境尽头"),
-                current.path("type").asText(run.getCurrentStep() <= 0 ? "ENTRY" : ""),
+                current.path("title").asText(displayStep <= 0 ? "入口" : "秘境尽头"),
+                current.path("type").asText(displayStep <= 0 ? "ENTRY" : ""),
+                run.getPendingStep(),
+                run.getBattleRoomId(),
                 run.getRewardsJson(),
                 !"CLAIMED".equals(run.getStatus()) && !hasCompletedBefore(run.getPlayerId(), template.getCode(), run.getId()),
                 "ACTIVE".equals(run.getStatus()),
@@ -313,6 +399,80 @@ public class SecretRealmService {
                 run.getExpiresAt(),
                 messages
         );
+    }
+
+    private boolean isBattleStep(JsonNode step) {
+        String type = step.path("type").asText("");
+        return "BATTLE".equals(type) || "BOSS".equals(type);
+    }
+
+    private void completeStep(PlayerSecretRun run, SecretRealmTemplate template, JsonNode step, int stepNumber, List<String> prefixMessages) {
+        List<String> rewards = parseRewards(run.getRewardsJson());
+        List<String> messages = new ArrayList<>(prefixMessages);
+        JsonNode rewardNode = step.path("reward");
+        if (rewardNode.isObject()) {
+            RewardSummary reward = rewardService.grant(run.getPlayerId(), rewardNode.toString(), "SECRET_REALM_STEP", template.getCode() + ":" + stepNumber);
+            rewards.addAll(reward.messages());
+            messages.addAll(reward.messages());
+        }
+        boolean finished = stepNumber >= template.getStepCount();
+        int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                .eq("id", run.getId())
+                .eq("player_id", run.getPlayerId())
+                .in("status", List.of("ACTIVE", "WAITING_BATTLE"))
+                .set("current_step", stepNumber)
+                .set("rewards_json", writeRewards(rewards))
+                .set("pending_step", null)
+                .set("battle_room_id", null)
+                .set("status", finished ? "READY_TO_CLAIM" : "ACTIVE")
+                .set("completed_at", finished ? LocalDateTime.now() : null));
+        if (updated != 1) {
+            throw new BusinessException("秘境状态已变化，请重试");
+        }
+        run.setCurrentStep(stepNumber);
+        run.setRewardsJson(writeRewards(rewards));
+        run.setPendingStep(null);
+        run.setBattleRoomId(null);
+        run.setStatus(finished ? "READY_TO_CLAIM" : "ACTIVE");
+        if (finished) {
+            run.setCompletedAt(LocalDateTime.now());
+            messages.add("秘境已贯通，可结算首通与最终奖励");
+        } else {
+            messages.add("推进至第 " + stepNumber + " 层：" + step.path("title").asText("未知层"));
+        }
+        goalService.recordAction(run.getPlayerId(), "SECRET_REALM", 1, actionDetail(run, template, "ADVANCE"));
+    }
+
+    private Long stepNpcTemplateId(SecretRealmTemplate template, JsonNode step) {
+        long configured = step.path("npcTemplateId").asLong(0);
+        if (configured > 0) {
+            return configured;
+        }
+        return switch (template.getCode()) {
+            case "HERB_GARDEN_REALM" -> 3002L;
+            case "RUIN_SWORD_REALM" -> 3005L;
+            case "MINE_HEART_REALM" -> 3007L;
+            case "QINGXI_WATER_REALM" -> 3006L;
+            case "FLAME_BONE_CRYPT" -> 3008L;
+            case "ASH_REFINING_VAULT" -> "BOSS".equals(step.path("type").asText("")) ? 3012L : 3011L;
+            case "CORE_LIGHT_DAIS" -> "BOSS".equals(step.path("type").asText("")) ? 3014L : 3013L;
+            default -> "BOSS".equals(step.path("type").asText("")) ? 3002L : 3001L;
+        };
+    }
+
+    private BattleSource parseBattleSource(String sourceId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            return null;
+        }
+        String[] parts = sourceId.split(":", 2);
+        if (parts.length != 2) {
+            return null;
+        }
+        try {
+            return new BattleSource(Long.parseLong(parts[0]), Integer.parseInt(parts[1]));
+        } catch (NumberFormatException exception) {
+            return null;
+        }
     }
 
     private boolean hasCompletedBefore(Long playerId, String realmCode, Long currentRunId) {
@@ -418,11 +578,16 @@ public class SecretRealmService {
             detail.put("runId", run.getId());
             detail.put("nodeId", run.getNodeId() == null ? "" : run.getNodeId());
             detail.put("step", run.getCurrentStep());
+            detail.put("pendingStep", run.getPendingStep() == null ? "" : run.getPendingStep());
+            detail.put("battleRoomId", run.getBattleRoomId() == null ? "" : run.getBattleRoomId());
             detail.put("status", run.getStatus());
             detail.put("action", action);
             return objectMapper.writeValueAsString(detail);
         } catch (Exception exception) {
             return "{}";
         }
+    }
+
+    private record BattleSource(Long runId, Integer step) {
     }
 }

@@ -1324,6 +1324,8 @@ CREATE TABLE IF NOT EXISTS player_secret_run (
     realm_code VARCHAR(64) NOT NULL,
     node_id BIGINT NOT NULL,
     current_step INT NOT NULL DEFAULT 0,
+    pending_step INT NULL,
+    battle_room_id VARCHAR(64) NULL,
     status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
     rewards_json JSON NOT NULL,
     expires_at DATETIME NOT NULL,
@@ -1333,6 +1335,7 @@ CREATE TABLE IF NOT EXISTS player_secret_run (
     INDEX idx_player_secret_run_active (player_id, status, expires_at),
     INDEX idx_player_secret_run_realm (player_id, realm_code, status),
     INDEX idx_player_secret_run_node (node_id, status),
+    INDEX idx_player_secret_run_battle (battle_room_id, status),
     CONSTRAINT fk_secret_run_player FOREIGN KEY (player_id) REFERENCES player(id),
     CONSTRAINT fk_secret_run_template FOREIGN KEY (realm_code) REFERENCES secret_realm_template(code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

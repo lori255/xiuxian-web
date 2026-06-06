@@ -12,10 +12,15 @@ import static org.mockito.Mockito.when;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
+import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.entity.PlayerSecretRun;
 import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
+import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -30,6 +35,8 @@ import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +56,8 @@ class SecretRealmServiceTest {
     private RewardService rewardService;
     private GoalService goalService;
     private WorldService worldService;
+    private BattleService battleService;
+    private PlayerExplorationStateMapper explorationStateMapper;
     private SecretRealmService service;
 
     @BeforeEach
@@ -62,6 +71,8 @@ class SecretRealmServiceTest {
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         worldService = mock(WorldService.class);
+        battleService = mock(BattleService.class);
+        explorationStateMapper = mock(PlayerExplorationStateMapper.class);
         service = new SecretRealmService(
                 templateMapper,
                 runMapper,
@@ -73,6 +84,8 @@ class SecretRealmServiceTest {
                 goalService,
                 worldService,
                 mock(WorldMapService.class),
+                battleService,
+                new ExplorationAttemptService(explorationStateMapper),
                 new ObjectMapper()
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
@@ -84,6 +97,8 @@ class SecretRealmServiceTest {
         when(runMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(runMapper.insert(any(PlayerSecretRun.class))).thenReturn(1);
         when(runMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
+        when(explorationStateMapper.selectById(PLAYER_ID)).thenReturn(explorationState());
+        when(explorationStateMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
         when(playerMapper.spendSpiritStone(PLAYER_ID, 12L)).thenReturn(1);
         when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(35, 0, List.of("灵草 x1"), List.of("获得修为 35")));
     }
@@ -176,6 +191,7 @@ class SecretRealmServiceTest {
     @Test
     void advanceFinishesRunWhenFinalStepReached() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(nonBattleFinalTemplate());
 
         SecretRealmResponse response = service.advance(PLAYER_ID);
 
@@ -184,6 +200,21 @@ class SecretRealmServiceTest {
         assertThat(response.canClaim()).isTrue();
         assertThat(response.messages()).contains("秘境已贯通，可结算首通与最终奖励");
         verify(goalService).recordAction(eq(PLAYER_ID), eq("SECRET_REALM"), eq(1), any());
+    }
+
+    @Test
+    void advanceBattleStepCreatesBattleRoomAndWaitsForResult() {
+        when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
+        when(battleService.startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class))).thenReturn(battleRoom());
+
+        SecretRealmResponse response = service.advance(PLAYER_ID);
+
+        assertThat(response.status()).isEqualTo("WAITING_BATTLE");
+        assertThat(response.pendingStep()).isEqualTo(3);
+        assertThat(response.battleRoomId()).isEqualTo("battle-room-1");
+        assertThat(response.canContinue()).isFalse();
+        assertThat(response.messages()).contains("已开启真实战斗房间，胜利后继续推进秘境。");
+        verify(battleService).startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class));
     }
 
     @Test
@@ -212,6 +243,15 @@ class SecretRealmServiceTest {
         position.setPlayerId(PLAYER_ID);
         position.setCurrentNodeId(NODE_ID);
         return position;
+    }
+
+    private PlayerExplorationState explorationState() {
+        PlayerExplorationState state = new PlayerExplorationState();
+        state.setPlayerId(PLAYER_ID);
+        state.setStateDate(LocalDate.now());
+        state.setDailyLimit(5);
+        state.setUsedCount(0);
+        return state;
     }
 
     private MapNode herbNode() {
@@ -254,6 +294,12 @@ class SecretRealmServiceTest {
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"BOSS\",\"title\":\"药圃灵傀\",\"reward\":{\"exp\":80}}]");
         template.setFirstClearRewardJson("{\"exp\":120}");
         template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate nonBattleFinalTemplate() {
+        SecretRealmTemplate template = template();
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"GATHER\",\"title\":\"采尽灵圃\",\"reward\":{\"exp\":80}}]");
         return template;
     }
 
@@ -328,5 +374,36 @@ class SecretRealmServiceTest {
         run.setRewardsJson("[]");
         run.setExpiresAt(LocalDateTime.now().plusHours(1));
         return run;
+    }
+
+    private BattleRoom battleRoom() {
+        return new BattleRoom(
+                "battle-room-1",
+                0,
+                PLAYER_ID,
+                3002L,
+                null,
+                false,
+                false,
+                null,
+                "",
+                null,
+                "",
+                "SECRET_REALM",
+                RUN_ID + ":3",
+                "灵圃小境·药圃灵傀",
+                "ACTIVE",
+                1,
+                Instant.now().plusSeconds(30),
+                null,
+                null,
+                List.of(),
+                java.util.Map.of(),
+                java.util.Map.of(),
+                null,
+                null,
+                null,
+                List.of()
+        );
     }
 }

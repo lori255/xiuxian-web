@@ -15,6 +15,8 @@ public record SecretRealmResponse(
         String status,
         String currentTitle,
         String currentType,
+        Integer pendingStep,
+        String battleRoomId,
         String rewardsJson,
         Boolean firstClearAvailable,
         Boolean canContinue,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Flag, LogOut, MapPinned, RefreshCcw, Route, Sparkles } from '@lucide/vue'
+import { Flag, LogOut, MapPinned, RefreshCcw, Route, Sparkles, Swords } from '@lucide/vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type NodeWorldMap, type SecretRealm } from '../services/api'
 import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
@@ -24,6 +24,7 @@ const statusText = computed(() => {
   if (!realm.value) return '尚未进入'
   const labels: Record<string, string> = {
     ACTIVE: '探索中',
+    WAITING_BATTLE: '守关战中',
     READY_TO_CLAIM: '待结算',
     CLAIMED: '已结算',
     RETIRED: '已撤退',
@@ -50,7 +51,8 @@ const expiresText = computed(() => {
 const currentNode = computed(() => world.value?.currentNode || null)
 const entranceTitle = computed(() => realm.value?.realmName || currentNode.value?.name || '未发现入口')
 const runTitle = computed(() => realm.value?.realmName || '尚未进入秘境')
-const currentLayerLabel = computed(() => realm.value ? `当前层 ${realm.value.currentStep}/${realm.value.stepCount}` : '入口准备')
+const displayStep = computed(() => realm.value?.pendingStep ?? realm.value?.currentStep ?? 0)
+const currentLayerLabel = computed(() => realm.value ? `当前层 ${displayStep.value}/${realm.value.stepCount}` : '入口准备')
 const currentLayerTitle = computed(() => {
   if (realm.value) return realm.value.currentTitle || '未命名层'
   if (currentNode.value) return '入口待探'
@@ -71,6 +73,16 @@ const entranceHint = computed(() => {
   return '当前地标若没有秘境入口，可先探索线索或回世界地图更换地标。'
 })
 const primarySecretAction = computed(() => {
+  if (realm.value?.status === 'WAITING_BATTLE' && realm.value.battleRoomId) {
+    return {
+      label: '守关战',
+      title: '先完成秘境守关战',
+      description: `${realm.value.currentTitle} 已开启真实战斗房间，胜利后秘境会继续推进。`,
+      action: '进入战斗',
+      command: 'route',
+      route: `/battle?room=${encodeURIComponent(realm.value.battleRoomId)}`
+    }
+  }
   if (realm.value?.canClaim) {
     return {
       label: '待结算',
@@ -249,7 +261,7 @@ onMounted(load)
         </div>
         <div class="secret-stat">
           <span>层数</span>
-          <strong>{{ realm ? `${realm.currentStep}/${realm.stepCount}` : '-' }}</strong>
+          <strong>{{ realm ? `${displayStep}/${realm.stepCount}` : '-' }}</strong>
         </div>
         <div class="secret-stat">
           <span>时限</span>
@@ -267,7 +279,8 @@ onMounted(load)
       </div>
 
       <div class="secret-source">
-        <Route :size="16" />
+        <Swords v-if="realm?.status === 'WAITING_BATTLE'" :size="16" />
+        <Route v-else :size="16" />
         <span>{{ entranceHint }}</span>
       </div>
 
@@ -327,7 +340,7 @@ onMounted(load)
           </div>
           <div class="secret-run-fact">
             <span class="text-label">层数</span>
-            <strong>{{ realm ? `${realm.currentStep}/${realm.stepCount}` : '-' }}</strong>
+            <strong>{{ realm ? `${displayStep}/${realm.stepCount}` : '-' }}</strong>
           </div>
           <div class="secret-run-fact">
             <span class="text-label">时限</span>
