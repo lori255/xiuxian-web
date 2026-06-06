@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Random;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -291,7 +292,11 @@ public class MerchantService {
         offer.setRefreshDate(today);
         offer.setRarityWeight(seed.rarityWeight());
         offer.setEnabled(1);
-        offerMapper.insert(offer);
+        try {
+            offerMapper.insert(offer);
+        } catch (DuplicateKeyException ignored) {
+            // Another request initialized the same deterministic daily offer first.
+        }
     }
 
     private long buyPrice(long estimate, MerchantTemplate merchant, OfferSeed seed) {

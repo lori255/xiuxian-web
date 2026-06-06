@@ -225,6 +225,19 @@ class SecretRealmServiceTest {
     }
 
     @Test
+    void advanceBattleStepDiscardsBattleRoomWhenRunUpdateFails() {
+        when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
+        when(battleService.startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class))).thenReturn(battleRoom());
+        when(runMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.advance(PLAYER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("秘境状态已变化，请重试");
+
+        verify(battleService).discardStartedBattle(PLAYER_ID, "battle-room-1");
+    }
+
+    @Test
     void claimGrantsFirstClearAndWritesChronicle() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(3, "READY_TO_CLAIM"));
 

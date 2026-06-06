@@ -51,6 +51,7 @@ class SectServiceTest {
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerMapper playerMapper;
+    private PlayerService playerService;
     private SectService sectService;
 
     @BeforeEach
@@ -65,6 +66,7 @@ class SectServiceTest {
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         playerMapper = mock(PlayerMapper.class);
+        playerService = mock(PlayerService.class);
 
         sectService = new SectService(
                 sectMapper,
@@ -75,7 +77,7 @@ class SectServiceTest {
                 shopItemMapper,
                 itemTemplateMapper,
                 playerMapper,
-                mock(PlayerService.class),
+                playerService,
                 rewardService,
                 goalService,
                 mock(RankingService.class),
@@ -88,6 +90,7 @@ class SectServiceTest {
         when(shopItemMapper.selectById(700L)).thenReturn(shopItem());
         when(itemTemplateMapper.selectById(900L)).thenReturn(itemTemplate());
         when(playerMapper.selectById(1L)).thenReturn(player());
+        when(playerService.requirePlayer(1L)).thenReturn(player());
     }
 
     @Test
@@ -414,6 +417,17 @@ class SectServiceTest {
         verify(sectMemberMapper).spendContribution(100L, 240L);
         verify(rewardService).addItem(eq(1L), eq(corePatternTalisman()), eq(1));
         verify(goalService).recordAction(eq(1L), eq("SECT_SHOP_PURCHASE"), eq(1), eq("{\"shopItemId\":\"703\",\"itemCode\":\"CORE_PATTERN_TALISMAN\",\"costContribution\":\"240\"}"));
+    }
+
+    @Test
+    void createRejectsOverlongNoticeBeforeDatabaseWrite() {
+        when(sectMemberMapper.selectOne(any())).thenReturn(null);
+
+        assertThatThrownBy(() -> sectService.create(1L, new com.xiuxian.game.sect.dto.CreateSectRequest("青云宗", "长".repeat(81))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("宗门通告不能超过 80 字");
+
+        verify(sectMapper, never()).insert(any(Sect.class));
     }
 
     private SectMember member(Long sectId) {

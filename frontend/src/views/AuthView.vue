@@ -60,7 +60,7 @@ const submit = async () => {
         <template v-if="mode === 'register'">
           <label class="form-group slide-down">
             <span class="text-label">道号 (昵称)</span>
-            <input class="auth-input" v-model="nickname" autocomplete="nickname" placeholder="输入道号..." required />
+            <input class="auth-input" v-model="nickname" autocomplete="nickname" placeholder="输入道号..." maxlength="20" required />
           </label>
           <div class="spirit-root-roll slide-down" aria-live="polite">
             <span class="text-label">先天灵根</span>

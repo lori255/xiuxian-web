@@ -66,6 +66,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class BattleService {
@@ -562,9 +564,12 @@ public class BattleService {
             validatePlayerSkill(room, playerSkill.skill());
             String stance = BattleEngine.normalizeStance(request.stance());
             BattleRoom nextRoom = resolveRound(playerId, room, npcTemplate, playerSkill, stance, false);
-            saveResolvedRoom(room, nextRoom);
             BattleRoom contributionRoom = applyWorldBossRoundDamage(room, nextRoom);
             BattleRoom responseRoom = applyFinishedBattleEffects(playerId, contributionRoom, npcTemplate);
+            saveResolvedRoom(room, responseRoom);
+            if ("FINISHED".equals(responseRoom.status())) {
+                deleteActiveBattleAfterCommit(playerId);
+            }
             publish(responseRoom);
             return responseRoom;
         } finally {
@@ -599,9 +604,13 @@ public class BattleService {
 
     private BattleRoom resolveExpiredTurnLocked(BattleRoom room, NpcTemplate npcTemplate) {
         BattleRoom nextRoom = resolveRound(room.playerId(), room, npcTemplate, null, "BALANCED", true);
-        saveResolvedRoom(room, nextRoom);
         BattleRoom contributionRoom = applyWorldBossRoundDamage(room, nextRoom);
-        return applyFinishedBattleEffects(room.playerId(), contributionRoom, npcTemplate);
+        BattleRoom responseRoom = applyFinishedBattleEffects(room.playerId(), contributionRoom, npcTemplate);
+        saveResolvedRoom(room, responseRoom);
+        if ("FINISHED".equals(responseRoom.status())) {
+            deleteActiveBattleAfterCommit(room.playerId());
+        }
+        return responseRoom;
     }
 
     @Scheduled(fixedDelayString = "${game.battle.timeout-sweep-ms:5000}", initialDelayString = "${game.battle.timeout-sweep-ms:5000}")
@@ -862,8 +871,6 @@ public class BattleService {
                 logs
         );
         persistRecord(enrichedRoom);
-        redisTemplate.delete(activeBattleKey(playerId));
-        createRoom(enrichedRoom);
         return enrichedRoom;
     }
 
@@ -1350,9 +1357,7 @@ public class BattleService {
         if (result.message() == null || result.message().isBlank()) {
             return nextRoom;
         }
-        BattleRoom enrichedRoom = appendBattleLog(nextRoom, result.message());
-        createRoom(enrichedRoom);
-        return enrichedRoom;
+        return appendBattleLog(nextRoom, result.message());
     }
 
     private BattleRoom appendBattleLog(BattleRoom room, String message) {
@@ -1389,19 +1394,36 @@ public class BattleService {
     }
 
     private void saveResolvedRoom(BattleRoom previousRoom, BattleRoom nextRoom) {
+        String previousRaw;
+        boolean savedRedis = false;
         try {
+            previousRaw = objectMapper.writeValueAsString(previousRoom);
             String nextRaw = objectMapper.writeValueAsString(nextRoom);
             Long saved = saveRoomIfVersion(previousRoom, nextRaw);
             if (!Long.valueOf(1L).equals(saved) && redisTemplate.opsForValue().get(roomKey(previousRoom.roomId())) == null) {
-                redisTemplate.opsForValue().set(roomKey(previousRoom.roomId()), objectMapper.writeValueAsString(previousRoom), Duration.ofMinutes(roomTtlMinutes));
+                redisTemplate.opsForValue().set(roomKey(previousRoom.roomId()), previousRaw, Duration.ofMinutes(roomTtlMinutes));
                 saved = saveRoomIfVersion(previousRoom, nextRaw);
             }
             if (!Long.valueOf(1L).equals(saved)) {
                 throw new BusinessException("战斗状态已变化，请刷新");
             }
+            savedRedis = true;
             persistRoomState(nextRoom, nextRaw);
         } catch (JsonProcessingException exception) {
             throw new BusinessException("战斗状态保存失败");
+        } catch (RuntimeException exception) {
+            if (savedRedis) {
+                restoreRoomCache(previousRoom);
+            }
+            throw exception;
+        }
+    }
+
+    private void restoreRoomCache(BattleRoom room) {
+        try {
+            redisTemplate.opsForValue().set(roomKey(room.roomId()), objectMapper.writeValueAsString(room), Duration.ofMinutes(roomTtlMinutes));
+        } catch (JsonProcessingException ignored) {
+            redisTemplate.delete(roomKey(room.roomId()));
         }
     }
 
@@ -1467,18 +1489,48 @@ public class BattleService {
     }
 
     private void publish(BattleRoom room) {
-        messagingTemplate.convertAndSendToUser(
-                String.valueOf(room.playerId()),
-                "/queue/battle/" + room.roomId(),
-                room
-        );
-        if (Boolean.TRUE.equals(room.pvp()) && room.defenderPlayerId() != null) {
+        runAfterCommitOrNow(() -> {
             messagingTemplate.convertAndSendToUser(
-                    String.valueOf(room.defenderPlayerId()),
+                    String.valueOf(room.playerId()),
                     "/queue/battle/" + room.roomId(),
                     room
             );
+            if (Boolean.TRUE.equals(room.pvp()) && room.defenderPlayerId() != null) {
+                messagingTemplate.convertAndSendToUser(
+                        String.valueOf(room.defenderPlayerId()),
+                        "/queue/battle/" + room.roomId(),
+                        room
+                );
+            }
+        });
+    }
+
+    public void discardStartedBattle(Long playerId, String roomId) {
+        if (playerId == null || roomId == null || roomId.isBlank()) {
+            return;
         }
+        redisTemplate.delete(roomKey(roomId));
+        Object activeRoomId = redisTemplate.opsForValue().get(activeBattleKey(playerId));
+        if (roomId.equals(activeRoomId)) {
+            redisTemplate.delete(activeBattleKey(playerId));
+        }
+    }
+
+    private void deleteActiveBattleAfterCommit(Long playerId) {
+        runAfterCommitOrNow(() -> redisTemplate.delete(activeBattleKey(playerId)));
+    }
+
+    private void runAfterCommitOrNow(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+            return;
+        }
+        action.run();
     }
 
     private void persistRecord(BattleRoom room) {

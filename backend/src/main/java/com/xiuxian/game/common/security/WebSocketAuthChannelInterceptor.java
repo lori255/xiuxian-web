@@ -59,9 +59,9 @@ public class WebSocketAuthChannelInterceptor implements ChannelInterceptor {
             playerId = jwtService.requirePlayerId(authorization);
         } else {
             playerId = playerIdFromSession(accessor);
-            if (playerId == null) {
-                playerId = jwtService.requirePlayerIdFromToken(firstHeader(accessor, "access_token"));
-            }
+        }
+        if (playerId == null) {
+            playerId = jwtService.requirePlayerId(null);
         }
         accessor.setUser(new WebSocketPlayerPrincipal(playerId));
         chatPresenceService.connected(playerId);

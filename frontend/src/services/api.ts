@@ -1551,7 +1551,7 @@ export const api = {
   claimSecretRealm: () => request<SecretRealm>('/api/explore/secret-realm/claim', { method: 'POST' }),
   regions: () => request<MapRegion[]>('/api/world/regions'),
   npcs: () => request<NpcTemplate[]>('/api/npc/challenges'),
-  refreshNpc: () => request<unknown[]>('/api/npc/refresh', { method: 'POST' }),
+  refreshNpc: () => request<unknown[]>('/api/admin/npc/refresh', { method: 'POST' }),
   battlePrepare: (npcTemplateId: number, sourceType?: string | null, sourceName?: string | null) => request<BattlePrepare>(`/api/battle/npc/${npcTemplateId}/prepare${sourceType || sourceName ? `?${new URLSearchParams({ ...(sourceType ? { sourceType } : {}), ...(sourceName ? { sourceName } : {}) }).toString()}` : ''}`),
   battleSourcePrepare: (sourceType: string, sourceId: string, sourceName?: string | null) => request<BattlePrepare>(`/api/battle/source/prepare?${new URLSearchParams({ sourceType, sourceId, ...(sourceName ? { sourceName } : {}) }).toString()}`),
   startNpcBattle: (npcTemplateId: number, sourceType?: string | null, sourceId?: string | null, sourceName?: string | null, supplyCodes: string[] = []) => request<BattleRoom>('/api/battle/npc/start', {

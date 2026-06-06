@@ -13,6 +13,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -42,6 +43,7 @@ public class ChatService {
     private final RealtimeEventService realtimeEventService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatPresenceService chatPresenceService;
+    private final PlayerService playerService;
 
     public ChatService(
             ChatMessageMapper chatMessageMapper,
@@ -50,7 +52,8 @@ public class ChatService {
             ItemTemplateMapper itemTemplateMapper,
             RealtimeEventService realtimeEventService,
             SimpMessagingTemplate messagingTemplate,
-            ChatPresenceService chatPresenceService
+            ChatPresenceService chatPresenceService,
+            PlayerService playerService
     ) {
         this.chatMessageMapper = chatMessageMapper;
         this.playerMapper = playerMapper;
@@ -59,6 +62,7 @@ public class ChatService {
         this.realtimeEventService = realtimeEventService;
         this.messagingTemplate = messagingTemplate;
         this.chatPresenceService = chatPresenceService;
+        this.playerService = playerService;
     }
 
     public List<ChatMessageResponse> hall(Long playerId, int limit) {
@@ -169,6 +173,9 @@ public class ChatService {
             throw new BusinessException("不能给自己发送私聊");
         }
         boolean hasGift = giftItemTemplateId != null;
+        if (hasGift) {
+            playerService.requireNotBusy(senderPlayerId);
+        }
         String normalized = normalizeContent(content, !hasGift);
         GiftSnapshot gift = hasGift
                 ? transferGift(senderPlayerId, receiver.getId(), giftItemTemplateId, giftQuantity == null ? 1 : giftQuantity)

@@ -1,15 +1,15 @@
 import { Client, type IMessage } from '@stomp/stompjs'
 import { authStore, type BattleRoom, type ChatMessage, type MarketListing } from './api'
 
-const socketUrl = (token: string) => {
+const socketUrl = () => {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${protocol}//${window.location.host}/ws-native?access_token=${encodeURIComponent(token)}`
+  return `${protocol}//${window.location.host}/ws-native`
 }
 
 export function subscribeBattle(roomId: string, onMessage: (room: BattleRoom) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    brokerURL: socketUrl(token),
+    brokerURL: socketUrl(),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
@@ -37,7 +37,7 @@ export interface RealtimeEvent {
 export function subscribeMarket(onMessage: (event: MarketEvent) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    brokerURL: socketUrl(token),
+    brokerURL: socketUrl(),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
@@ -53,7 +53,7 @@ export function subscribeMarket(onMessage: (event: MarketEvent) => void) {
 export function subscribeRealtime(onMessage: (event: RealtimeEvent) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    brokerURL: socketUrl(token),
+    brokerURL: socketUrl(),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {
@@ -72,7 +72,7 @@ export function subscribeRealtime(onMessage: (event: RealtimeEvent) => void) {
 export function subscribeChat(onHallMessage: (message: ChatMessage) => void, onPrivateMessage: (message: ChatMessage) => void) {
   const token = authStore.token ?? ''
   const client = new Client({
-    brokerURL: socketUrl(token),
+    brokerURL: socketUrl(),
     connectHeaders: token ? { Authorization: `Bearer ${token}` } : {},
     reconnectDelay: 3000,
     onConnect: () => {

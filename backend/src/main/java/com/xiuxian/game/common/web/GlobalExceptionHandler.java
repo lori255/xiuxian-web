@@ -20,6 +20,12 @@ public class GlobalExceptionHandler {
         return ApiResponse.fail(exception.getMessage(), exception.getCode());
     }
 
+    @ExceptionHandler(UnauthorizedException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ApiResponse<Void> handleUnauthorizedException(UnauthorizedException exception) {
+        return ApiResponse.fail(exception.getMessage(), exception.getCode());
+    }
+
     @ExceptionHandler(ForbiddenException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public ApiResponse<Void> handleForbiddenException(ForbiddenException exception) {

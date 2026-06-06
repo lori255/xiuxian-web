@@ -53,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SectService {
     private static final int DAILY_SECT_TASK_LIMIT = 5;
+    private static final int MAX_NOTICE_LENGTH = 80;
 
 
     private final SectMapper sectMapper;
@@ -134,7 +135,7 @@ public class SectService {
         sect.setName(name);
         sect.setLevel(1);
         sect.setFund(0L);
-        sect.setNotice(request == null || request.notice() == null || request.notice().isBlank() ? "同道互助，稳步修行。" : request.notice());
+        sect.setNotice(normalizeNotice(request == null ? null : request.notice()));
         sect.setOwnerPlayerId(playerId);
         sectMapper.insert(sect);
         SectMember member = new SectMember();
@@ -148,6 +149,17 @@ public class SectService {
         notifySectState(playerId);
         realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "created");
         return overview(sect, member);
+    }
+
+    private String normalizeNotice(String notice) {
+        String normalized = safeTrim(notice);
+        if (normalized.isBlank()) {
+            return "同道互助，稳步修行。";
+        }
+        if (normalized.length() > MAX_NOTICE_LENGTH) {
+            throw new BusinessException("宗门通告不能超过 " + MAX_NOTICE_LENGTH + " 字");
+        }
+        return normalized;
     }
 
     @Transactional

@@ -1,6 +1,6 @@
 package com.xiuxian.game.common.security;
 
-import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.common.web.UnauthorizedException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -48,14 +48,14 @@ public class JwtService {
 
     public Long requirePlayerId(String authorizationHeader) {
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
-            throw new BusinessException("缺少登录令牌", "AUTH_MISSING");
+            throw new UnauthorizedException("缺少登录令牌", "AUTH_MISSING");
         }
         return requirePlayerIdFromToken(authorizationHeader.substring("Bearer ".length()));
     }
 
     public Long requirePlayerIdFromToken(String token) {
         if (token == null || token.isBlank()) {
-            throw new BusinessException("缺少登录令牌", "AUTH_MISSING");
+            throw new UnauthorizedException("缺少登录令牌", "AUTH_MISSING");
         }
         try {
             Claims claims = Jwts.parserBuilder()
@@ -66,7 +66,7 @@ public class JwtService {
                     .getBody();
             return Long.valueOf(claims.getSubject());
         } catch (Exception exception) {
-            throw new BusinessException("登录已失效", "AUTH_EXPIRED");
+            throw new UnauthorizedException("登录已失效", "AUTH_EXPIRED");
         }
     }
 }

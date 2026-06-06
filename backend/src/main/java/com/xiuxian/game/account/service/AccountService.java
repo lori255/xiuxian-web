@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
     private static final String USERNAME_PATTERN = "[A-Za-z0-9_]{3,20}";
+    private static final int MAX_NICKNAME_LENGTH = 20;
 
     private final PlayerService playerService;
     private final JwtService jwtService;
@@ -62,23 +63,27 @@ public class AccountService {
     }
 
     public AuthResponse login(LoginRequest request) {
+        return login(request, null);
+    }
+
+    public AuthResponse login(LoginRequest request, String clientIp) {
         validateCredentials(request.username(), request.password());
         try {
-            loginRateLimitService.assertAllowed(request.username());
+            loginRateLimitService.assertAllowed(request.username(), clientIp);
         } catch (BusinessException exception) {
             auditLogService.record("AUTH_LOGIN_RATE_LIMITED", request.username(), "rateLimit=true");
             throw exception;
         }
         Player player = playerService.findByUsername(request.username());
         if (player == null || !passwordHashService.matches(request.password(), player.getPasswordHash())) {
-            loginRateLimitService.recordFailure(request.username());
+            loginRateLimitService.recordFailure(request.username(), clientIp);
             auditLogService.record("AUTH_LOGIN_FAILURE", request.username(), "reason=bad_credentials");
             throw new BusinessException("账号或密码错误");
         }
         if (passwordHashService.needsRehash(player.getPasswordHash())) {
             playerService.updatePasswordHash(player.getId(), passwordHashService.hash(request.password()));
         }
-        loginRateLimitService.recordSuccess(request.username());
+        loginRateLimitService.recordSuccess(request.username(), clientIp);
         auditLogService.record("AUTH_LOGIN_SUCCESS", request.username(), "playerId=" + player.getId());
         return authResponse(player);
     }
@@ -98,7 +103,11 @@ public class AccountService {
 
     private String normalizeNickname(String nickname, String username) {
         String normalized = nickname == null ? "" : nickname.trim();
-        return normalized.isBlank() ? username : normalized;
+        String resolved = normalized.isBlank() ? username : normalized;
+        if (resolved.length() > MAX_NICKNAME_LENGTH) {
+            throw new BusinessException("道号需为 1 到 " + MAX_NICKNAME_LENGTH + " 字");
+        }
+        return resolved;
     }
 
 }

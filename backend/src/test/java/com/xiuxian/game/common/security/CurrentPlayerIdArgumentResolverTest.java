@@ -3,7 +3,7 @@ package com.xiuxian.game.common.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.common.web.UnauthorizedException;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,7 +48,7 @@ class CurrentPlayerIdArgumentResolverTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
 
         assertThatThrownBy(() -> resolver.resolveArgument(currentPlayerParameter, null, new ServletWebRequest(request), null))
-                .isInstanceOf(BusinessException.class)
+                .isInstanceOf(UnauthorizedException.class)
                 .hasMessage("缺少登录令牌");
     }
 

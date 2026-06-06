@@ -8,7 +8,6 @@ import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.service.NpcService;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,8 +36,4 @@ public class NpcController {
         return ApiResponse.ok(npcService.listSpawns());
     }
 
-    @PostMapping("/refresh")
-    public ApiResponse<List<NpcSpawnResponse>> refresh() {
-        return ApiResponse.ok(npcService.refreshSpawns());
-    }
 }

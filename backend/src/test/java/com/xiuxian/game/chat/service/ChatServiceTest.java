@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ class ChatServiceTest {
     private RealtimeEventService realtimeEventService;
     private SimpMessagingTemplate messagingTemplate;
     private ChatPresenceService chatPresenceService;
+    private PlayerService playerService;
     private ChatService chatService;
 
     @BeforeEach
@@ -42,6 +44,7 @@ class ChatServiceTest {
         realtimeEventService = mock(RealtimeEventService.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
         chatPresenceService = mock(ChatPresenceService.class);
+        playerService = mock(PlayerService.class);
         chatService = new ChatService(
                 chatMessageMapper,
                 playerMapper,
@@ -49,7 +52,8 @@ class ChatServiceTest {
                 itemTemplateMapper,
                 realtimeEventService,
                 messagingTemplate,
-                chatPresenceService
+                chatPresenceService,
+                playerService
         );
         when(chatMessageMapper.insert(any(ChatMessage.class))).thenReturn(1);
     }
@@ -94,6 +98,7 @@ class ChatServiceTest {
         assertThat(response.giftItemName()).isEqualTo("小还丹");
         assertThat(response.giftQuantity()).isEqualTo(2);
         verify(playerItemMapper).decrementQuantity(9001L, 1L, 2);
+        verify(playerService).requireNotBusy(1L);
         verify(playerItemMapper).upsertQuantity(any(Long.class), eq(2L), eq(6001L), eq(2), eq("BOUND"));
         verify(realtimeEventService).sendToPlayer(1L, RealtimeEventService.INVENTORY_UPDATED);
         verify(realtimeEventService).sendToPlayer(2L, RealtimeEventService.INVENTORY_UPDATED);

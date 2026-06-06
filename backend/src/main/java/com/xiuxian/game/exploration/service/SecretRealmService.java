@@ -152,15 +152,20 @@ public class SecretRealmService {
                     template.getName() + "·" + step.path("title").asText("守关战"),
                     null
             ));
-            int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
-                    .eq("id", run.getId())
-                    .eq("player_id", playerId)
-                    .eq("status", "ACTIVE")
-                    .set("pending_step", nextStep)
-                    .set("battle_room_id", battleRoom.roomId())
-                    .set("status", "WAITING_BATTLE"));
-            if (updated != 1) {
-                throw new BusinessException("秘境状态已变化，请重试");
+            try {
+                int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                        .eq("id", run.getId())
+                        .eq("player_id", playerId)
+                        .eq("status", "ACTIVE")
+                        .set("pending_step", nextStep)
+                        .set("battle_room_id", battleRoom.roomId())
+                        .set("status", "WAITING_BATTLE"));
+                if (updated != 1) {
+                    throw new BusinessException("秘境状态已变化，请重试");
+                }
+            } catch (RuntimeException exception) {
+                battleService.discardStartedBattle(playerId, battleRoom.roomId());
+                throw exception;
             }
             run.setPendingStep(nextStep);
             run.setBattleRoomId(battleRoom.roomId());

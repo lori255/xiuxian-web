@@ -5,6 +5,7 @@ import com.xiuxian.game.account.dto.LoginRequest;
 import com.xiuxian.game.account.dto.RegisterRequest;
 import com.xiuxian.game.account.service.AccountService;
 import com.xiuxian.game.common.web.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -26,7 +27,15 @@ public class AccountController {
     }
 
     @PostMapping("/login")
-    public ApiResponse<AuthResponse> login(@RequestBody LoginRequest request) {
-        return ApiResponse.ok(accountService.login(request));
+    public ApiResponse<AuthResponse> login(@RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        return ApiResponse.ok(accountService.login(request, clientIp(httpRequest)));
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            return forwardedFor.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 }

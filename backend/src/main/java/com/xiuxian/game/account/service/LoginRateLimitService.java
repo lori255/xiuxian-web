@@ -28,37 +28,79 @@ public class LoginRateLimitService {
     }
 
     public void assertAllowed(String username) {
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(lockKey(username)))) {
+        assertAllowed(username, null);
+    }
+
+    public void assertAllowed(String username, String clientIp) {
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(pairLockKey(username, clientIp)))
+                || Boolean.TRUE.equals(redisTemplate.hasKey(ipLockKey(clientIp)))) {
             throw new BusinessException("登录失败次数过多，请稍后再试");
         }
     }
 
     public void recordFailure(String username) {
-        String key = failureKey(username);
+        recordFailure(username, null);
+    }
+
+    public void recordFailure(String username, String clientIp) {
+        incrementWindowed(usernameFailureKey(username), window);
+        long pairFailures = incrementWindowed(pairFailureKey(username, clientIp), window);
+        long ipFailures = incrementWindowed(ipFailureKey(clientIp), window);
+        if (pairFailures >= maxFailures) {
+            redisTemplate.opsForValue().set(pairLockKey(username, clientIp), "1", lockDuration);
+            redisTemplate.delete(pairFailureKey(username, clientIp));
+        }
+        if (ipFailures >= Math.max(maxFailures, maxFailures * 5L)) {
+            redisTemplate.opsForValue().set(ipLockKey(clientIp), "1", lockDuration);
+            redisTemplate.delete(ipFailureKey(clientIp));
+        }
+    }
+
+    private long incrementWindowed(String key, Duration ttl) {
         Long failures = redisTemplate.opsForValue().increment(key);
         if (failures != null && failures == 1L) {
-            redisTemplate.expire(key, window);
+            redisTemplate.expire(key, ttl);
         }
-        if (failures != null && failures >= maxFailures) {
-            redisTemplate.opsForValue().set(lockKey(username), "1", lockDuration);
-            redisTemplate.delete(key);
-        }
+        return failures == null ? 0L : failures;
     }
 
     public void recordSuccess(String username) {
-        redisTemplate.delete(failureKey(username));
-        redisTemplate.delete(lockKey(username));
+        recordSuccess(username, null);
     }
 
-    private String failureKey(String username) {
-        return "auth:login:fail:" + normalize(username);
+    public void recordSuccess(String username, String clientIp) {
+        redisTemplate.delete(usernameFailureKey(username));
+        redisTemplate.delete(pairFailureKey(username, clientIp));
+        redisTemplate.delete(pairLockKey(username, clientIp));
+        redisTemplate.delete(ipFailureKey(clientIp));
+        redisTemplate.delete(ipLockKey(clientIp));
     }
 
-    private String lockKey(String username) {
-        return "auth:login:lock:" + normalize(username);
+    private String usernameFailureKey(String username) {
+        return "auth:login:fail:username:" + normalize(username);
+    }
+
+    private String pairFailureKey(String username, String clientIp) {
+        return "auth:login:fail:pair:" + normalize(username) + ":" + normalizeClientIp(clientIp);
+    }
+
+    private String pairLockKey(String username, String clientIp) {
+        return "auth:login:lock:pair:" + normalize(username) + ":" + normalizeClientIp(clientIp);
+    }
+
+    private String ipFailureKey(String clientIp) {
+        return "auth:login:fail:ip:" + normalizeClientIp(clientIp);
+    }
+
+    private String ipLockKey(String clientIp) {
+        return "auth:login:lock:ip:" + normalizeClientIp(clientIp);
     }
 
     private String normalize(String username) {
         return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String normalizeClientIp(String clientIp) {
+        return clientIp == null || clientIp.isBlank() ? "unknown" : clientIp.trim().toLowerCase(Locale.ROOT);
     }
 }

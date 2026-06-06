@@ -20,6 +20,15 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void unauthorizedExceptionKeepsAuthCode() {
+        ApiResponse<Void> response = handler.handleUnauthorizedException(new UnauthorizedException("登录已失效", "AUTH_EXPIRED"));
+
+        assertThat(response.success()).isFalse();
+        assertThat(response.message()).isEqualTo("登录已失效");
+        assertThat(response.code()).isEqualTo("AUTH_EXPIRED");
+    }
+
+    @Test
     void duplicateKeyUsesConflictCode() {
         ApiResponse<Void> response = handler.handleDuplicateKey(new DuplicateKeyException("duplicate"));
 

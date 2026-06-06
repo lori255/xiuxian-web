@@ -49,9 +49,9 @@ class AccountServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("账号或密码错误");
 
-        verify(loginRateLimitService).assertAllowed("tester");
-        verify(loginRateLimitService).recordFailure("tester");
-        verify(loginRateLimitService, never()).recordSuccess("tester");
+        verify(loginRateLimitService).assertAllowed("tester", null);
+        verify(loginRateLimitService).recordFailure("tester", null);
+        verify(loginRateLimitService, never()).recordSuccess("tester", null);
         verify(auditLogService).record("AUTH_LOGIN_FAILURE", "tester", "reason=bad_credentials");
     }
 
@@ -65,9 +65,9 @@ class AccountServiceTest {
 
         accountService.login(request);
 
-        verify(loginRateLimitService).assertAllowed("tester");
+        verify(loginRateLimitService).assertAllowed("tester", null);
         verify(loginRateLimitService, never()).recordFailure("tester");
-        verify(loginRateLimitService).recordSuccess("tester");
+        verify(loginRateLimitService).recordSuccess("tester", null);
         verify(auditLogService).record("AUTH_LOGIN_SUCCESS", "tester", "playerId=1");
     }
 
@@ -97,6 +97,17 @@ class AccountServiceTest {
 
         verify(playerService, never()).createPlayer("tester", "{bcrypt}new", "青云", null);
         verify(auditLogService, never()).record("AUTH_REGISTER_SUCCESS", "tester", "playerId=1");
+    }
+
+    @Test
+    void registerRejectsOverlongNicknameBeforeDatabaseWrite() {
+        RegisterRequest request = new RegisterRequest("tester", "password123", "一二三四五六七八九十一二三四五六七八九十一", "RANDOM");
+
+        assertThatThrownBy(() -> accountService.register(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("道号需为 1 到 20 字");
+
+        verify(playerService, never()).createPlayer("tester", "{bcrypt}new", request.nickname(), null);
     }
 
     private Player player() {
