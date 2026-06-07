@@ -19,9 +19,11 @@ import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.merchant.dto.MerchantBuyRequest;
 import com.xiuxian.game.merchant.dto.MerchantSellRequest;
 import com.xiuxian.game.merchant.entity.MerchantDailyOffer;
+import com.xiuxian.game.merchant.entity.MerchantOfferTemplate;
 import com.xiuxian.game.merchant.entity.MerchantTemplate;
 import com.xiuxian.game.merchant.entity.MerchantTradeRecord;
 import com.xiuxian.game.merchant.mapper.MerchantDailyOfferMapper;
+import com.xiuxian.game.merchant.mapper.MerchantOfferTemplateMapper;
 import com.xiuxian.game.merchant.mapper.MerchantTemplateMapper;
 import com.xiuxian.game.merchant.mapper.MerchantTradeRecordMapper;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
@@ -51,6 +53,7 @@ class MerchantServiceTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 6, 5);
 
     private MerchantTemplateMapper merchantTemplateMapper;
+    private MerchantOfferTemplateMapper merchantOfferTemplateMapper;
     private MerchantDailyOfferMapper offerMapper;
     private MerchantTradeRecordMapper tradeRecordMapper;
     private ItemTemplateMapper itemTemplateMapper;
@@ -65,6 +68,7 @@ class MerchantServiceTest {
     @BeforeEach
     void setUp() {
         merchantTemplateMapper = mock(MerchantTemplateMapper.class);
+        merchantOfferTemplateMapper = mock(MerchantOfferTemplateMapper.class);
         offerMapper = mock(MerchantDailyOfferMapper.class);
         tradeRecordMapper = mock(MerchantTradeRecordMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
@@ -77,6 +81,7 @@ class MerchantServiceTest {
         Clock clock = Clock.fixed(Instant.parse("2026-06-05T08:00:00Z"), ZoneOffset.UTC);
         merchantService = new MerchantService(
                 merchantTemplateMapper,
+                merchantOfferTemplateMapper,
                 offerMapper,
                 tradeRecordMapper,
                 itemTemplateMapper,
@@ -95,7 +100,7 @@ class MerchantServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
         when(offerMapper.selectCount(any())).thenReturn(0L);
-        when(itemTemplateMapper.selectOne(any())).thenReturn(healPill());
+        when(merchantOfferTemplateMapper.selectEnabledByMerchantId(MERCHANT_ID)).thenReturn(List.of(offerTemplate(HEAL_PILL_ID, "LOW_HEAL_PILL", "NORMAL", "NORMAL", 100, 5, 100, 10)));
         when(offerMapper.selectList(any())).thenReturn(List.of(normalOffer(5)));
         when(itemTemplateMapper.selectById(HEAL_PILL_ID)).thenReturn(healPill());
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
@@ -134,6 +139,7 @@ class MerchantServiceTest {
     void overviewRefreshesForDifferentDateFromClock() {
         MerchantService nextDayService = new MerchantService(
                 merchantTemplateMapper,
+                merchantOfferTemplateMapper,
                 offerMapper,
                 tradeRecordMapper,
                 itemTemplateMapper,
@@ -148,7 +154,8 @@ class MerchantServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
         when(offerMapper.selectCount(any())).thenReturn(0L);
-        when(itemTemplateMapper.selectOne(any())).thenReturn(healPill());
+        when(merchantOfferTemplateMapper.selectEnabledByMerchantId(MERCHANT_ID)).thenReturn(List.of(offerTemplate(HEAL_PILL_ID, "LOW_HEAL_PILL", "NORMAL", "NORMAL", 100, 5, 100, 10)));
+        when(itemTemplateMapper.selectById(HEAL_PILL_ID)).thenReturn(healPill());
         when(offerMapper.selectList(any())).thenReturn(List.of());
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
@@ -277,6 +284,22 @@ class MerchantServiceTest {
         offer.setRemainingStock(stock);
         offer.setRefreshDate(TODAY);
         offer.setRarityWeight(100);
+        offer.setEnabled(1);
+        return offer;
+    }
+
+    private MerchantOfferTemplate offerTemplate(Long itemTemplateId, String itemCode, String offerType, String poolCode, int poolChancePercent, int stockLimit, int rarityWeight, int sortOrder) {
+        MerchantOfferTemplate offer = new MerchantOfferTemplate();
+        offer.setId(17101L);
+        offer.setMerchantId(MERCHANT_ID);
+        offer.setItemTemplateId(itemTemplateId);
+        offer.setItemCode(itemCode);
+        offer.setOfferType(offerType);
+        offer.setPoolCode(poolCode);
+        offer.setPoolChancePercent(poolChancePercent);
+        offer.setStockLimit(stockLimit);
+        offer.setRarityWeight(rarityWeight);
+        offer.setSortOrder(sortOrder);
         offer.setEnabled(1);
         return offer;
     }

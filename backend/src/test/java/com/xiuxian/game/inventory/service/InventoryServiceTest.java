@@ -23,6 +23,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
@@ -58,6 +59,7 @@ class InventoryServiceTest {
     private EquipmentEffectParser equipmentEffectParser;
     private GoalService goalService;
     private ItemCatalogSourceService itemCatalogSourceService;
+    private GameConfigService gameConfigService;
     private InventoryService inventoryService;
 
     @BeforeEach
@@ -73,6 +75,7 @@ class InventoryServiceTest {
         equipmentEffectParser = mock(EquipmentEffectParser.class);
         goalService = mock(GoalService.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
+        gameConfigService = mock(GameConfigService.class);
         inventoryService = new InventoryService(
                 playerService,
                 playerMapper,
@@ -89,7 +92,8 @@ class InventoryServiceTest {
                 mock(DisplayNameService.class),
                 mock(RankingService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
-                itemCatalogSourceService
+                itemCatalogSourceService,
+                gameConfigService
         );
     }
 
@@ -338,6 +342,7 @@ class InventoryServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
         when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(gameConfigService.requiredValue("equipment.upgrade.material_code")).thenReturn("WOLF_FANG");
         when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3, 6004L));
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
@@ -366,6 +371,7 @@ class InventoryServiceTest {
         equipment.setAffixJson("{}");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(gameConfigService.requiredValue("equipment.upgrade.material_code")).thenReturn("WOLF_FANG");
         when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6004L));
 
@@ -409,6 +415,8 @@ class InventoryServiceTest {
         equipment.setMaxDurability(100);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(gameConfigService.requiredValue("equipment.repair.material_code")).thenReturn("SPIRIT_HERB");
+        when(gameConfigService.requiredPositiveInt("equipment.repair.durability_per_material")).thenReturn(20);
         when(itemTemplateMapper.selectOne(any())).thenReturn(spiritHerb());
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(2, 6003L));
         when(playerMapper.spendSpiritStone(PLAYER_ID, 36L)).thenReturn(1);
@@ -433,6 +441,8 @@ class InventoryServiceTest {
         equipment.setMaxDurability(100);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
+        when(gameConfigService.requiredValue("equipment.repair.material_code")).thenReturn("SPIRIT_HERB");
+        when(gameConfigService.requiredPositiveInt("equipment.repair.durability_per_material")).thenReturn(20);
         when(itemTemplateMapper.selectOne(any())).thenReturn(spiritHerb());
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6003L));
 

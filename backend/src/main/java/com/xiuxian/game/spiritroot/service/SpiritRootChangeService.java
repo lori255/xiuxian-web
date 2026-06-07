@@ -24,6 +24,10 @@ import com.xiuxian.game.spiritroot.dto.SpiritRootOptionResponse;
 import com.xiuxian.game.spiritroot.dto.SpiritRootOptionsResponse;
 import com.xiuxian.game.spiritroot.dto.SpiritRootRequirementResponse;
 import com.xiuxian.game.spiritroot.entity.SpiritRootChangeRecord;
+import com.xiuxian.game.spiritroot.entity.SpiritRootChangeConfig;
+import com.xiuxian.game.spiritroot.entity.SpiritRootChangeMaterial;
+import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeConfigMapper;
+import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeMaterialMapper;
 import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeRecordMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -38,32 +42,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SpiritRootChangeService {
-    private static final List<ChangeConfig> CONFIGS = List.of(
-            new ChangeConfig("THUNDER", "FOUNDATION", 5, 5000L, 168, List.of(
-                    new MaterialCost("LIGHTNING_MARROW", 1),
-                    new MaterialCost("PURE_JADE_MARROW", 3),
-                    new MaterialCost("SPIRIT_SEAL_TALISMAN", 2)
-            )),
-            new ChangeConfig("ICE", "FOUNDATION", 5, 5000L, 168, List.of(
-                    new MaterialCost("MYSTIC_ICE_CORE", 1),
-                    new MaterialCost("PURE_JADE_MARROW", 3),
-                    new MaterialCost("MERIDIAN_GUARD_PILL", 2)
-            )),
-            new ChangeConfig("HEAVENLY", "GOLDEN_CORE", 1, 20000L, 336, List.of(
-                    new MaterialCost("HEAVEN_MARROW_CRYSTAL", 1),
-                    new MaterialCost("CREATION_SPIRIT_DEW", 5)
-            )),
-            new ChangeConfig("CHAOS", "GOLDEN_CORE", 7, 50000L, 720, List.of(
-                    new MaterialCost("CHAOS_SOURCE_CORE", 1),
-                    new MaterialCost("FIVE_ELEMENT_ORIGIN", 5),
-                    new MaterialCost("CREATION_SPIRIT_DEW", 10)
-            ))
-    );
-
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerItemMapper playerItemMapper;
+    private final SpiritRootChangeConfigMapper configMapper;
+    private final SpiritRootChangeMaterialMapper materialMapper;
     private final SpiritRootChangeRecordMapper recordMapper;
     private final ObjectMapper objectMapper;
     private final RankingService rankingService;
@@ -75,6 +59,8 @@ public class SpiritRootChangeService {
             PlayerMapper playerMapper,
             ItemTemplateMapper itemTemplateMapper,
             PlayerItemMapper playerItemMapper,
+            SpiritRootChangeConfigMapper configMapper,
+            SpiritRootChangeMaterialMapper materialMapper,
             SpiritRootChangeRecordMapper recordMapper,
             ObjectMapper objectMapper,
             RankingService rankingService,
@@ -85,6 +71,8 @@ public class SpiritRootChangeService {
         this.playerMapper = playerMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerItemMapper = playerItemMapper;
+        this.configMapper = configMapper;
+        this.materialMapper = materialMapper;
         this.recordMapper = recordMapper;
         this.objectMapper = objectMapper;
         this.rankingService = rankingService;
@@ -94,10 +82,11 @@ public class SpiritRootChangeService {
 
     public SpiritRootOptionsResponse options(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
-        Map<String, ItemTemplate> templates = materialTemplates(CONFIGS);
+        List<ChangeConfig> configs = configs();
+        Map<String, ItemTemplate> templates = materialTemplates(configs);
         Map<Long, Integer> owned = ownedQuantities(playerId, templates.values().stream().map(ItemTemplate::getId).toList());
         SpiritRootChangeRecord latest = recordMapper.latestSuccess(playerId);
-        List<SpiritRootOptionResponse> options = CONFIGS.stream()
+        List<SpiritRootOptionResponse> options = configs.stream()
                 .map(config -> toOption(player, config, templates, owned, latest))
                 .toList();
         SpiritRootProfile current = SpiritRootProfile.of(player.getSpiritRoot());
@@ -290,10 +279,37 @@ public class SpiritRootChangeService {
 
     private ChangeConfig config(String targetRoot) {
         String normalized = targetRoot == null ? "" : targetRoot.trim().toUpperCase();
-        return CONFIGS.stream()
+        return configs().stream()
                 .filter(config -> config.targetRoot().equals(normalized))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException("该灵根暂不支持重塑"));
+    }
+
+    private List<ChangeConfig> configs() {
+        List<SpiritRootChangeConfig> rows = configMapper.selectEnabledConfigs();
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> configIds = rows.stream()
+                .map(SpiritRootChangeConfig::getId)
+                .filter(ignored -> ignored != null)
+                .toList();
+        List<SpiritRootChangeMaterial> materialRows = configIds.isEmpty() ? List.of() : materialMapper.selectEnabledByConfigIds(configIds);
+        Map<Long, List<SpiritRootChangeMaterial>> materialsByConfigId = (materialRows == null ? List.<SpiritRootChangeMaterial>of() : materialRows)
+                .stream()
+                .collect(Collectors.groupingBy(SpiritRootChangeMaterial::getChangeConfigId, LinkedHashMap::new, Collectors.toList()));
+        return rows.stream()
+                .map(row -> new ChangeConfig(
+                        row.getTargetRoot(),
+                        row.getMinRealm(),
+                        Math.max(1, row.getMinRealmLevel() == null ? 1 : row.getMinRealmLevel()),
+                        Math.max(0L, row.getSpiritStoneCost() == null ? 0L : row.getSpiritStoneCost()),
+                        Math.max(0, row.getCooldownHours() == null ? 0 : row.getCooldownHours()),
+                        materialsByConfigId.getOrDefault(row.getId(), List.of()).stream()
+                                .map(material -> new MaterialCost(material.getItemCode(), Math.max(1, material.getQuantity() == null ? 1 : material.getQuantity())))
+                                .toList()
+                ))
+                .toList();
     }
 
     private Map<String, ItemTemplate> materialTemplates(List<ChangeConfig> configs) {

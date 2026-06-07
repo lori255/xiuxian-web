@@ -19,7 +19,11 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.spiritroot.dto.SpiritRootChangeResponse;
+import com.xiuxian.game.spiritroot.entity.SpiritRootChangeConfig;
+import com.xiuxian.game.spiritroot.entity.SpiritRootChangeMaterial;
 import com.xiuxian.game.spiritroot.entity.SpiritRootChangeRecord;
+import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeConfigMapper;
+import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeMaterialMapper;
 import com.xiuxian.game.spiritroot.mapper.SpiritRootChangeRecordMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +38,8 @@ class SpiritRootChangeServiceTest {
     private PlayerMapper playerMapper;
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemMapper playerItemMapper;
+    private SpiritRootChangeConfigMapper configMapper;
+    private SpiritRootChangeMaterialMapper materialMapper;
     private SpiritRootChangeRecordMapper recordMapper;
     private GoalService goalService;
     private SpiritRootChangeService service;
@@ -44,6 +50,8 @@ class SpiritRootChangeServiceTest {
         playerMapper = mock(PlayerMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
+        configMapper = mock(SpiritRootChangeConfigMapper.class);
+        materialMapper = mock(SpiritRootChangeMaterialMapper.class);
         recordMapper = mock(SpiritRootChangeRecordMapper.class);
         goalService = mock(GoalService.class);
         service = new SpiritRootChangeService(
@@ -51,6 +59,8 @@ class SpiritRootChangeServiceTest {
                 playerMapper,
                 itemTemplateMapper,
                 playerItemMapper,
+                configMapper,
+                materialMapper,
                 recordMapper,
                 new ObjectMapper(),
                 mock(RankingService.class),
@@ -65,6 +75,12 @@ class SpiritRootChangeServiceTest {
     @Test
     void changeConsumesMaterialsAndRecordsHistory() {
         Player player = player("WOOD", "FOUNDATION", 5, 5000L);
+        when(configMapper.selectEnabledConfigs()).thenReturn(List.of(config(18301L, "THUNDER", "FOUNDATION", 5, 5000L, 168)));
+        when(materialMapper.selectEnabledByConfigIds(List.of(18301L))).thenReturn(List.of(
+                material(18401L, 18301L, "LIGHTNING_MARROW", 1),
+                material(18402L, 18301L, "PURE_JADE_MARROW", 3),
+                material(18403L, 18301L, "SPIRIT_SEAL_TALISMAN", 2)
+        ));
         when(playerService.lockPlayerForUpdate(PLAYER_ID)).thenReturn(player);
         when(recordMapper.latestSuccess(PLAYER_ID)).thenReturn(null);
         when(itemTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
@@ -121,6 +137,28 @@ class SpiritRootChangeServiceTest {
         template.setSourceText("测试来源");
         template.setEnabled(1);
         return template;
+    }
+
+    private SpiritRootChangeConfig config(Long id, String targetRoot, String minRealm, int minRealmLevel, long spiritStoneCost, int cooldownHours) {
+        SpiritRootChangeConfig config = new SpiritRootChangeConfig();
+        config.setId(id);
+        config.setTargetRoot(targetRoot);
+        config.setMinRealm(minRealm);
+        config.setMinRealmLevel(minRealmLevel);
+        config.setSpiritStoneCost(spiritStoneCost);
+        config.setCooldownHours(cooldownHours);
+        config.setEnabled(1);
+        return config;
+    }
+
+    private SpiritRootChangeMaterial material(Long id, Long configId, String itemCode, int quantity) {
+        SpiritRootChangeMaterial material = new SpiritRootChangeMaterial();
+        material.setId(id);
+        material.setChangeConfigId(configId);
+        material.setItemCode(itemCode);
+        material.setQuantity(quantity);
+        material.setEnabled(1);
+        return material;
     }
 
     private PlayerItem item(Long id, Long templateId, int quantity) {

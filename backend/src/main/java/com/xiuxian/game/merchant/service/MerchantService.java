@@ -19,9 +19,11 @@ import com.xiuxian.game.merchant.dto.MerchantSellableItemResponse;
 import com.xiuxian.game.merchant.dto.MerchantTradeActionResponse;
 import com.xiuxian.game.merchant.dto.MerchantTradeRecordResponse;
 import com.xiuxian.game.merchant.entity.MerchantDailyOffer;
+import com.xiuxian.game.merchant.entity.MerchantOfferTemplate;
 import com.xiuxian.game.merchant.entity.MerchantTemplate;
 import com.xiuxian.game.merchant.entity.MerchantTradeRecord;
 import com.xiuxian.game.merchant.mapper.MerchantDailyOfferMapper;
+import com.xiuxian.game.merchant.mapper.MerchantOfferTemplateMapper;
 import com.xiuxian.game.merchant.mapper.MerchantTemplateMapper;
 import com.xiuxian.game.merchant.mapper.MerchantTradeRecordMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -36,7 +38,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Random;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DuplicateKeyException;
@@ -47,37 +48,9 @@ public class MerchantService {
 
     private static final String DEFAULT_MERCHANT_CODE = "QINGYUN_MERCHANT";
     private static final int TRADE_RECORD_LIMIT = 20;
-    private static final List<OfferSeed> NORMAL_POOL = List.of(
-            new OfferSeed("LOW_HEAL_PILL", "NORMAL", 8, 100),
-            new OfferSeed("LOW_QI_PILL", "NORMAL", 6, 100),
-            new OfferSeed("CLEAR_TOXIN_PILL", "NORMAL", 4, 100),
-            new OfferSeed("SPIRIT_HERB", "NORMAL", 12, 100),
-            new OfferSeed("WARM_JADE_DEW", "NORMAL", 8, 100)
-    );
-    private static final List<SpecialPool> SPECIAL_POOLS = List.of(
-            new SpecialPool("COMMON", 100, List.of(
-                    new OfferSeed("WOLF_FANG", "DAILY_SPECIAL", 4, 100),
-                    new OfferSeed("WATER_SPIRIT_SHELL", "DAILY_SPECIAL", 4, 100),
-                    new OfferSeed("SMALL_SPIRIT_STONE_POUCH", "DAILY_SPECIAL", 3, 100)
-            )),
-            new SpecialPool("UNCOMMON", 30, List.of(
-                    new OfferSeed("MINOR_MERIDIAN_PILL", "DAILY_SPECIAL", 2, 30),
-                    new OfferSeed("ASH_GUARD_POWDER", "DAILY_SPECIAL", 2, 30),
-                    new OfferSeed("BLACK_IRON_ORE", "DAILY_SPECIAL", 4, 30)
-            )),
-            new SpecialPool("RARE", 8, List.of(
-                    new OfferSeed("MYSTIC_ICE_CORE", "DAILY_SPECIAL", 1, 8),
-                    new OfferSeed("LIGHTNING_MARROW", "DAILY_SPECIAL", 1, 8),
-                    new OfferSeed("PURE_JADE_MARROW", "DAILY_SPECIAL", 1, 8)
-            )),
-            new SpecialPool("EPIC", 2, List.of(
-                    new OfferSeed("FIVE_ELEMENT_ORIGIN", "DAILY_SPECIAL", 1, 2),
-                    new OfferSeed("HEAVEN_MARROW_CRYSTAL", "DAILY_SPECIAL", 1, 2),
-                    new OfferSeed("CHAOS_SOURCE_CORE", "DAILY_SPECIAL", 1, 2)
-            ))
-    );
 
     private final MerchantTemplateMapper merchantTemplateMapper;
+    private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
     private final MerchantDailyOfferMapper offerMapper;
     private final MerchantTradeRecordMapper tradeRecordMapper;
     private final ItemTemplateMapper itemTemplateMapper;
@@ -91,6 +64,7 @@ public class MerchantService {
 
     public MerchantService(
             MerchantTemplateMapper merchantTemplateMapper,
+            MerchantOfferTemplateMapper merchantOfferTemplateMapper,
             MerchantDailyOfferMapper offerMapper,
             MerchantTradeRecordMapper tradeRecordMapper,
             ItemTemplateMapper itemTemplateMapper,
@@ -103,6 +77,7 @@ public class MerchantService {
             Clock clock
     ) {
         this.merchantTemplateMapper = merchantTemplateMapper;
+        this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
         this.offerMapper = offerMapper;
         this.tradeRecordMapper = tradeRecordMapper;
         this.itemTemplateMapper = itemTemplateMapper;
@@ -251,18 +226,26 @@ public class MerchantService {
             return;
         }
         Map<String, OfferSeed> seeds = new LinkedHashMap<>();
-        NORMAL_POOL.forEach(seed -> seeds.put(seed.itemCode() + ":" + seed.offerType(), seed));
-        selectSpecialSeeds(merchant, today).forEach(seed -> seeds.put(seed.itemCode() + ":" + seed.offerType(), seed));
+        List<MerchantOfferTemplate> offerTemplates = merchantOfferTemplateMapper.selectEnabledByMerchantId(merchant.getId());
+        offerTemplates.stream()
+                .filter(template -> "NORMAL".equals(template.getOfferType()))
+                .map(this::toSeed)
+                .forEach(seed -> seeds.put(seed.itemTemplateId() + ":" + seed.offerType(), seed));
+        selectSpecialSeeds(merchant, today, offerTemplates)
+                .forEach(seed -> seeds.put(seed.itemTemplateId() + ":" + seed.offerType(), seed));
         for (OfferSeed seed : seeds.values()) {
-            findTemplateByCode(seed.itemCode()).ifPresent(template -> insertOffer(merchant, template, seed, today));
+            ItemTemplate template = itemTemplateMapper.selectById(seed.itemTemplateId());
+            if (template != null && Integer.valueOf(1).equals(template.getEnabled())) {
+                insertOffer(merchant, template, seed, today);
+            }
         }
     }
 
-    private List<OfferSeed> selectSpecialSeeds(MerchantTemplate merchant, LocalDate today) {
+    private List<OfferSeed> selectSpecialSeeds(MerchantTemplate merchant, LocalDate today, List<MerchantOfferTemplate> offerTemplates) {
         Random random = new Random(Objects.hash(merchant.getCode(), today));
         List<OfferSeed> selected = new ArrayList<>();
         int target = Math.max(1, merchant.getDailySpecialCount() == null ? 3 : merchant.getDailySpecialCount());
-        for (SpecialPool pool : SPECIAL_POOLS) {
+        for (SpecialPool pool : specialPools(offerTemplates)) {
             if (selected.size() >= target) {
                 break;
             }
@@ -275,6 +258,35 @@ public class MerchantService {
             selected.add(seed);
         }
         return selected;
+    }
+
+    private List<SpecialPool> specialPools(List<MerchantOfferTemplate> offerTemplates) {
+        Map<String, List<MerchantOfferTemplate>> grouped = new LinkedHashMap<>();
+        offerTemplates.stream()
+                .filter(template -> "DAILY_SPECIAL".equals(template.getOfferType()))
+                .forEach(template -> grouped.computeIfAbsent(template.getPoolCode(), ignored -> new ArrayList<>()).add(template));
+        List<SpecialPool> pools = new ArrayList<>();
+        for (Map.Entry<String, List<MerchantOfferTemplate>> entry : grouped.entrySet()) {
+            List<OfferSeed> items = entry.getValue().stream()
+                    .sorted(Comparator.comparing(template -> template.getSortOrder() == null ? Integer.MAX_VALUE : template.getSortOrder()))
+                    .map(this::toSeed)
+                    .toList();
+            if (!items.isEmpty()) {
+                int chance = Math.max(0, Math.min(100, entry.getValue().get(0).getPoolChancePercent() == null ? 100 : entry.getValue().get(0).getPoolChancePercent()));
+                pools.add(new SpecialPool(entry.getKey(), chance, items));
+            }
+        }
+        return pools;
+    }
+
+    private OfferSeed toSeed(MerchantOfferTemplate template) {
+        return new OfferSeed(
+                template.getItemTemplateId(),
+                template.getItemCode(),
+                template.getOfferType(),
+                Math.max(1, template.getStockLimit() == null ? 1 : template.getStockLimit()),
+                Math.max(1, template.getRarityWeight() == null ? 100 : template.getRarityWeight())
+        );
     }
 
     private void insertOffer(MerchantTemplate merchant, ItemTemplate template, OfferSeed seed, LocalDate today) {
@@ -361,14 +373,6 @@ public class MerchantService {
                 .filter(Objects::nonNull)
                 .sorted(Comparator.comparing(MerchantSellableItemResponse::itemType).thenComparing(MerchantSellableItemResponse::name))
                 .toList();
-    }
-
-    private Optional<ItemTemplate> findTemplateByCode(String itemCode) {
-        ItemTemplate template = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getCode, itemCode)
-                .eq(ItemTemplate::getEnabled, 1)
-                .last("LIMIT 1"));
-        return Optional.ofNullable(template);
     }
 
     private ItemTemplate requireTemplate(Long itemTemplateId) {
@@ -477,7 +481,7 @@ public class MerchantService {
         };
     }
 
-    private record OfferSeed(String itemCode, String offerType, int stockLimit, int rarityWeight) {
+    private record OfferSeed(Long itemTemplateId, String itemCode, String offerType, int stockLimit, int rarityWeight) {
     }
 
     private record SpecialPool(String name, int chancePercent, List<OfferSeed> items) {

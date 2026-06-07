@@ -16,11 +16,13 @@ import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
 import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
+import com.xiuxian.game.exploration.mapper.ExplorationSupplyTemplateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -76,6 +78,7 @@ class ExplorationServiceTest {
         when(worldService.today()).thenReturn(new WorldStateResponse(null, "CLEAR", "晴明", "天色澄明", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, null));
         service = new ExplorationService(
                 eventTemplateMapper,
+                mock(ExplorationSupplyTemplateMapper.class),
                 sessionMapper,
                 new ExplorationAttemptService(stateMapper),
                 mapRegionMapper,
@@ -91,7 +94,8 @@ class ExplorationServiceTest {
                 mapNodeMapper,
                 new ExploreChoiceParser(new ObjectMapper()),
                 new ObjectMapper(),
-                mock(RealtimeEventService.class)
+                mock(RealtimeEventService.class),
+                mock(GameConfigService.class)
         );
     }
 

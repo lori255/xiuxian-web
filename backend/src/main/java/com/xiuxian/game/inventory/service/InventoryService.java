@@ -22,6 +22,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
@@ -48,9 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class InventoryService {
 
-    private static final String REPAIR_MATERIAL_CODE = "SPIRIT_HERB";
-    private static final int REPAIR_DURABILITY_PER_MATERIAL = 20;
-    private static final String UPGRADE_MATERIAL_CODE = "WOLF_FANG";
     private static final Map<String, Integer> ITEM_TYPE_ORDER = Map.of(
             "PILL", 1,
             "MATERIAL", 2,
@@ -87,6 +85,7 @@ public class InventoryService {
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final GameConfigService gameConfigService;
 
     public InventoryService(
             PlayerService playerService,
@@ -104,7 +103,8 @@ public class InventoryService {
             DisplayNameService displayNameService,
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
-            ItemCatalogSourceService itemCatalogSourceService
+            ItemCatalogSourceService itemCatalogSourceService,
+            GameConfigService gameConfigService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -122,6 +122,7 @@ public class InventoryService {
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.gameConfigService = gameConfigService;
     }
 
     public List<InventoryItemResponse> list(Long playerId) {
@@ -330,7 +331,7 @@ public class InventoryService {
 
     private UpgradeMaterial requireUpgradeMaterial(Long playerId, int currentLevel) {
         ItemTemplate material = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getCode, UPGRADE_MATERIAL_CODE)
+                .eq(ItemTemplate::getCode, gameConfigService.requiredValue("equipment.upgrade.material_code"))
                 .eq(ItemTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
         if (material == null) {
@@ -371,7 +372,7 @@ public class InventoryService {
         int missingDurability = maxDurability - durability;
         int materialCost = repairMaterialCost(missingDurability);
         ItemTemplate repairMaterial = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getCode, REPAIR_MATERIAL_CODE)
+                .eq(ItemTemplate::getCode, gameConfigService.requiredValue("equipment.repair.material_code"))
                 .eq(ItemTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
         if (repairMaterial == null) {
@@ -406,7 +407,8 @@ public class InventoryService {
     }
 
     private int repairMaterialCost(int missingDurability) {
-        return Math.max(1, (int) Math.ceil(missingDurability / (double) REPAIR_DURABILITY_PER_MATERIAL));
+        int durabilityPerMaterial = gameConfigService.requiredPositiveInt("equipment.repair.durability_per_material");
+        return Math.max(1, (int) Math.ceil(missingDurability / (double) durabilityPerMaterial));
     }
 
     @Transactional

@@ -3,6 +3,8 @@ package com.xiuxian.game.cultivation.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.cultivation.dto.BreakthroughMaterialResponse;
+import com.xiuxian.game.cultivation.entity.BreakthroughRequirement;
+import com.xiuxian.game.cultivation.mapper.BreakthroughRequirementMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -15,10 +17,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class BreakthroughRequirementService {
 
+    private final BreakthroughRequirementMapper breakthroughRequirementMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerItemMapper playerItemMapper;
 
-    public BreakthroughRequirementService(ItemTemplateMapper itemTemplateMapper, PlayerItemMapper playerItemMapper) {
+    public BreakthroughRequirementService(
+            BreakthroughRequirementMapper breakthroughRequirementMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerItemMapper playerItemMapper
+    ) {
+        this.breakthroughRequirementMapper = breakthroughRequirementMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerItemMapper = playerItemMapper;
     }
@@ -26,16 +34,16 @@ public class BreakthroughRequirementService {
     public List<BreakthroughMaterialResponse> materialStatus(Long playerId, Player player) {
         return requirements(player).stream()
                 .map(requirement -> {
-                    ItemTemplate template = requireTemplate(requirement.itemCode());
+                    ItemTemplate template = requireTemplate(requirement);
                     int ownedQuantity = ownedQuantity(playerId, template.getId());
                     return new BreakthroughMaterialResponse(
                             template.getCode(),
                             template.getName(),
                             template.getItemType(),
                             template.getRarity(),
-                            requirement.quantity(),
+                            requirement.getQuantity(),
                             ownedQuantity,
-                            ownedQuantity >= requirement.quantity(),
+                            ownedQuantity >= requirement.getQuantity(),
                             template.getSourceText()
                     );
                 })
@@ -58,32 +66,37 @@ public class BreakthroughRequirementService {
         }
     }
 
-    private List<MaterialRequirement> requirements(Player player) {
-        if (player.getRealmLevel() == null || player.getRealmLevel() < 9) {
+    private List<BreakthroughRequirement> requirements(Player player) {
+        String realm = player.getRealm();
+        if (realm == null || realm.isBlank()) {
             return List.of();
         }
-        return switch (player.getRealm()) {
-            case "QI_REFINING" -> List.of(
-                    new MaterialRequirement("BREAKTHROUGH_PILL", 1)
-            );
-            case "FOUNDATION" -> List.of(
-                    new MaterialRequirement("CORE_SEED_PILL", 1),
-                    new MaterialRequirement("ASH_HEART_CINDER", 1),
-                    new MaterialRequirement("RUIN_SWORD_FRAGMENT", 1)
-            );
-            case "GOLDEN_CORE" -> List.of(
-                    new MaterialRequirement("MINOR_MERIDIAN_PILL", 2),
-                    new MaterialRequirement("MIST_JADE_CHARM", 1),
-                    new MaterialRequirement("RUIN_SWORD_FRAGMENT", 3)
-            );
-            default -> List.of();
-        };
+        int realmLevel = player.getRealmLevel() == null ? 0 : player.getRealmLevel();
+        List<BreakthroughRequirement> configured = breakthroughRequirementMapper.selectEnabledBySourceRealm(realm);
+        if (configured == null) {
+            return List.of();
+        }
+        return configured.stream()
+                .filter(requirement -> realmLevel >= Math.max(1, requirement.getMinRealmLevel() == null ? 9 : requirement.getMinRealmLevel()))
+                .toList();
+    }
+
+    private ItemTemplate requireTemplate(BreakthroughRequirement requirement) {
+        ItemTemplate template = itemTemplateMapper.selectById(requirement.getItemTemplateId());
+        if (template == null || !Integer.valueOf(1).equals(template.getEnabled())) {
+            String code = requirement.getItemCode() == null || requirement.getItemCode().isBlank()
+                    ? String.valueOf(requirement.getItemTemplateId())
+                    : requirement.getItemCode();
+            throw new BusinessException("突破材料配置不存在：" + code);
+        }
+        return template;
     }
 
     private ItemTemplate requireTemplate(String code) {
         ItemTemplate template = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
                 .eq(ItemTemplate::getCode, code)
-                .eq(ItemTemplate::getEnabled, 1));
+                .eq(ItemTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
         if (template == null) {
             throw new BusinessException("突破材料配置不存在：" + code);
         }
@@ -121,8 +134,5 @@ public class BreakthroughRequirementService {
         if (remaining > 0) {
             throw new BusinessException("突破材料不足");
         }
-    }
-
-    private record MaterialRequirement(String itemCode, int quantity) {
     }
 }

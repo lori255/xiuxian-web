@@ -15,9 +15,11 @@ import com.xiuxian.game.exploration.dto.ExploreStatusResponse;
 import com.xiuxian.game.exploration.dto.ExploreSupplyResponse;
 import com.xiuxian.game.exploration.dto.ExplorationHistoryResponse;
 import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
+import com.xiuxian.game.exploration.entity.ExplorationSupplyTemplate;
 import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
+import com.xiuxian.game.exploration.mapper.ExplorationSupplyTemplateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -25,6 +27,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -56,13 +59,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class ExplorationService {
-    private static final int INTEL_COST_SPIRIT_STONE = 18;
-    private static final int INTEL_RISK_REDUCTION = 12;
-    private static final String CLEAR_TOXIN_PILL_CODE = "CLEAR_TOXIN_PILL";
-    private static final int MAX_EXPLORE_SUPPLIES = 1;
-    private static final int CLEAR_TOXIN_EXPLORE_RISK_REDUCTION = 8;
 
     private final ExplorationEventTemplateMapper eventTemplateMapper;
+    private final ExplorationSupplyTemplateMapper explorationSupplyTemplateMapper;
     private final PlayerExplorationSessionMapper sessionMapper;
     private final ExplorationAttemptService explorationAttemptService;
     private final MapRegionMapper mapRegionMapper;
@@ -79,9 +78,11 @@ public class ExplorationService {
     private final ExploreChoiceParser choiceParser;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
 
     public ExplorationService(
             ExplorationEventTemplateMapper eventTemplateMapper,
+            ExplorationSupplyTemplateMapper explorationSupplyTemplateMapper,
             PlayerExplorationSessionMapper sessionMapper,
             ExplorationAttemptService explorationAttemptService,
             MapRegionMapper mapRegionMapper,
@@ -97,9 +98,11 @@ public class ExplorationService {
             MapNodeMapper mapNodeMapper,
             ExploreChoiceParser choiceParser,
             ObjectMapper objectMapper,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService
     ) {
         this.eventTemplateMapper = eventTemplateMapper;
+        this.explorationSupplyTemplateMapper = explorationSupplyTemplateMapper;
         this.sessionMapper = sessionMapper;
         this.explorationAttemptService = explorationAttemptService;
         this.mapRegionMapper = mapRegionMapper;
@@ -116,6 +119,7 @@ public class ExplorationService {
         this.choiceParser = choiceParser;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
     }
 
     public ExploreStatusResponse status(Long playerId) {
@@ -155,14 +159,16 @@ public class ExplorationService {
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(region.getMinRealm())) {
             throw new BusinessException("境界不足，暂不能打听该区域情报");
         }
-        int spent = playerMapper.spendSpiritStone(playerId, INTEL_COST_SPIRIT_STONE);
+        int intelCost = gameConfigService.requiredPositiveInt("exploration.intel.cost_spirit_stone");
+        int intelRiskReduction = gameConfigService.requiredPositiveInt("exploration.intel.risk_reduction");
+        int spent = playerMapper.spendSpiritStone(playerId, intelCost);
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法打听情报");
         }
         PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         String rewardHint = buildRewardHint(targetRegionId);
         LocalDateTime expiresAt = LocalDate.now().plusDays(1).atStartOfDay();
-        int updated = explorationAttemptService.saveIntel(playerId, targetRegionId, INTEL_RISK_REDUCTION, rewardHint, expiresAt);
+        int updated = explorationAttemptService.saveIntel(playerId, targetRegionId, intelRiskReduction, rewardHint, expiresAt);
         if (updated != 1) {
             throw new BusinessException("探索情报保存失败");
         }
@@ -171,8 +177,8 @@ public class ExplorationService {
         return new ExploreIntelResponse(
                 targetRegionId,
                 region.getName(),
-                INTEL_COST_SPIRIT_STONE,
-                INTEL_RISK_REDUCTION,
+                intelCost,
+                intelRiskReduction,
                 rewardHint,
                 expiresAt,
                 toStatusResponse(refreshed, hasActiveSession(playerId))
@@ -407,17 +413,22 @@ public class ExplorationService {
                 .filter(code -> code != null && !code.isBlank())
                 .map(code -> code.trim().toUpperCase())
                 .distinct()
-                .limit(MAX_EXPLORE_SUPPLIES)
+                .limit(gameConfigService.requiredPositiveInt("exploration.max_supplies"))
                 .toList();
+        Map<String, ExplorationSupplyTemplate> supplyByCode = new LinkedHashMap<>();
+        List<ExplorationSupplyTemplate> configuredSupplies = explorationSupplyTemplateMapper.selectEnabledWithItem();
+        if (configuredSupplies != null) {
+            for (ExplorationSupplyTemplate supply : configuredSupplies) {
+                supplyByCode.putIfAbsent(supply.getItemCode(), supply);
+            }
+        }
         List<ExploreSupply> supplies = new ArrayList<>();
         for (String code : normalizedCodes) {
-            if (!CLEAR_TOXIN_PILL_CODE.equals(code)) {
+            ExplorationSupplyTemplate supply = supplyByCode.get(code);
+            if (supply == null) {
                 throw new BusinessException("当前探索补给暂不支持携带：" + code);
             }
-            ItemTemplate template = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                    .eq(ItemTemplate::getCode, code)
-                    .eq(ItemTemplate::getEnabled, 1)
-                    .last("LIMIT 1"));
+            ItemTemplate template = itemTemplateMapper.selectById(supply.getItemTemplateId());
             if (template == null || !"PILL".equals(template.getItemType())) {
                 throw new BusinessException("探索补给不存在或不可携带");
             }
@@ -433,7 +444,8 @@ public class ExplorationService {
             if (decremented != 1) {
                 throw new BusinessException(template.getName() + "数量不足");
             }
-            supplies.add(new ExploreSupply(template.getId(), template.getCode(), template.getName(), "CLARITY_GUARD", 1, CLEAR_TOXIN_EXPLORE_RISK_REDUCTION, "探索风险 -" + CLEAR_TOXIN_EXPLORE_RISK_REDUCTION + "%"));
+            int riskReduction = Math.max(0, supply.getRiskReduction() == null ? 0 : supply.getRiskReduction());
+            supplies.add(new ExploreSupply(template.getId(), template.getCode(), template.getName(), supply.getEffectCode(), 1, riskReduction, "探索风险 -" + riskReduction + "%"));
         }
         return supplies;
     }

@@ -11,6 +11,8 @@ import static org.mockito.Mockito.when;
 
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.cultivation.dto.BreakthroughMaterialResponse;
+import com.xiuxian.game.cultivation.entity.BreakthroughRequirement;
+import com.xiuxian.game.cultivation.mapper.BreakthroughRequirementMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -25,20 +27,24 @@ class BreakthroughRequirementServiceTest {
     private static final long PLAYER_ID = 1L;
     private static final long PILL_ID = 6005L;
 
+    private BreakthroughRequirementMapper breakthroughRequirementMapper;
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemMapper playerItemMapper;
     private BreakthroughRequirementService service;
 
     @BeforeEach
     void setUp() {
+        breakthroughRequirementMapper = mock(BreakthroughRequirementMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
-        service = new BreakthroughRequirementService(itemTemplateMapper, playerItemMapper);
+        service = new BreakthroughRequirementService(breakthroughRequirementMapper, itemTemplateMapper, playerItemMapper);
     }
 
     @Test
     void materialStatusReturnsRequiredQuantityAndOwnedQuantity() {
-        when(itemTemplateMapper.selectOne(any())).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
+        when(breakthroughRequirementMapper.selectEnabledBySourceRealm("QI_REFINING"))
+                .thenReturn(List.of(requirement(PILL_ID, "BREAKTHROUGH_PILL", 1, 10)));
+        when(itemTemplateMapper.selectById(PILL_ID)).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
         when(playerItemMapper.selectList(any())).thenReturn(List.of(playerItem(11L, 1)));
 
         List<BreakthroughMaterialResponse> status = service.materialStatus(PLAYER_ID, player("QI_REFINING", 9));
@@ -52,6 +58,9 @@ class BreakthroughRequirementServiceTest {
 
     @Test
     void consumeThrowsWhenMaterialIsMissing() {
+        when(breakthroughRequirementMapper.selectEnabledBySourceRealm("QI_REFINING"))
+                .thenReturn(List.of(requirement(PILL_ID, "BREAKTHROUGH_PILL", 1, 10)));
+        when(itemTemplateMapper.selectById(PILL_ID)).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
         when(itemTemplateMapper.selectOne(any())).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
@@ -64,6 +73,9 @@ class BreakthroughRequirementServiceTest {
 
     @Test
     void consumeDeductsExistingMaterialStack() {
+        when(breakthroughRequirementMapper.selectEnabledBySourceRealm("QI_REFINING"))
+                .thenReturn(List.of(requirement(PILL_ID, "BREAKTHROUGH_PILL", 1, 10)));
+        when(itemTemplateMapper.selectById(PILL_ID)).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
         when(itemTemplateMapper.selectOne(any())).thenReturn(item("BREAKTHROUGH_PILL", "破障丹", PILL_ID));
         when(playerItemMapper.selectList(any()))
                 .thenReturn(List.of(playerItem(11L, 1)))
@@ -80,12 +92,18 @@ class BreakthroughRequirementServiceTest {
         List<BreakthroughMaterialResponse> status = service.materialStatus(PLAYER_ID, player("QI_REFINING", 3));
 
         assertThat(status).isEmpty();
-        verify(itemTemplateMapper, never()).selectOne(any());
+        verify(itemTemplateMapper, never()).selectById(any());
     }
 
     @Test
     void foundationNinthLayerRequiresAshVaultCoreMaterials() {
-        when(itemTemplateMapper.selectOne(any()))
+        when(breakthroughRequirementMapper.selectEnabledBySourceRealm("FOUNDATION"))
+                .thenReturn(List.of(
+                        requirement(6027L, "CORE_SEED_PILL", 1, 10),
+                        requirement(6025L, "ASH_HEART_CINDER", 1, 20),
+                        requirement(6009L, "RUIN_SWORD_FRAGMENT", 1, 30)
+                ));
+        when(itemTemplateMapper.selectById(any()))
                 .thenReturn(
                         item("CORE_SEED_PILL", "凝丹引", 6027L),
                         item("ASH_HEART_CINDER", "炉心灰晶", 6025L),
@@ -104,6 +122,19 @@ class BreakthroughRequirementServiceTest {
                 .containsExactly("CORE_SEED_PILL", "ASH_HEART_CINDER", "RUIN_SWORD_FRAGMENT");
         assertThat(status).extracting(BreakthroughMaterialResponse::sufficient)
                 .containsExactly(true, true, false);
+    }
+
+    private BreakthroughRequirement requirement(Long itemTemplateId, String itemCode, int quantity, int sortOrder) {
+        BreakthroughRequirement requirement = new BreakthroughRequirement();
+        requirement.setId(18100L + sortOrder);
+        requirement.setSourceRealm("QI_REFINING");
+        requirement.setMinRealmLevel(9);
+        requirement.setItemTemplateId(itemTemplateId);
+        requirement.setItemCode(itemCode);
+        requirement.setQuantity(quantity);
+        requirement.setSortOrder(sortOrder);
+        requirement.setEnabled(1);
+        return requirement;
     }
 
     private Player player(String realm, int realmLevel) {

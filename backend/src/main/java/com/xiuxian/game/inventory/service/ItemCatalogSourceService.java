@@ -11,6 +11,8 @@ import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.longtask.entity.LongTaskTemplate;
 import com.xiuxian.game.longtask.mapper.LongTaskTemplateMapper;
+import com.xiuxian.game.merchant.entity.MerchantOfferTemplate;
+import com.xiuxian.game.merchant.mapper.MerchantOfferTemplateMapper;
 import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.profession.entity.RecipeTemplate;
@@ -42,6 +44,7 @@ public class ItemCatalogSourceService {
     private final SectShopItemMapper sectShopItemMapper;
     private final LongTaskTemplateMapper longTaskTemplateMapper;
     private final MapNodeItemDropMapper mapNodeItemDropMapper;
+    private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
 
     public ItemCatalogSourceService(
             ObjectMapper objectMapper,
@@ -53,7 +56,8 @@ public class ItemCatalogSourceService {
             SectTaskTemplateMapper sectTaskTemplateMapper,
             SectShopItemMapper sectShopItemMapper,
             LongTaskTemplateMapper longTaskTemplateMapper,
-            MapNodeItemDropMapper mapNodeItemDropMapper
+            MapNodeItemDropMapper mapNodeItemDropMapper,
+            MerchantOfferTemplateMapper merchantOfferTemplateMapper
     ) {
         this.objectMapper = objectMapper;
         this.npcTemplateMapper = npcTemplateMapper;
@@ -65,6 +69,7 @@ public class ItemCatalogSourceService {
         this.sectShopItemMapper = sectShopItemMapper;
         this.longTaskTemplateMapper = longTaskTemplateMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
+        this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
     }
 
     public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId) {
@@ -172,8 +177,9 @@ public class ItemCatalogSourceService {
     }
 
     private void collectMerchantOffers(SourceCollector collector) {
-        for (String code : merchantOfferItemCodes()) {
-            collector.add(code, "MERCHANT", "系统商人", "每日普通/特价货物池", "/merchant");
+        for (MerchantOfferTemplate offer : merchantOfferTemplateMapper.selectEnabledOffersWithItemCode()) {
+            String detail = "NORMAL".equals(offer.getOfferType()) ? "每日普通货物" : "每日特价货物池";
+            collector.add(offer.getItemCode(), "MERCHANT", "系统商人", detail, "/merchant");
         }
     }
 
@@ -226,28 +232,6 @@ public class ItemCatalogSourceService {
             case "foundation_manual_page" -> "BREAKTHROUGH_PILL";
             default -> item == null ? "" : item.toUpperCase();
         };
-    }
-
-    private static List<String> merchantOfferItemCodes() {
-        return List.of(
-                "LOW_HEAL_PILL",
-                "LOW_QI_PILL",
-                "CLEAR_TOXIN_PILL",
-                "SPIRIT_HERB",
-                "WARM_JADE_DEW",
-                "WOLF_FANG",
-                "WATER_SPIRIT_SHELL",
-                "SMALL_SPIRIT_STONE_POUCH",
-                "MINOR_MERIDIAN_PILL",
-                "ASH_GUARD_POWDER",
-                "BLACK_IRON_ORE",
-                "MYSTIC_ICE_CORE",
-                "LIGHTNING_MARROW",
-                "PURE_JADE_MARROW",
-                "FIVE_ELEMENT_ORIGIN",
-                "HEAVEN_MARROW_CRYSTAL",
-                "CHAOS_SOURCE_CORE"
-        );
     }
 
     private record RewardItem(String code, int quantity) {

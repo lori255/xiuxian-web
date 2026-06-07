@@ -364,6 +364,46 @@ CREATE TABLE IF NOT EXISTS item_template (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS game_config (
+    config_key VARCHAR(128) PRIMARY KEY,
+    config_value VARCHAR(255) NOT NULL,
+    description VARCHAR(255) NOT NULL,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_game_config_enabled (enabled, config_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS breakthrough_requirement (
+    id BIGINT PRIMARY KEY,
+    source_realm VARCHAR(32) NOT NULL,
+    min_realm_level INT NOT NULL DEFAULT 9,
+    item_template_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_breakthrough_requirement_item (source_realm, item_template_id),
+    INDEX idx_breakthrough_requirement_realm (source_realm, enabled, sort_order),
+    CONSTRAINT fk_breakthrough_requirement_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS exploration_supply_template (
+    id BIGINT PRIMARY KEY,
+    item_template_id BIGINT NOT NULL,
+    effect_code VARCHAR(64) NOT NULL,
+    risk_reduction INT NOT NULL DEFAULT 0,
+    max_quantity INT NOT NULL DEFAULT 1,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_exploration_supply_item (item_template_id),
+    INDEX idx_exploration_supply_enabled (enabled, sort_order),
+    CONSTRAINT fk_exploration_supply_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS player_item (
     id BIGINT PRIMARY KEY,
     player_id BIGINT NOT NULL,
@@ -387,6 +427,35 @@ CREATE TABLE IF NOT EXISTS spirit_root_change_record (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_spirit_root_change_player_time (player_id, created_at),
     CONSTRAINT fk_spirit_root_change_player FOREIGN KEY (player_id) REFERENCES player(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS spirit_root_change_config (
+    id BIGINT PRIMARY KEY,
+    target_root VARCHAR(32) NOT NULL UNIQUE,
+    min_realm VARCHAR(32) NOT NULL,
+    min_realm_level INT NOT NULL DEFAULT 1,
+    spirit_stone_cost BIGINT NOT NULL DEFAULT 0,
+    cooldown_hours INT NOT NULL DEFAULT 0,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_spirit_root_change_config_enabled (enabled, sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS spirit_root_change_material (
+    id BIGINT PRIMARY KEY,
+    change_config_id BIGINT NOT NULL,
+    item_template_id BIGINT NOT NULL,
+    quantity INT NOT NULL,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_spirit_root_change_material_item (change_config_id, item_template_id),
+    INDEX idx_spirit_root_change_material_config (change_config_id, enabled, sort_order),
+    CONSTRAINT fk_spirit_root_change_material_config FOREIGN KEY (change_config_id) REFERENCES spirit_root_change_config(id),
+    CONSTRAINT fk_spirit_root_change_material_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS profession_template (
@@ -654,6 +723,25 @@ CREATE TABLE IF NOT EXISTS merchant_template (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_merchant_template_enabled (enabled, code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS merchant_offer_template (
+    id BIGINT PRIMARY KEY,
+    merchant_id BIGINT NOT NULL,
+    item_template_id BIGINT NOT NULL,
+    offer_type VARCHAR(24) NOT NULL,
+    pool_code VARCHAR(32) NOT NULL,
+    pool_chance_percent INT NOT NULL DEFAULT 100,
+    stock_limit INT NOT NULL,
+    rarity_weight INT NOT NULL DEFAULT 100,
+    sort_order INT NOT NULL DEFAULT 0,
+    enabled TINYINT NOT NULL DEFAULT 1,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_merchant_offer_template_item (merchant_id, item_template_id, offer_type),
+    INDEX idx_merchant_offer_template_pool (merchant_id, offer_type, pool_code, enabled, sort_order),
+    CONSTRAINT fk_merchant_offer_template_merchant FOREIGN KEY (merchant_id) REFERENCES merchant_template(id),
+    CONSTRAINT fk_merchant_offer_template_item FOREIGN KEY (item_template_id) REFERENCES item_template(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS merchant_daily_offer (
