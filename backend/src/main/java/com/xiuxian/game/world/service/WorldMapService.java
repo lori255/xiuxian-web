@@ -35,6 +35,7 @@ import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.service.MapNodeResourceDropParser.ResourceDrop;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -390,14 +391,14 @@ public class WorldMapService {
     }
 
     private StepReward rollDelveEvent(MapNode node, int depth, int yieldPercent) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        int wResource = 45 + (resourceTags.isEmpty() ? 0 : 10);
+        List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
+        int wResource = resourceDrops.isEmpty() ? 0 : 55;
         int wClue = 25;
         int wEmpty = 22;
-        int wWindfall = 8;
+        int wWindfall = resourceDrops.isEmpty() ? 0 : 8;
         int roll = ThreadLocalRandom.current().nextInt(wResource + wClue + wEmpty + wWindfall);
         if (roll < wResource) {
-            GatherReward gather = nodeGatherReward(node);
+            ResourceDrop gather = nodeGatherReward(node);
             int qty = Math.max(1, scaleYield(Math.min(3, 1 + depth / 2), yieldPercent));
             return new StepReward("采得灵材", "在第 " + depth + " 层采得" + gather.itemName() + " x" + qty,
                     scaleYield(6L + depth * 2L, yieldPercent), 0, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
@@ -410,7 +411,7 @@ public class WorldMapService {
         if (roll < wEmpty) {
             return new StepReward("一无所获", "第 " + depth + " 层空寂无物，唯余更深的去路", scaleYield(3L, yieldPercent), 0, List.of());
         }
-        GatherReward gather = nodeGatherReward(node);
+        ResourceDrop gather = nodeGatherReward(node);
         long stone = scaleYield(20L + depth * 10L, yieldPercent);
         int qty = Math.max(1, scaleYield(2, yieldPercent));
         return new StepReward("奇遇", "第 " + depth + " 层得一处秘藏：灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
@@ -418,9 +419,14 @@ public class WorldMapService {
     }
 
     private StepReward coreBoon(MapNode node, int yieldPercent) {
-        GatherReward gather = nodeGatherReward(node);
         int depth = nodeMaxDepth(node);
         long stone = scaleYield(40L + depth * 15L, yieldPercent);
+        List<ResourceDrop> drops = nodeResourceDrops(node);
+        if (drops.isEmpty()) {
+            return new StepReward("贯通核心", "你贯通" + nodeDisplayName(node) + "核心，获灵石 +" + stone,
+                    scaleYield(30L + depth * 5L, yieldPercent), stone, List.of());
+        }
+        ResourceDrop gather = drops.get(0);
         int qty = Math.max(1, scaleYield(3, yieldPercent));
         return new StepReward("贯通核心", "你贯通" + nodeDisplayName(node) + "核心，获灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
                 scaleYield(30L + depth * 5L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
@@ -916,17 +922,18 @@ public class WorldMapService {
 
     private List<NodeActionResponse> nodeActions(MapNode node, CultivationPathResponse currentPath, Set<String> completedActionCodes) {
         List<String> resourceTags = parseTags(node.getResourceTagsJson());
+        List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
         List<String> encounterTags = parseTags(node.getEncounterTagsJson());
         int riskLevel = nodeRisk(node);
         List<NodeActionResponse> actions = new ArrayList<>();
         actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceTags.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceTags.stream().map(this::tagName).toList()), nodeRouteHint(node), "", !resourceTags.isEmpty(), resourceTags.isEmpty() ? "此地暂未发现可采集资源" : "", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceDrops.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceDrops.stream().map(ResourceDrop::itemName).distinct().toList()), nodeRouteHint(node), "", !resourceDrops.isEmpty(), resourceDrops.isEmpty() ? "此地暂未配置采集产物" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "SEARCH", "搜索", "寻找隐藏事件、秘境入口或过路 NPC。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", "可能触发事件链", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "BREAK_ARRAY", "破阵", "尝试破解遗迹、秘境或灵脉阵纹，优先打开非战斗入口。", riskLabel(riskLevel), riskLevel, "消耗灵力或符箓", canBreakArray(node) ? "可能开启秘境、遗迹或隐藏通路" : "暂无明显阵纹", nodeRouteHint(node), canBreakArray(node) ? nodeRouteTarget(node) : "", canBreakArray(node), canBreakArray(node) ? "" : "此地没有可破解阵纹", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "IDENTIFY_HERB", "辨药", "辨认草脉药性，提升材料品质判断，并可能形成炼丹或坊市情报。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "消耗少量时间", canIdentifyHerb(node, resourceTags) ? "可能获得药性情报" : "暂无可辨药材", nodeRouteHint(node), "/market", canIdentifyHerb(node, resourceTags), canIdentifyHerb(node, resourceTags) ? "" : "此地暂无可辨认药材", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "NEGOTIATE", "交涉", "与城镇、商旅或守地修士交涉，可能转为交易、委托或避免战斗。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "可能消耗灵石或声望", canNegotiate(node) ? "可能获得交易和委托线索" : "暂无可交涉对象", nodeRouteHint(node), canNegotiate(node) ? "/market" : "", canNegotiate(node), canNegotiate(node) ? "" : "此地没有稳定交涉对象", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags.stream().map(this::tagName).toList()), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "CAMP", "扎营", "整理伤势、记录地标和补给情况，为下一次探索或战斗做准备。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", "获得少量修为并记录地点日志", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
         actions.add(nodeActionResponse(node, "REGISTER", "登记", "把资源点、敌踪或入口整理成宗门/社交/市场可消费的情报。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", canRegister(node, resourceTags, encounterTags) ? "登记后可进入宗门、情报或行情循环" : "暂无可登记发现", nodeRouteHint(node), "/sect", canRegister(node, resourceTags, encounterTags), canRegister(node, resourceTags, encounterTags) ? "" : "此地暂无可登记发现", currentPath, completedActionCodes));
         if (isEnterableNode(node)) {
@@ -973,7 +980,7 @@ public class WorldMapService {
     private String nodeActionDisabledReason(MapNode node, String actionCode) {
         List<String> resourceTags = parseTags(node.getResourceTagsJson());
         List<String> encounterTags = parseTags(node.getEncounterTagsJson());
-        if ("GATHER".equals(actionCode) && resourceTags.isEmpty()) return "此地暂未发现可采集资源";
+        if ("GATHER".equals(actionCode) && nodeResourceDrops(node).isEmpty()) return "此地暂未配置采集产物";
         if ("TRACK".equals(actionCode) && encounterTags.isEmpty()) return "此地暂未发现可追踪敌踪";
         if ("BREAK_ARRAY".equals(actionCode) && !canBreakArray(node)) return "此地没有可破解阵纹";
         if ("IDENTIFY_HERB".equals(actionCode) && !canIdentifyHerb(node, resourceTags)) return "此地暂无可辨认药材";
@@ -1042,23 +1049,22 @@ public class WorldMapService {
     }
 
     private ActionOutcome nodeGatherOutcome(MapNode node) {
-        GatherReward reward = nodeGatherReward(node);
+        ResourceDrop reward = nodeGatherReward(node);
         long exp = 8L + nodeSpirit(node) / 10L;
         List<String> messages = List.of("你在" + nodeDisplayName(node) + "采得" + reward.itemName() + " x" + reward.quantity() + "，已收入背包，可用于炼制、交易或宗门登记。");
         return new ActionOutcome(messages, JsonText.of("exp", exp, "items", List.of(itemReward(reward.itemCode(), reward.quantity()))), "EXPLORE", "", "", "");
     }
 
-    private GatherReward nodeGatherReward(MapNode node) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        String type = node.getNodeType() == null ? "" : node.getNodeType();
-        int bonusQuantity = ("HERB_FIELD".equals(type) || "MINE".equals(type)) ? 2 : 1;
-        if ("HERB_FIELD".equals(type) || "FOREST".equals(type) || hasResourceTag(resourceTags, "灵草", "木", "药")) return new GatherReward("SPIRIT_HERB", "凝露草", bonusQuantity);
-        if ("MINE".equals(type) || hasResourceTag(resourceTags, "矿", "炼器")) return new GatherReward("BLACK_IRON_ORE", "黑铁矿", bonusQuantity);
-        if ("FERRY".equals(type) || "REEF".equals(type) || hasResourceTag(resourceTags, "水系", "灵贝")) return new GatherReward("WATER_SPIRIT_SHELL", "水灵贝", 1);
-        if ("RUINS".equals(type) || hasResourceTag(resourceTags, "残页", "遗迹", "剑片")) return new GatherReward("RUIN_SWORD_FRAGMENT", "遗迹剑片", 1);
-        if ("WASTELAND".equals(type) || "VOLCANO".equals(type) || hasResourceTag(resourceTags, "火系", "兽骨", "炎")) return new GatherReward("FIRE_BONE_CHIP", "炎骨片", 1);
-        if (hasResourceTag(resourceTags, "行商", "墨", "符")) return new GatherReward("BRINE_SPIRIT_INK", "咸灵墨", 1);
-        return new GatherReward("SPIRIT_HERB", "凝露草", 1);
+    private ResourceDrop nodeGatherReward(MapNode node) {
+        List<ResourceDrop> drops = nodeResourceDrops(node);
+        if (drops.isEmpty()) {
+            throw new BusinessException("此地暂未配置采集产物", "WORLD_GATHER_REWARD_MISSING");
+        }
+        return drops.get(0);
+    }
+
+    private List<ResourceDrop> nodeResourceDrops(MapNode node) {
+        return MapNodeResourceDropParser.parse(objectMapper, node.getResourceDropJson());
     }
 
     private ActionOutcome nodeSearchOutcome(MapNode node) {
@@ -1554,26 +1560,10 @@ public class WorldMapService {
         return item;
     }
 
-    private boolean hasResourceTag(List<String> tags, String... fragments) {
-        return tags.stream().anyMatch(tag -> {
-            for (String fragment : fragments) {
-                if (tag.contains(fragment)) return true;
-            }
-            return false;
-        });
-    }
-
     private List<String> appendMessages(List<String> messages, List<String> append) {
         List<String> next = new ArrayList<>(messages);
         next.addAll(append);
         return next;
-    }
-
-    private String tagName(String tag) {
-        return tag == null ? "" : tag;
-    }
-
-    private record GatherReward(String itemCode, String itemName, int quantity) {
     }
 
     private record IntentActionSelection(String actionCode, String message) {

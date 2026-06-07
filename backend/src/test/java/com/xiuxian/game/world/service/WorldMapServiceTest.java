@@ -322,6 +322,7 @@ class WorldMapServiceTest {
         node.setDangerLevel(3);
         node.setSpiritDensity(72);
         node.setResourceTagsJson("[\"灵草\",\"木系材料\"]");
+        node.setResourceDropJson("[{\"code\":\"SPIRIT_HERB\",\"name\":\"凝露草\",\"quantity\":2}]");
         node.setEncounterTagsJson("[\"山林妖兽\"]");
         node.setDescription("灵气温和的药田。");
         node.setEnabled(1);
@@ -341,6 +342,7 @@ class WorldMapServiceTest {
         node.setDangerLevel(1);
         node.setSpiritDensity(50);
         node.setResourceTagsJson("[\"补给\"]");
+        node.setResourceDropJson("[]");
         node.setEncounterTagsJson("[]");
         node.setDescription("修士往来的坊市。");
         node.setEnabled(1);

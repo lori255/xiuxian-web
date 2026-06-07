@@ -142,6 +142,9 @@ class SeedDataValidationTest {
         assertThat(insertBlock(sql, "map_node")).contains("'QINGYUN_MARKET', 2001, '青云坊', 'MARKET'");
         assertThat(insertBlock(sql, "map_node")).contains("'QINGXI_FERRY_NODE', 2006, '清溪渡口', 'FERRY'");
         assertThat(insertBlock(sql, "map_node")).contains("'CORE_LIGHT_DAIS_NODE', 2005, '金丹照影台', 'RUINS', 'ANCIENT_RUINS_NODE'");
+        assertThat(schemaSql).contains("resource_drop_json JSON NULL");
+        assertThat(sql).contains("SET resource_drop_json = CASE");
+        assertThat(sql).contains("WHEN code = 'CORE_LIGHT_DAIS_NODE' THEN JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT'");
         assertThat(schemaSql).contains("realm_required VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING'");
         assertThat(schemaSql).contains("condition_json JSON NULL");
         assertThat(insertBlock(sql, "daily_task_template")).contains("'DAILY_CORE_LIGHT_PRACTICE', '完成两次金丹照影修行', 'EXPLORE', 2, 'GOLDEN_CORE'");

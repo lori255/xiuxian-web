@@ -23,6 +23,8 @@ import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.service.MapNodeResourceDropParser;
+import com.xiuxian.game.world.service.MapNodeResourceDropParser.ResourceDrop;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -179,8 +181,9 @@ public class ItemCatalogSourceService {
 
     private void collectWorldGatherNodes(SourceCollector collector) {
         for (MapNode node : mapNodeMapper.selectList(enabledQuery(MapNode.class))) {
-            GatherReward reward = nodeGatherReward(node);
-            collector.add(reward.itemCode(), "WORLD_NODE", node.getName(), "采集/探幽可获得 " + reward.itemName(), "/world");
+            for (ResourceDrop reward : MapNodeResourceDropParser.parse(objectMapper, node.getResourceDropJson())) {
+                collector.add(reward.itemCode(), "WORLD_NODE", node.getName(), "采集/探幽可获得 " + reward.itemName(), "/world");
+            }
         }
     }
 
@@ -251,50 +254,7 @@ public class ItemCatalogSourceService {
         );
     }
 
-    private GatherReward nodeGatherReward(MapNode node) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        String type = node.getNodeType() == null ? "" : node.getNodeType();
-        int bonusQuantity = ("HERB_FIELD".equals(type) || "MINE".equals(type)) ? 2 : 1;
-        if ("HERB_FIELD".equals(type) || "FOREST".equals(type) || hasResourceTag(resourceTags, "灵草", "木", "药")) return new GatherReward("SPIRIT_HERB", "凝露草");
-        if ("MINE".equals(type) || hasResourceTag(resourceTags, "矿", "炼器")) return new GatherReward("BLACK_IRON_ORE", "黑铁矿");
-        if ("FERRY".equals(type) || "REEF".equals(type) || hasResourceTag(resourceTags, "水系", "灵贝")) return new GatherReward("WATER_SPIRIT_SHELL", "水灵贝");
-        if ("RUINS".equals(type) || hasResourceTag(resourceTags, "残页", "遗迹", "剑片")) return new GatherReward("RUIN_SWORD_FRAGMENT", "遗迹剑片");
-        if ("WASTELAND".equals(type) || "VOLCANO".equals(type) || hasResourceTag(resourceTags, "火系", "兽骨", "炎")) return new GatherReward("FIRE_BONE_CHIP", "炎骨片");
-        if (hasResourceTag(resourceTags, "行商", "墨", "符")) return new GatherReward("BRINE_SPIRIT_INK", "咸灵墨");
-        return new GatherReward("SPIRIT_HERB", bonusQuantity > 1 ? "凝露草" : "凝露草");
-    }
-
-    private static List<String> parseTags(String tagsJson) {
-        try {
-            JsonNode root = new ObjectMapper().readTree(tagsJson == null || tagsJson.isBlank() ? "[]" : tagsJson);
-            if (!root.isArray()) {
-                return List.of();
-            }
-            List<String> tags = new ArrayList<>();
-            for (JsonNode node : root) {
-                tags.add(node.asText(""));
-            }
-            return tags;
-        } catch (Exception exception) {
-            return List.of();
-        }
-    }
-
-    private static boolean hasResourceTag(List<String> tags, String... keywords) {
-        for (String tag : tags) {
-            for (String keyword : keywords) {
-                if (tag.contains(keyword)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     private record RewardItem(String code, int quantity) {
-    }
-
-    private record GatherReward(String itemCode, String itemName) {
     }
 
     private static class SourceCollector {
