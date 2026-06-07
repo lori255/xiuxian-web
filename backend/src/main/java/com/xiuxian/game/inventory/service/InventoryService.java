@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
+import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.dto.UseItemResponse;
@@ -38,6 +39,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,25 @@ public class InventoryService {
     private static final String REPAIR_MATERIAL_CODE = "SPIRIT_HERB";
     private static final int REPAIR_DURABILITY_PER_MATERIAL = 20;
     private static final String UPGRADE_MATERIAL_CODE = "WOLF_FANG";
+    private static final Map<String, Integer> ITEM_TYPE_ORDER = Map.of(
+            "PILL", 1,
+            "MATERIAL", 2,
+            "EQUIPMENT", 3,
+            "TALISMAN", 4
+    );
+    private static final Map<String, Integer> REALM_ORDER = Map.of(
+            "QI_REFINING", 1,
+            "FOUNDATION", 2,
+            "GOLDEN_CORE", 3,
+            "NASCHANT_SOUL", 4
+    );
+    private static final Map<String, Integer> RARITY_ORDER = Map.of(
+            "COMMON", 1,
+            "UNCOMMON", 2,
+            "RARE", 3,
+            "EPIC", 4,
+            "LEGENDARY", 5
+    );
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -106,6 +127,21 @@ public class InventoryService {
                 .stream()
                 .map(this::toResponse)
                 .sorted(Comparator.comparing(InventoryItemResponse::itemType).thenComparing(InventoryItemResponse::name))
+                .toList();
+    }
+
+    public List<ItemCatalogResponse> itemCatalog(Long playerId) {
+        playerService.requirePlayer(playerId);
+        return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getEnabled, 1))
+                .stream()
+                .filter(item -> Integer.valueOf(1).equals(item.getEnabled()))
+                .sorted(Comparator
+                        .comparing((ItemTemplate item) -> orderOf(ITEM_TYPE_ORDER, item.getItemType()))
+                        .thenComparing(item -> orderOf(REALM_ORDER, item.getRealmRequired()))
+                        .thenComparing(item -> orderOf(RARITY_ORDER, item.getRarity()))
+                        .thenComparing(item -> nullSafe(item.getName())))
+                .map(this::toCatalogResponse)
                 .toList();
     }
 
@@ -631,6 +667,28 @@ public class InventoryService {
                 template.getEffectJson(),
                 playerItem.getQuantity()
         );
+    }
+
+    private ItemCatalogResponse toCatalogResponse(ItemTemplate template) {
+        return new ItemCatalogResponse(
+                template.getId(),
+                template.getCode(),
+                template.getName(),
+                template.getItemType(),
+                template.getRarity(),
+                template.getRealmRequired(),
+                template.getSourceText(),
+                template.getDescription(),
+                template.getEffectJson()
+        );
+    }
+
+    private static int orderOf(Map<String, Integer> order, String code) {
+        return order.getOrDefault(code == null ? "" : code, 999);
+    }
+
+    private static String nullSafe(String value) {
+        return value == null ? "" : value;
     }
 
     private record UpgradeMaterial(ItemTemplate template, PlayerItem ownedItem, int quantity) {

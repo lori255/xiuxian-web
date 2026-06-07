@@ -21,6 +21,7 @@ const AchievementsView = () => import('../views/AchievementsView.vue')
 const RecordsView = () => import('../views/RecordsView.vue')
 const GuideView = () => import('../views/GuideView.vue')
 const GuideDetailView = () => import('../views/GuideDetailView.vue')
+const ItemCodexView = () => import('../views/ItemCodexView.vue')
 const ChronicleView = () => import('../views/ChronicleView.vue')
 const RankingsView = () => import('../views/RankingsView.vue')
 const LongTasksView = () => import('../views/LongTasksView.vue')
@@ -118,6 +119,12 @@ const router = createRouter({
       name: 'guide-details',
       component: GuideDetailView,
       meta: { title: '详细攻略', requiresAuth: true }
+    },
+    {
+      path: '/codex',
+      name: 'codex',
+      component: ItemCodexView,
+      meta: { title: '物品图鉴', requiresAuth: true }
     },
     {
       path: '/chronicle',

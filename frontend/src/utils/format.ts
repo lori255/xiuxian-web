@@ -40,6 +40,7 @@ const itemTypeLabels: Record<string, string> = {
   PILL: '丹药',
   MATERIAL: '材料',
   EQUIPMENT: '装备',
+  TALISMAN: '符箓',
   CURRENCY: '货币',
   RESOURCE: '资源',
   TREASURE: '奇珍',

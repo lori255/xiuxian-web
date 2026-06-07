@@ -520,6 +520,18 @@ export interface InventoryItem {
   quantity: number
 }
 
+export interface ItemCatalogItem {
+  templateId: number
+  code: string
+  name: string
+  itemType: string
+  rarity: string
+  realmRequired: string
+  sourceText: string
+  description: string
+  effectJson: string
+}
+
 export interface ChatMessage {
   id: ApiId
   channelType: 'HALL' | 'PRIVATE' | string
@@ -1362,6 +1374,7 @@ export const api = {
   gameObjectives: () => request<GameObjective[]>('/api/goals/objectives'),
   claimGoal: (taskCode: string) => request<{ task: DailyTask; reward: RewardSummary; player: PlayerProfile }>(`/api/goals/${taskCode}/claim`, { method: 'POST' }),
   inventory: () => request<InventoryItem[]>('/api/inventory'),
+  itemCatalog: () => request<ItemCatalogItem[]>('/api/items/catalog'),
   useItem: (itemId: number, quantity = 1) => request<{ player: PlayerProfile; items: InventoryItem[]; messages: string[] }>('/api/inventory/use', {
     method: 'POST',
     body: JSON.stringify({ itemId, quantity })

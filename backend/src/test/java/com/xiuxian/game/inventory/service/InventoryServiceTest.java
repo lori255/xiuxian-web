@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -105,6 +106,27 @@ class InventoryServiceTest {
         verify(playerMapper, never()).applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong());
         verify(playerMapper, never()).updateById(any(Player.class));
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("USE_PILL"), anyInt(), anyString());
+    }
+
+    @Test
+    void itemCatalogReturnsEnabledTemplatesInGameOrder() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(
+                catalogItem(7001L, "DISABLED_RELIC", "旧残卷", "MATERIAL", "COMMON", "QI_REFINING", 0),
+                catalogItem(6105L, "RUIN_EDGE_SWORD", "残碑剑", "EQUIPMENT", "RARE", "FOUNDATION", 1),
+                catalogItem(6003L, "SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", "QI_REFINING", 1),
+                catalogItem(6001L, "LOW_HEAL_PILL", "小还丹", "PILL", "COMMON", "QI_REFINING", 1),
+                catalogItem(6011L, "SHADOW_RETREAT_TALISMAN", "遁影符", "TALISMAN", "UNCOMMON", "QI_REFINING", 1)
+        ));
+
+        List<ItemCatalogResponse> responses = inventoryService.itemCatalog(PLAYER_ID);
+
+        Assertions.assertThat(responses)
+                .extracting(ItemCatalogResponse::code)
+                .containsExactly("LOW_HEAL_PILL", "SPIRIT_HERB", "RUIN_EDGE_SWORD", "SHADOW_RETREAT_TALISMAN");
+        Assertions.assertThat(responses.get(0).templateId()).isEqualTo(6001L);
+        Assertions.assertThat(responses.get(0).sourceText()).isEqualTo("测试来源");
+        verify(playerService).requirePlayer(PLAYER_ID);
     }
 
     @Test
@@ -476,6 +498,21 @@ class InventoryServiceTest {
         item.setSourceText("灰鬃狼妖");
         item.setDescription("低阶妖兽材料，可用于后续装备打造。");
         item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate catalogItem(Long id, String code, String name, String itemType, String rarity, String realmRequired, int enabled) {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(id);
+        item.setCode(code);
+        item.setName(name);
+        item.setItemType(itemType);
+        item.setRarity(rarity);
+        item.setRealmRequired(realmRequired);
+        item.setEffectJson("{\"effects\":[]}");
+        item.setSourceText("测试来源");
+        item.setDescription("测试描述");
+        item.setEnabled(enabled);
         return item;
     }
 
