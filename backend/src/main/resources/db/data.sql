@@ -2082,41 +2082,47 @@ ON DUPLICATE KEY UPDATE
     sort_order = VALUES(sort_order),
     enabled = VALUES(enabled);
 
-UPDATE map_node
-SET resource_drop_json = CASE
-    WHEN code = 'CORE_LIGHT_DAIS_NODE' THEN JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'name', '丹光碎片', 'quantity', 1))
-    WHEN node_type IN ('HERB_FIELD', 'FOREST')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%灵草%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%木%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%药%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'name', '凝露草', 'quantity', CASE WHEN node_type = 'HERB_FIELD' THEN 2 ELSE 1 END))
-    WHEN node_type = 'MINE'
-        OR JSON_SEARCH(resource_tags_json, 'one', '%矿%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%炼器%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'name', '黑铁矿', 'quantity', CASE WHEN node_type = 'MINE' THEN 2 ELSE 1 END))
-    WHEN node_type IN ('FERRY', 'REEF')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%水系%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%灵贝%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'name', '水灵贝', 'quantity', 1))
-    WHEN node_type = 'RUINS'
-        OR JSON_SEARCH(resource_tags_json, 'one', '%残页%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%遗迹%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%剑片%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'name', '遗迹剑片', 'quantity', 1))
-    WHEN node_type IN ('WASTELAND', 'VOLCANO')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%火系%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%兽骨%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%炎%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'name', '炎骨片', 'quantity', 1))
-    WHEN JSON_SEARCH(resource_tags_json, 'one', '%行商%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%墨%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%符%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'name', '咸灵墨', 'quantity', 1))
-    WHEN JSON_LENGTH(resource_tags_json) > 0
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'name', '凝露草', 'quantity', 1))
-    ELSE JSON_ARRAY()
-END
-WHERE enabled = 1;
+INSERT INTO map_node_item_drop (id, map_node_id, item_template_id, drop_type, quantity_min, quantity_max, weight, enabled)
+SELECT 170000 + mapped.map_node_id, mapped.map_node_id, item.id, 'GATHER', mapped.quantity, mapped.quantity, 100, 1
+FROM (
+    SELECT mn.id AS map_node_id,
+           CASE
+               WHEN mn.code = 'CORE_LIGHT_DAIS_NODE' THEN 'CORE_LIGHT_FRAGMENT'
+               WHEN mn.node_type IN ('HERB_FIELD', 'FOREST')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%灵草%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%木%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%药%') IS NOT NULL THEN 'SPIRIT_HERB'
+               WHEN mn.node_type = 'MINE'
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%矿%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%炼器%') IS NOT NULL THEN 'BLACK_IRON_ORE'
+               WHEN mn.node_type IN ('FERRY', 'REEF')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%水系%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%灵贝%') IS NOT NULL THEN 'WATER_SPIRIT_SHELL'
+               WHEN mn.node_type = 'RUINS'
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%残页%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%遗迹%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%剑片%') IS NOT NULL THEN 'RUIN_SWORD_FRAGMENT'
+               WHEN mn.node_type IN ('WASTELAND', 'VOLCANO')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%火系%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%兽骨%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%炎%') IS NOT NULL THEN 'FIRE_BONE_CHIP'
+               WHEN JSON_SEARCH(mn.resource_tags_json, 'one', '%行商%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%墨%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%符%') IS NOT NULL THEN 'BRINE_SPIRIT_INK'
+               WHEN JSON_LENGTH(mn.resource_tags_json) > 0 THEN 'SPIRIT_HERB'
+               ELSE NULL
+           END AS item_code,
+           CASE WHEN mn.node_type IN ('HERB_FIELD', 'MINE') THEN 2 ELSE 1 END AS quantity
+    FROM map_node mn
+    WHERE mn.enabled = 1
+) mapped
+JOIN item_template item ON item.code = mapped.item_code
+WHERE mapped.item_code IS NOT NULL
+ON DUPLICATE KEY UPDATE
+    quantity_min = VALUES(quantity_min),
+    quantity_max = VALUES(quantity_max),
+    weight = VALUES(weight),
+    enabled = VALUES(enabled);
 
 INSERT INTO map_route (id, from_node_id, to_node_id, route_type, travel_seconds, spirit_stone_cost, min_realm, unlock_rule_json, enabled)
 VALUES
@@ -2309,41 +2315,47 @@ ON DUPLICATE KEY UPDATE
     sort_order = VALUES(sort_order),
     enabled = VALUES(enabled);
 
-UPDATE map_node
-SET resource_drop_json = CASE
-    WHEN code = 'CORE_LIGHT_DAIS_NODE' THEN JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'name', '丹光碎片', 'quantity', 1))
-    WHEN node_type IN ('HERB_FIELD', 'FOREST')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%灵草%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%木%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%药%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'name', '凝露草', 'quantity', CASE WHEN node_type = 'HERB_FIELD' THEN 2 ELSE 1 END))
-    WHEN node_type = 'MINE'
-        OR JSON_SEARCH(resource_tags_json, 'one', '%矿%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%炼器%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'name', '黑铁矿', 'quantity', CASE WHEN node_type = 'MINE' THEN 2 ELSE 1 END))
-    WHEN node_type IN ('FERRY', 'REEF')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%水系%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%灵贝%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'WATER_SPIRIT_SHELL', 'name', '水灵贝', 'quantity', 1))
-    WHEN node_type = 'RUINS'
-        OR JSON_SEARCH(resource_tags_json, 'one', '%残页%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%遗迹%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%剑片%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'RUIN_SWORD_FRAGMENT', 'name', '遗迹剑片', 'quantity', 1))
-    WHEN node_type IN ('WASTELAND', 'VOLCANO')
-        OR JSON_SEARCH(resource_tags_json, 'one', '%火系%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%兽骨%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%炎%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'FIRE_BONE_CHIP', 'name', '炎骨片', 'quantity', 1))
-    WHEN JSON_SEARCH(resource_tags_json, 'one', '%行商%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%墨%') IS NOT NULL
-        OR JSON_SEARCH(resource_tags_json, 'one', '%符%') IS NOT NULL
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'name', '咸灵墨', 'quantity', 1))
-    WHEN JSON_LENGTH(resource_tags_json) > 0
-        THEN JSON_ARRAY(JSON_OBJECT('code', 'SPIRIT_HERB', 'name', '凝露草', 'quantity', 1))
-    ELSE JSON_ARRAY()
-END
-WHERE enabled = 1;
+INSERT INTO map_node_item_drop (id, map_node_id, item_template_id, drop_type, quantity_min, quantity_max, weight, enabled)
+SELECT 170000 + mapped.map_node_id, mapped.map_node_id, item.id, 'GATHER', mapped.quantity, mapped.quantity, 100, 1
+FROM (
+    SELECT mn.id AS map_node_id,
+           CASE
+               WHEN mn.code = 'CORE_LIGHT_DAIS_NODE' THEN 'CORE_LIGHT_FRAGMENT'
+               WHEN mn.node_type IN ('HERB_FIELD', 'FOREST')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%灵草%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%木%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%药%') IS NOT NULL THEN 'SPIRIT_HERB'
+               WHEN mn.node_type = 'MINE'
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%矿%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%炼器%') IS NOT NULL THEN 'BLACK_IRON_ORE'
+               WHEN mn.node_type IN ('FERRY', 'REEF')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%水系%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%灵贝%') IS NOT NULL THEN 'WATER_SPIRIT_SHELL'
+               WHEN mn.node_type = 'RUINS'
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%残页%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%遗迹%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%剑片%') IS NOT NULL THEN 'RUIN_SWORD_FRAGMENT'
+               WHEN mn.node_type IN ('WASTELAND', 'VOLCANO')
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%火系%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%兽骨%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%炎%') IS NOT NULL THEN 'FIRE_BONE_CHIP'
+               WHEN JSON_SEARCH(mn.resource_tags_json, 'one', '%行商%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%墨%') IS NOT NULL
+                    OR JSON_SEARCH(mn.resource_tags_json, 'one', '%符%') IS NOT NULL THEN 'BRINE_SPIRIT_INK'
+               WHEN JSON_LENGTH(mn.resource_tags_json) > 0 THEN 'SPIRIT_HERB'
+               ELSE NULL
+           END AS item_code,
+           CASE WHEN mn.node_type IN ('HERB_FIELD', 'MINE') THEN 2 ELSE 1 END AS quantity
+    FROM map_node mn
+    WHERE mn.enabled = 1
+) mapped
+JOIN item_template item ON item.code = mapped.item_code
+WHERE mapped.item_code IS NOT NULL
+ON DUPLICATE KEY UPDATE
+    quantity_min = VALUES(quantity_min),
+    quantity_max = VALUES(quantity_max),
+    weight = VALUES(weight),
+    enabled = VALUES(enabled);
 
 INSERT INTO map_route (id, from_node_id, to_node_id, route_type, travel_seconds, spirit_stone_cost, min_realm, unlock_rule_json, enabled)
 VALUES

@@ -21,10 +21,8 @@ import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.entity.SectTaskTemplate;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
-import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.mapper.MapNodeMapper;
-import com.xiuxian.game.world.service.MapNodeResourceDropParser;
-import com.xiuxian.game.world.service.MapNodeResourceDropParser.ResourceDrop;
+import com.xiuxian.game.world.entity.MapNodeItemDrop;
+import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +41,7 @@ public class ItemCatalogSourceService {
     private final SectTaskTemplateMapper sectTaskTemplateMapper;
     private final SectShopItemMapper sectShopItemMapper;
     private final LongTaskTemplateMapper longTaskTemplateMapper;
-    private final MapNodeMapper mapNodeMapper;
+    private final MapNodeItemDropMapper mapNodeItemDropMapper;
 
     public ItemCatalogSourceService(
             ObjectMapper objectMapper,
@@ -55,7 +53,7 @@ public class ItemCatalogSourceService {
             SectTaskTemplateMapper sectTaskTemplateMapper,
             SectShopItemMapper sectShopItemMapper,
             LongTaskTemplateMapper longTaskTemplateMapper,
-            MapNodeMapper mapNodeMapper
+            MapNodeItemDropMapper mapNodeItemDropMapper
     ) {
         this.objectMapper = objectMapper;
         this.npcTemplateMapper = npcTemplateMapper;
@@ -66,7 +64,7 @@ public class ItemCatalogSourceService {
         this.sectTaskTemplateMapper = sectTaskTemplateMapper;
         this.sectShopItemMapper = sectShopItemMapper;
         this.longTaskTemplateMapper = longTaskTemplateMapper;
-        this.mapNodeMapper = mapNodeMapper;
+        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
     }
 
     public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId) {
@@ -180,10 +178,8 @@ public class ItemCatalogSourceService {
     }
 
     private void collectWorldGatherNodes(SourceCollector collector) {
-        for (MapNode node : mapNodeMapper.selectList(enabledQuery(MapNode.class))) {
-            for (ResourceDrop reward : MapNodeResourceDropParser.parse(objectMapper, node.getResourceDropJson())) {
-                collector.add(reward.itemCode(), "WORLD_NODE", node.getName(), "采集/探幽可获得 " + reward.itemName(), "/world");
-            }
+        for (MapNodeItemDrop drop : mapNodeItemDropMapper.selectEnabledDropsWithNode()) {
+            collector.add(drop.getItemCode(), "WORLD_NODE", drop.getNodeName(), "采集/探幽可获得 " + drop.getItemName(), "/world");
         }
     }
 

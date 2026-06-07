@@ -20,7 +20,6 @@ public class MapNode {
     private Integer dangerLevel;
     private Integer spiritDensity;
     private String resourceTagsJson;
-    private String resourceDropJson;
     private String encounterTagsJson;
     private String unlockRuleJson;
     private String description;

@@ -26,16 +26,17 @@ import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
-import com.xiuxian.game.world.service.MapNodeResourceDropParser.ResourceDrop;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -64,6 +65,7 @@ public class WorldMapService {
     private static final int[] DELVE_DAILY_YIELD = {100, 70, 50, 30, 30};
 
     private final MapNodeMapper mapNodeMapper;
+    private final MapNodeItemDropMapper mapNodeItemDropMapper;
     private final MapRouteMapper mapRouteMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final PlayerNodeDelveMapper playerNodeDelveMapper;
@@ -81,6 +83,7 @@ public class WorldMapService {
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
+            MapNodeItemDropMapper mapNodeItemDropMapper,
             MapRouteMapper mapRouteMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             PlayerNodeDelveMapper playerNodeDelveMapper,
@@ -97,6 +100,7 @@ public class WorldMapService {
             ObjectMapper objectMapper
     ) {
         this.mapNodeMapper = mapNodeMapper;
+        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
         this.mapRouteMapper = mapRouteMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.playerNodeDelveMapper = playerNodeDelveMapper;
@@ -1064,7 +1068,20 @@ public class WorldMapService {
     }
 
     private List<ResourceDrop> nodeResourceDrops(MapNode node) {
-        return MapNodeResourceDropParser.parse(objectMapper, node.getResourceDropJson());
+        if (node == null || node.getId() == null) {
+            return List.of();
+        }
+        return mapNodeItemDropMapper.selectEnabledDropsByNodeId(node.getId()).stream()
+                .map(this::toResourceDrop)
+                .toList();
+    }
+
+    private ResourceDrop toResourceDrop(MapNodeItemDrop drop) {
+        int min = Math.max(1, drop.getQuantityMin() == null ? 1 : drop.getQuantityMin());
+        int max = Math.max(min, drop.getQuantityMax() == null ? min : drop.getQuantityMax());
+        int quantity = min == max ? min : ThreadLocalRandom.current().nextInt(min, max + 1);
+        String itemName = drop.getItemName() == null || drop.getItemName().isBlank() ? drop.getItemCode() : drop.getItemName();
+        return new ResourceDrop(drop.getItemCode(), itemName, quantity);
     }
 
     private ActionOutcome nodeSearchOutcome(MapNode node) {
@@ -1567,6 +1584,9 @@ public class WorldMapService {
     }
 
     private record IntentActionSelection(String actionCode, String message) {
+    }
+
+    private record ResourceDrop(String itemCode, String itemName, int quantity) {
     }
 
     private record ActionOutcome(

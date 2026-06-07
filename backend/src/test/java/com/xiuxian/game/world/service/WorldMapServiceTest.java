@@ -26,10 +26,12 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
@@ -49,6 +51,7 @@ class WorldMapServiceTest {
     private static final long PLAYER_ID = 1L;
 
     private MapNodeMapper mapNodeMapper;
+    private MapNodeItemDropMapper mapNodeItemDropMapper;
     private MapRouteMapper mapRouteMapper;
     private PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private PlayerNodeDelveMapper playerNodeDelveMapper;
@@ -64,6 +67,7 @@ class WorldMapServiceTest {
     @BeforeEach
     void setUp() {
         mapNodeMapper = mock(MapNodeMapper.class);
+        mapNodeItemDropMapper = mock(MapNodeItemDropMapper.class);
         mapRouteMapper = mock(MapRouteMapper.class);
         playerNodeDiscoveryMapper = mock(PlayerNodeDiscoveryMapper.class);
         playerNodeDelveMapper = mock(PlayerNodeDelveMapper.class);
@@ -76,6 +80,7 @@ class WorldMapServiceTest {
         sectResourcePointService = mock(SectResourcePointService.class);
         service = new WorldMapService(
                 mapNodeMapper,
+                mapNodeItemDropMapper,
                 mapRouteMapper,
                 playerNodeDiscoveryMapper,
                 playerNodeDelveMapper,
@@ -95,6 +100,8 @@ class WorldMapServiceTest {
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
         when(mapNodeMapper.selectById(15002L)).thenReturn(marketNode());
         when(mapNodeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(herbNode(), marketNode()));
+        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15001L)).thenReturn(List.of(nodeDrop(15001L, "SPIRIT_HERB", "凝露草", 2)));
+        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15002L)).thenReturn(List.of());
         when(mapRouteMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(route()));
         when(playerNodeDiscoveryMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player());
@@ -322,7 +329,6 @@ class WorldMapServiceTest {
         node.setDangerLevel(3);
         node.setSpiritDensity(72);
         node.setResourceTagsJson("[\"灵草\",\"木系材料\"]");
-        node.setResourceDropJson("[{\"code\":\"SPIRIT_HERB\",\"name\":\"凝露草\",\"quantity\":2}]");
         node.setEncounterTagsJson("[\"山林妖兽\"]");
         node.setDescription("灵气温和的药田。");
         node.setEnabled(1);
@@ -342,12 +348,24 @@ class WorldMapServiceTest {
         node.setDangerLevel(1);
         node.setSpiritDensity(50);
         node.setResourceTagsJson("[\"补给\"]");
-        node.setResourceDropJson("[]");
         node.setEncounterTagsJson("[]");
         node.setDescription("修士往来的坊市。");
         node.setEnabled(1);
         node.setSortOrder(2);
         return node;
+    }
+
+    private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity) {
+        MapNodeItemDrop drop = new MapNodeItemDrop();
+        drop.setId(170000L + nodeId);
+        drop.setMapNodeId(nodeId);
+        drop.setItemCode(itemCode);
+        drop.setItemName(itemName);
+        drop.setQuantityMin(quantity);
+        drop.setQuantityMax(quantity);
+        drop.setWeight(100);
+        drop.setEnabled(1);
+        return drop;
     }
 
     private MapRoute route() {
