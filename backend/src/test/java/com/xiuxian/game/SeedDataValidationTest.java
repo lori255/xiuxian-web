@@ -205,6 +205,7 @@ class SeedDataValidationTest {
         assertSectShopItemsExist(sql);
         assertSpiritRootMaterialSources(sql, shopItemCodes);
         assertFlywayMigrationVersionsUnique();
+        assertMigrationExplicitIdAssignmentsConsistent();
         assertFacilityTaskIntegrity(sql, longTaskCodes);
         assertLongTaskEquipmentRewardIntegrity(sql, itemCodes);
 
@@ -491,6 +492,71 @@ class SeedDataValidationTest {
         }
         assertThat(duplicates).as("duplicate Flyway migration versions").isEmpty();
         assertThat(versions).contains("1", "2", "3", "4", "5", "6", "7", "8", "9");
+    }
+
+    private void assertMigrationExplicitIdAssignmentsConsistent() throws Exception {
+        Map<String, String> assignments = new java.util.HashMap<>();
+        Map<String, String> sources = new java.util.HashMap<>();
+        Set<String> conflicts = new HashSet<>();
+        try (var files = Files.list(Path.of("src/main/resources/db/migration"))) {
+            for (Path path : files.filter(p -> p.getFileName().toString().matches("V\\d+__.*\\.sql")).toList()) {
+                String source = path.getFileName().toString();
+                String migrationSql = Files.readString(path);
+                recordCodeAssignments(migrationSql, source, "item_template", assignments, sources, conflicts);
+                recordCodeAssignments(migrationSql, source, "recipe_template", assignments, sources, conflicts);
+                recordSectShopAssignments(migrationSql, source, assignments, sources, conflicts);
+            }
+        }
+        assertThat(conflicts).as("conflicting explicit migration id assignments").isEmpty();
+    }
+
+    private void recordCodeAssignments(
+            String sql,
+            String source,
+            String table,
+            Map<String, String> assignments,
+            Map<String, String> sources,
+            Set<String> conflicts
+    ) {
+        Matcher blockMatcher = Pattern.compile("INSERT INTO\\s+" + table + "\\s*\\([^;]+?VALUES\\s*(.*?)(?:ON DUPLICATE KEY UPDATE|;)", Pattern.DOTALL | Pattern.CASE_INSENSITIVE).matcher(sql);
+        while (blockMatcher.find()) {
+            Matcher rowMatcher = Pattern.compile("\\(\\s*(\\d+)\\s*,\\s*'([^']+)'").matcher(blockMatcher.group(1));
+            while (rowMatcher.find()) {
+                recordAssignment(table + ":" + rowMatcher.group(1), rowMatcher.group(2), source, assignments, sources, conflicts);
+            }
+        }
+    }
+
+    private void recordSectShopAssignments(
+            String sql,
+            String source,
+            Map<String, String> assignments,
+            Map<String, String> sources,
+            Set<String> conflicts
+    ) {
+        Matcher blockMatcher = Pattern.compile("INSERT INTO\\s+sect_shop_item\\s*\\([^;]+?VALUES\\s*(.*?)(?:ON DUPLICATE KEY UPDATE|;)", Pattern.DOTALL | Pattern.CASE_INSENSITIVE).matcher(sql);
+        while (blockMatcher.find()) {
+            Matcher rowMatcher = Pattern.compile("\\(\\s*(\\d+)\\s*,\\s*\\d+\\s*,\\s*(\\d+)\\s*,").matcher(blockMatcher.group(1));
+            while (rowMatcher.find()) {
+                recordAssignment("sect_shop_item:" + rowMatcher.group(1), rowMatcher.group(2), source, assignments, sources, conflicts);
+            }
+        }
+    }
+
+    private void recordAssignment(
+            String key,
+            String value,
+            String source,
+            Map<String, String> assignments,
+            Map<String, String> sources,
+            Set<String> conflicts
+    ) {
+        String existing = assignments.putIfAbsent(key, value);
+        if (existing == null) {
+            sources.put(key, source);
+        } else if (!existing.equals(value)) {
+            conflicts.add(key + " => " + existing + " in " + sources.get(key) + ", " + value + " in " + source);
+        }
     }
 
     private String insertBlock(String sql, String table) {

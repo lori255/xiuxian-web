@@ -20,61 +20,80 @@ VALUES
     (6128, 'NASCENT_SOUL_CHARM', '元婴·神魂符', 'EQUIPMENT', 'LEGENDARY', 'NASCHANT_SOUL', JSON_OBJECT('slot', 'TALISMAN', 'mp', 40, 'defense', 6, 'attack', 4), '神魂秘录、制符台绘制、宗门商店', '封入元婴神识回响的护符，能在元婴受创时稳住魂体。', 1),
     (6129, 'NASCENT_STARTREAD_BOOTS', '元婴·踏星靴', 'EQUIPMENT', 'LEGENDARY', 'NASCHANT_SOUL', JSON_OBJECT('slot', 'BOOTS', 'hp', 50, 'defense', 7, 'mp', 14), '星陨遗藏、炼器台锻造、宗门商店', '踏星而行的元婴法靴，可借星辰之力短距离游移。', 1),
     -- 元婴 EPIC 过渡武器（成套前的替代选择）
-    (6130, 'NASCENT_THUNDER_SPEAR', '元婴·惊雷枪', 'EQUIPMENT', 'EPIC', 'NASCHANT_SOUL', JSON_OBJECT('slot', 'WEAPON', 'attack', 24, 'mp', 20), '雷劫余烬、炼器台锻造', '收束雷劫余烬铸成的长枪，适合刚入元婴时过渡使用。', 1);
+    (6130, 'NASCENT_THUNDER_SPEAR', '元婴·惊雷枪', 'EQUIPMENT', 'EPIC', 'NASCHANT_SOUL', JSON_OBJECT('slot', 'WEAPON', 'attack', 24, 'mp', 20), '雷劫余烬、炼器台锻造', '收束雷劫余烬铸成的长枪，适合刚入元婴时过渡使用。', 1)
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    item_type = VALUES(item_type),
+    rarity = VALUES(rarity),
+    realm_required = VALUES(realm_required),
+    effect_json = VALUES(effect_json),
+    source_text = VALUES(source_text),
+    description = VALUES(description),
+    enabled = VALUES(enabled);
 
--- 2) 炼器/制符配方（recipe_template，ID 12129 起）
+-- 2) 炼器/制符配方（recipe_template，ID 12201 起，避开 V7 的 12129-12130 与 V28 的 12139-12145）
 INSERT INTO recipe_template (id, code, profession_code, name, min_level, input_json, output_json, usage_tags_json, success_rate_json, enabled)
 VALUES
-    (12129, 'EMBERSTRIDE_BOOTS_RECIPE', 'ARTIFACT', '锻造炎纹战靴', 2,
+    (12201, 'EMBERSTRIDE_BOOTS_RECIPE', 'ARTIFACT', '锻造炎纹战靴', 2,
         JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 3), JSON_OBJECT('code', 'WOLF_FANG', 'quantity', 2)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'EMBERSTRIDE_BOOTS', 'quantity', 1)), 'professionExp', 40),
         JSON_ARRAY('炼器', '筑基装备', '鞋履'),
         JSON_OBJECT('base', 100), 1),
-    (12130, 'GALE_STEP_BOOTS_RECIPE', 'ARTIFACT', '锻造疾风踏靴', 2,
+    (12202, 'GALE_STEP_BOOTS_RECIPE', 'ARTIFACT', '锻造疾风踏靴', 2,
         JSON_ARRAY(JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 2), JSON_OBJECT('code', 'SPIRIT_HERB', 'quantity', 3)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'GALE_STEP_BOOTS', 'quantity', 1)), 'professionExp', 40),
         JSON_ARRAY('炼器', '筑基装备', '鞋履'),
         JSON_OBJECT('base', 100), 1),
-    (12131, 'CORE_TREAD_BOOTS_RECIPE', 'ARTIFACT', '锻造丹纹云靴', 5,
+    (12203, 'CORE_TREAD_BOOTS_RECIPE', 'ARTIFACT', '锻造丹纹云靴', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 3), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 4)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_TREAD_BOOTS', 'quantity', 1)), 'professionExp', 88),
         JSON_ARRAY('炼器', '金丹装备', '鞋履'),
         JSON_OBJECT('base', 100), 1),
-    (12132, 'CORE_GUARD_ARMOR_RECIPE', 'ARTIFACT', '重锻丹光重铠', 5,
+    (12204, 'CORE_GUARD_ARMOR_RECIPE', 'ARTIFACT', '重锻丹光重铠', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 4), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 5)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_GUARD_ARMOR', 'quantity', 1)), 'professionExp', 92),
         JSON_ARRAY('炼器', '金丹装备', '护甲'),
         JSON_OBJECT('base', 100), 1),
-    (12133, 'CORE_FLOW_ROBE_RECIPE', 'TALISMAN', '缝绣丹纹法袍', 5,
+    (12205, 'CORE_FLOW_ROBE_RECIPE', 'TALISMAN', '缝绣丹纹法袍', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 3), JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 3)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'CORE_FLOW_ROBE', 'quantity', 1)), 'professionExp', 90),
         JSON_ARRAY('制符', '金丹装备', '护甲'),
         JSON_OBJECT('base', 100), 1),
-    (12134, 'NASCENT_VOID_BLADE_RECIPE', 'ARTIFACT', '淬炼元婴·虚渊剑', 5,
+    (12206, 'NASCENT_VOID_BLADE_RECIPE', 'ARTIFACT', '淬炼元婴·虚渊剑', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 6), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 6)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'NASCENT_VOID_BLADE', 'quantity', 1)), 'professionExp', 150),
         JSON_ARRAY('炼器', '元婴装备', '武器'),
         JSON_OBJECT('base', 100), 1),
-    (12135, 'NASCENT_STAR_ARMOR_RECIPE', 'ARTIFACT', '重锻元婴·星陨重铠', 5,
+    (12207, 'NASCENT_STAR_ARMOR_RECIPE', 'ARTIFACT', '重锻元婴·星陨重铠', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 6), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 8)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'NASCENT_STAR_ARMOR', 'quantity', 1)), 'professionExp', 155),
         JSON_ARRAY('炼器', '元婴装备', '护甲'),
         JSON_OBJECT('base', 100), 1),
-    (12136, 'NASCENT_SOUL_CHARM_RECIPE', 'TALISMAN', '绘制元婴·神魂符', 5,
+    (12208, 'NASCENT_SOUL_CHARM_RECIPE', 'TALISMAN', '绘制元婴·神魂符', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 5), JSON_OBJECT('code', 'BRINE_SPIRIT_INK', 'quantity', 5)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'NASCENT_SOUL_CHARM', 'quantity', 1)), 'professionExp', 150),
         JSON_ARRAY('制符', '元婴装备', '护符'),
         JSON_OBJECT('base', 100), 1),
-    (12137, 'NASCENT_STARTREAD_BOOTS_RECIPE', 'ARTIFACT', '锻造元婴·踏星靴', 5,
+    (12209, 'NASCENT_STARTREAD_BOOTS_RECIPE', 'ARTIFACT', '锻造元婴·踏星靴', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 5), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 6)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'NASCENT_STARTREAD_BOOTS', 'quantity', 1)), 'professionExp', 148),
         JSON_ARRAY('炼器', '元婴装备', '鞋履'),
         JSON_OBJECT('base', 100), 1),
-    (12138, 'NASCENT_THUNDER_SPEAR_RECIPE', 'ARTIFACT', '铸炼元婴·惊雷枪', 5,
+    (12210, 'NASCENT_THUNDER_SPEAR_RECIPE', 'ARTIFACT', '铸炼元婴·惊雷枪', 5,
         JSON_ARRAY(JSON_OBJECT('code', 'CORE_LIGHT_FRAGMENT', 'quantity', 4), JSON_OBJECT('code', 'BLACK_IRON_ORE', 'quantity', 5)),
         JSON_OBJECT('items', JSON_ARRAY(JSON_OBJECT('code', 'NASCENT_THUNDER_SPEAR', 'quantity', 1)), 'professionExp', 130),
         JSON_ARRAY('炼器', '元婴装备', '武器'),
-        JSON_OBJECT('base', 100), 1);
+        JSON_OBJECT('base', 100), 1)
+ON DUPLICATE KEY UPDATE
+    code = VALUES(code),
+    profession_code = VALUES(profession_code),
+    name = VALUES(name),
+    min_level = VALUES(min_level),
+    input_json = VALUES(input_json),
+    output_json = VALUES(output_json),
+    usage_tags_json = VALUES(usage_tags_json),
+    success_rate_json = VALUES(success_rate_json),
+    enabled = VALUES(enabled);
 
 -- 3) 宗门商店（sect_shop_item，ID 9308 起）
 INSERT INTO sect_shop_item (id, sect_level_required, item_template_id, cost_contribution, weekly_limit, enabled)
@@ -85,4 +104,10 @@ VALUES
     (9311, 4, 6126, 720, 1, 1),   -- 元婴·虚渊剑
     (9312, 4, 6127, 760, 1, 1),   -- 元婴·星陨重铠
     (9313, 4, 6128, 700, 1, 1),   -- 元婴·神魂符
-    (9314, 4, 6129, 700, 1, 1);   -- 元婴·踏星靴
+    (9314, 4, 6129, 700, 1, 1)    -- 元婴·踏星靴
+ON DUPLICATE KEY UPDATE
+    sect_level_required = VALUES(sect_level_required),
+    item_template_id = VALUES(item_template_id),
+    cost_contribution = VALUES(cost_contribution),
+    weekly_limit = VALUES(weekly_limit),
+    enabled = VALUES(enabled);

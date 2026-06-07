@@ -4,7 +4,7 @@
 -- 全部为新增/幂等更新，不破坏既有秘境与 Boss 数据。
 
 -- 1) 元婴秘境（secret_realm_template，ID 9308，接续既有 9301-9307）
-INSERT INTO secret_realm_template (id, code, name, min_realm, entrance_tile_rule_json, entry_cost_json, step_count, drop_table_json, first_clear_reward_json, enabled)
+INSERT INTO secret_realm_template (id, code, name, min_realm, entrance_rule_json, entry_cost_json, step_count, drop_table_json, first_clear_reward_json, enabled)
 VALUES
     (9308, 'VOID_STAR_RUIN', '虚渊星墟', 'NASCHANT_SOUL', JSON_OBJECT('specialLocation', 'RUINS', 'terrain', 'ruins'), JSON_OBJECT('spiritStone', 120), 4, JSON_ARRAY(
         JSON_OBJECT('step', 1, 'type', 'EVENT', 'title', '叩问星门', 'reward', JSON_OBJECT('exp', 320, 'spiritStone', 60)),
@@ -15,7 +15,7 @@ VALUES
 ON DUPLICATE KEY UPDATE
     name = VALUES(name),
     min_realm = VALUES(min_realm),
-    entrance_tile_rule_json = VALUES(entrance_tile_rule_json),
+    entrance_rule_json = VALUES(entrance_rule_json),
     entry_cost_json = VALUES(entry_cost_json),
     step_count = VALUES(step_count),
     drop_table_json = VALUES(drop_table_json),

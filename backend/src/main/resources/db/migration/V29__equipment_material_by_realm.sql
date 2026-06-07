@@ -7,12 +7,28 @@
 -- 1) 元婴专属材料
 INSERT INTO item_template (id, code, name, item_type, rarity, realm_required, effect_json, source_text, description, enabled)
 VALUES
-    (6037, 'VOID_SOUL_CRYSTAL', '虚渊魂晶', 'MATERIAL', 'LEGENDARY', 'NASCHANT_SOUL', JSON_OBJECT('effects', JSON_ARRAY()), '虚渊秘藏、星陨遗藏采集、宗门商店', '蕴含虚渊魂力的结晶，是淬炼与修复元婴法器的关键材料。', 1);
+    (6048, 'VOID_SOUL_CRYSTAL', '虚渊魂晶', 'MATERIAL', 'LEGENDARY', 'NASCHANT_SOUL', JSON_OBJECT('effects', JSON_ARRAY()), '虚渊秘藏、星陨遗藏采集、宗门商店', '蕴含虚渊魂力的结晶，是淬炼与修复元婴法器的关键材料。', 1)
+ON DUPLICATE KEY UPDATE
+    code = VALUES(code),
+    name = VALUES(name),
+    item_type = VALUES(item_type),
+    rarity = VALUES(rarity),
+    realm_required = VALUES(realm_required),
+    effect_json = VALUES(effect_json),
+    source_text = VALUES(source_text),
+    description = VALUES(description),
+    enabled = VALUES(enabled);
 
 -- 2) 元婴材料获取：宗门商店
 INSERT INTO sect_shop_item (id, sect_level_required, item_template_id, cost_contribution, weekly_limit, enabled)
 VALUES
-    (9322, 4, 6037, 200, 5, 1);
+    (9322, 4, 6048, 200, 5, 1)
+ON DUPLICATE KEY UPDATE
+    sect_level_required = VALUES(sect_level_required),
+    item_template_id = VALUES(item_template_id),
+    cost_contribution = VALUES(cost_contribution),
+    weekly_limit = VALUES(weekly_limit),
+    enabled = VALUES(enabled);
 
 -- 3) 元婴材料获取：元婴地图节点采集（id 用 180000+ 段，避开 V22 的 170000+ GATHER 段，避免主键冲突）
 INSERT INTO map_node_item_drop (id, map_node_id, item_template_id, drop_type, quantity_min, quantity_max, weight, enabled)
