@@ -556,7 +556,15 @@ public class CultivationService {
 
     private void advanceRealm(Player player) {
         if (player.getRealmLevel() < 9) {
+            // 小境界（境界内 1→9 层）也给少量属性，避免境界内成长完全依赖装备。
+            // 增量走 game_config 可热调；若调为 0 则恢复「小境界仅升层、不加属性」的旧行为。
             player.setRealmLevel(player.getRealmLevel() + 1);
+            player.setMaxHp(player.getMaxHp() + gameConfigService.intValue("progression.minor_breakthrough.hp_gain", 5));
+            player.setMaxMp(player.getMaxMp() + gameConfigService.intValue("progression.minor_breakthrough.mp_gain", 4));
+            player.setAttack(player.getAttack() + gameConfigService.intValue("progression.minor_breakthrough.attack_gain", 1));
+            player.setDefense(player.getDefense() + gameConfigService.intValue("progression.minor_breakthrough.defense_gain", 1));
+            player.setHp(player.getMaxHp());
+            player.setMp(player.getMaxMp());
             return;
         }
         switch (player.getRealm()) {

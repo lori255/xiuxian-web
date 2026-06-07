@@ -724,7 +724,8 @@ public class BattleService {
                 room.pendingPlayerStance() == null || room.pendingPlayerStance().isBlank() ? "BALANCED" : room.pendingPlayerStance(),
                 room.pendingDefenderStance() == null || room.pendingDefenderStance().isBlank() ? "BALANCED" : room.pendingDefenderStance(),
                 attackerSkill == null,
-                roundSeconds
+                roundSeconds,
+                levelSuppression()
         );
         saveResolvedRoom(previousRoom, nextRoom);
         return applyFinishedPlayerBattleEffects(nextRoom);
@@ -827,7 +828,13 @@ public class BattleService {
         List<Skill> npcSkillList = npcSkills(npcTemplate);
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
         BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level());
-        return BattleEngine.resolveRound(room, action, npcSkill, stance, playerTimeout, roundSeconds);
+        return BattleEngine.resolveRound(room, action, npcSkill, 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression());
+    }
+
+    private BattleEngine.LevelSuppression levelSuppression() {
+        return new BattleEngine.LevelSuppression(
+                gameConfigService.intValue("battle.level_suppression.per_level_percent", 6),
+                gameConfigService.intValue("battle.level_suppression.max_percent", 85));
     }
 
     private BattleRoom applyFinishedBattleEffects(Long playerId, BattleRoom room, NpcTemplate npcTemplate) {

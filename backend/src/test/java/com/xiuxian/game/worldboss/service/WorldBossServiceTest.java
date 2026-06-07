@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.chat.service.ChatService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -74,6 +75,7 @@ class WorldBossServiceTest {
                 rewardService,
                 mock(WorldService.class),
                 mock(RealtimeEventService.class),
+                mock(ChatService.class),
                 new ObjectMapper(),
                 GameConfigStub.create()
         );

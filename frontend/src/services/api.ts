@@ -1221,6 +1221,8 @@ export interface MapNode {
   disabledReason: string
   travelSeconds: number
   spiritStoneCost: number
+  hasTeleport: boolean
+  teleportCost: number | null
   actions: NodeAction[]
 }
 
@@ -1513,6 +1515,10 @@ export const api = {
   claimWorldBoss: (spawnId: ApiId | number) => request<WorldBossClaim>(`/api/world-boss/${String(spawnId)}/claim`, { method: 'POST' }),
   nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map', { cache: 'no-store' }),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
+    method: 'POST',
+    body: JSON.stringify({ nodeId: String(nodeId) })
+  }),
+  teleportWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/teleport', {
     method: 'POST',
     body: JSON.stringify({ nodeId: String(nodeId) })
   }),

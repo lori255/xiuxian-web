@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.chat.service.ChatService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
@@ -47,6 +48,7 @@ public class WorldBossService {
     private final RewardService rewardService;
     private final WorldService worldService;
     private final RealtimeEventService realtimeEventService;
+    private final ChatService chatService;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
 
@@ -60,6 +62,7 @@ public class WorldBossService {
             RewardService rewardService,
             WorldService worldService,
             RealtimeEventService realtimeEventService,
+            ChatService chatService,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService
     ) {
@@ -72,6 +75,7 @@ public class WorldBossService {
         this.rewardService = rewardService;
         this.worldService = worldService;
         this.realtimeEventService = realtimeEventService;
+        this.chatService = chatService;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
     }
@@ -240,7 +244,7 @@ public class WorldBossService {
         if (active != null) {
             return active;
         }
-        WorldBossTemplate template = firstEnabledTemplate();
+        WorldBossTemplate template = nextRotationTemplate();
         WorldBossSpawn spawn = new WorldBossSpawn();
         spawn.setId(IdWorker.getId());
         spawn.setBossCode(template.getCode());
@@ -259,6 +263,7 @@ public class WorldBossService {
                 template.getName() + "撕裂灵潮现身，各地修士可按造成伤害累计贡献奖励。",
                 "{\"spawnId\":\"" + spawn.getId() + "\",\"bossCode\":\"" + template.getCode() + "\"}");
         realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "现世");
+        chatService.broadcastSystem("【世界 Boss】" + template.getName() + "（" + realmLabel(template.getRealm()) + "）撕裂灵潮现身，持续 " + template.getDurationHours() + " 时辰，各地修士可前往围剿，按贡献获取奖励。");
         return spawn;
     }
 
@@ -379,14 +384,34 @@ public class WorldBossService {
         return value.isTextual() ? value.asText("") : "";
     }
 
-    private WorldBossTemplate firstEnabledTemplate() {
-        return templateMapper.selectList(new LambdaQueryWrapper<WorldBossTemplate>()
-                        .eq(WorldBossTemplate::getEnabled, 1)
-                        .orderByAsc(WorldBossTemplate::getId)
+    // 轮换刷新：每次新刷出的 Boss 取「上一只之后的下一个启用模板」，循环遍历各境界 Boss。
+    private WorldBossTemplate nextRotationTemplate() {
+        List<WorldBossTemplate> templates = templateMapper.selectList(new LambdaQueryWrapper<WorldBossTemplate>()
+                .eq(WorldBossTemplate::getEnabled, 1)
+                .orderByAsc(WorldBossTemplate::getId));
+        if (templates.isEmpty()) {
+            throw new BusinessException("世界 Boss 模板未配置", "WORLD_BOSS_TEMPLATE_MISSING");
+        }
+        WorldBossSpawn last = spawnMapper.selectList(new LambdaQueryWrapper<WorldBossSpawn>()
+                        .orderByDesc(WorldBossSpawn::getId)
                         .last("LIMIT 1"))
                 .stream()
                 .findFirst()
-                .orElseThrow(() -> new BusinessException("世界 Boss 模板未配置", "WORLD_BOSS_TEMPLATE_MISSING"));
+                .orElse(null);
+        if (last == null) {
+            return templates.get(0);
+        }
+        int index = -1;
+        for (int i = 0; i < templates.size(); i++) {
+            if (templates.get(i).getCode().equals(last.getBossCode())) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            return templates.get(0);
+        }
+        return templates.get((index + 1) % templates.size());
     }
 
     private WorldBossTemplate requireTemplate(String bossCode) {
@@ -419,6 +444,16 @@ public class WorldBossService {
 
     private int safeInt(Integer value) {
         return value == null ? 0 : value;
+    }
+
+    private String realmLabel(String realm) {
+        return switch (realm == null ? "" : realm) {
+            case "QI_REFINING" -> "练气";
+            case "FOUNDATION" -> "筑基";
+            case "GOLDEN_CORE" -> "金丹";
+            case "NASCENT_SOUL" -> "元婴";
+            default -> "未知";
+        };
     }
 
     private double percent(long value, long max) {

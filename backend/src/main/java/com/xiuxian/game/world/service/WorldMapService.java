@@ -32,12 +32,14 @@ import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.entity.PlayerTeleportLog;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.mapper.PlayerTeleportLogMapper;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -48,9 +50,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
@@ -67,6 +71,7 @@ public class WorldMapService {
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final PlayerNodeDelveMapper playerNodeDelveMapper;
     private final PlayerPositionMapper playerPositionMapper;
+    private final PlayerTeleportLogMapper playerTeleportLogMapper;
     private final PlayerMapper playerMapper;
     private final WorldService worldService;
     private final GoalService goalService;
@@ -86,6 +91,7 @@ public class WorldMapService {
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             PlayerNodeDelveMapper playerNodeDelveMapper,
             PlayerPositionMapper playerPositionMapper,
+            PlayerTeleportLogMapper playerTeleportLogMapper,
             PlayerMapper playerMapper,
             WorldService worldService,
             GoalService goalService,
@@ -104,6 +110,7 @@ public class WorldMapService {
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.playerNodeDelveMapper = playerNodeDelveMapper;
         this.playerPositionMapper = playerPositionMapper;
+        this.playerTeleportLogMapper = playerTeleportLogMapper;
         this.playerMapper = playerMapper;
         this.worldService = worldService;
         this.goalService = goalService;
@@ -167,6 +174,60 @@ public class WorldMapService {
         position.setUpdatedAt(now);
         playerPositionMapper.updateById(position);
         return buildNodeMap(playerId, position, currentNode, List.of(departureMessage(currentNode, targetNode, route, position.getTravelArriveAt())), null);
+    }
+
+    @Transactional
+    public NodeWorldMapResponse teleport(Long playerId, Long targetNodeId) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        MapNode currentNode = ensurePlayerNodePosition(playerId, position);
+        TravelStatus activeTravel = travelStatus(position);
+        if (activeTravel.traveling()) {
+            throw new BusinessException("正在赶往" + activeTravel.destinationName() + "，无法传送", "MAP_NODE_TRAVEL_IN_PROGRESS");
+        }
+        MapNode targetNode = requireNode(targetNodeId);
+        if (targetNode.getId().equals(currentNode.getId())) {
+            return buildNodeMap(playerId, position, currentNode, List.of("你已在" + currentNode.getName() + "传送阵旁。"), null);
+        }
+        if (!Integer.valueOf(1).equals(targetNode.getHasTeleport())) {
+            throw new BusinessException(targetNode.getName() + "无传送阵", "TELEPORT_TARGET_NO_ARRAY");
+        }
+        PlayerNodeDiscovery discovery = playerNodeDiscoveryMapper.selectOne(new LambdaQueryWrapper<PlayerNodeDiscovery>()
+                .eq(PlayerNodeDiscovery::getPlayerId, playerId)
+                .eq(PlayerNodeDiscovery::getNodeId, targetNodeId));
+        if (discovery == null) {
+            throw new BusinessException("尚未发现" + targetNode.getName() + "，无法传送", "TELEPORT_TARGET_NOT_DISCOVERED");
+        }
+        int cooldownSeconds = gameConfigService.intValue("world.teleport.cooldown_seconds", 300);
+        PlayerTeleportLog lastTeleport = playerTeleportLogMapper.selectLastTeleport(playerId);
+        if (lastTeleport != null && lastTeleport.getTeleportedAt() != null) {
+            LocalDateTime now = LocalDateTime.now();
+            long secondsSince = Duration.between(lastTeleport.getTeleportedAt(), now).toSeconds();
+            if (secondsSince < cooldownSeconds) {
+                int remaining = (int) (cooldownSeconds - secondsSince);
+                throw new BusinessException("传送冷却中，尚余 " + remaining + " 秒", "TELEPORT_ON_COOLDOWN");
+            }
+        }
+        int cost = calculateTeleportCost(currentNode.getId(), targetNode.getId());
+        requirePlayer(playerId);
+        if (cost > 0) {
+            int spent = playerMapper.spendSpiritStone(playerId, (long) cost);
+            if (spent != 1) {
+                throw new BusinessException("灵石不足（需 " + cost + "），无法传送", "TELEPORT_STONE_NOT_ENOUGH");
+            }
+        }
+        LocalDateTime now = LocalDateTime.now();
+        completeTravel(playerId, position, targetNode, now);
+        PlayerTeleportLog log = new PlayerTeleportLog();
+        log.setId(IdWorker.getId());
+        log.setPlayerId(playerId);
+        log.setFromNodeId(currentNode.getId());
+        log.setToNodeId(targetNode.getId());
+        log.setSpiritStoneCost(cost);
+        log.setTeleportedAt(now);
+        playerTeleportLogMapper.insert(log);
+        return buildNodeMap(playerId, position, targetNode,
+                List.of("你步入" + currentNode.getName() + "传送阵，灵光一闪，已抵达" + targetNode.getName() + "。"), null);
     }
 
     @Transactional
@@ -683,14 +744,14 @@ public class WorldMapService {
                         || routeByTarget.containsKey(node.getId()))
                 .toList();
         List<MapNodeResponse> responses = nodes.stream()
-                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, currentPath, playerId))
+                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, currentPath, playerId, currentNode))
                 .toList();
         List<String> continents = responses.stream().map(MapNodeResponse::continentName).distinct().toList();
         List<String> zones = responses.stream().map(MapNodeResponse::zoneName).distinct().toList();
         MapNodeResponse currentResponse = responses.stream()
                 .filter(MapNodeResponse::current)
                 .findFirst()
-                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, currentPath, playerId));
+                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, currentPath, playerId, currentNode));
         TravelStatus travelStatus = travelStatus(position);
         return new NodeWorldMapResponse(
                 currentResponse,
@@ -708,7 +769,7 @@ public class WorldMapService {
         );
     }
 
-    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId) {
+    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId, MapNode currentNode) {
         String disabledReason = routeDisabledReason(route, player);
         boolean reachable = current || (route != null && disabledReason.isBlank());
         String discoveryLevel = discovery != null ? discovery.getDiscoveryLevel() : (current ? "EXPLORED" : "DISCOVERED");
@@ -717,6 +778,10 @@ public class WorldMapService {
         boolean conquered = "CONQUERED".equals(discoveryLevel);
         boolean fullyExplored = exploreDepth >= maxDepth;
         CoreEntry coreEntry = nodeCoreEntry(node);
+        Integer teleportCost = null;
+        if (Integer.valueOf(1).equals(node.getHasTeleport()) && discovery != null && currentNode != null) {
+            teleportCost = calculateTeleportCost(currentNode.getId(), node.getId());
+        }
         return new MapNodeResponse(
                 node.getId(),
                 node.getCode(),
@@ -744,6 +809,8 @@ public class WorldMapService {
                 reachable ? "" : disabledReason.isBlank() ? "尚未发现通往此地的路线" : disabledReason,
                 route == null ? 0 : route.getTravelSeconds(),
                 route == null ? 0 : route.getSpiritStoneCost(),
+                Integer.valueOf(1).equals(node.getHasTeleport()),
+                teleportCost,
                 current ? nodeActions(node, currentPath, actedActionCodesTodayAtNode(playerId, node.getId())) : List.of()
         );
     }
@@ -876,6 +943,34 @@ public class WorldMapService {
                 .eq(MapRoute::getEnabled, 1));
     }
 
+    private int calculateTeleportCost(Long fromNodeId, Long toNodeId) {
+        int baseCost = gameConfigService.intValue("world.teleport.base_cost", 50);
+        int costPerMinute = gameConfigService.intValue("world.teleport.cost_per_minute", 5);
+        if (fromNodeId.equals(toNodeId)) {
+            return 0;
+        }
+        // BFS 找最短路径的 travel_seconds
+        Map<Long, Integer> distanceMap = new HashMap<>();
+        Queue<Long> queue = new LinkedList<>();
+        queue.add(fromNodeId);
+        distanceMap.put(fromNodeId, 0);
+        while (!queue.isEmpty()) {
+            Long current = queue.poll();
+            int currentDist = distanceMap.get(current);
+            for (MapRoute route : enabledRoutesFrom(current)) {
+                Long neighbor = route.getToNodeId();
+                int newDist = currentDist + (route.getTravelSeconds() == null ? 0 : route.getTravelSeconds());
+                if (!distanceMap.containsKey(neighbor) || newDist < distanceMap.get(neighbor)) {
+                    distanceMap.put(neighbor, newDist);
+                    queue.add(neighbor);
+                }
+            }
+        }
+        int travelSeconds = distanceMap.getOrDefault(toNodeId, 0);
+        int minutes = (int) Math.ceil(travelSeconds / 60.0);
+        return baseCost + minutes * costPerMinute;
+    }
+
     private Map<Long, PlayerNodeDiscovery> nodeDiscoveryByNode(Long playerId) {
         Map<Long, PlayerNodeDiscovery> result = new HashMap<>();
         for (PlayerNodeDiscovery discovery : playerNodeDiscoveryMapper.selectList(new LambdaQueryWrapper<PlayerNodeDiscovery>()
@@ -894,6 +989,10 @@ public class WorldMapService {
 
     private String routeDisabledReason(MapRoute route, Player player) {
         if (route == null || player == null) {
+            return "";
+        }
+        // 已引入战斗等级压制后，地图不再按境界硬性封锁；保留开关便于需要时重新启用。
+        if (gameConfigService.intValue("world.route.realm_lock_enabled", 0) != 1) {
             return "";
         }
         String minRealm = route.getMinRealm() == null || route.getMinRealm().isBlank() ? "QI_REFINING" : route.getMinRealm();

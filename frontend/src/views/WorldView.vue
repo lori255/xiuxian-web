@@ -430,6 +430,27 @@ const travel = async (node: MapNode) => {
   }
 }
 
+const teleport = async (node: MapNode) => {
+  if (traveling.value || activeTraveling.value || node.current || !node.hasTeleport) return
+  if (node.discoveryLevel === 'DISCOVERED' && node.teleportCost == null) {
+    notice.value = '尚未发现该传送阵，先走一次再传送'
+    return
+  }
+  traveling.value = node.id
+  error.value = ''
+  notice.value = ''
+  try {
+    world.value = await api.teleportWorldNode(node.id)
+    selectedNodeId.value = world.value.currentNode.id
+    resultCard.value = world.value.resultCard
+    log.value.unshift(...world.value.messages)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '传送失败'
+  } finally {
+    traveling.value = null
+  }
+}
+
 const executeIntentAction = async (action: LocationAction) => {
   if (!action.intent || acting.value || activeTraveling.value) return
   if (!action.enabled) {
@@ -706,6 +727,9 @@ onBeforeUnmount(() => {
         <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
           {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
         </button>
+        <button v-if="selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
+          传送 ({{ selectedNode.teleportCost }} 石)
+        </button>
         <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后再显示此地可执行的主行动。' }}</span>
       </div>
 
@@ -761,6 +785,9 @@ onBeforeUnmount(() => {
         <div v-if="!selectedNode.current" class="node-travel-panel">
           <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
             {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
+          </button>
+          <button v-if="selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
+            传送 ({{ selectedNode.teleportCost }} 石)
           </button>
           <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。' }}</span>
         </div>

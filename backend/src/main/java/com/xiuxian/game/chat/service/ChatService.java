@@ -167,6 +167,15 @@ public class ChatService {
     }
 
     @Transactional
+    public void broadcastSystem(String content) {
+        String normalized = normalizeContent(content, true);
+        ChatMessage message = newMessage("HALL", null, null, normalized, null, 0);
+        insert(message);
+        ChatMessageResponse response = toResponse(null, message, Map.of(), Map.of());
+        publishAfterCommit(() -> messagingTemplate.convertAndSend("/topic/chat/hall", response));
+    }
+
+    @Transactional
     public ChatMessageResponse sendPrivate(Long senderPlayerId, Long receiverPlayerId, String content, Long giftItemTemplateId, Integer giftQuantity) {
         requireExistingPlayer(senderPlayerId, "发信人不存在");
         Player receiver = requireExistingPlayer(receiverPlayerId, "私聊对象不存在");

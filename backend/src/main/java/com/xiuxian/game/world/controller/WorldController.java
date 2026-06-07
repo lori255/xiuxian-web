@@ -6,6 +6,7 @@ import com.xiuxian.game.common.web.ForbiddenException;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
+import com.xiuxian.game.world.dto.TeleportNodeRequest;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
 import com.xiuxian.game.world.dto.WorldActionRequest;
 import com.xiuxian.game.world.dto.WorldChronicleResponse;
@@ -49,6 +50,11 @@ public class WorldController {
     @PostMapping("/travel")
     public ApiResponse<NodeWorldMapResponse> travel(@CurrentPlayerId Long playerId, @RequestBody TravelNodeRequest request) {
         return ApiResponse.ok(worldMapService.travel(playerId, request.nodeId()));
+    }
+
+    @PostMapping("/teleport")
+    public ApiResponse<NodeWorldMapResponse> teleport(@CurrentPlayerId Long playerId, @RequestBody TeleportNodeRequest request) {
+        return ApiResponse.ok(worldMapService.teleport(playerId, request.nodeId()));
     }
 
     @PostMapping("/action")

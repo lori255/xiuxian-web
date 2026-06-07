@@ -25,6 +25,10 @@ final class BattleEngine {
     }
 
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds) {
+        return resolveRound(room, playerSkill, npcSkill, npcSkillLevel, stance, defenderStance, playerTimeout, roundSeconds, LevelSuppression.NONE);
+    }
+
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression) {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
@@ -37,7 +41,7 @@ final class BattleEngine {
         if (playerTimeout) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
         } else {
-            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), normalizedStance, playerSkill.level());
+            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), normalizedStance, playerSkill.level(), suppression);
             player = playerResult.attacker();
             npc = playerResult.defender();
             stats = stats.recordPlayerAction(playerResult.damage(), playerResult.healing(), playerResult.mpCost(), room.roundNumber());
@@ -47,7 +51,7 @@ final class BattleEngine {
 
         if (npc.hp() > 0 && npcSkill != null) {
             String npcActionStance = Boolean.TRUE.equals(room.pvp()) ? normalizedDefenderStance : "BALANCED";
-            RoundResult npcResult = applySkill(npc, player, npcSkill, npcActionStance, Math.max(1, npcSkillLevel));
+            RoundResult npcResult = applySkill(npc, player, npcSkill, npcActionStance, Math.max(1, npcSkillLevel), suppression);
             npc = npcResult.attacker();
             player = npcResult.defender();
             stats = stats.recordNpcAction(npcResult.damage());
@@ -150,7 +154,7 @@ final class BattleEngine {
         return room.version() == null ? 0 : room.version();
     }
 
-    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level) {
+    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression) {
         RootAffinity affinity = rootAffinity(attacker, skill);
         int mpCost = adjustedMpCost(skill, affinity);
         int nextMp = Math.max(0, attacker.mp() - mpCost);
@@ -187,6 +191,9 @@ final class BattleEngine {
         damage = applyAffinity(elemental.damage(), affinity);
         prefix.append(elemental.prefix());
         prefix.append(affinity.prefix());
+        SuppressionResult suppressionResult = suppression.adjust(attacker, defender, damage);
+        damage = suppressionResult.damage();
+        prefix.append(suppressionResult.prefix());
         BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
         return new RoundResult(nextAttacker, nextDefender, damage, 0, mpCost, prefix + "造成 " + damage + " 点影响");
     }
@@ -291,6 +298,46 @@ final class BattleEngine {
     }
 
     record PlayerSkillAction(Skill skill, int level) {
+    }
+
+    // 等级压制：以「境界序号*9 + 层数」为综合战斗等级，按双方等级差对最终伤害做乘算。
+    // 高打低增伤、低打高减伤，差距越大越夸张，使跨等级作战变得困难。perLevelPercent/maxPercent 为 0 时不生效。
+    record LevelSuppression(int perLevelPercent, int maxPercent) {
+        static final LevelSuppression NONE = new LevelSuppression(0, 0);
+
+        boolean active() {
+            return perLevelPercent > 0 && maxPercent > 0;
+        }
+
+        SuppressionResult adjust(BattleFighter attacker, BattleFighter defender, int damage) {
+            if (!active() || damage <= 0) {
+                return new SuppressionResult(Math.max(1, damage), "");
+            }
+            int diff = combatLevel(attacker) - combatLevel(defender);
+            if (diff == 0) {
+                return new SuppressionResult(damage, "");
+            }
+            int rawPercent = diff * perLevelPercent;
+            int boundedPercent = Math.max(-maxPercent, Math.min(maxPercent, rawPercent));
+            int adjusted = Math.max(1, Math.round(damage * (1.0f + boundedPercent / 100.0f)));
+            String prefix = diff > 0 ? "等级压制，" : "境界差距，";
+            return new SuppressionResult(adjusted, prefix);
+        }
+    }
+
+    private static int combatLevel(BattleFighter fighter) {
+        int realmIndex = switch (fighter.realm() == null ? "" : fighter.realm()) {
+            case "QI_REFINING" -> 0;
+            case "FOUNDATION" -> 1;
+            case "GOLDEN_CORE" -> 2;
+            case "NASCHANT_SOUL" -> 3;
+            default -> 0;
+        };
+        int realmLevel = fighter.realmLevel() == null ? 1 : Math.max(1, fighter.realmLevel());
+        return realmIndex * 9 + realmLevel;
+    }
+
+    record SuppressionResult(int damage, String prefix) {
     }
 
     private record RootAffinity(int percent, String prefix) {

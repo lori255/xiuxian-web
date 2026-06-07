@@ -274,7 +274,7 @@ public class InventoryService {
         equipment.setSlot(effect.slot());
         equipment.setItemTemplateId(template.getId());
         equipment.setLevel(1);
-        equipment.setAffixJson(initialAffixJson(effect));
+        equipment.setAffixJson(initialAffixJson(effect, template.getRarity()));
         equipment.setDurability(100);
         equipment.setMaxDurability(100);
         equipment.setEquippedAt(LocalDateTime.now());
@@ -305,7 +305,8 @@ public class InventoryService {
         if (level >= playerService.maxEquipmentLevel()) {
             throw new BusinessException("装备已强化至当前上限");
         }
-        UpgradeMaterial upgradeMaterial = requireUpgradeMaterial(playerId, level);
+        String equipmentRealm = equipmentTemplate == null ? null : equipmentTemplate.getRealmRequired();
+        UpgradeMaterial upgradeMaterial = requireUpgradeMaterial(playerId, level, equipmentRealm);
         long stoneCost = playerService.equipmentUpgradeSpiritStoneCost(level);
         int materialDecremented = playerItemMapper.decrementQuantity(upgradeMaterial.ownedItem().getId(), playerId, upgradeMaterial.quantity());
         if (materialDecremented != 1) {
@@ -329,9 +330,9 @@ public class InventoryService {
         return playerService.toProfile(playerService.requirePlayer(playerId));
     }
 
-    private UpgradeMaterial requireUpgradeMaterial(Long playerId, int currentLevel) {
+    private UpgradeMaterial requireUpgradeMaterial(Long playerId, int currentLevel, String realm) {
         ItemTemplate material = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getCode, gameConfigService.requiredValue("equipment.upgrade.material_code"))
+                .eq(ItemTemplate::getCode, upgradeMaterialCode(realm))
                 .eq(ItemTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
         if (material == null) {
@@ -354,6 +355,25 @@ public class InventoryService {
         return Math.max(1, currentLevel);
     }
 
+    private String upgradeMaterialCode(String realm) {
+        return materialCodeForRealm("equipment.upgrade.material_code", realm);
+    }
+
+    private String repairMaterialCode(String realm) {
+        return materialCodeForRealm("equipment.repair.material_code", realm);
+    }
+
+    // 按装备境界选材料：优先 <baseKey>.<REALM>，未配置时回退到旧的统一键 <baseKey>。
+    private String materialCodeForRealm(String baseKey, String realm) {
+        if (realm != null && !realm.isBlank()) {
+            String byRealm = gameConfigService.value(baseKey + "." + realm, null);
+            if (byRealm != null && !byRealm.isBlank()) {
+                return byRealm;
+            }
+        }
+        return gameConfigService.requiredValue(baseKey);
+    }
+
     @Transactional
     public PlayerProfileResponse repairEquipment(Long playerId, Long equipmentId) {
         playerService.requirePlayer(playerId);
@@ -371,8 +391,10 @@ public class InventoryService {
         }
         int missingDurability = maxDurability - durability;
         int materialCost = repairMaterialCost(missingDurability);
+        ItemTemplate equipmentTemplate = itemTemplateMapper.selectById(equipment.getItemTemplateId());
+        String equipmentRealm = equipmentTemplate == null ? null : equipmentTemplate.getRealmRequired();
         ItemTemplate repairMaterial = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getCode, gameConfigService.requiredValue("equipment.repair.material_code"))
+                .eq(ItemTemplate::getCode, repairMaterialCode(equipmentRealm))
                 .eq(ItemTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
         if (repairMaterial == null) {
@@ -510,13 +532,16 @@ public class InventoryService {
     }
 
     private int equipmentScore(EquipmentEffect effect) {
-        return effect.attackBonus() * 8 + effect.defenseBonus() * 6 + effect.hpBonus() * 2 + effect.mpBonus() * 2;
+        // 灵力权重偏低会让补灵护符评分/卖价/词缀都吃亏，上调灵力权重（可热调）。
+        int mpWeight = gameConfigService.intValue("equipment.score.mp_weight", 4);
+        return effect.attackBonus() * 8 + effect.defenseBonus() * 6 + effect.hpBonus() * 2 + effect.mpBonus() * mpWeight;
     }
 
-    private String initialAffixJson(EquipmentEffect effect) {
+    private String initialAffixJson(EquipmentEffect effect, String rarity) {
         try {
-            int score = equipmentScore(effect);
-            if (score < 60) {
+            // 词缀按稀有度判定，去掉原先 score>=60 的硬断崖：COMMON 无词缀，UNCOMMON 及以上随稀有度递增。
+            int rarityRank = RARITY_ORDER.getOrDefault(rarity == null ? "COMMON" : rarity, 1);
+            if (rarityRank <= 1) {
                 return "{}";
             }
             String primaryField = effect.attackBonus() >= effect.defenseBonus()
@@ -524,7 +549,7 @@ public class InventoryService {
                     && effect.attackBonus() >= effect.mpBonus() ? "attack"
                     : effect.defenseBonus() >= effect.hpBonus() && effect.defenseBonus() >= effect.mpBonus() ? "defense"
                     : effect.hpBonus() >= effect.mpBonus() ? "hp" : "mp";
-            int bonus = Math.max(1, Math.round(score / 80.0f));
+            int bonus = Math.max(1, Math.round(equipmentScore(effect) / 80.0f) + (rarityRank - 2));
             return objectMapper.writeValueAsString(java.util.Map.of(primaryField, bonus));
         } catch (Exception exception) {
             throw new BusinessException("装备词缀生成失败");

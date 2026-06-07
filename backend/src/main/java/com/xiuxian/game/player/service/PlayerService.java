@@ -430,9 +430,11 @@ public class PlayerService {
     }
 
     public int combatPower(int maxHp, int maxMp, int attack, int defense, String realm, int realmLevel) {
+        // 灵力权重偏低会让大量「补灵力」护符战力贡献近乎为零，上调以让护符槽位更有意义（可热调）。
+        double mpWeight = gameConfigService.doubleValue("combat.power.mp_weight", 0.6);
         return (int) Math.round(
                 maxHp * 0.35
-                        + maxMp * 0.2
+                        + maxMp * mpWeight
                         + Math.max(1, attack) * 6.0
                         + Math.max(0, defense) * 5.0
                         + realmIndex(realm) * 180.0

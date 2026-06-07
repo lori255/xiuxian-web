@@ -38,6 +38,7 @@ import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
+import com.xiuxian.game.world.mapper.PlayerTeleportLogMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -57,6 +58,7 @@ class WorldMapServiceTest {
     private PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private PlayerNodeDelveMapper playerNodeDelveMapper;
     private PlayerPositionMapper playerPositionMapper;
+    private PlayerTeleportLogMapper playerTeleportLogMapper;
     private PlayerMapper playerMapper;
     private RewardService rewardService;
     private GoalService goalService;
@@ -73,6 +75,7 @@ class WorldMapServiceTest {
         playerNodeDiscoveryMapper = mock(PlayerNodeDiscoveryMapper.class);
         playerNodeDelveMapper = mock(PlayerNodeDelveMapper.class);
         playerPositionMapper = mock(PlayerPositionMapper.class);
+        playerTeleportLogMapper = mock(PlayerTeleportLogMapper.class);
         playerMapper = mock(PlayerMapper.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
@@ -86,6 +89,7 @@ class WorldMapServiceTest {
                 playerNodeDiscoveryMapper,
                 playerNodeDelveMapper,
                 playerPositionMapper,
+                playerTeleportLogMapper,
                 playerMapper,
                 mock(WorldService.class),
                 goalService,

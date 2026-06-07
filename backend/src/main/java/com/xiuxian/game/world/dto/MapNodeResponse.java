@@ -29,6 +29,8 @@ public record MapNodeResponse(
         String disabledReason,
         Integer travelSeconds,
         Integer spiritStoneCost,
+        Boolean hasTeleport,
+        Integer teleportCost,
         List<NodeActionResponse> actions
 ) {
 }
