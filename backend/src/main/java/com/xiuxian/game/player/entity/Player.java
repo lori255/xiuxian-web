@@ -2,6 +2,7 @@ package com.xiuxian.game.player.entity;
 
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.baomidou.mybatisplus.annotation.Version;
 import java.time.LocalDateTime;
 import lombok.Data;
 
@@ -32,4 +33,7 @@ public class Player {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private Integer deleted;
+
+    @Version
+    private Integer version;
 }

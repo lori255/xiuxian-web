@@ -1,4 +1,5 @@
 import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
+import { STORAGE_KEYS, AUTH_EXPIRED_MESSAGES, AUTH_EXPIRED_CODES } from '../constants'
 
 export interface ApiResponse<T> {
   success: boolean
@@ -6,10 +7,6 @@ export interface ApiResponse<T> {
   message: string
   code?: string
 }
-
-const tokenKey = 'xiuxian-token'
-const authExpiredMessages = new Set(['缺少登录令牌', '登录已失效'])
-const authExpiredCodes = new Set(['AUTH_MISSING', 'AUTH_EXPIRED'])
 
 export class ApiError extends Error {
   status: number
@@ -25,13 +22,13 @@ export class ApiError extends Error {
 
 export const authStore = {
   get token() {
-    return localStorage.getItem(tokenKey)
+    return localStorage.getItem(STORAGE_KEYS.AUTH_TOKEN)
   },
   setToken(token: string) {
-    localStorage.setItem(tokenKey, token)
+    localStorage.setItem(STORAGE_KEYS.AUTH_TOKEN, token)
   },
   clear() {
-    localStorage.removeItem(tokenKey)
+    localStorage.removeItem(STORAGE_KEYS.AUTH_TOKEN)
   }
 }
 
@@ -57,7 +54,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (silent) {
       throw new ApiError(message, response.status, code)
     }
-    if (response.status === 401 || authExpiredCodes.has(code) || authExpiredMessages.has(message)) {
+    if (response.status === 401 || AUTH_EXPIRED_CODES.has(code) || AUTH_EXPIRED_MESSAGES.has(message)) {
       authStore.clear()
       emitXiuxianEvent(xiuxianEvents.authExpired, { message })
     } else {

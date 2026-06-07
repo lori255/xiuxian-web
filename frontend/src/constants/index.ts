@@ -1,0 +1,26 @@
+// 前端常量定义
+export const STORAGE_KEYS = {
+  AUTH_TOKEN: 'xiuxian-token',
+  USER_SETTINGS: 'xiuxian-user-settings',
+} as const
+
+export const AUTH_EXPIRED_MESSAGES = new Set([
+  '缺少登录令牌',
+  '登录已失效',
+])
+
+export const AUTH_EXPIRED_CODES = new Set([
+  'AUTH_MISSING',
+  'AUTH_EXPIRED',
+])
+
+export const API_ERROR_CODES = {
+  BUSINESS_ERROR: 'BUSINESS_ERROR',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+  DUPLICATE_KEY: 'DUPLICATE_KEY',
+  OPTIMISTIC_LOCK_CONFLICT: 'OPTIMISTIC_LOCK_CONFLICT',
+  DATABASE_ERROR: 'DATABASE_ERROR',
+} as const
