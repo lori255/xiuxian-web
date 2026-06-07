@@ -670,6 +670,17 @@ WHERE code IN (
     'MINE_SWORD_SIGIL_ANCHOR'
 );
 
+INSERT INTO item_alias (alias_code, canonical_code, description, enabled)
+VALUES
+    ('spirit_stone', 'SPIRIT_STONE', '旧掉落表灵石别名', 1),
+    ('wolf_fang', 'WOLF_FANG', '旧掉落表狼妖牙别名', 1),
+    ('spirit_herb', 'SPIRIT_HERB', '旧掉落表凝露草别名', 1),
+    ('foundation_manual_page', 'BREAKTHROUGH_PILL', '旧掉落表突破材料别名', 1)
+ON DUPLICATE KEY UPDATE
+    canonical_code = VALUES(canonical_code),
+    description = VALUES(description),
+    enabled = VALUES(enabled);
+
 INSERT INTO game_config (config_key, config_value, description, enabled)
 VALUES
     ('equipment.repair.material_code', 'SPIRIT_HERB', '装备维修消耗材料物品码', 1),

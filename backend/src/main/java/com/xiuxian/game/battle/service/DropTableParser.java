@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemAliasService;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -17,10 +18,12 @@ public class DropTableParser {
 
     private final ObjectMapper objectMapper;
     private final ItemTemplateMapper itemTemplateMapper;
+    private final ItemAliasService itemAliasService;
 
-    public DropTableParser(ObjectMapper objectMapper, ItemTemplateMapper itemTemplateMapper) {
+    public DropTableParser(ObjectMapper objectMapper, ItemTemplateMapper itemTemplateMapper, ItemAliasService itemAliasService) {
         this.objectMapper = objectMapper;
         this.itemTemplateMapper = itemTemplateMapper;
+        this.itemAliasService = itemAliasService;
     }
 
     public List<DropSpec> parse(String dropTableJson) {
@@ -94,7 +97,7 @@ public class DropTableParser {
         if (!item.isTextual()) {
             throw new BusinessException("掉落 item 必须是文本");
         }
-        String value = normalizeDropItem(item.asText());
+        String value = itemAliasService.canonicalCode(item.asText());
         if (value.isBlank()) {
             throw new BusinessException("掉落 item 不能为空");
         }
@@ -131,16 +134,6 @@ public class DropTableParser {
             throw new BusinessException("掉落 " + field + " 必须大于 0");
         }
         return number;
-    }
-
-    private String normalizeDropItem(String item) {
-        return switch (item) {
-            case "spirit_stone" -> "SPIRIT_STONE";
-            case "wolf_fang" -> "WOLF_FANG";
-            case "spirit_herb" -> "SPIRIT_HERB";
-            case "foundation_manual_page" -> "BREAKTHROUGH_PILL";
-            default -> item == null ? "" : item.toUpperCase();
-        };
     }
 }
 

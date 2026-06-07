@@ -45,6 +45,7 @@ public class ItemCatalogSourceService {
     private final LongTaskTemplateMapper longTaskTemplateMapper;
     private final MapNodeItemDropMapper mapNodeItemDropMapper;
     private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
+    private final ItemAliasService itemAliasService;
 
     public ItemCatalogSourceService(
             ObjectMapper objectMapper,
@@ -57,7 +58,8 @@ public class ItemCatalogSourceService {
             SectShopItemMapper sectShopItemMapper,
             LongTaskTemplateMapper longTaskTemplateMapper,
             MapNodeItemDropMapper mapNodeItemDropMapper,
-            MerchantOfferTemplateMapper merchantOfferTemplateMapper
+            MerchantOfferTemplateMapper merchantOfferTemplateMapper,
+            ItemAliasService itemAliasService
     ) {
         this.objectMapper = objectMapper;
         this.npcTemplateMapper = npcTemplateMapper;
@@ -70,6 +72,7 @@ public class ItemCatalogSourceService {
         this.longTaskTemplateMapper = longTaskTemplateMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
         this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
+        this.itemAliasService = itemAliasService;
     }
 
     public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId) {
@@ -94,7 +97,7 @@ public class ItemCatalogSourceService {
                 continue;
             }
             for (JsonNode drop : drops) {
-                String code = normalizeDropItem(drop.path("item").asText(""));
+                String code = itemAliasService.canonicalCode(drop.path("item").asText(""));
                 if ("SPIRIT_STONE".equals(code)) {
                     continue;
                 }
@@ -222,16 +225,6 @@ public class ItemCatalogSourceService {
 
     private static <T> QueryWrapper<T> enabledQuery(Class<T> ignored) {
         return new QueryWrapper<T>().eq("enabled", 1);
-    }
-
-    private static String normalizeDropItem(String item) {
-        return switch (item) {
-            case "spirit_stone" -> "SPIRIT_STONE";
-            case "wolf_fang" -> "WOLF_FANG";
-            case "spirit_herb" -> "SPIRIT_HERB";
-            case "foundation_manual_page" -> "BREAKTHROUGH_PILL";
-            default -> item == null ? "" : item.toUpperCase();
-        };
     }
 
     private record RewardItem(String code, int quantity) {

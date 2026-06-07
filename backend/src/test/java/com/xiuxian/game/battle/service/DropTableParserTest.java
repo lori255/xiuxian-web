@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemAliasService;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,12 +22,19 @@ class DropTableParserTest {
 
     private DropTableParser parser;
     private ItemTemplateMapper itemTemplateMapper;
+    private ItemAliasService itemAliasService;
 
     @BeforeEach
     void setUp() {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
+        itemAliasService = mock(ItemAliasService.class);
         when(itemTemplateMapper.selectOne(any())).thenReturn(item("DUMMY"));
-        parser = new DropTableParser(new ObjectMapper(), itemTemplateMapper);
+        when(itemAliasService.canonicalCode(any())).thenAnswer(invocation -> switch ((String) invocation.getArgument(0)) {
+            case "spirit_stone" -> "SPIRIT_STONE";
+            case "wolf_fang" -> "WOLF_FANG";
+            default -> ((String) invocation.getArgument(0)).toUpperCase();
+        });
+        parser = new DropTableParser(new ObjectMapper(), itemTemplateMapper, itemAliasService);
     }
 
     @Test

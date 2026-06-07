@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -40,13 +41,6 @@ class SeedDataValidationTest {
             "explorationRewardMultiplier",
             "explorationRiskMultiplier",
             "rareDropChanceMultiplier"
-    );
-
-    private static final Set<String> DROP_ALIASES = Set.of(
-            "spirit_stone",
-            "wolf_fang",
-            "spirit_herb",
-            "foundation_manual_page"
     );
 
     private static final Set<String> ALLOWED_LONG_TASK_EQUIPMENT_REWARDS = Set.of(
@@ -214,10 +208,19 @@ class SeedDataValidationTest {
         assertFacilityTaskIntegrity(sql, longTaskCodes);
         assertLongTaskEquipmentRewardIntegrity(sql, itemCodes);
 
+        Map<String, String> itemAliases = itemAliases(sql);
+        Set<String> invalidAliasTargets = new HashSet<>();
+        for (String canonicalCode : itemAliases.values()) {
+            if (!"SPIRIT_STONE".equals(canonicalCode) && !itemCodes.contains(canonicalCode)) {
+                invalidAliasTargets.add(canonicalCode);
+            }
+        }
+        assertThat(invalidAliasTargets).as("item alias canonical codes").isEmpty();
+
         Set<String> dropItems = quotedValues(sql, "'item', '([^']+)'");
         Set<String> unknownDrops = new HashSet<>();
         for (String item : dropItems) {
-            if (!DROP_ALIASES.contains(item) && !itemCodes.contains(item.toUpperCase())) {
+            if (!itemAliases.containsKey(item) && !itemCodes.contains(item.toUpperCase())) {
                 unknownDrops.add(item);
             }
         }
@@ -532,6 +535,15 @@ class SeedDataValidationTest {
             values.add(matcher.group(1));
         }
         return values;
+    }
+
+    private Map<String, String> itemAliases(String sql) {
+        java.util.LinkedHashMap<String, String> aliases = new java.util.LinkedHashMap<>();
+        Matcher matcher = Pattern.compile("\\('([^']+)'\\s*,\\s*'([^']+)'\\s*,").matcher(insertBlock(sql, "item_alias"));
+        while (matcher.find()) {
+            aliases.put(matcher.group(1), matcher.group(2));
+        }
+        return aliases;
     }
 
     private void assertReferencedCodesExist(String label, Set<String> references, Set<String> knownCodes) {
