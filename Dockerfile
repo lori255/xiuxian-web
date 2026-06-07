@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_IMAGE=docker.m.daocloud.io/library/node:22-bookworm-slim
-ARG MAVEN_IMAGE=docker.m.daocloud.io/library/maven:3.9.9-eclipse-temurin-17
-ARG RUNTIME_IMAGE=docker.m.daocloud.io/library/eclipse-temurin:17-jre-jammy
+ARG NODE_IMAGE=node:22-bookworm-slim
+ARG MAVEN_IMAGE=maven:3.9.9-eclipse-temurin-17
+ARG RUNTIME_IMAGE=eclipse-temurin:17-jre-jammy
 
 FROM ${NODE_IMAGE} AS frontend-build
 WORKDIR /workspace/frontend
