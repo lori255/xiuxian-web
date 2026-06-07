@@ -23,6 +23,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -80,7 +81,7 @@ class ExplorationServiceTest {
                 eventTemplateMapper,
                 mock(ExplorationSupplyTemplateMapper.class),
                 sessionMapper,
-                new ExplorationAttemptService(stateMapper),
+                new ExplorationAttemptService(stateMapper, GameConfigStub.create()),
                 mapRegionMapper,
                 playerService,
                 mock(PlayerMapper.class),
@@ -95,7 +96,7 @@ class ExplorationServiceTest {
                 new ExploreChoiceParser(new ObjectMapper()),
                 new ObjectMapper(),
                 mock(RealtimeEventService.class),
-                mock(GameConfigService.class)
+                GameConfigStub.create()
         );
     }
 

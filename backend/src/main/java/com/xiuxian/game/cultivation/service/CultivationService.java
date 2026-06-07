@@ -6,6 +6,7 @@ import com.xiuxian.game.cultivation.dto.BreakthroughMaterialResponse;
 import com.xiuxian.game.cultivation.dto.BreakthroughResponse;
 import com.xiuxian.game.cultivation.dto.CultivationStatusResponse;
 import com.xiuxian.game.facility.service.FacilityService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -30,11 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CultivationService {
 
-    private static final double HP_RECOVERY_PER_HOUR_RATIO = 0.50;
-    private static final double MP_RECOVERY_PER_HOUR_RATIO = 0.35;
+    // 闭关与打坐的气血/灵力恢复速率统一存放在 game_config，可由 GM 后台调整。
     // 打坐：专注调养气血灵力、不计修为，恢复速率明显高于闭关。
-    private static final double REST_HP_RECOVERY_PER_HOUR_RATIO = 2.00;
-    private static final double REST_MP_RECOVERY_PER_HOUR_RATIO = 1.50;
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -46,6 +44,7 @@ public class CultivationService {
     private final FacilityService facilityService;
     private final BreakthroughRequirementService breakthroughRequirementService;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
     private final long maxOfflineHours;
 
     public CultivationService(
@@ -59,6 +58,7 @@ public class CultivationService {
             FacilityService facilityService,
             BreakthroughRequirementService breakthroughRequirementService,
             RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService,
             @Value("${game.cultivation.offline-settlement-max-hours}") long maxOfflineHours
     ) {
         this.playerService = playerService;
@@ -71,6 +71,7 @@ public class CultivationService {
         this.facilityService = facilityService;
         this.breakthroughRequirementService = breakthroughRequirementService;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
         this.maxOfflineHours = maxOfflineHours;
     }
 
@@ -140,8 +141,10 @@ public class CultivationService {
     public CultivationStatusResponse restStatus(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
         long restSeconds = restingSeconds(player);
-        int recoveredHp = calculateHpRecovery(player, restSeconds, REST_HP_RECOVERY_PER_HOUR_RATIO);
-        int recoveredMp = calculateMpRecovery(player, restSeconds, REST_MP_RECOVERY_PER_HOUR_RATIO);
+        int recoveredHp = calculateHpRecovery(player, restSeconds,
+                gameConfigService.requiredDouble("cultivation.rest_hp_recovery_ratio_per_hour"));
+        int recoveredMp = calculateMpRecovery(player, restSeconds,
+                gameConfigService.requiredDouble("cultivation.rest_mp_recovery_ratio_per_hour"));
         return toRestStatusResponse(player, restSeconds, recoveredHp, recoveredMp, false);
     }
 
@@ -172,8 +175,10 @@ public class CultivationService {
             throw new BusinessException("尚未打坐，无需收功");
         }
         long restSeconds = restingSeconds(player);
-        int recoveredHp = calculateHpRecovery(player, restSeconds, REST_HP_RECOVERY_PER_HOUR_RATIO);
-        int recoveredMp = calculateMpRecovery(player, restSeconds, REST_MP_RECOVERY_PER_HOUR_RATIO);
+        int recoveredHp = calculateHpRecovery(player, restSeconds,
+                gameConfigService.requiredDouble("cultivation.rest_hp_recovery_ratio_per_hour"));
+        int recoveredMp = calculateMpRecovery(player, restSeconds,
+                gameConfigService.requiredDouble("cultivation.rest_mp_recovery_ratio_per_hour"));
         LocalDateTime startedAt = player.getCultivationStartedAt();
         LocalDateTime settledAt = LocalDateTime.now();
         int updated = playerMapper.settleResting(playerId, recoveredHp, recoveredMp, startedAt, settledAt);
@@ -436,7 +441,8 @@ public class CultivationService {
     }
 
     private int calculateHpRecovery(Player player, long seconds) {
-        return calculateHpRecovery(player, seconds, HP_RECOVERY_PER_HOUR_RATIO);
+        return calculateHpRecovery(player, seconds,
+                gameConfigService.requiredDouble("cultivation.hp_recovery_ratio_per_hour"));
     }
 
     private int calculateHpRecovery(Player player, long seconds, double ratePerHour) {
@@ -454,7 +460,8 @@ public class CultivationService {
     }
 
     private int calculateMpRecovery(Player player, long seconds) {
-        return calculateMpRecovery(player, seconds, MP_RECOVERY_PER_HOUR_RATIO);
+        return calculateMpRecovery(player, seconds,
+                gameConfigService.requiredDouble("cultivation.mp_recovery_ratio_per_hour"));
     }
 
     private int calculateMpRecovery(Player player, long seconds, double ratePerHour) {

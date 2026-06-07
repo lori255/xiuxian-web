@@ -347,15 +347,16 @@ class InventoryServiceTest {
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3, 6004L));
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
         when(playerService.equipmentUpgradeSpiritStoneCost(2)).thenReturn(240L);
+        when(playerService.maxEquipmentLevel()).thenReturn(10);
         when(playerMapper.spendSpiritStone(PLAYER_ID, 240L)).thenReturn(1);
-        when(playerEquipmentMapper.upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL)).thenReturn(1);
+        when(playerEquipmentMapper.upgrade(20L, PLAYER_ID, 2, 10)).thenReturn(1);
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
 
         inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L));
 
         verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2);
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 240L);
-        verify(playerEquipmentMapper).upgrade(20L, PLAYER_ID, 2, PlayerService.MAX_EQUIPMENT_LEVEL);
+        verify(playerEquipmentMapper).upgrade(20L, PLAYER_ID, 2, 10);
         verify(playerMapper).capVitals(PLAYER_ID, 120, 80);
         verify(goalService).recordAction(eq(PLAYER_ID), eq("UPGRADE_EQUIPMENT"), eq(1), eq("{\"equipmentId\":\"20\",\"itemCode\":\"IRONWOOD_SWORD\"}"));
     }
@@ -370,6 +371,7 @@ class InventoryServiceTest {
         equipment.setLevel(3);
         equipment.setAffixJson("{}");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.maxEquipmentLevel()).thenReturn(10);
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
         when(gameConfigService.requiredValue("equipment.upgrade.material_code")).thenReturn("WOLF_FANG");
         when(itemTemplateMapper.selectOne(any())).thenReturn(wolfFang());
@@ -391,9 +393,10 @@ class InventoryServiceTest {
         equipment.setPlayerId(PLAYER_ID);
         equipment.setSlot("WEAPON");
         equipment.setItemTemplateId(6101L);
-        equipment.setLevel(PlayerService.MAX_EQUIPMENT_LEVEL);
+        equipment.setLevel(10);
         equipment.setAffixJson("{}");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.maxEquipmentLevel()).thenReturn(10);
         when(playerEquipmentMapper.selectOne(any())).thenReturn(equipment);
 
         assertThatThrownBy(() -> inventoryService.upgradeEquipment(PLAYER_ID, new UpgradeEquipmentRequest(20L)))

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
@@ -24,9 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SectResourcePointService {
 
-    private static final int DISCOVERY_CONTRIBUTION = 3;
-    private static final int REPORT_CONTRIBUTION = 1;
-
     private final SectResourcePointMapper resourcePointMapper;
     private final SectMemberMapper sectMemberMapper;
     private final SectMapper sectMapper;
@@ -35,6 +33,7 @@ public class SectResourcePointService {
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final MapNodeMapper mapNodeMapper;
+    private final GameConfigService gameConfigService;
 
     public SectResourcePointService(
             SectResourcePointMapper resourcePointMapper,
@@ -44,7 +43,8 @@ public class SectResourcePointService {
             GoalService goalService,
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
-            MapNodeMapper mapNodeMapper
+            MapNodeMapper mapNodeMapper,
+            GameConfigService gameConfigService
     ) {
         this.resourcePointMapper = resourcePointMapper;
         this.sectMemberMapper = sectMemberMapper;
@@ -54,6 +54,7 @@ public class SectResourcePointService {
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.mapNodeMapper = mapNodeMapper;
+        this.gameConfigService = gameConfigService;
     }
 
     @Transactional
@@ -72,7 +73,9 @@ public class SectResourcePointService {
                 .eq(SectResourcePoint::getNodeId, node.getId())
                 .eq(SectResourcePoint::getResourceName, resourceName)
                 .last("LIMIT 1"));
-        int contribution = existing == null ? DISCOVERY_CONTRIBUTION : REPORT_CONTRIBUTION;
+        int contribution = existing == null
+                ? gameConfigService.requiredPositiveInt("sect.discovery_contribution")
+                : gameConfigService.requiredPositiveInt("sect.report_contribution");
         if (existing == null) {
             SectResourcePoint point = new SectResourcePoint();
             point.setId(IdWorker.getId());

@@ -6,6 +6,7 @@ import com.xiuxian.game.account.dto.RegisterRequest;
 import com.xiuxian.game.common.security.AuditLogService;
 import com.xiuxian.game.common.security.JwtService;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import org.springframework.dao.DuplicateKeyException;
@@ -15,26 +16,28 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AccountService {
     private static final String USERNAME_PATTERN = "[A-Za-z0-9_]{3,20}";
-    private static final int MAX_NICKNAME_LENGTH = 20;
 
     private final PlayerService playerService;
     private final JwtService jwtService;
     private final PasswordHashService passwordHashService;
     private final LoginRateLimitService loginRateLimitService;
     private final AuditLogService auditLogService;
+    private final GameConfigService gameConfigService;
 
     public AccountService(
             PlayerService playerService,
             JwtService jwtService,
             PasswordHashService passwordHashService,
             LoginRateLimitService loginRateLimitService,
-            AuditLogService auditLogService
+            AuditLogService auditLogService,
+            GameConfigService gameConfigService
     ) {
         this.playerService = playerService;
         this.jwtService = jwtService;
         this.passwordHashService = passwordHashService;
         this.loginRateLimitService = loginRateLimitService;
         this.auditLogService = auditLogService;
+        this.gameConfigService = gameConfigService;
     }
 
     @Transactional
@@ -104,8 +107,9 @@ public class AccountService {
     private String normalizeNickname(String nickname, String username) {
         String normalized = nickname == null ? "" : nickname.trim();
         String resolved = normalized.isBlank() ? username : normalized;
-        if (resolved.length() > MAX_NICKNAME_LENGTH) {
-            throw new BusinessException("道号需为 1 到 " + MAX_NICKNAME_LENGTH + " 字");
+        int maxNicknameLength = gameConfigService.requiredPositiveInt("account.max_nickname_length");
+        if (resolved.length() > maxNicknameLength) {
+            throw new BusinessException("道号需为 1 到 " + maxNicknameLength + " 字");
         }
         return resolved;
     }

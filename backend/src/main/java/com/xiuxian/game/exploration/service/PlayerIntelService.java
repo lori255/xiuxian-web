@@ -9,6 +9,7 @@ import com.xiuxian.game.exploration.dto.PlayerIntelResponse;
 import com.xiuxian.game.exploration.entity.PlayerIntel;
 import com.xiuxian.game.exploration.mapper.PlayerIntelMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,20 +21,23 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PlayerIntelService {
 
-    private static final int DEFAULT_LIMIT = 8;
-
     private final PlayerIntelMapper playerIntelMapper;
     private final DisplayNameService displayNameService;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
-    public PlayerIntelService(PlayerIntelMapper playerIntelMapper, DisplayNameService displayNameService, ObjectMapper objectMapper) {
+    public PlayerIntelService(PlayerIntelMapper playerIntelMapper, DisplayNameService displayNameService,
+            ObjectMapper objectMapper, GameConfigService gameConfigService) {
         this.playerIntelMapper = playerIntelMapper;
         this.displayNameService = displayNameService;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
     }
 
     public List<PlayerIntelResponse> recent(Long playerId, Integer limit) {
-        int count = limit == null || limit <= 0 ? DEFAULT_LIMIT : Math.min(limit, 20);
+        int count = limit == null || limit <= 0
+                ? gameConfigService.requiredPositiveInt("exploration.intel.default_history_limit")
+                : Math.min(limit, 20);
         LocalDateTime now = LocalDateTime.now();
         return playerIntelMapper.selectList(new LambdaQueryWrapper<PlayerIntel>()
                         .eq(PlayerIntel::getPlayerId, playerId)

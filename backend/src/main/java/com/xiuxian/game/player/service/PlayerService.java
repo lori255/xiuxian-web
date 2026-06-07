@@ -17,6 +17,7 @@ import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.dto.SpiritRootEffectResponse;
 import com.xiuxian.game.player.dto.StatusEffectResponse;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.entity.PlayerSkill;
@@ -39,13 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PlayerService {
-    private static final int MAX_EQUIPPED_SKILLS = 4;
-    private static final int MAX_SKILL_LEVEL = 10;
-    public static final int MAX_EQUIPMENT_LEVEL = 10;
-    // 脱战自然（呼吸）恢复速率，明显低于闭关（闭关气血 0.50/时辰、灵力 0.35/时辰）。
-    // 任何读取面板的时刻按真实流逝时间惰性结算，离线/在线一致，无需前端轮询。
-    public static final double NATURAL_HP_RECOVERY_PER_HOUR_RATIO = 0.20;
-    public static final double NATURAL_MP_RECOVERY_PER_HOUR_RATIO = 0.15;
+    // 角色等级/恢复速率等玩法调参统一存放在 game_config，可由 GM 后台调整。
+    // 脱战自然（呼吸）恢复速率，明显低于闭关。任何读取面板的时刻按真实流逝时间惰性结算，
+    // 离线/在线一致，无需前端轮询。
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -57,6 +54,7 @@ public class PlayerService {
     private final PlayerTitleMapper playerTitleMapper;
     private final TitleTemplateMapper titleTemplateMapper;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
     public PlayerService(
             PlayerMapper playerMapper,
@@ -68,7 +66,8 @@ public class PlayerService {
             EquipmentEffectParser equipmentEffectParser,
             PlayerTitleMapper playerTitleMapper,
             TitleTemplateMapper titleTemplateMapper,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService
     ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
@@ -80,6 +79,15 @@ public class PlayerService {
         this.playerTitleMapper = playerTitleMapper;
         this.titleTemplateMapper = titleTemplateMapper;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
+    }
+
+    public int maxSkillLevel() {
+        return gameConfigService.requiredPositiveInt("player.max_skill_level");
+    }
+
+    public int maxEquipmentLevel() {
+        return gameConfigService.requiredPositiveInt("equipment.max_level");
     }
 
     public Player requirePlayer(Long playerId) {
@@ -193,8 +201,10 @@ public class PlayerService {
         if (elapsed <= 0) {
             return;
         }
-        int recoverHp = naturalVitalRecovery(player.getMaxHp(), player.getHp(), NATURAL_HP_RECOVERY_PER_HOUR_RATIO, elapsed);
-        int recoverMp = naturalVitalRecovery(player.getMaxMp(), player.getMp(), NATURAL_MP_RECOVERY_PER_HOUR_RATIO, elapsed);
+        int recoverHp = naturalVitalRecovery(player.getMaxHp(), player.getHp(),
+                gameConfigService.requiredDouble("player.natural_hp_recovery_ratio_per_hour"), elapsed);
+        int recoverMp = naturalVitalRecovery(player.getMaxMp(), player.getMp(),
+                gameConfigService.requiredDouble("player.natural_mp_recovery_ratio_per_hour"), elapsed);
         if (recoverHp <= 0 && recoverMp <= 0) {
             // 不足以恢复整数点时，保留 lastOnlineAt，让时间继续累积到下一次结算。
             return;
@@ -344,7 +354,7 @@ public class PlayerService {
                 .stream()
                 .filter(skill -> !skill.getSkillId().equals(skillId))
                 .count();
-        if (equippedCount >= MAX_EQUIPPED_SKILLS) {
+        if (equippedCount >= gameConfigService.requiredPositiveInt("player.max_equipped_skills")) {
             throw new BusinessException("装配功法已达上限");
         }
         int updated = playerSkillMapper.equip(playerId, skillId);
@@ -374,7 +384,7 @@ public class PlayerService {
             throw new BusinessException("未掌握该功法");
         }
         int level = safeSkillLevel(playerSkill);
-        if (level >= MAX_SKILL_LEVEL) {
+        if (level >= maxSkillLevel()) {
             throw new BusinessException("功法已修至当前上限");
         }
         Skill skill = requireSkill(skillId);
@@ -384,7 +394,7 @@ public class PlayerService {
         if (spent != 1) {
             throw new BusinessException("修为或灵石不足，无法升级");
         }
-        int upgraded = playerSkillMapper.upgrade(playerId, skillId, level, MAX_SKILL_LEVEL);
+        int upgraded = playerSkillMapper.upgrade(playerId, skillId, level, maxSkillLevel());
         if (upgraded != 1) {
             throw new BusinessException("功法状态已变化，请重试");
         }
@@ -594,7 +604,7 @@ public class PlayerService {
                 effect.mpBonus(),
                 effect.attackBonus(),
                 effect.defenseBonus(),
-                level >= MAX_EQUIPMENT_LEVEL ? 0L : equipmentUpgradeSpiritStoneCost(level),
+                level >= maxEquipmentLevel() ? 0L : equipmentUpgradeSpiritStoneCost(level),
                 template.getDescription(),
                 affixJson(equipment),
                 template.getEffectJson()
@@ -821,7 +831,7 @@ public class PlayerService {
         int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
         boolean learned = playerSkill != null;
         int currentEffectLevel = learned ? level : 1;
-        int nextEffectLevel = learned ? Math.min(MAX_SKILL_LEVEL, level + 1) : 1;
+        int nextEffectLevel = learned ? Math.min(maxSkillLevel(), level + 1) : 1;
         return new SkillResponse(
                 skill.getId(),
                 skill.getCode(),

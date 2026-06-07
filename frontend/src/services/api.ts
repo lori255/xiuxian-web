@@ -1055,6 +1055,11 @@ export interface CodeLabels {
   labels: Record<string, string>
 }
 
+export interface ClientConfig {
+  naturalHpRecoveryRatioPerHour: number
+  naturalMpRecoveryRatioPerHour: number
+}
+
 export interface RankingEntry {
   rank: number
   playerId: number
@@ -1345,6 +1350,7 @@ export const api = {
     return result
   },
   codeLabels: () => request<CodeLabels>('/api/meta/code-labels', { silent: true }),
+  clientConfig: () => request<ClientConfig>('/api/meta/client-config', { silent: true }),
   adminResourceTypes: () => request<AdminResourceType[]>('/api/admin/resources/types'),
   adminResources: (type: string) => request<AdminResource[]>(`/api/admin/resources/${type}`),
   reloadAdminResources: () => request<AdminResourceType[]>('/api/admin/resources/reload', { method: 'POST' }),

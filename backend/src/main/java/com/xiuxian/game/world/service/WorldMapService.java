@@ -12,6 +12,7 @@ import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -60,10 +61,6 @@ public class WorldMapService {
     private static final DateTimeFormatter RESPONSE_TIME_FORMATTER = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
-    private static final int DELVE_TTL_MINUTES = 30;
-    private static final double DELVE_SETBACK_KEEP = 0.65;
-    private static final int[] DELVE_DAILY_YIELD = {100, 70, 50, 30, 30};
-
     private final MapNodeMapper mapNodeMapper;
     private final MapNodeItemDropMapper mapNodeItemDropMapper;
     private final MapRouteMapper mapRouteMapper;
@@ -80,6 +77,7 @@ public class WorldMapService {
     private final SectResourcePointService sectResourcePointService;
     private final CultivationPathService cultivationPathService;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -97,7 +95,8 @@ public class WorldMapService {
             PlayerIntelService playerIntelService,
             SectResourcePointService sectResourcePointService,
             CultivationPathService cultivationPathService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
@@ -115,6 +114,7 @@ public class WorldMapService {
         this.sectResourcePointService = sectResourcePointService;
         this.cultivationPathService = cultivationPathService;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
     }
 
     @Transactional
@@ -282,7 +282,7 @@ public class WorldMapService {
         delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
         delve.setStateJson("{}");
         delve.setStartedAt(now);
-        delve.setExpiresAt(now.plusMinutes(DELVE_TTL_MINUTES));
+        delve.setExpiresAt(now.plusMinutes(gameConfigService.requiredPositiveInt("world.delve.ttl_minutes")));
         // 第一层为安全甜头，不掷挫折
         StepReward first = rollDelveEvent(node, 1, yield);
         applyStep(delve, node, first);
@@ -372,7 +372,8 @@ public class WorldMapService {
     }
 
     private void applySetback(PlayerNodeDelve delve, MapNode node) {
-        delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve), DELVE_SETBACK_KEEP)));
+        delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
+                gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
         delve.setCurrentDepth(delve.getCurrentDepth() + 1);
         delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
         writeState(delve, "狼狈", "你在第 " + delve.getCurrentDepth() + " 层遇袭，散落了部分暂存收获。");
@@ -505,7 +506,8 @@ public class WorldMapService {
                 .in(PlayerNodeDelve::getStatus, List.of("BANKED", "CLEARED", "FAILED"))
                 .ge(PlayerNodeDelve::getStartedAt, LocalDate.now().atStartOfDay()));
         int index = done == null ? 0 : done.intValue();
-        return DELVE_DAILY_YIELD[Math.min(index, DELVE_DAILY_YIELD.length - 1)];
+        List<Integer> dailyYield = gameConfigService.requiredIntList("world.delve.daily_yield");
+        return dailyYield.get(Math.min(index, dailyYield.size() - 1));
     }
 
     private void persistDelve(PlayerNodeDelve delve) {

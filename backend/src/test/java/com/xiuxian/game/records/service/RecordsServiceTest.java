@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,7 +48,8 @@ class RecordsServiceTest {
                 itemUseLogMapper,
                 actionLogMapper,
                 mock(ItemTemplateMapper.class),
-                displayNameService()
+                displayNameService(),
+                GameConfigStub.create()
         );
         when(rewardRecordMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));
         when(battleRecordMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));

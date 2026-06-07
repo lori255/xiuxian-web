@@ -16,6 +16,7 @@ import com.xiuxian.game.sect.entity.SectResourcePoint;
 import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectResourcePointMapper;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.util.List;
@@ -44,7 +45,8 @@ class SectResourcePointServiceTest {
                 goalService,
                 mock(RankingService.class),
                 mock(RealtimeEventService.class),
-                mock(MapNodeMapper.class)
+                mock(MapNodeMapper.class),
+                GameConfigStub.create()
         );
     }
 

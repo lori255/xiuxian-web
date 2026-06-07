@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
@@ -29,8 +30,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class RankingService {
 
-    private static final int LIMIT = 50;
-
     private final PlayerMapper playerMapper;
     private final PlayerService playerService;
     private final BattleRecordMapper battleRecordMapper;
@@ -38,6 +37,7 @@ public class RankingService {
     private final SectMemberMapper sectMemberMapper;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
     public RankingService(
             PlayerMapper playerMapper,
@@ -46,7 +46,8 @@ public class RankingService {
             PlayerExplorationSessionMapper explorationSessionMapper,
             SectMemberMapper sectMemberMapper,
             StringRedisTemplate redisTemplate,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService
     ) {
         this.playerMapper = playerMapper;
         this.playerService = playerService;
@@ -55,6 +56,11 @@ public class RankingService {
         this.sectMemberMapper = sectMemberMapper;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
+    }
+
+    private int limit() {
+        return gameConfigService.requiredPositiveInt("ranking.list_limit");
     }
 
     public RankingResponse ranking(String type) {
@@ -96,16 +102,16 @@ public class RankingService {
         }
         List<RankingEntryResponse> sorted = entries.stream()
                 .sorted(rankingType.comparator())
-                .limit(LIMIT)
+                .limit(limit())
                 .toList();
         return rerank(sorted);
     }
 
     private List<RankingEntryResponse> metricEntries(RankingType rankingType) {
         List<RankingMetricRow> rows = switch (rankingType) {
-            case BATTLE -> battleRecordMapper.topBattleWins(LIMIT);
-            case EXPLORE -> explorationSessionMapper.topResolvedExplorations(LIMIT);
-            case SECT -> sectMemberMapper.topContribution(LIMIT);
+            case BATTLE -> battleRecordMapper.topBattleWins(limit());
+            case EXPLORE -> explorationSessionMapper.topResolvedExplorations(limit());
+            case SECT -> sectMemberMapper.topContribution(limit());
             default -> List.of();
         };
         List<RankingEntryResponse> entries = new ArrayList<>();

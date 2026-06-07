@@ -10,6 +10,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.merchant.dto.MerchantBuyRequest;
 import com.xiuxian.game.merchant.dto.MerchantOfferResponse;
 import com.xiuxian.game.merchant.dto.MerchantOverviewResponse;
@@ -46,9 +47,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MerchantService {
 
-    private static final String DEFAULT_MERCHANT_CODE = "QINGYUN_MERCHANT";
-    private static final int TRADE_RECORD_LIMIT = 20;
-
     private final MerchantTemplateMapper merchantTemplateMapper;
     private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
     private final MerchantDailyOfferMapper offerMapper;
@@ -60,6 +58,7 @@ public class MerchantService {
     private final InventoryService inventoryService;
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
     private final Clock clock;
 
     public MerchantService(
@@ -74,6 +73,7 @@ public class MerchantService {
             InventoryService inventoryService,
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService,
             Clock clock
     ) {
         this.merchantTemplateMapper = merchantTemplateMapper;
@@ -87,6 +87,7 @@ public class MerchantService {
         this.inventoryService = inventoryService;
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
         this.clock = clock;
     }
 
@@ -114,7 +115,7 @@ public class MerchantService {
     public List<MerchantTradeRecordResponse> recentTrades(Long playerId) {
         playerService.requirePlayer(playerId);
         Page<MerchantTradeRecord> page = tradeRecordMapper.selectPage(
-                Page.of(1, TRADE_RECORD_LIMIT),
+                Page.of(1, gameConfigService.requiredPositiveInt("merchant.trade_record_limit")),
                 new LambdaQueryWrapper<MerchantTradeRecord>()
                         .eq(MerchantTradeRecord::getPlayerId, playerId)
                         .orderByDesc(MerchantTradeRecord::getCreatedAt)
@@ -324,7 +325,7 @@ public class MerchantService {
 
     private MerchantTemplate defaultMerchant() {
         MerchantTemplate merchant = merchantTemplateMapper.selectOne(new LambdaQueryWrapper<MerchantTemplate>()
-                .eq(MerchantTemplate::getCode, DEFAULT_MERCHANT_CODE)
+                .eq(MerchantTemplate::getCode, gameConfigService.requiredValue("merchant.default_merchant_code"))
                 .eq(MerchantTemplate::getEnabled, 1)
                 .last("LIMIT 1"));
         if (merchant == null) {

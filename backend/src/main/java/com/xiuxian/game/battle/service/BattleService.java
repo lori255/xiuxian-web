@@ -32,6 +32,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.service.NpcDecisionService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.npc.service.NpcService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerSkill;
@@ -72,9 +73,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class BattleService {
 
-    private static final int MAX_BATTLE_SUPPLIES = 3;
-    private static final String RETREAT_TALISMAN_CODE = "SHADOW_RETREAT_TALISMAN";
-
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
     private final PlayerEquipmentMapper playerEquipmentMapper;
@@ -99,6 +97,7 @@ public class BattleService {
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
     private final long roundSeconds;
     private final long roomTtlMinutes;
     private final DefaultRedisScript<Long> saveRoomIfVersionScript;
@@ -128,6 +127,7 @@ public class BattleService {
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
             ObjectMapper objectMapper,
+            GameConfigService gameConfigService,
             @Value("${game.battle.round-seconds}") long roundSeconds,
             @Value("${game.battle.room-ttl-minutes}") long roomTtlMinutes
     ) {
@@ -155,6 +155,7 @@ public class BattleService {
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
         this.roundSeconds = roundSeconds;
         this.roomTtlMinutes = roomTtlMinutes;
         this.saveRoomIfVersionScript = new DefaultRedisScript<>("""
@@ -169,6 +170,26 @@ public class BattleService {
                 redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
                 return 1
                 """, Long.class);
+    }
+
+    private int maxBattleSupplies() {
+        return gameConfigService.requiredPositiveInt("battle.max_supplies");
+    }
+
+    private String retreatTalismanCode() {
+        return gameConfigService.requiredValue("battle.retreat_talisman_code");
+    }
+
+    private int winRateSafeThreshold() {
+        return gameConfigService.requiredPositiveInt("battle.winrate.safe_threshold");
+    }
+
+    private int winRateEvenThreshold() {
+        return gameConfigService.requiredPositiveInt("battle.winrate.even_threshold");
+    }
+
+    private int winRateDangerThreshold() {
+        return gameConfigService.requiredPositiveInt("battle.winrate.danger_threshold");
     }
 
     @Transactional
@@ -332,13 +353,13 @@ public class BattleService {
         int winRate = Math.max(5, Math.min(95, 50 + Math.round((playerPower - npcPower) * 45.0f / Math.max(1, npcPower))));
         String level;
         String recommendation;
-        if (winRate >= 75) {
+        if (winRate >= winRateSafeThreshold()) {
             level = "SAFE";
             recommendation = "适合直接挑战";
-        } else if (winRate >= 50) {
+        } else if (winRate >= winRateEvenThreshold()) {
             level = "EVEN";
             recommendation = "可以一战，建议保留灵力";
-        } else if (winRate >= 30) {
+        } else if (winRate >= winRateDangerThreshold()) {
             level = "DANGER";
             recommendation = "建议先准备丹药或调整功法";
         } else {
@@ -512,13 +533,13 @@ public class BattleService {
         int estimatedRounds = Math.max(1, Math.min(playerRoundsToWin, npcRoundsToWin));
         String level;
         String recommendation;
-        if (winRate >= 75) {
+        if (winRate >= winRateSafeThreshold()) {
             level = "SAFE";
             recommendation = "适合练手";
-        } else if (winRate >= 50) {
+        } else if (winRate >= winRateEvenThreshold()) {
             level = "EVEN";
             recommendation = "可以一战";
-        } else if (winRate >= 30) {
+        } else if (winRate >= winRateDangerThreshold()) {
             level = "DANGER";
             recommendation = "建议备丹";
         } else {
@@ -906,7 +927,7 @@ public class BattleService {
         for (BattleSupply supply : room.supplies()) {
             if (!consumed
                     && Boolean.FALSE.equals(supply.consumed())
-                    && RETREAT_TALISMAN_CODE.equals(supply.code())) {
+                    && retreatTalismanCode().equals(supply.code())) {
                 nextSupplies.add(supply.consumedCopy());
                 consumed = true;
             } else {
@@ -948,7 +969,7 @@ public class BattleService {
 
     private boolean hasConsumedRetreatTalisman(BattleRoom room) {
         return room.supplies() != null && room.supplies().stream()
-                .anyMatch(supply -> RETREAT_TALISMAN_CODE.equals(supply.code()) && Boolean.TRUE.equals(supply.consumed()));
+                .anyMatch(supply -> retreatTalismanCode().equals(supply.code()) && Boolean.TRUE.equals(supply.consumed()));
     }
 
     private List<BattleFollowUpAction> followUpActions(BattleRoom room, NpcTemplate npcTemplate, RewardSummary reward, List<BattleFollowUpAction> sourceActions) {
@@ -1135,11 +1156,11 @@ public class BattleService {
                 .filter(code -> code != null && !code.isBlank())
                 .map(code -> code.trim().toUpperCase())
                 .distinct()
-                .limit(MAX_BATTLE_SUPPLIES)
+                .limit(maxBattleSupplies())
                 .toList();
         List<BattleSupply> supplies = new ArrayList<>();
         for (String code : normalizedCodes) {
-            if (!RETREAT_TALISMAN_CODE.equals(code)) {
+            if (!retreatTalismanCode().equals(code)) {
                 throw new BusinessException("当前补给暂不支持携带：" + code);
             }
             ItemTemplate template = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()

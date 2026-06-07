@@ -21,6 +21,7 @@ import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
@@ -65,6 +66,7 @@ class CultivationServiceTest {
                 facilityService,
                 breakthroughRequirementService,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                GameConfigStub.create(),
                 8
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);

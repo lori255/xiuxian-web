@@ -24,6 +24,7 @@ import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
@@ -90,11 +91,12 @@ class WorldMapServiceTest {
                 goalService,
                 rewardService,
                 playerActionLogMapper,
-                new ExplorationAttemptService(playerExplorationStateMapper),
+                new ExplorationAttemptService(playerExplorationStateMapper, GameConfigStub.create()),
                 mock(PlayerIntelService.class),
                 sectResourcePointService,
                 mock(CultivationPathService.class),
-                new ObjectMapper()
+                new ObjectMapper(),
+                GameConfigStub.create()
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());

@@ -11,14 +11,20 @@ let inflight: Promise<PlayerProfile> | null = null
 let goalsInflight: Promise<TodayGoals> | null = null
 let rewardsInflight: Promise<RewardRecord[]> | null = null
 
-// 脱战自然（呼吸）恢复：与后端 NATURAL_*_RECOVERY_PER_HOUR_RATIO 保持一致。
-// 服务端值为权威整数；前端仅在其之上叠加一个随时间平滑增长的“小数预判”，
+// 脱战自然（呼吸）恢复速率由后端 game_config 下发（/api/meta/client-config），
+// 与服务端权威结算保持一致；前端仅在其之上叠加一个随时间平滑增长的“小数预判”，
 // 让血/蓝条肉眼可见地持续回升，真实值在任意接口返回时校正（不额外打接口）。
-const NATURAL_HP_RATE_PER_HOUR = 0.1
-const NATURAL_MP_RATE_PER_HOUR = 0.15
+// 下方为后端不可达时的兜底默认，正常情况下会被 setRecoveryRates 覆盖。
+const naturalHpRatePerHour = ref(0.2)
+const naturalMpRatePerHour = ref(0.15)
 const REGEN_TICK_MS = 250
 const hpLead = ref(0)
 const mpLead = ref(0)
+
+const setRecoveryRates = (hpRatePerHour: number, mpRatePerHour: number) => {
+  if (Number.isFinite(hpRatePerHour) && hpRatePerHour > 0) naturalHpRatePerHour.value = hpRatePerHour
+  if (Number.isFinite(mpRatePerHour) && mpRatePerHour > 0) naturalMpRatePerHour.value = mpRatePerHour
+}
 
 // 真实档案一旦更新（恢复结算 / 受伤 / 消耗），清零预判，以服务端值为准。
 watch(player, () => {
@@ -30,10 +36,10 @@ const advanceLead = () => {
   const p = player.value
   if (!p || p.cultivationStatus === 'CULTIVATING') return
   if (p.maxHp > 0 && p.hp + hpLead.value < p.maxHp) {
-    hpLead.value += (p.maxHp * NATURAL_HP_RATE_PER_HOUR / 3600) * (REGEN_TICK_MS / 1000)
+    hpLead.value += (p.maxHp * naturalHpRatePerHour.value / 3600) * (REGEN_TICK_MS / 1000)
   }
   if (p.maxMp > 0 && p.mp + mpLead.value < p.maxMp) {
-    mpLead.value += (p.maxMp * NATURAL_MP_RATE_PER_HOUR / 3600) * (REGEN_TICK_MS / 1000)
+    mpLead.value += (p.maxMp * naturalMpRatePerHour.value / 3600) * (REGEN_TICK_MS / 1000)
   }
 }
 
@@ -157,6 +163,7 @@ export const usePlayerStore = () => ({
   setPlayer,
   setTodayGoals,
   setRecentRewards,
+  setRecoveryRates,
   clearPlayer,
   refreshPlayer,
   refreshTodayGoals,

@@ -88,6 +88,7 @@ const logout = () => {
 const updatePlayer = (nextPlayer: PlayerProfile) => {
   playerStore.setPlayer(nextPlayer)
   void refreshCodeLabels()
+  void refreshClientConfig()
   connectRealtime()
   void refreshLongTaskReminder(false)
 }
@@ -102,6 +103,16 @@ const refreshCodeLabels = async () => {
     setRuntimeCodeLabels({})
   } finally {
     codeLabelsInFlight = false
+  }
+}
+
+const refreshClientConfig = async () => {
+  if (!authStore.token) return
+  try {
+    const config = await api.clientConfig()
+    playerStore.setRecoveryRates(config.naturalHpRecoveryRatioPerHour, config.naturalMpRecoveryRatioPerHour)
+  } catch {
+    // 拉取失败时沿用 store 中的兜底默认速率
   }
 }
 
@@ -310,6 +321,7 @@ onMounted(() => {
   if (authStore.token) {
     connectRealtime()
     refreshCodeLabels()
+    void refreshClientConfig()
     playerStore.refreshPlayer().catch(() => {
       authStore.clear()
       playerStore.clearPlayer()

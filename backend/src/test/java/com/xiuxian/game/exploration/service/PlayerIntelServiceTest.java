@@ -12,6 +12,7 @@ import com.xiuxian.game.exploration.dto.PlayerIntelResponse;
 import com.xiuxian.game.exploration.entity.PlayerIntel;
 import com.xiuxian.game.exploration.mapper.PlayerIntelMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.support.GameConfigStub;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ class PlayerIntelServiceTest {
         DisplayNameService displayNameService = mock(DisplayNameService.class);
         when(displayNameService.sourceTypeLabel("WORLD_TILE")).thenReturn("世界地块");
         when(displayNameService.sourceLabel("WORLD_TILE", "100:SCOUT")).thenReturn("青木林");
-        service = new PlayerIntelService(playerIntelMapper, displayNameService, new ObjectMapper());
+        service = new PlayerIntelService(playerIntelMapper, displayNameService, new ObjectMapper(), GameConfigStub.create());
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
@@ -29,9 +30,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class RecordsService {
 
-    private static final long PER_SOURCE_LIMIT = 20;
-    private static final int TIMELINE_LIMIT = 50;
-
     private final PlayerService playerService;
     private final RewardRecordMapper rewardRecordMapper;
     private final BattleRecordMapper battleRecordMapper;
@@ -40,6 +38,7 @@ public class RecordsService {
     private final PlayerActionLogMapper actionLogMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final DisplayNameService displayNameService;
+    private final GameConfigService gameConfigService;
 
     public RecordsService(
             PlayerService playerService,
@@ -49,7 +48,8 @@ public class RecordsService {
             PlayerItemUseLogMapper itemUseLogMapper,
             PlayerActionLogMapper actionLogMapper,
             ItemTemplateMapper itemTemplateMapper,
-            DisplayNameService displayNameService
+            DisplayNameService displayNameService,
+            GameConfigService gameConfigService
     ) {
         this.playerService = playerService;
         this.rewardRecordMapper = rewardRecordMapper;
@@ -59,6 +59,15 @@ public class RecordsService {
         this.actionLogMapper = actionLogMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.displayNameService = displayNameService;
+        this.gameConfigService = gameConfigService;
+    }
+
+    private long perSourceLimit() {
+        return gameConfigService.requiredPositiveInt("records.per_source_limit");
+    }
+
+    private int timelineLimit() {
+        return gameConfigService.requiredPositiveInt("records.timeline_limit");
     }
 
     public List<TimelineRecordResponse> timeline(Long playerId) {
@@ -71,12 +80,12 @@ public class RecordsService {
         appendActions(playerId, records);
         return records.stream()
                 .sorted(Comparator.comparing(TimelineRecordResponse::createdAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
-                .limit(TIMELINE_LIMIT)
+                .limit(timelineLimit())
                 .toList();
     }
 
     private void appendRewards(Long playerId, List<TimelineRecordResponse> records) {
-        rewardRecordMapper.selectPage(Page.of(1, PER_SOURCE_LIMIT), new LambdaQueryWrapper<RewardRecord>()
+        rewardRecordMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<RewardRecord>()
                         .eq(RewardRecord::getPlayerId, playerId)
                         .orderByDesc(RewardRecord::getCreatedAt))
                 .getRecords()
@@ -92,7 +101,7 @@ public class RecordsService {
     }
 
     private void appendBattles(Long playerId, List<TimelineRecordResponse> records) {
-        battleRecordMapper.selectPage(Page.of(1, PER_SOURCE_LIMIT), new LambdaQueryWrapper<BattleRecord>()
+        battleRecordMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<BattleRecord>()
                         .eq(BattleRecord::getAttackerId, playerId)
                         .orderByDesc(BattleRecord::getCreatedAt))
                 .getRecords()
@@ -108,7 +117,7 @@ public class RecordsService {
     }
 
     private void appendExploration(Long playerId, List<TimelineRecordResponse> records) {
-        explorationSessionMapper.selectPage(Page.of(1, PER_SOURCE_LIMIT), new LambdaQueryWrapper<PlayerExplorationSession>()
+        explorationSessionMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<PlayerExplorationSession>()
                         .eq(PlayerExplorationSession::getPlayerId, playerId)
                         .orderByDesc(PlayerExplorationSession::getCreatedAt))
                 .getRecords()
@@ -124,7 +133,7 @@ public class RecordsService {
     }
 
     private void appendItemUses(Long playerId, List<TimelineRecordResponse> records) {
-        itemUseLogMapper.selectPage(Page.of(1, PER_SOURCE_LIMIT), new LambdaQueryWrapper<PlayerItemUseLog>()
+        itemUseLogMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<PlayerItemUseLog>()
                         .eq(PlayerItemUseLog::getPlayerId, playerId)
                         .orderByDesc(PlayerItemUseLog::getCreatedAt))
                 .getRecords()
@@ -144,7 +153,7 @@ public class RecordsService {
     }
 
     private void appendActions(Long playerId, List<TimelineRecordResponse> records) {
-        actionLogMapper.selectPage(Page.of(1, PER_SOURCE_LIMIT), new LambdaQueryWrapper<PlayerActionLog>()
+        actionLogMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<PlayerActionLog>()
                         .eq(PlayerActionLog::getPlayerId, playerId)
                         .orderByDesc(PlayerActionLog::getCreatedAt))
                 .getRecords()

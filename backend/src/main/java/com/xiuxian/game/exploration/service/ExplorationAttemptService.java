@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
+import com.xiuxian.game.meta.service.GameConfigService;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -12,13 +13,16 @@ import org.springframework.stereotype.Service;
 @Service
 public class ExplorationAttemptService {
 
-    public static final int DAILY_EXPLORE_LIMIT = 5;
-    public static final int EXPLORE_COOLDOWN_SECONDS = 60;
-
     private final PlayerExplorationStateMapper stateMapper;
+    private final GameConfigService gameConfigService;
 
-    public ExplorationAttemptService(PlayerExplorationStateMapper stateMapper) {
+    public ExplorationAttemptService(PlayerExplorationStateMapper stateMapper, GameConfigService gameConfigService) {
         this.stateMapper = stateMapper;
+        this.gameConfigService = gameConfigService;
+    }
+
+    private int dailyExploreLimit() {
+        return gameConfigService.requiredPositiveInt("exploration.daily_limit");
     }
 
     public PlayerExplorationState ensureTodayState(Long playerId) {
@@ -28,14 +32,14 @@ public class ExplorationAttemptService {
             state = new PlayerExplorationState();
             state.setPlayerId(playerId);
             state.setStateDate(today);
-            state.setDailyLimit(DAILY_EXPLORE_LIMIT);
+            state.setDailyLimit(dailyExploreLimit());
             state.setUsedCount(0);
             stateMapper.insert(state);
             return state;
         }
         if (!today.equals(state.getStateDate())) {
             state.setStateDate(today);
-            state.setDailyLimit(DAILY_EXPLORE_LIMIT);
+            state.setDailyLimit(dailyExploreLimit());
             state.setUsedCount(0);
             state.setNextAvailableAt(null);
             state.setIntelRegionId(null);
@@ -59,7 +63,8 @@ public class ExplorationAttemptService {
     }
 
     public void consumeAttempt(PlayerExplorationState state) {
-        LocalDateTime nextAvailableAt = LocalDateTime.now().plusSeconds(EXPLORE_COOLDOWN_SECONDS);
+        LocalDateTime nextAvailableAt = LocalDateTime.now()
+                .plusSeconds(gameConfigService.requiredPositiveInt("exploration.cooldown_seconds"));
         int updated = stateMapper.update(null, new UpdateWrapper<PlayerExplorationState>()
                 .eq("player_id", state.getPlayerId())
                 .eq("state_date", state.getStateDate())

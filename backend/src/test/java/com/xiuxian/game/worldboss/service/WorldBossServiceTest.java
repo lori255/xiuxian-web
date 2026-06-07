@@ -28,6 +28,7 @@ import com.xiuxian.game.worldboss.entity.WorldBossTemplate;
 import com.xiuxian.game.worldboss.mapper.WorldBossAttackLogMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossContributionMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossSpawnMapper;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.worldboss.mapper.WorldBossTemplateMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -73,7 +74,8 @@ class WorldBossServiceTest {
                 rewardService,
                 mock(WorldService.class),
                 mock(RealtimeEventService.class),
-                new ObjectMapper()
+                new ObjectMapper(),
+                GameConfigStub.create()
         );
     }
 

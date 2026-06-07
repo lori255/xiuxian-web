@@ -302,7 +302,7 @@ public class InventoryService {
         ItemTemplate equipmentTemplate = itemTemplateMapper.selectById(equipment.getItemTemplateId());
         String itemCode = equipmentTemplate == null || equipmentTemplate.getCode() == null ? "" : equipmentTemplate.getCode();
         int level = Math.max(1, equipment.getLevel() == null ? 1 : equipment.getLevel());
-        if (level >= PlayerService.MAX_EQUIPMENT_LEVEL) {
+        if (level >= playerService.maxEquipmentLevel()) {
             throw new BusinessException("装备已强化至当前上限");
         }
         UpgradeMaterial upgradeMaterial = requireUpgradeMaterial(playerId, level);
@@ -315,7 +315,7 @@ public class InventoryService {
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法强化装备");
         }
-        int upgraded = playerEquipmentMapper.upgrade(equipmentId, playerId, level, PlayerService.MAX_EQUIPMENT_LEVEL);
+        int upgraded = playerEquipmentMapper.upgrade(equipmentId, playerId, level, playerService.maxEquipmentLevel());
         if (upgraded != 1) {
             throw new BusinessException("装备状态已变化，请重试");
         }

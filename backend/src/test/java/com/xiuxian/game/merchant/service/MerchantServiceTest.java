@@ -32,6 +32,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.support.GameConfigStub;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -91,6 +92,7 @@ class MerchantServiceTest {
                 inventoryService,
                 rankingService,
                 realtimeEventService,
+                GameConfigStub.create(),
                 clock
         );
     }
@@ -149,6 +151,7 @@ class MerchantServiceTest {
                 inventoryService,
                 rankingService,
                 realtimeEventService,
+                GameConfigStub.create(),
                 Clock.fixed(Instant.parse("2026-06-06T08:00:00Z"), ZoneOffset.UTC)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());

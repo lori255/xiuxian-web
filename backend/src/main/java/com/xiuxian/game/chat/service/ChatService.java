@@ -11,6 +11,7 @@ import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -33,9 +34,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class ChatService {
 
-    private static final int MAX_CONTENT_LENGTH = 500;
-    private static final int MAX_LIMIT = 100;
-
     private final ChatMessageMapper chatMessageMapper;
     private final PlayerMapper playerMapper;
     private final PlayerItemMapper playerItemMapper;
@@ -44,6 +42,7 @@ public class ChatService {
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatPresenceService chatPresenceService;
     private final PlayerService playerService;
+    private final GameConfigService gameConfigService;
 
     public ChatService(
             ChatMessageMapper chatMessageMapper,
@@ -53,7 +52,8 @@ public class ChatService {
             RealtimeEventService realtimeEventService,
             SimpMessagingTemplate messagingTemplate,
             ChatPresenceService chatPresenceService,
-            PlayerService playerService
+            PlayerService playerService,
+            GameConfigService gameConfigService
     ) {
         this.chatMessageMapper = chatMessageMapper;
         this.playerMapper = playerMapper;
@@ -63,6 +63,7 @@ public class ChatService {
         this.messagingTemplate = messagingTemplate;
         this.chatPresenceService = chatPresenceService;
         this.playerService = playerService;
+        this.gameConfigService = gameConfigService;
     }
 
     public List<ChatMessageResponse> hall(Long playerId, int limit) {
@@ -260,8 +261,9 @@ public class ChatService {
         if (required && normalized.isBlank()) {
             throw new BusinessException("消息内容不能为空");
         }
-        if (normalized.length() > MAX_CONTENT_LENGTH) {
-            throw new BusinessException("消息内容不能超过 " + MAX_CONTENT_LENGTH + " 字");
+        int maxContentLength = gameConfigService.requiredPositiveInt("chat.max_content_length");
+        if (normalized.length() > maxContentLength) {
+            throw new BusinessException("消息内容不能超过 " + maxContentLength + " 字");
         }
         return normalized;
     }
@@ -294,7 +296,7 @@ public class ChatService {
         if (limit <= 0) {
             return 50;
         }
-        return Math.min(MAX_LIMIT, limit);
+        return Math.min(gameConfigService.requiredPositiveInt("chat.max_history_limit"), limit);
     }
 
     private List<ChatMessage> reverseChronological(List<ChatMessage> messages) {

@@ -38,6 +38,7 @@ import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
@@ -134,6 +135,7 @@ class BattleServiceStartTest {
                 redisTemplate,
                 messagingTemplate,
                 objectMapper,
+                GameConfigStub.create(),
                 30,
                 30
         );

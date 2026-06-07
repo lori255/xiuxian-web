@@ -53,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SectService {
-    private static final int MAX_NOTICE_LENGTH = 80;
 
 
     private final SectMapper sectMapper;
@@ -159,8 +158,9 @@ public class SectService {
         if (normalized.isBlank()) {
             return "同道互助，稳步修行。";
         }
-        if (normalized.length() > MAX_NOTICE_LENGTH) {
-            throw new BusinessException("宗门通告不能超过 " + MAX_NOTICE_LENGTH + " 字");
+        int maxNoticeLength = gameConfigService.requiredPositiveInt("sect.max_notice_length");
+        if (normalized.length() > maxNoticeLength) {
+            throw new BusinessException("宗门通告不能超过 " + maxNoticeLength + " 字");
         }
         return normalized;
     }

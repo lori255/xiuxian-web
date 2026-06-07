@@ -25,6 +25,7 @@ import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
 import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
+import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
@@ -87,7 +88,7 @@ class SecretRealmServiceTest {
                 worldService,
                 mock(WorldMapService.class),
                 battleService,
-                new ExplorationAttemptService(explorationStateMapper),
+                new ExplorationAttemptService(explorationStateMapper, GameConfigStub.create()),
                 new ObjectMapper()
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -37,9 +38,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class WorldBossService {
 
-    private static final int TOP_LIMIT = 10;
-    private static final int DAILY_ATTACK_LIMIT = 10;
-
     private final WorldBossTemplateMapper templateMapper;
     private final WorldBossSpawnMapper spawnMapper;
     private final WorldBossContributionMapper contributionMapper;
@@ -50,6 +48,7 @@ public class WorldBossService {
     private final WorldService worldService;
     private final RealtimeEventService realtimeEventService;
     private final ObjectMapper objectMapper;
+    private final GameConfigService gameConfigService;
 
     public WorldBossService(
             WorldBossTemplateMapper templateMapper,
@@ -61,7 +60,8 @@ public class WorldBossService {
             RewardService rewardService,
             WorldService worldService,
             RealtimeEventService realtimeEventService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService
     ) {
         this.templateMapper = templateMapper;
         this.spawnMapper = spawnMapper;
@@ -73,6 +73,15 @@ public class WorldBossService {
         this.worldService = worldService;
         this.realtimeEventService = realtimeEventService;
         this.objectMapper = objectMapper;
+        this.gameConfigService = gameConfigService;
+    }
+
+    private int dailyAttackLimit() {
+        return gameConfigService.requiredPositiveInt("worldboss.daily_attack_limit");
+    }
+
+    private int topLimit() {
+        return gameConfigService.requiredPositiveInt("worldboss.top_limit");
     }
 
     @Transactional
@@ -94,7 +103,7 @@ public class WorldBossService {
         }
         WorldBossTemplate template = requireTemplate(active.getBossCode());
         int todayAttacks = todayAttackCount(playerId, now);
-        if (todayAttacks >= DAILY_ATTACK_LIMIT) {
+        if (todayAttacks >= dailyAttackLimit()) {
             throw new BusinessException("今日世界 Boss 挑战次数已用尽", "WORLD_BOSS_DAILY_LIMIT");
         }
         if (template.getNpcTemplateId() == null || template.getNpcTemplateId() <= 0) {
@@ -115,7 +124,7 @@ public class WorldBossService {
             throw new BusinessException("世界 Boss 已刷新，请重新进入", "WORLD_BOSS_CHANGED");
         }
         int todayAttacks = todayAttackCount(playerId, now);
-        if (todayAttacks >= DAILY_ATTACK_LIMIT) {
+        if (todayAttacks >= dailyAttackLimit()) {
             throw new BusinessException("今日世界 Boss 挑战次数已用尽", "WORLD_BOSS_DAILY_LIMIT");
         }
 
@@ -278,7 +287,7 @@ public class WorldBossService {
                 time(spawn.getDefeatedAt()),
                 0,
                 playerId == null ? 0 : todayAttackCount(playerId, LocalDateTime.now()),
-                DAILY_ATTACK_LIMIT,
+                dailyAttackLimit(),
                 myDamage,
                 contribution == null ? 0 : safeInt(contribution.getAttackCount()),
                 contribution == null ? null : time(contribution.getLastAttackAt()),
@@ -298,7 +307,7 @@ public class WorldBossService {
     }
 
     private List<WorldBossContributionResponse> topContributions(WorldBossSpawn spawn) {
-        List<WorldBossContribution> rows = contributionMapper.selectTop(spawn.getId(), TOP_LIMIT);
+        List<WorldBossContribution> rows = contributionMapper.selectTop(spawn.getId(), topLimit());
         Map<Long, String> names = new HashMap<>();
         for (WorldBossContribution row : rows) {
             Player player = playerMapper.selectById(row.getPlayerId());

@@ -96,6 +96,7 @@ class SectServiceTest {
         when(playerMapper.selectById(1L)).thenReturn(player());
         when(playerService.requirePlayer(1L)).thenReturn(player());
         when(gameConfigService.requiredPositiveInt("sect.daily_task_limit")).thenReturn(5);
+        when(gameConfigService.requiredPositiveInt("sect.max_notice_length")).thenReturn(80);
     }
 
     @Test

@@ -18,6 +18,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.support.GameConfigStub;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -53,7 +54,8 @@ class ChatServiceTest {
                 realtimeEventService,
                 messagingTemplate,
                 chatPresenceService,
-                playerService
+                playerService,
+                GameConfigStub.create()
         );
         when(chatMessageMapper.insert(any(ChatMessage.class))).thenReturn(1);
     }

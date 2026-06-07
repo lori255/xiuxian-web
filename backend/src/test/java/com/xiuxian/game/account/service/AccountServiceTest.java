@@ -13,6 +13,7 @@ import com.xiuxian.game.common.security.JwtService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.support.GameConfigStub;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,7 +36,8 @@ class AccountServiceTest {
                 new JwtService("xiuxian-game", "test-secret-for-account-service-test", 120),
                 passwordHashService,
                 loginRateLimitService,
-                auditLogService
+                auditLogService,
+                GameConfigStub.create()
         );
     }
 

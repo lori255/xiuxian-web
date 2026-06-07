@@ -30,6 +30,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.support.GameConfigStub;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,7 +83,8 @@ class MarketServiceTest {
                 inventoryService,
                 rankingService,
                 messagingTemplate,
-                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                GameConfigStub.create()
         );
     }
 

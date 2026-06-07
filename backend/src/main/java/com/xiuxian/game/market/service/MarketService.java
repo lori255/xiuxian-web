@@ -10,6 +10,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.market.dto.CreateMarketBuyOrderRequest;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
 import com.xiuxian.game.market.dto.MarketBuyOrderActionResponse;
@@ -47,8 +48,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MarketService {
 
-    private static final int LIST_LIMIT = 50;
-
     private final MarketListingMapper listingMapper;
     private final MarketTradeRecordMapper tradeRecordMapper;
     private final MarketBuyOrderMapper buyOrderMapper;
@@ -61,6 +60,7 @@ public class MarketService {
     private final RankingService rankingService;
     private final SimpMessagingTemplate messagingTemplate;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
 
     public MarketService(
             MarketListingMapper listingMapper,
@@ -74,7 +74,8 @@ public class MarketService {
             InventoryService inventoryService,
             RankingService rankingService,
             SimpMessagingTemplate messagingTemplate,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService
     ) {
         this.listingMapper = listingMapper;
         this.tradeRecordMapper = tradeRecordMapper;
@@ -88,11 +89,16 @@ public class MarketService {
         this.rankingService = rankingService;
         this.messagingTemplate = messagingTemplate;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
+    }
+
+    private int listLimit() {
+        return gameConfigService.requiredPositiveInt("market.list_limit");
     }
 
     public List<MarketListingResponse> listings() {
         Page<MarketListing> page = listingMapper.selectPage(
-                Page.of(1, LIST_LIMIT),
+                Page.of(1, listLimit()),
                 new LambdaQueryWrapper<MarketListing>()
                         .eq(MarketListing::getStatus, "LISTED")
                         .orderByAsc(MarketListing::getUnitPrice)
@@ -106,7 +112,7 @@ public class MarketService {
     public List<MarketListingResponse> myListings(Long playerId) {
         playerService.requirePlayer(playerId);
         Page<MarketListing> page = listingMapper.selectPage(
-                Page.of(1, LIST_LIMIT),
+                Page.of(1, listLimit()),
                 new LambdaQueryWrapper<MarketListing>()
                         .eq(MarketListing::getSellerPlayerId, playerId)
                         .orderByDesc(MarketListing::getListedAt)
@@ -118,7 +124,7 @@ public class MarketService {
 
     public List<MarketBuyOrderResponse> buyOrders() {
         Page<MarketBuyOrder> page = buyOrderMapper.selectPage(
-                Page.of(1, LIST_LIMIT),
+                Page.of(1, listLimit()),
                 new LambdaQueryWrapper<MarketBuyOrder>()
                         .eq(MarketBuyOrder::getStatus, "OPEN")
                         .orderByDesc(MarketBuyOrder::getUnitPrice)
@@ -132,7 +138,7 @@ public class MarketService {
     public List<MarketBuyOrderResponse> myBuyOrders(Long playerId) {
         playerService.requirePlayer(playerId);
         Page<MarketBuyOrder> page = buyOrderMapper.selectPage(
-                Page.of(1, LIST_LIMIT),
+                Page.of(1, listLimit()),
                 new LambdaQueryWrapper<MarketBuyOrder>()
                         .eq(MarketBuyOrder::getBuyerPlayerId, playerId)
                         .orderByDesc(MarketBuyOrder::getCreatedAt)

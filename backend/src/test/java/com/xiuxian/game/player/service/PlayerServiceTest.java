@@ -25,6 +25,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.support.GameConfigStub;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,8 @@ class PlayerServiceTest {
                 new EquipmentEffectParser(new ObjectMapper()),
                 playerTitleMapper,
                 mock(TitleTemplateMapper.class),
-                new ObjectMapper()
+                new ObjectMapper(),
+                GameConfigStub.create()
         );
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
