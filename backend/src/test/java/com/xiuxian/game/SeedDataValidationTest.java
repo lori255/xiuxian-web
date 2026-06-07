@@ -146,7 +146,10 @@ class SeedDataValidationTest {
         assertThat(schemaSql).contains("CONSTRAINT fk_map_node_item_drop_node FOREIGN KEY (map_node_id) REFERENCES map_node(id)");
         assertThat(schemaSql).doesNotContain("resource_drop_json JSON NULL");
         assertThat(sql).contains("INSERT INTO map_node_item_drop");
-        assertThat(sql).contains("WHEN mn.code = 'CORE_LIGHT_DAIS_NODE' THEN 'CORE_LIGHT_FRAGMENT'");
+        assertThat(sql).contains("JOIN item_template item ON item.code = 'CORE_LIGHT_FRAGMENT'");
+        assertThat(sql).contains("WHERE mn.code IN ('CORE_LIGHT_DAIS_NODE')");
+        assertThat(schemaSql).doesNotContain("JSON_SEARCH(mn.resource_tags_json");
+        assertThat(sql).doesNotContain("JSON_SEARCH(mn.resource_tags_json");
         assertThat(schemaSql).contains("realm_required VARCHAR(32) NOT NULL DEFAULT 'QI_REFINING'");
         assertThat(schemaSql).contains("condition_json JSON NULL");
         assertThat(insertBlock(sql, "daily_task_template")).contains("'DAILY_CORE_LIGHT_PRACTICE', '完成两次金丹照影修行', 'EXPLORE', 2, 'GOLDEN_CORE'");
