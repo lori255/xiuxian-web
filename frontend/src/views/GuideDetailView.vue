@@ -62,6 +62,14 @@ const rootChangeRows = [
   { target: '混沌灵根', require: '金丹 7 层', stone: '50,000', cooldown: '720 小时', materials: '混沌源核 x1 / 五行本源 x5 / 造化灵液 x10' }
 ]
 
+const itemSourceRows = [
+  { item: '破障丹', type: '探索事件', source: '临时洞府触发「壁上残诀」，选择「临摹残诀」获得。' },
+  { item: '凝露草', type: '地图/派遣', source: '百草灵田和迷雾林采集/探幽、灵田培育派遣、灵圃小境、系统商人。' },
+  { item: '黑铁矿', type: '地图/秘境', source: '黑石矿脉采集/探幽、矿卫掉落、灵矿心窟、矿脉勘测派遣。' },
+  { item: '丹光碎片', type: '金丹资源', source: '金丹照影台秘境/事件、金影试压、照影台相关派遣和宗门任务。' },
+  { item: '镇灵符', type: '副业/宗门', source: '制符副业绘制，或宗门商店兑换。' }
+]
+
 const sections: DetailSection[] = [
   {
     id: 'spirit-root',
@@ -169,6 +177,20 @@ const sections: DetailSection[] = [
       '坊市现货适合快速补缺口，求购适合缺稀有材料但不急于当天完成。',
       '多余材料先查是否有人求购，再决定上架或留给宗门与强化。',
       '闭关期间不能炼制或交易，整理资产前先回洞府出关。'
+    ]
+  },
+  {
+    id: 'item-sources',
+    title: '物品来源与图鉴',
+    eyebrow: '统一资料',
+    icon: BookOpen,
+    summary: '物品获取以图鉴页为准；图鉴来源由后端从掉落、奖励、配方、商店、派遣、秘境和地图节点配置解析生成。',
+    points: [
+      '图鉴不是单独写一份攻略文案，而是从当前版本真实配置读取：NPC 掉落、探索事件选择、秘境步骤/首通、每日目标、宗门任务/商店、长期派遣、副业配方、系统商人和地图采集/探幽。',
+      '搜索物品名后，卡片下方「真实来源」会列出入口类型、来源名称、获取细节和跳转位置；多个来源会优先展示前几条。',
+      '地图类材料以世界节点配置为准，例如黑石矿脉产黑铁矿、清溪渡口产水灵贝、断碑遗迹产遗迹剑片、炎荒外缘产炎骨片。',
+      '攻略页只保留路线解释和关键样例，不再承担完整物品来源表，避免和实际配置漂移。',
+      '如果图鉴来源与攻略文字冲突，以图鉴为准；图鉴没有结构化来源时才会退回模板摘要。'
     ]
   },
   {
@@ -312,6 +334,27 @@ const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBa
                 </div>
               </article>
             </div>
+
+            <div v-if="section.id === 'item-sources'" class="source-guide-block">
+              <div class="source-guide-head">
+                <BookOpen :size="17" />
+                <div>
+                  <strong>常查物品样例</strong>
+                  <span>完整来源请进入物品图鉴搜索物品名。</span>
+                </div>
+                <RouterLink class="source-guide-link" to="/codex">
+                  <span>打开图鉴</span>
+                  <ScrollText :size="14" />
+                </RouterLink>
+              </div>
+              <div class="source-guide-grid">
+                <article v-for="row in itemSourceRows" :key="row.item" class="source-guide-card">
+                  <span class="tag tag-primary">{{ row.type }}</span>
+                  <strong>{{ row.item }}</strong>
+                  <p>{{ row.source }}</p>
+                </article>
+              </div>
+            </div>
           </section>
         </main>
       </section>
@@ -357,6 +400,70 @@ const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBa
 .change-card {
   display: grid;
   gap: 8px;
+}
+
+.source-guide-block {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.source-guide-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-bg-accent);
+}
+
+.source-guide-head svg {
+  color: var(--color-primary);
+}
+
+.source-guide-head div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.source-guide-head span,
+.source-guide-card p {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.source-guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.source-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.source-guide-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.source-guide-card strong {
+  color: var(--color-text);
 }
 
 .detail-hero h1,

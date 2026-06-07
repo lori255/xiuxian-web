@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { BookOpen, PackageCheck, Search, ShieldCheck, Sparkles } from '@lucide/vue'
+import { BookOpen, ChevronRight, PackageCheck, Search, ShieldCheck, Sparkles } from '@lucide/vue'
+import { RouterLink } from 'vue-router'
 import SplitLayout from '../components/SplitLayout.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import { api, type ItemCatalogItem } from '../services/api'
@@ -71,6 +72,7 @@ const filteredItems = computed(() => {
       item.code,
       item.sourceText,
       item.description,
+      ...sourceSearchText(item),
       formatItemType(item.itemType),
       formatRarity(item.rarity),
       formatRealm(item.realmRequired)
@@ -82,6 +84,10 @@ const filteredItems = computed(() => {
 const activeTypeLabel = computed(() => typeOptions.find(option => option.key === activeType.value)?.label || '全部')
 const activeRarityLabel = computed(() => rarityOptions.find(option => option.key === activeRarity.value)?.label || '全部品阶')
 const activeRealmLabel = computed(() => realmOptions.find(option => option.key === activeRealm.value)?.label || '全部境界')
+
+const sourceSearchText = (item: ItemCatalogItem) => (item.sources || [])
+  .flatMap(source => [source.sourceType, source.label, source.detail, source.routeTarget])
+  .filter(Boolean)
 
 const loadCatalog = async () => {
   loading.value = true
@@ -116,6 +122,24 @@ const slotLabels: Record<string, string> = {
 const battleSupplyLabels: Record<string, string> = {
   RETREAT_GUARD: '斗法撤退护符'
 }
+
+const sourceTypeLabels: Record<string, string> = {
+  WORLD_NODE: '地图',
+  EXPLORATION_EVENT: '事件',
+  SECRET_REALM: '秘境',
+  SECRET_REALM_FIRST_CLEAR: '首通',
+  NPC_DROP: '掉落',
+  RECIPE: '副业',
+  DAILY_TASK: '每日',
+  SECT_TASK: '宗门',
+  SECT_SHOP: '宗门',
+  LONG_TASK: '派遣',
+  MERCHANT: '商人'
+}
+
+const visibleSources = (item: ItemCatalogItem) => (item.sources || []).slice(0, 4)
+const extraSourceCount = (item: ItemCatalogItem) => Math.max(0, (item.sources?.length || 0) - visibleSources(item).length)
+const sourceTypeLabel = (sourceType: string) => sourceTypeLabels[sourceType] || sourceType
 
 const effectChips = (item: ItemCatalogItem): EffectChip[] => {
   const parsed = parseEffectJson(item.effectJson)
@@ -177,7 +201,7 @@ onMounted(() => {
         <div class="codex-summary__icon"><BookOpen :size="22" /></div>
         <span class="text-label">物品资料</span>
         <strong>{{ totalCount }} 件已开放物品</strong>
-        <small>图鉴收录当前版本全部启用模板，用于查询来源、品阶、境界要求和效果。</small>
+        <small>图鉴收录当前版本全部启用模板，来源由奖励、掉落、配方、商店、派遣、秘境和地图配置解析生成。</small>
       </section>
 
       <div class="codex-stat-grid">
@@ -267,8 +291,24 @@ onMounted(() => {
             </div>
 
             <footer class="codex-item__source">
-              <span class="text-label">来源</span>
-              <span>{{ item.sourceText || '来源未明' }}</span>
+              <span class="text-label">真实来源</span>
+              <div v-if="visibleSources(item).length" class="codex-source-list">
+                <RouterLink
+                  v-for="source in visibleSources(item)"
+                  :key="`${source.sourceType}-${source.label}-${source.detail}`"
+                  :to="source.routeTarget || '/codex'"
+                  class="codex-source"
+                >
+                  <span class="codex-source__type">{{ sourceTypeLabel(source.sourceType) }}</span>
+                  <span class="codex-source__body">
+                    <strong>{{ source.label }}</strong>
+                    <small>{{ source.detail }}</small>
+                  </span>
+                  <ChevronRight :size="13" />
+                </RouterLink>
+                <span v-if="extraSourceCount(item) > 0" class="codex-source-more">另有 {{ extraSourceCount(item) }} 条来源，可搜索筛选查看。</span>
+              </div>
+              <span v-else>{{ item.sourceText || '来源未明' }}</span>
             </footer>
           </article>
         </div>
@@ -312,7 +352,7 @@ onMounted(() => {
 .codex-summary small,
 .codex-toolbar p,
 .codex-item small,
-.codex-item__source span:last-child {
+.codex-item__source > span:last-child {
   color: var(--color-muted);
   line-height: 1.45;
 }
@@ -517,6 +557,61 @@ onMounted(() => {
   gap: 3px;
   padding-top: 8px;
   border-top: 1px solid var(--color-border);
+}
+
+.codex-source-list {
+  display: grid;
+  gap: 6px;
+}
+
+.codex-source {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid color-mix(in srgb, var(--codex-tone) 24%, var(--color-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--codex-tone) 7%, transparent);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.codex-source:hover {
+  border-color: color-mix(in srgb, var(--codex-tone) 48%, var(--color-border));
+}
+
+.codex-source__type {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.codex-source__body {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.codex-source__body strong,
+.codex-source__body small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-source__body strong {
+  font-size: 12px;
+}
+
+.codex-source-more {
+  color: var(--color-muted);
+  font-size: 11px;
 }
 
 @media (max-width: 820px) {

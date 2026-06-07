@@ -530,6 +530,14 @@ export interface ItemCatalogItem {
   sourceText: string
   description: string
   effectJson: string
+  sources: ItemCatalogSource[]
+}
+
+export interface ItemCatalogSource {
+  sourceType: string
+  label: string
+  detail: string
+  routeTarget: string
 }
 
 export interface ChatMessage {

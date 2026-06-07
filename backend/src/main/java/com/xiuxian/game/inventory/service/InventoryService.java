@@ -9,6 +9,7 @@ import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.dto.UseItemResponse;
@@ -40,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,6 +86,7 @@ public class InventoryService {
     private final DisplayNameService displayNameService;
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
 
     public InventoryService(
             PlayerService playerService,
@@ -100,7 +103,8 @@ public class InventoryService {
             GoalService goalService,
             DisplayNameService displayNameService,
             RankingService rankingService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            ItemCatalogSourceService itemCatalogSourceService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -117,6 +121,7 @@ public class InventoryService {
         this.displayNameService = displayNameService;
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
     }
 
     public List<InventoryItemResponse> list(Long playerId) {
@@ -132,8 +137,13 @@ public class InventoryService {
 
     public List<ItemCatalogResponse> itemCatalog(Long playerId) {
         playerService.requirePlayer(playerId);
-        return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getEnabled, 1))
+        List<ItemTemplate> templates = itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getEnabled, 1));
+        Map<Long, String> itemCodeByTemplateId = templates.stream()
+                .filter(item -> item.getId() != null && item.getCode() != null)
+                .collect(Collectors.toMap(ItemTemplate::getId, ItemTemplate::getCode, (left, ignored) -> left));
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = itemCatalogSourceService.sourcesByItemCode(itemCodeByTemplateId);
+        return templates
                 .stream()
                 .filter(item -> Integer.valueOf(1).equals(item.getEnabled()))
                 .sorted(Comparator
@@ -141,7 +151,7 @@ public class InventoryService {
                         .thenComparing(item -> orderOf(REALM_ORDER, item.getRealmRequired()))
                         .thenComparing(item -> orderOf(RARITY_ORDER, item.getRarity()))
                         .thenComparing(item -> nullSafe(item.getName())))
-                .map(this::toCatalogResponse)
+                .map(item -> toCatalogResponse(item, sourcesByItemCode))
                 .toList();
     }
 
@@ -669,7 +679,7 @@ public class InventoryService {
         );
     }
 
-    private ItemCatalogResponse toCatalogResponse(ItemTemplate template) {
+    private ItemCatalogResponse toCatalogResponse(ItemTemplate template, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
         return new ItemCatalogResponse(
                 template.getId(),
                 template.getCode(),
@@ -679,7 +689,8 @@ public class InventoryService {
                 template.getRealmRequired(),
                 template.getSourceText(),
                 template.getDescription(),
-                template.getEffectJson()
+                template.getEffectJson(),
+                sourcesByItemCode.getOrDefault(template.getCode(), List.of())
         );
     }
 

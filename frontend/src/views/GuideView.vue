@@ -107,6 +107,7 @@ const guideSections: GuideSection[] = [
     ],
     details: [
       { label: '副业和坊市循环', to: '/guide/details#economy' },
+      { label: '物品真实来源', to: '/guide/details#item-sources' },
       { label: '灵根重塑材料来源', to: '/guide/details#spirit-root-change' }
     ]
   },
@@ -224,7 +225,7 @@ const guideStats = [
 
 const quickLinks = [
   { icon: Compass, title: '不知道做什么', text: '先回洞府看推荐行动和今日目标。' },
-  { icon: MapPinned, title: '缺材料', text: '按副业缺口去世界、坊市或派遣补齐。' },
+  { icon: MapPinned, title: '缺材料', text: '先查图鉴真实来源，再去对应地标、秘境、副业或商店。' },
   { icon: Swords, title: '打不过', text: '检查气血灵力、装备耐久、功法槽位和丹药。' },
   { icon: Hammer, title: '背包满收益低', text: '把材料炼制、出售、求购或用于强化。' }
 ]
@@ -241,6 +242,11 @@ const quickLinks = [
           <RouterLink class="guide-detail-link" to="/guide/details">
             <ScrollText :size="16" />
             <span>打开详细攻略索引</span>
+            <ChevronRight :size="15" />
+          </RouterLink>
+          <RouterLink class="guide-detail-link" to="/codex">
+            <PackageCheck :size="16" />
+            <span>查看物品图鉴</span>
             <ChevronRight :size="15" />
           </RouterLink>
         </div>

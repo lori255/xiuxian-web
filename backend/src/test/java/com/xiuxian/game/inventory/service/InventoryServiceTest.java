@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -56,6 +57,7 @@ class InventoryServiceTest {
     private ItemEffectParser itemEffectParser;
     private EquipmentEffectParser equipmentEffectParser;
     private GoalService goalService;
+    private ItemCatalogSourceService itemCatalogSourceService;
     private InventoryService inventoryService;
 
     @BeforeEach
@@ -70,6 +72,7 @@ class InventoryServiceTest {
         itemEffectParser = mock(ItemEffectParser.class);
         equipmentEffectParser = mock(EquipmentEffectParser.class);
         goalService = mock(GoalService.class);
+        itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         inventoryService = new InventoryService(
                 playerService,
                 playerMapper,
@@ -85,7 +88,8 @@ class InventoryServiceTest {
                 goalService,
                 mock(DisplayNameService.class),
                 mock(RankingService.class),
-                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                itemCatalogSourceService
         );
     }
 
@@ -118,6 +122,9 @@ class InventoryServiceTest {
                 catalogItem(6001L, "LOW_HEAL_PILL", "小还丹", "PILL", "COMMON", "QI_REFINING", 1),
                 catalogItem(6011L, "SHADOW_RETREAT_TALISMAN", "遁影符", "TALISMAN", "UNCOMMON", "QI_REFINING", 1)
         ));
+        when(itemCatalogSourceService.sourcesByItemCode(any())).thenReturn(java.util.Map.of(
+                "LOW_HEAL_PILL", List.of(new ItemCatalogSourceResponse("RECIPE", "炼制小还丹", "副业产出 x1", "/professions"))
+        ));
 
         List<ItemCatalogResponse> responses = inventoryService.itemCatalog(PLAYER_ID);
 
@@ -126,6 +133,9 @@ class InventoryServiceTest {
                 .containsExactly("LOW_HEAL_PILL", "SPIRIT_HERB", "RUIN_EDGE_SWORD", "SHADOW_RETREAT_TALISMAN");
         Assertions.assertThat(responses.get(0).templateId()).isEqualTo(6001L);
         Assertions.assertThat(responses.get(0).sourceText()).isEqualTo("测试来源");
+        Assertions.assertThat(responses.get(0).sources())
+                .extracting(ItemCatalogSourceResponse::label)
+                .containsExactly("炼制小还丹");
         verify(playerService).requirePlayer(PLAYER_ID);
     }
 
