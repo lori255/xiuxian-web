@@ -11,10 +11,9 @@ import CompactLog from '../components/CompactLog.vue'
 import PlayerActionName from '../components/PlayerActionName.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
 
-const DAILY_SECT_TASK_LIMIT = 5
 const sects = ref<Sect[]>([])
 const router = useRouter()
-const overview = ref<SectOverview>({ sect: null, me: null, members: [] })
+const overview = ref<SectOverview>({ sect: null, me: null, members: [], dailyTaskLimit: 5 })
 const tasks = ref<SectTask[]>([])
 const shopItems = ref<SectShopItem[]>([])
 const resourcePoints = ref<SectResourcePoint[]>([])
@@ -51,7 +50,8 @@ const sectPanelModes = [
 const joined = computed(() => Boolean(overview.value.sect && overview.value.me))
 const contribution = computed(() => overview.value.me?.contribution || 0)
 const completedSectTaskCount = computed(() => tasks.value.filter((task) => task.completedToday).length)
-const sectTaskLimitReached = computed(() => completedSectTaskCount.value >= DAILY_SECT_TASK_LIMIT)
+const sectDailyTaskLimit = computed(() => overview.value.dailyTaskLimit || 5)
+const sectTaskLimitReached = computed(() => completedSectTaskCount.value >= sectDailyTaskLimit.value)
 const availableTasks = computed(() => sectTaskLimitReached.value ? [] : tasks.value.filter((task) => !task.completedToday))
 const dangerousResourcePoints = computed(() => resourcePoints.value.filter((point) => point.riskLevel >= 3))
 const availableShopItems = computed(() => shopItems.value.filter((item) => item.available))
@@ -425,8 +425,8 @@ onUnmounted(() => {
             <div v-if="activeSectPanel === 'tasks'" class="sect-scroll item-list">
               <div class="sect-task-limit">
                 <span class="text-label">今日宗门任务</span>
-                <strong>{{ Math.min(completedSectTaskCount, DAILY_SECT_TASK_LIMIT) }} / {{ DAILY_SECT_TASK_LIMIT }}</strong>
-                <small>{{ sectTaskLimitReached ? '今日上限已满，剩余任务明日再做。' : '每天只能完成其中 5 项，优先选择当前最缺的贡献来源。' }}</small>
+                <strong>{{ Math.min(completedSectTaskCount, sectDailyTaskLimit) }} / {{ sectDailyTaskLimit }}</strong>
+                <small>{{ sectTaskLimitReached ? '今日上限已满，剩余任务明日再做。' : `每天只能完成其中 ${sectDailyTaskLimit} 项，优先选择当前最缺的贡献来源。` }}</small>
               </div>
               <div class="item-row" v-for="task in tasks" :key="task.code">
                 <div class="item-row__main">

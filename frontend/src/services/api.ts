@@ -951,6 +951,7 @@ export interface SectOverview {
   sect: Sect | null
   me: SectMember | null
   members: SectMember[]
+  dailyTaskLimit: number
 }
 
 export interface SectResourcePoint {

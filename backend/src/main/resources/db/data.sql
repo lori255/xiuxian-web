@@ -688,7 +688,8 @@ VALUES
     ('equipment.upgrade.material_code', 'WOLF_FANG', '装备强化消耗材料物品码', 1),
     ('exploration.intel.cost_spirit_stone', '18', '探索情报购买灵石价格', 1),
     ('exploration.intel.risk_reduction', '12', '探索情报降低风险百分比', 1),
-    ('exploration.max_supplies', '1', '每次探索最多携带补给种类数', 1)
+    ('exploration.max_supplies', '1', '每次探索最多携带补给种类数', 1),
+    ('sect.daily_task_limit', '5', '每日可完成宗门任务数量上限', 1)
 ON DUPLICATE KEY UPDATE
     config_value = VALUES(config_value),
     description = VALUES(description),

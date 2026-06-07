@@ -11,6 +11,7 @@ import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -52,7 +53,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SectService {
-    private static final int DAILY_SECT_TASK_LIMIT = 5;
     private static final int MAX_NOTICE_LENGTH = 80;
 
 
@@ -70,6 +70,7 @@ public class SectService {
     private final RankingService rankingService;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
 
     public SectService(
             SectMapper sectMapper,
@@ -85,7 +86,8 @@ public class SectService {
             GoalService goalService,
             RankingService rankingService,
             ObjectMapper objectMapper,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService
     ) {
         this.sectMapper = sectMapper;
         this.sectMemberMapper = sectMemberMapper;
@@ -101,6 +103,7 @@ public class SectService {
         this.rankingService = rankingService;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
     }
 
     public List<SectResponse> list(Long playerId) {
@@ -114,7 +117,7 @@ public class SectService {
     public SectOverviewResponse mine(Long playerId) {
         SectMember member = currentMember(playerId);
         if (member == null) {
-            return new SectOverviewResponse(null, null, List.of());
+            return new SectOverviewResponse(null, null, List.of(), dailySectTaskLimit());
         }
         Sect sect = requireSect(member.getSectId());
         return overview(sect, member);
@@ -194,7 +197,7 @@ public class SectService {
         sectMemberMapper.deleteById(member.getId());
         notifySectState(playerId);
         realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "left");
-        return new SectOverviewResponse(null, null, List.of());
+        return new SectOverviewResponse(null, null, List.of(), dailySectTaskLimit());
     }
 
     public List<SectTaskResponse> tasks(Long playerId) {
@@ -298,7 +301,7 @@ public class SectService {
                 .stream()
                 .map(this::toMemberResponse)
                 .toList();
-        return new SectOverviewResponse(toSectResponse(sect, true), toMemberResponse(member), members);
+        return new SectOverviewResponse(toSectResponse(sect, true), toMemberResponse(member), members, dailySectTaskLimit());
     }
 
     private SectResponse toSectResponse(Sect sect, boolean joined) {
@@ -336,8 +339,9 @@ public class SectService {
         if (completedCodes.contains(taskCode)) {
             throw new BusinessException("今日已完成该宗门任务");
         }
-        if (completedCodes.size() >= DAILY_SECT_TASK_LIMIT) {
-            throw new BusinessException("今日宗门任务已完成 5 项");
+        int dailyTaskLimit = dailySectTaskLimit();
+        if (completedCodes.size() >= dailyTaskLimit) {
+            throw new BusinessException("今日宗门任务已完成 " + dailyTaskLimit + " 项");
         }
         PlayerSectTask record = new PlayerSectTask();
         record.setId(IdWorker.getId());
@@ -351,6 +355,10 @@ public class SectService {
         } catch (DuplicateKeyException exception) {
             throw new BusinessException("今日已完成该宗门任务");
         }
+    }
+
+    private int dailySectTaskLimit() {
+        return gameConfigService.requiredPositiveInt("sect.daily_task_limit");
     }
 
     private SectShopItemResponse toShopItemResponse(SectShopItem item, Sect sect, SectMember member, int purchasedThisWeek) {

@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -52,6 +53,7 @@ class SectServiceTest {
     private GoalService goalService;
     private PlayerMapper playerMapper;
     private PlayerService playerService;
+    private GameConfigService gameConfigService;
     private SectService sectService;
 
     @BeforeEach
@@ -67,6 +69,7 @@ class SectServiceTest {
         goalService = mock(GoalService.class);
         playerMapper = mock(PlayerMapper.class);
         playerService = mock(PlayerService.class);
+        gameConfigService = mock(GameConfigService.class);
 
         sectService = new SectService(
                 sectMapper,
@@ -82,7 +85,8 @@ class SectServiceTest {
                 goalService,
                 mock(RankingService.class),
                 new ObjectMapper(),
-                mock(RealtimeEventService.class)
+                mock(RealtimeEventService.class),
+                gameConfigService
         );
 
         when(sectMemberMapper.selectOne(any())).thenReturn(member(500L));
@@ -91,6 +95,7 @@ class SectServiceTest {
         when(itemTemplateMapper.selectById(900L)).thenReturn(itemTemplate());
         when(playerMapper.selectById(1L)).thenReturn(player());
         when(playerService.requirePlayer(1L)).thenReturn(player());
+        when(gameConfigService.requiredPositiveInt("sect.daily_task_limit")).thenReturn(5);
     }
 
     @Test
