@@ -394,6 +394,23 @@ public class WorldMapService {
         }
         List<String> messages = new ArrayList<>();
         int nextDepth = delve.getCurrentDepth() + 1;
+        // 先掷复杂事件：命中则挂起会话等待玩家决策（不推进层数），无论这一层是否最深层。
+        // 这样最深的 DEEP 层（如临时洞府「壁上残诀」）也有机会触发，而不是直接进核心。
+        // 仅当 nextDepth <= maxDepth 时才掷：玩家在最深层做完决策后 currentDepth 会推进到 maxDepth，
+        // 此后再深入 nextDepth=maxDepth+1，跳过复杂事件直接进核心，避免卡在最深层反复触发。
+        if (nextDepth <= delve.getMaxDepth()) {
+            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth);
+            if (complexEvent != null) {
+                delve.setPendingEventId(complexEvent.getId());
+                delve.setPendingEventChoicesJson(complexEvent.getChoicesJson());
+                writeState(delve, complexEvent.getName(), complexEvent.getDescription());
+                persistDelve(delve);
+                messages.add(complexEvent.getName() + "：" + complexEvent.getDescription());
+                messages.add("请在下方做出抉择。");
+                return buildNodeMap(playerId, position, node, messages, null);
+            }
+        }
+        // 未命中复杂事件：按原有逻辑走 进核心 / 遇挫 / 简单事件。
         if (nextDepth >= delve.getMaxDepth()) {
             messages.addAll(enterCore(delve, node));
         } else if (ThreadLocalRandom.current().nextInt(100) < delve.getRiskPercent()) {
@@ -402,22 +419,11 @@ public class WorldMapService {
             persistDelveProgress(delve, node);
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
-            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth);
-            if (complexEvent != null) {
-                // 命中带选项的复杂事件：挂起会话，等待玩家决策（不推进层数）
-                delve.setPendingEventId(complexEvent.getId());
-                delve.setPendingEventChoicesJson(complexEvent.getChoicesJson());
-                writeState(delve, complexEvent.getName(), complexEvent.getDescription());
-                persistDelve(delve);
-                messages.add(complexEvent.getName() + "：" + complexEvent.getDescription());
-                messages.add("请在下方做出抉择。");
-            } else {
-                StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
-                applyStep(delve, node, step);
-                persistDelve(delve);
-                persistDelveProgress(delve, node);
-                messages.add(step.title() + "：" + step.detail());
-            }
+            StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
+            applyStep(delve, node, step);
+            persistDelve(delve);
+            persistDelveProgress(delve, node);
+            messages.add(step.title() + "：" + step.detail());
         }
         return buildNodeMap(playerId, position, node, messages, null);
     }
