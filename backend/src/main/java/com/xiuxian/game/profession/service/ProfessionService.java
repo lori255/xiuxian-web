@@ -37,6 +37,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -112,7 +113,15 @@ public class ProfessionService {
                         .eq(ItemTemplate::getEnabled, 1))
                 .stream()
                 .collect(Collectors.toMap(ItemTemplate::getCode, Function.identity(), (left, right) -> left));
-        Map<String, List<ItemCatalogSourceResponse>> loadedSourcesByItemCode = itemCatalogSourceService.allSourcesByCode();
+        List<RecipeTemplate> recipeTemplates = recipeTemplateMapper.selectList(new LambdaQueryWrapper<RecipeTemplate>()
+                .eq(RecipeTemplate::getEnabled, 1)
+                .orderByAsc(RecipeTemplate::getProfessionCode)
+                .orderByAsc(RecipeTemplate::getId));
+        Map<Long, String> materialCodeByTemplateId = recipeMaterialCodeByTemplateId(recipeTemplates, templateByCode, itemByCode);
+        Map<String, List<ItemCatalogSourceResponse>> loadedSourcesByItemCode = itemCatalogSourceService.sourcesByItemCode(
+                materialCodeByTemplateId,
+                materialCodeByTemplateId.values()
+        );
         Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = loadedSourcesByItemCode == null
                 ? Map.of()
                 : loadedSourcesByItemCode;
@@ -120,11 +129,7 @@ public class ProfessionService {
         List<ProfessionResponse> professions = templates.stream()
                 .map(template -> toProfessionResponse(template, playerProfessionByCode.get(template.getCode()), selectedProfessionCode, canSelectProfession))
                 .toList();
-        List<RecipeResponse> recipes = recipeTemplateMapper.selectList(new LambdaQueryWrapper<RecipeTemplate>()
-                        .eq(RecipeTemplate::getEnabled, 1)
-                        .orderByAsc(RecipeTemplate::getProfessionCode)
-                        .orderByAsc(RecipeTemplate::getId))
-                .stream()
+        List<RecipeResponse> recipes = recipeTemplates.stream()
                 .filter(recipe -> templateByCode.containsKey(recipe.getProfessionCode()))
                 .map(recipe -> toRecipeResponse(
                         recipe,
@@ -137,6 +142,26 @@ public class ProfessionService {
                 ))
                 .toList();
         return new ProfessionOverviewResponse(professions, recipes);
+    }
+
+    private Map<Long, String> recipeMaterialCodeByTemplateId(
+            List<RecipeTemplate> recipes,
+            Map<String, ProfessionTemplate> templateByCode,
+            Map<String, ItemTemplate> itemByCode
+    ) {
+        Map<Long, String> codeByTemplateId = new LinkedHashMap<>();
+        for (RecipeTemplate recipe : recipes) {
+            if (!templateByCode.containsKey(recipe.getProfessionCode())) {
+                continue;
+            }
+            for (ItemQuantity material : parseItemArray(recipe.getInputJson())) {
+                ItemTemplate template = itemByCode.get(material.code());
+                if (template != null && template.getId() != null && template.getCode() != null) {
+                    codeByTemplateId.putIfAbsent(template.getId(), template.getCode());
+                }
+            }
+        }
+        return codeByTemplateId;
     }
 
     @Transactional

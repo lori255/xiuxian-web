@@ -29,9 +29,12 @@ import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -83,6 +86,27 @@ public class ItemCatalogSourceService {
 
     public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId) {
         SourceCollector collector = new SourceCollector();
+        collectNpcDrops(collector);
+        collectRecipeOutputs(collector);
+        collectExplorationEvents(collector);
+        collectSecretRealms(collector);
+        collectDailyTasks(collector);
+        collectSectTasks(collector);
+        collectSectShop(collector, itemCodeByTemplateId);
+        collectLongTasks(collector);
+        collectMerchantOffers(collector);
+        collectWorldGatherNodes(collector);
+        return collector.toMap();
+    }
+
+    /**
+     * 只收集指定物品的来源。适合页面已经知道材料集合的场景，避免依赖全量来源缓存。
+     */
+    public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId, Collection<String> itemCodes) {
+        SourceCollector collector = new SourceCollector(itemCodes);
+        if (!collector.hasTargets()) {
+            return Map.of();
+        }
         collectNpcDrops(collector);
         collectRecipeOutputs(collector);
         collectExplorationEvents(collector);
@@ -163,18 +187,28 @@ public class ItemCatalogSourceService {
     }
 
     private void collectNpcDrops(SourceCollector collector) {
+        List<NpcDropSource> dropSources = new ArrayList<>();
+        Set<String> rawItemCodes = new LinkedHashSet<>();
         for (NpcTemplate npc : npcTemplateMapper.selectList(null)) {
             JsonNode drops = readTree(npc.getDropTableJson());
             if (!drops.isArray()) {
                 continue;
             }
             for (JsonNode drop : drops) {
-                String code = itemAliasService.canonicalCode(drop.path("item").asText(""));
-                if ("SPIRIT_STONE".equals(code)) {
+                String rawCode = drop.path("item").asText("").trim();
+                if (rawCode.isBlank()) {
                     continue;
                 }
                 String chance = drop.has("chance") ? Math.round(drop.path("chance").asDouble() * 100) + "%" : "必定";
-                collector.add(code, "NPC_DROP", npc.getName(), "战胜后掉落，概率 " + chance, "/battle");
+                rawItemCodes.add(rawCode);
+                dropSources.add(new NpcDropSource(rawCode, npc.getName(), chance));
+            }
+        }
+        Map<String, String> canonicalCodeByRawCode = itemAliasService.canonicalCodes(rawItemCodes);
+        for (NpcDropSource dropSource : dropSources) {
+            String code = canonicalCodeByRawCode.getOrDefault(dropSource.rawCode(), dropSource.rawCode().toUpperCase());
+            if (!"SPIRIT_STONE".equals(code)) {
+                collector.add(code, "NPC_DROP", dropSource.npcName(), "战胜后掉落，概率 " + dropSource.chance(), "/battle");
             }
         }
     }
@@ -302,11 +336,38 @@ public class ItemCatalogSourceService {
     private record RewardItem(String code, int quantity) {
     }
 
+    private record NpcDropSource(String rawCode, String npcName, String chance) {
+    }
+
     private static class SourceCollector {
         private final Map<String, LinkedHashMap<String, ItemCatalogSourceResponse>> sources = new LinkedHashMap<>();
+        private final Set<String> targetCodes;
+
+        SourceCollector() {
+            this.targetCodes = null;
+        }
+
+        SourceCollector(Collection<String> targetCodes) {
+            this.targetCodes = new LinkedHashSet<>();
+            if (targetCodes == null) {
+                return;
+            }
+            for (String code : targetCodes) {
+                if (code != null && !code.isBlank() && !"SPIRIT_STONE".equals(code)) {
+                    this.targetCodes.add(code);
+                }
+            }
+        }
+
+        boolean hasTargets() {
+            return targetCodes == null || !targetCodes.isEmpty();
+        }
 
         void add(String code, String sourceType, String label, String detail, String routeTarget) {
             if (code == null || code.isBlank() || "SPIRIT_STONE".equals(code)) {
+                return;
+            }
+            if (targetCodes != null && !targetCodes.contains(code)) {
                 return;
             }
             ItemCatalogSourceResponse source = new ItemCatalogSourceResponse(sourceType, label, detail, routeTarget);

@@ -298,14 +298,14 @@ class ProfessionServiceTest {
     }
 
     @Test
-    void overviewBatchesRecipeMaterialSources() {
+    void overviewBatchesRecipeMaterialSourcesWithoutFullCatalogCache() {
         stubCatalog(boneTemperingRecipe());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
         when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession(1, 0L)));
         when(playerItemMapper.selectList(any())).thenReturn(List.of(wolfFangItem(1), playerItem(1)));
         ItemCatalogSourceResponse dropSource = new ItemCatalogSourceResponse("NPC_DROP", "灰鬃狼妖", "战胜后掉落，概率 35%", "/battle");
         ItemCatalogSourceResponse gatherSource = new ItemCatalogSourceResponse("WORLD_NODE", "青云坊", "采集 x1", "/world");
-        when(itemCatalogSourceService.allSourcesByCode()).thenReturn(Map.of(
+        when(itemCatalogSourceService.sourcesByItemCode(any(), any())).thenReturn(Map.of(
                 "WOLF_FANG", List.of(dropSource),
                 "SPIRIT_HERB", List.of(gatherSource)
         ));
@@ -316,7 +316,8 @@ class ProfessionServiceTest {
         assertThat(response.recipes().get(0).requirements())
                 .extracting(requirement -> requirement.sources().get(0))
                 .containsExactly(dropSource, gatherSource);
-        verify(itemCatalogSourceService).allSourcesByCode();
+        verify(itemCatalogSourceService).sourcesByItemCode(any(), any());
+        verify(itemCatalogSourceService, never()).allSourcesByCode();
         verify(itemCatalogSourceService, never()).sourcesForCode(any());
     }
 
