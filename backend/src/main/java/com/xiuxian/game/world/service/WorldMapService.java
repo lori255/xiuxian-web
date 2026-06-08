@@ -1139,11 +1139,8 @@ public class WorldMapService {
         position.setLastMovedAt(now);
         position.setUpdatedAt(now);
         playerPositionMapper.updateById(position);
-        Player player = playerMapper.selectById(playerId);
-        if (player != null) {
-            player.setCurrentRegionId(destination.getRegionId());
-            playerMapper.updateById(player);
-        }
+        // 使用局部 SQL 更新避免乐观锁覆盖其他字段（如并发的 exp/spirit_stone 变更）
+        playerMapper.updateCurrentRegion(playerId, destination.getRegionId());
         playerNodeDiscoveryMapper.upsertDiscovery(playerId, destination.getId(), "EXPLORED", 1, "TRAVEL");
     }
 

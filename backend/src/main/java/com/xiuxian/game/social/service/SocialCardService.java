@@ -17,6 +17,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -102,30 +105,43 @@ public class SocialCardService {
     }
 
     private void appendAuctionSuggestionCards(List<SocialCardResponse> cards) {
-        marketListingMapper.selectList(new LambdaQueryWrapper<MarketListing>()
-                        .eq(MarketListing::getStatus, "LISTED")
-                        .orderByDesc(MarketListing::getUnitPrice)
-                        .last("LIMIT 5"))
-                .forEach(listing -> {
-                    ItemTemplate item = itemTemplateMapper.selectById(listing.getItemTemplateId());
-                    String itemName = item == null ? "未知物品" : item.getName();
-                    String rarity = item == null ? "普通" : rarityName(item.getRarity());
-                    cards.add(new SocialCardResponse(
-                            "auction-suggest:" + listing.getId(),
-                            "AUCTION",
-                            "AUCTION",
-                            "竞拍建议",
-                            itemName + " 可关注行情",
-                            "当前坊市单价 " + listing.getUnitPrice() + "，数量 " + listing.getQuantity() + "，可作为后续竞拍参考。",
-                            "MARKET_LISTING",
-                            String.valueOf(listing.getId()),
-                            itemName,
-                            "/market",
-                            List.of(rarity, "坊市行情"),
-                            List.of("查看坊市", "建议竞拍"),
-                            listing.getListedAt() == null ? LocalDateTime.now() : listing.getListedAt()
-                    ));
-                });
+        List<MarketListing> listings = marketListingMapper.selectList(new LambdaQueryWrapper<MarketListing>()
+                .eq(MarketListing::getStatus, "LISTED")
+                .orderByDesc(MarketListing::getUnitPrice)
+                .last("LIMIT 5"));
+
+        if (listings.isEmpty()) {
+            return;
+        }
+
+        // 批量加载物品模板，避免 N+1 查询（虽然只有5条，但保持一致性）
+        Set<Long> templateIds = listings.stream()
+                .map(MarketListing::getItemTemplateId)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemTemplate> templateMap = itemTemplateMapper.selectBatchIds(templateIds).stream()
+                .collect(Collectors.toMap(ItemTemplate::getId, t -> t));
+
+        listings.forEach(listing -> {
+            ItemTemplate item = templateMap.get(listing.getItemTemplateId());
+            String itemName = item == null ? "未知物品" : item.getName();
+            String rarity = item == null ? "普通" : rarityName(item.getRarity());
+            cards.add(new SocialCardResponse(
+                    "auction-suggest:" + listing.getId(),
+                    "AUCTION",
+                    "AUCTION",
+                    "竞拍建议",
+                    itemName + " 可关注行情",
+                    "当前坊市单价 " + listing.getUnitPrice() + "，数量 " + listing.getQuantity() + "，可作为后续竞拍参考。",
+                    "MARKET_LISTING",
+                    String.valueOf(listing.getId()),
+                    itemName,
+                    "/market",
+                    List.of(rarity, "坊市行情"),
+                    List.of("查看坊市", "建议竞拍"),
+                    listing.getListedAt() == null ? LocalDateTime.now() : listing.getListedAt()
+            ));
+        });
     }
 
     private String battleSummary(String battleLogJson) {

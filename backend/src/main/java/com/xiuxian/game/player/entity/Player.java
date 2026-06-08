@@ -1,6 +1,7 @@
 package com.xiuxian.game.player.entity;
 
 import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import java.time.LocalDateTime;
@@ -32,6 +33,9 @@ public class Player {
     private LocalDateTime cultivationStartedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    // 显式标注软删除字段，避免依赖全局配置
+    @TableLogic(value = "0", delval = "1")
     private Integer deleted;
 
     @Version

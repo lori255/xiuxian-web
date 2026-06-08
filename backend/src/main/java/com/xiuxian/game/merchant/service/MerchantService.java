@@ -41,6 +41,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
@@ -364,13 +366,27 @@ public class MerchantService {
     }
 
     private List<MerchantSellableItemResponse> sellableItems(Long playerId, MerchantTemplate merchant) {
-        return playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
-                        .eq(PlayerItem::getPlayerId, playerId)
-                        .gt(PlayerItem::getQuantity, 0))
-                .stream()
+        List<PlayerItem> items = playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
+                .eq(PlayerItem::getPlayerId, playerId)
+                .gt(PlayerItem::getQuantity, 0));
+
+        if (items.isEmpty()) {
+            return List.of();
+        }
+
+        // 批量加载物品模板，避免 N+1 查询
+        Set<Long> templateIds = items.stream()
+                .map(PlayerItem::getItemTemplateId)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemTemplate> templateMap = itemTemplateMapper.selectBatchIds(templateIds).stream()
+                .filter(t -> Integer.valueOf(1).equals(t.getEnabled()))
+                .collect(Collectors.toMap(ItemTemplate::getId, t -> t));
+
+        return items.stream()
                 .map(item -> {
-                    ItemTemplate template = itemTemplateMapper.selectById(item.getItemTemplateId());
-                    if (template == null || !Integer.valueOf(1).equals(template.getEnabled())) {
+                    ItemTemplate template = templateMap.get(item.getItemTemplateId());
+                    if (template == null) {
                         return null;
                     }
                     return toSellableItem(item, template, merchant, item.getQuantity());

@@ -58,6 +58,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
@@ -814,10 +816,24 @@ public class BattleService {
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId)
                 .eq(PlayerSkill::getEquipped, 1));
+
+        if (playerSkills.isEmpty()) {
+            return List.of();
+        }
+
+        // 批量加载技能，避免 N+1 查询
+        Set<Long> skillIds = playerSkills.stream()
+                .map(PlayerSkill::getSkillId)
+                .collect(Collectors.toSet());
+
+        Map<Long, Skill> skillMap = skillMapper.selectBatchIds(skillIds).stream()
+                .filter(skill -> !"PASSIVE".equals(skill.getType()))
+                .collect(Collectors.toMap(Skill::getId, s -> s));
+
         List<PlayerSkillContext> contexts = new ArrayList<>();
         for (PlayerSkill playerSkill : playerSkills) {
-            Skill skill = skillMapper.selectById(playerSkill.getSkillId());
-            if (skill != null && !"PASSIVE".equals(skill.getType())) {
+            Skill skill = skillMap.get(playerSkill.getSkillId());
+            if (skill != null) {
                 contexts.add(new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel())));
             }
         }

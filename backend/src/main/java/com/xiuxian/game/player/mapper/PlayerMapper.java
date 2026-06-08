@@ -282,4 +282,20 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("attack") int attack,
             @Param("defense") int defense
     );
+
+    /**
+     * 局部更新玩家当前区域ID
+     * 使用裸SQL避免与乐观锁冲突，不会覆盖其他字段
+     */
+    @Update("""
+            UPDATE player
+            SET current_region_id = #{regionId},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+            """)
+    int updateCurrentRegion(
+            @Param("playerId") Long playerId,
+            @Param("regionId") Long regionId
+    );
 }
