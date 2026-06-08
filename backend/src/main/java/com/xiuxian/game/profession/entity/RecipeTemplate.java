@@ -14,8 +14,7 @@ public class RecipeTemplate {
     private String professionCode;
     private String name;
     private Integer minLevel;
-    private String inputJson;
-    private String outputJson;
+    private Integer professionExp;
     private String usageTagsJson;
     private String successRateJson;
     private Integer enabled;

@@ -19,6 +19,7 @@ import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.profession.entity.RecipeTemplate;
 import com.xiuxian.game.profession.mapper.RecipeTemplateMapper;
+import com.xiuxian.game.profession.mapper.RecipeOutputMapper;
 import com.xiuxian.game.progression.entity.DailyTaskTemplate;
 import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.sect.entity.SectShopItem;
@@ -44,6 +45,7 @@ public class ItemCatalogSourceService {
     private final ItemTemplateMapper itemTemplateMapper;
     private final NpcTemplateMapper npcTemplateMapper;
     private final RecipeTemplateMapper recipeTemplateMapper;
+    private final RecipeOutputMapper recipeOutputMapper;
     private final DelveEventTemplateMapper delveEventTemplateMapper;
     private final SecretRealmTemplateMapper secretRealmTemplateMapper;
     private final DailyTaskTemplateMapper dailyTaskTemplateMapper;
@@ -59,6 +61,7 @@ public class ItemCatalogSourceService {
             ItemTemplateMapper itemTemplateMapper,
             NpcTemplateMapper npcTemplateMapper,
             RecipeTemplateMapper recipeTemplateMapper,
+            RecipeOutputMapper recipeOutputMapper,
             DelveEventTemplateMapper delveEventTemplateMapper,
             SecretRealmTemplateMapper secretRealmTemplateMapper,
             DailyTaskTemplateMapper dailyTaskTemplateMapper,
@@ -73,6 +76,7 @@ public class ItemCatalogSourceService {
         this.itemTemplateMapper = itemTemplateMapper;
         this.npcTemplateMapper = npcTemplateMapper;
         this.recipeTemplateMapper = recipeTemplateMapper;
+        this.recipeOutputMapper = recipeOutputMapper;
         this.delveEventTemplateMapper = delveEventTemplateMapper;
         this.secretRealmTemplateMapper = secretRealmTemplateMapper;
         this.dailyTaskTemplateMapper = dailyTaskTemplateMapper;
@@ -215,8 +219,8 @@ public class ItemCatalogSourceService {
 
     private void collectRecipeOutputs(SourceCollector collector) {
         for (RecipeTemplate recipe : recipeTemplateMapper.selectList(enabledQuery(RecipeTemplate.class))) {
-            for (RewardItem item : rewardItems(recipe.getOutputJson())) {
-                collector.add(item.code(), "RECIPE", recipe.getName(), "副业产出 x" + item.quantity(), "/professions");
+            for (var row : recipeOutputMapper.selectOutputsByRecipe(recipe.getId())) {
+                collector.add(row.code(), "RECIPE", recipe.getName(), "副业产出 x" + row.quantity(), "/professions");
             }
         }
     }

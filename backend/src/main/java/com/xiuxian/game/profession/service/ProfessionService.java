@@ -31,6 +31,8 @@ import com.xiuxian.game.profession.mapper.CraftSessionMapper;
 import com.xiuxian.game.profession.mapper.PlayerProfessionMapper;
 import com.xiuxian.game.profession.mapper.ProfessionTemplateMapper;
 import com.xiuxian.game.profession.mapper.RecipeTemplateMapper;
+import com.xiuxian.game.profession.mapper.RecipeInputMapper;
+import com.xiuxian.game.profession.mapper.RecipeOutputMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
@@ -52,6 +54,8 @@ public class ProfessionService {
     private final ProfessionTemplateMapper professionTemplateMapper;
     private final PlayerProfessionMapper playerProfessionMapper;
     private final RecipeTemplateMapper recipeTemplateMapper;
+    private final RecipeInputMapper recipeInputMapper;
+    private final RecipeOutputMapper recipeOutputMapper;
     private final CraftSessionMapper craftSessionMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerItemMapper playerItemMapper;
@@ -66,6 +70,8 @@ public class ProfessionService {
             ProfessionTemplateMapper professionTemplateMapper,
             PlayerProfessionMapper playerProfessionMapper,
             RecipeTemplateMapper recipeTemplateMapper,
+            RecipeInputMapper recipeInputMapper,
+            RecipeOutputMapper recipeOutputMapper,
             CraftSessionMapper craftSessionMapper,
             ItemTemplateMapper itemTemplateMapper,
             PlayerItemMapper playerItemMapper,
@@ -79,6 +85,8 @@ public class ProfessionService {
         this.professionTemplateMapper = professionTemplateMapper;
         this.playerProfessionMapper = playerProfessionMapper;
         this.recipeTemplateMapper = recipeTemplateMapper;
+        this.recipeInputMapper = recipeInputMapper;
+        this.recipeOutputMapper = recipeOutputMapper;
         this.craftSessionMapper = craftSessionMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerItemMapper = playerItemMapper;
@@ -154,7 +162,7 @@ public class ProfessionService {
             if (!templateByCode.containsKey(recipe.getProfessionCode())) {
                 continue;
             }
-            for (ItemQuantity material : parseItemArray(recipe.getInputJson())) {
+            for (ItemQuantity material : parseItemArray(recipe)) {
                 ItemTemplate template = itemByCode.get(material.code());
                 if (template != null && template.getId() != null && template.getCode() != null) {
                     codeByTemplateId.putIfAbsent(template.getId(), template.getCode());
@@ -229,8 +237,8 @@ public class ProfessionService {
             throw new BusinessException(profession.getName() + "等级不足，需要 Lv." + recipe.getMinLevel());
         }
 
-        List<ItemQuantity> requirements = parseItemArray(recipe.getInputJson());
-        List<ItemQuantity> outputs = parseOutputItems(recipe.getOutputJson());
+        List<ItemQuantity> requirements = parseItemArray(recipe);
+        List<ItemQuantity> outputs = parseOutputItems(recipe);
         validateRecipeItems(requirements, outputs);
         Map<String, ItemTemplate> itemByCode = loadTemplates(requirements, outputs);
         Map<String, PlayerItem> ownedByCode = loadOwnedItems(playerId, requirements, itemByCode);
@@ -256,7 +264,7 @@ public class ProfessionService {
             ItemTemplate template = itemByCode.get(output.code());
             playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), output.quantity(), "BOUND");
         }
-        long baseProfessionExp = professionExp(recipe.getOutputJson());
+        long baseProfessionExp = professionExp(recipe);
         long rootProfessionExp = spiritRootProfessionExpBonus(player, baseProfessionExp);
         long professionExp = baseProfessionExp + rootProfessionExp;
         if (professionExp > 0) {
@@ -305,10 +313,10 @@ public class ProfessionService {
         int level = playerProfession == null || playerProfession.getLevel() == null ? 1 : playerProfession.getLevel();
         boolean professionSelected = recipe.getProfessionCode().equals(selectedProfessionCode);
         boolean unlocked = professionSelected && level >= recipe.getMinLevel();
-        List<RecipeMaterialResponse> requirements = parseItemArray(recipe.getInputJson()).stream()
+        List<RecipeMaterialResponse> requirements = parseItemArray(recipe).stream()
                 .map(item -> toRequirement(item, itemByCode.get(item.code()), ownedByTemplateId, sourcesByItemCode))
                 .toList();
-        List<RecipeOutputResponse> outputs = parseOutputItems(recipe.getOutputJson()).stream()
+        List<RecipeOutputResponse> outputs = parseOutputItems(recipe).stream()
                 .map(item -> toOutput(item, itemByCode.get(item.code())))
                 .toList();
         boolean hasMaterials = requirements.stream().allMatch(RecipeMaterialResponse::sufficient);
@@ -478,54 +486,20 @@ public class ProfessionService {
         return Math.max(1L, Math.round(baseProfessionExp * bonusPercent / 100.0));
     }
 
-    private List<ItemQuantity> parseItemArray(String json) {
-        try {
-            JsonNode root = objectMapper.readTree(json);
-            if (!root.isArray()) {
-                return List.of();
-            }
-            List<ItemQuantity> items = new ArrayList<>();
-            for (JsonNode node : root) {
-                String code = node.path("code").asText("");
-                int quantity = node.path("quantity").asInt(0);
-                if (!code.isBlank() && quantity > 0) {
-                    items.add(new ItemQuantity(code, quantity));
-                }
-            }
-            return items;
-        } catch (Exception exception) {
-            throw new BusinessException("配方材料配置错误");
-        }
+    private List<ItemQuantity> parseItemArray(RecipeTemplate recipe) {
+        return recipeInputMapper.selectInputsByRecipe(recipe.getId()).stream()
+                .map(row -> new ItemQuantity(row.code(), row.quantity()))
+                .toList();
     }
 
-    private List<ItemQuantity> parseOutputItems(String json) {
-        try {
-            JsonNode root = objectMapper.readTree(json);
-            JsonNode itemsNode = root.path("items");
-            if (!itemsNode.isArray()) {
-                return List.of();
-            }
-            List<ItemQuantity> items = new ArrayList<>();
-            for (JsonNode node : itemsNode) {
-                String code = node.path("code").asText("");
-                int quantity = node.path("quantity").asInt(0);
-                if (!code.isBlank() && quantity > 0) {
-                    items.add(new ItemQuantity(code, quantity));
-                }
-            }
-            return items;
-        } catch (Exception exception) {
-            throw new BusinessException("配方产物配置错误");
-        }
+    private List<ItemQuantity> parseOutputItems(RecipeTemplate recipe) {
+        return recipeOutputMapper.selectOutputsByRecipe(recipe.getId()).stream()
+                .map(row -> new ItemQuantity(row.code(), row.quantity()))
+                .toList();
     }
 
-    private long professionExp(String json) {
-        try {
-            JsonNode root = objectMapper.readTree(json);
-            return Math.max(0L, root.path("professionExp").asLong(0L));
-        } catch (Exception exception) {
-            throw new BusinessException("配方经验配置错误");
-        }
+    private long professionExp(RecipeTemplate recipe) {
+        return Math.max(0L, recipe.getProfessionExp() == null ? 0L : recipe.getProfessionExp());
     }
 
     private List<String> parseTags(String json) {
