@@ -7,6 +7,7 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
@@ -59,6 +60,7 @@ public class MerchantService {
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
     private final Clock clock;
 
     public MerchantService(
@@ -74,6 +76,7 @@ public class MerchantService {
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
             GameConfigService gameConfigService,
+            ItemCatalogSourceService itemCatalogSourceService,
             Clock clock
     ) {
         this.merchantTemplateMapper = merchantTemplateMapper;
@@ -88,6 +91,7 @@ public class MerchantService {
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
         this.clock = clock;
     }
 
@@ -423,7 +427,7 @@ public class MerchantService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                template.getSourceText(),
+                itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
                 offer.getOfferType(),
                 offer.getEstimateUnitPrice(),
@@ -446,7 +450,7 @@ public class MerchantService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                template.getSourceText(),
+                itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
                 quantity,
                 estimate,

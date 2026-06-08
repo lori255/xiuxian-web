@@ -18,6 +18,7 @@ import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.longtask.entity.PlayerLongTask;
 import com.xiuxian.game.longtask.mapper.PlayerLongTaskMapper;
@@ -86,7 +87,7 @@ class GameObjectiveServiceTest {
         playerAchievementMapper = mock(PlayerAchievementMapper.class);
         cultivationPathService = mock(CultivationPathService.class);
         professionService = mock(ProfessionService.class);
-        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, mapNodeMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, cultivationPathService, professionService);
+        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, mapNodeMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, cultivationPathService, professionService, mock(ItemCatalogSourceService.class));
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setNickname("测试修士");
@@ -1918,7 +1919,6 @@ class GameObjectiveServiceTest {
         item.setName("凝露草");
         item.setItemType("MATERIAL");
         item.setRarity("COMMON");
-        item.setSourceText("灵田、迷雾林");
         item.setEnabled(1);
         return item;
     }
@@ -1931,7 +1931,6 @@ class GameObjectiveServiceTest {
         item.setItemType("MATERIAL");
         item.setRarity("RARE");
         item.setRealmRequired("GOLDEN_CORE");
-        item.setSourceText("金丹照影台、遗迹金光");
         item.setEnabled(1);
         return item;
     }
@@ -1943,7 +1942,6 @@ class GameObjectiveServiceTest {
         item.setName("潮灵墨");
         item.setItemType("MATERIAL");
         item.setRarity("RARE");
-        item.setSourceText("清溪渡口、宗门兑换、丹纹线索");
         item.setEnabled(1);
         return item;
     }
@@ -1972,7 +1970,7 @@ class GameObjectiveServiceTest {
                         true,
                         true,
                         "",
-                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 2, 2, true, "灵田、迷雾林")),
+                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 2, 2, true, List.of())),
                         List.of(new RecipeOutputResponse("LOW_HEAL_PILL", "小还丹", "PILL", "COMMON", 1, "恢复少量气血")),
                         List.of("探索补给", "战斗恢复"),
                         100
@@ -1986,7 +1984,7 @@ class GameObjectiveServiceTest {
                         true,
                         false,
                         "材料不足",
-                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 3, 1, false, "灵田、迷雾林")),
+                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 3, 1, false, List.of())),
                         List.of(new RecipeOutputResponse("LOW_QI_PILL", "凝气丹", "PILL", "UNCOMMON", 1, "补充灵力并提供少量修为")),
                         List.of("战斗补给", "突破准备"),
                         100
@@ -2005,7 +2003,7 @@ class GameObjectiveServiceTest {
                         true,
                         true,
                         "",
-                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 2, 2, true, "灵田、迷雾林")),
+                        List.of(new RecipeMaterialResponse("SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", 2, 2, true, List.of())),
                         List.of(new RecipeOutputResponse("LOW_HEAL_PILL", "小还丹", "PILL", "COMMON", 1, "恢复少量气血")),
                         List.of("探索补给", "战斗恢复"),
                         100
@@ -2020,8 +2018,8 @@ class GameObjectiveServiceTest {
                         true,
                         "",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, "上古遗迹")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, List.of()),
+                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_LIGHT_SWORD", "丹光小剑", "EQUIPMENT", "EPIC", 1, "金丹初期武器")),
                         List.of("金丹初期", "遗迹剑意", "丹光炼器"),
@@ -2042,8 +2040,8 @@ class GameObjectiveServiceTest {
                         false,
                         "材料不足",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 0, false, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, "上古遗迹")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 0, false, List.of()),
+                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_LIGHT_SWORD", "丹光小剑", "EQUIPMENT", "EPIC", 1, "金丹初期武器")),
                         List.of("金丹初期", "遗迹剑意", "丹光炼器"),
@@ -2064,8 +2062,8 @@ class GameObjectiveServiceTest {
                         true,
                         "",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, "上古遗迹")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, List.of()),
+                                new RecipeMaterialResponse("RUIN_SWORD_FRAGMENT", "遗迹剑片", "MATERIAL", "RARE", 1, 1, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_LIGHT_SWORD", "丹光小剑", "EQUIPMENT", "EPIC", 1, "金丹初期武器")),
                         List.of("金丹初期", "遗迹剑意", "丹光炼器"),
@@ -2081,9 +2079,9 @@ class GameObjectiveServiceTest {
                         true,
                         "",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, "清溪渡口、宗门兑换、丹纹线索"),
-                                new RecipeMaterialResponse("ASH_RESONANCE_BELL", "灰炉应铃", "EQUIPMENT", "EPIC", 1, 1, true, "灰烬熔窟后续炼制")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, List.of()),
+                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, List.of()),
+                                new RecipeMaterialResponse("ASH_RESONANCE_BELL", "灰炉应铃", "EQUIPMENT", "EPIC", 1, 1, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, "金丹初期护符")),
                         List.of("金丹丹纹", "符箓", "照影护身"),
@@ -2104,8 +2102,8 @@ class GameObjectiveServiceTest {
                         true,
                         "",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, "清溪渡口、宗门兑换、丹纹线索")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, List.of()),
+                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, "金丹初期护符")),
                         List.of("金丹丹纹", "符箓", "照影护身"),
@@ -2121,9 +2119,9 @@ class GameObjectiveServiceTest {
                         true,
                         "",
                         List.of(
-                                new RecipeMaterialResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, 1, true, "制符台绘制"),
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, "清溪渡口、宗门兑换、丹纹线索")
+                                new RecipeMaterialResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, 1, true, List.of()),
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, List.of()),
+                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_PATTERN_SETTLED_CHARM", "丹纹定佩", "EQUIPMENT", "EPIC", 1, "金丹初期护符")),
                         List.of("金丹初期", "丹纹回廊", "制符护身"),
@@ -2144,9 +2142,9 @@ class GameObjectiveServiceTest {
                         false,
                         "材料不足",
                         List.of(
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 0, false, "清溪渡口、宗门兑换、丹纹线索"),
-                                new RecipeMaterialResponse("ASH_RESONANCE_BELL", "灰炉应铃", "EQUIPMENT", "EPIC", 1, 1, true, "灰烬熔窟后续炼制")
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 1, 1, true, List.of()),
+                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 0, false, List.of()),
+                                new RecipeMaterialResponse("ASH_RESONANCE_BELL", "灰炉应铃", "EQUIPMENT", "EPIC", 1, 1, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, "金丹初期护符")),
                         List.of("金丹丹纹", "符箓", "照影护身"),
@@ -2167,9 +2165,9 @@ class GameObjectiveServiceTest {
                         false,
                         "材料不足",
                         List.of(
-                                new RecipeMaterialResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, 0, false, "制符台绘制"),
-                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, "金丹照影台、遗迹金光"),
-                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, "清溪渡口、宗门兑换、丹纹线索")
+                                new RecipeMaterialResponse("CORE_PATTERN_TALISMAN", "丹纹护符", "EQUIPMENT", "EPIC", 1, 0, false, List.of()),
+                                new RecipeMaterialResponse("CORE_LIGHT_FRAGMENT", "丹光碎片", "MATERIAL", "RARE", 2, 2, true, List.of()),
+                                new RecipeMaterialResponse("BRINE_SPIRIT_INK", "潮灵墨", "MATERIAL", "RARE", 2, 2, true, List.of())
                         ),
                         List.of(new RecipeOutputResponse("CORE_PATTERN_SETTLED_CHARM", "丹纹定佩", "EQUIPMENT", "EPIC", 1, "金丹初期护符")),
                         List.of("金丹初期", "丹纹回廊", "制符护身"),

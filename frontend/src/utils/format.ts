@@ -809,3 +809,17 @@ export const formatRewardLines = (rewardJson: string | null, emptyText = '无奖
   const text = formatRewardJson(rewardJson, emptyText)
   return text.split(' / ').filter(Boolean)
 }
+
+export interface ItemCatalogSource {
+  sourceType: string
+  label: string
+  detail: string
+  routeTarget: string
+}
+
+export const formatSources = (sources: ItemCatalogSource[] | null | undefined, emptyText = '来源未明'): string => {
+  if (!sources || sources.length === 0) {
+    return emptyText
+  }
+  return sources.map(s => s.label).join('、')
+}

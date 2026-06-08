@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, type MerchantOffer, type MerchantOverview, type MerchantSellableItem, type MerchantTradeRecord } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatItemType, formatRarity } from '../utils/format'
+import { formatItemType, formatRarity, formatSources } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
@@ -256,7 +256,7 @@ onMounted(load)
                   <span class="tag tag-primary">{{ formatRarity(offer.rarity) }}</span>
                   <span class="tag">权重 {{ offer.rarityWeight }}</span>
                 </div>
-                <small class="text-label">{{ offer.sourceText }} · {{ offer.description }}</small>
+                <small class="text-label">{{ formatSources(offer.sources) }} · {{ offer.description }}</small>
               </div>
               <div class="merchant-price-box">
                 <strong>{{ offer.buyPrice * buyQuantity(offer) }} 灵石</strong>

@@ -12,6 +12,7 @@ import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -65,7 +66,8 @@ class SpiritRootChangeServiceTest {
                 new ObjectMapper(),
                 mock(RankingService.class),
                 mock(RealtimeEventService.class),
-                goalService
+                goalService,
+                mock(ItemCatalogSourceService.class)
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
@@ -134,7 +136,6 @@ class SpiritRootChangeServiceTest {
         template.setId(id);
         template.setCode(code);
         template.setName(name);
-        template.setSourceText("测试来源");
         template.setEnabled(1);
         return template;
     }

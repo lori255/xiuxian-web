@@ -15,6 +15,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.market.dto.CreateMarketBuyOrderRequest;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
 import com.xiuxian.game.market.dto.MarketEventResponse;
@@ -54,6 +55,7 @@ class MarketServiceTest {
     private PlayerMapper playerMapper;
     private PlayerService playerService;
     private InventoryService inventoryService;
+    private ItemCatalogSourceService itemCatalogSourceService;
     private RankingService rankingService;
     private SimpMessagingTemplate messagingTemplate;
     private MarketService marketService;
@@ -69,6 +71,7 @@ class MarketServiceTest {
         playerMapper = mock(PlayerMapper.class);
         playerService = mock(PlayerService.class);
         inventoryService = mock(InventoryService.class);
+        itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         rankingService = mock(RankingService.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
         marketService = new MarketService(
@@ -81,6 +84,7 @@ class MarketServiceTest {
                 playerMapper,
                 playerService,
                 inventoryService,
+                itemCatalogSourceService,
                 rankingService,
                 messagingTemplate,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),

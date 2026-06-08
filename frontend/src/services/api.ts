@@ -81,7 +81,7 @@ export interface SpiritRootRequirement {
   required: number
   owned: number
   sufficient: boolean
-  sourceText: string
+  sources: ItemCatalogSource[]
 }
 
 export interface SpiritRootOption {
@@ -178,7 +178,7 @@ export interface Title {
   name: string
   rarity: string
   attrJson: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   acquired: boolean
   equipped: boolean
   acquiredAt: string | null
@@ -243,7 +243,7 @@ export interface BreakthroughMaterial {
   requiredQuantity: number
   ownedQuantity: number
   sufficient: boolean
-  sourceText: string
+  sources: ItemCatalogSource[]
 }
 
 export interface MapRegion {
@@ -514,7 +514,7 @@ export interface InventoryItem {
   itemType: string
   rarity: string
   realmRequired: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   description: string
   effectJson: string
   quantity: number
@@ -527,10 +527,9 @@ export interface ItemCatalogItem {
   itemType: string
   rarity: string
   realmRequired: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   description: string
   effectJson: string
-  sources: ItemCatalogSource[]
 }
 
 export interface ItemCatalogSource {
@@ -587,7 +586,7 @@ export interface RecipeMaterial {
   requiredQuantity: number
   ownedQuantity: number
   sufficient: boolean
-  sourceText: string
+  sources: ItemCatalogSource[]
 }
 
 export interface RecipeOutput {
@@ -709,7 +708,7 @@ export interface MerchantOffer {
   itemType: string
   rarity: string
   realmRequired: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   description: string
   offerType: string
   estimateUnitPrice: number
@@ -729,7 +728,7 @@ export interface MerchantSellableItem {
   itemType: string
   rarity: string
   realmRequired: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   description: string
   quantity: number
   estimateUnitPrice: number
@@ -773,7 +772,7 @@ export interface MarketCatalogItem {
   itemType: string
   rarity: string
   realmRequired: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   description: string
   estimateUnitPrice: number
   maxUnitPrice: number

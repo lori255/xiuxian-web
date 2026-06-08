@@ -1,5 +1,8 @@
 package com.xiuxian.game.merchant.dto;
 
+import java.util.List;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+
 public record MerchantSellableItemResponse(
         Long playerItemId,
         Long itemTemplateId,
@@ -8,7 +11,7 @@ public record MerchantSellableItemResponse(
         String itemType,
         String rarity,
         String realmRequired,
-        String sourceText,
+        List<ItemCatalogSourceResponse> sources,
         String description,
         int quantity,
         long estimateUnitPrice,

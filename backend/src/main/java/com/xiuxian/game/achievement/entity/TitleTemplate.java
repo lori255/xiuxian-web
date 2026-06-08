@@ -14,7 +14,6 @@ public class TitleTemplate {
     private String name;
     private String rarity;
     private String attrJson;
-    private String sourceText;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

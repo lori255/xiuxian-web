@@ -83,7 +83,7 @@ public class AdminResourceService {
         register("achievements", "成就", achievementTemplateMapper, AchievementTemplate.class, true, AchievementTemplate::getId, AchievementTemplate::getCode, AchievementTemplate::getName, AchievementTemplate::getEnabled,
                 achievement -> summary("type", achievement.getAchievementType(), "title", achievement.getTitleCode()));
         register("titles", "称号", titleTemplateMapper, TitleTemplate.class, true, TitleTemplate::getId, TitleTemplate::getCode, TitleTemplate::getName, TitleTemplate::getEnabled,
-                title -> summary("rarity", title.getRarity(), "source", title.getSourceText()));
+                title -> summary("rarity", title.getRarity()));
         register("sectTasks", "宗门任务", sectTaskTemplateMapper, SectTaskTemplate.class, true, SectTaskTemplate::getId, SectTaskTemplate::getCode, SectTaskTemplate::getName, SectTaskTemplate::getEnabled,
                 task -> summary("type", task.getTaskType(), "contribution", task.getContribution()));
         register("shopItems", "宗门商店", sectShopItemMapper, SectShopItem.class, false, SectShopItem::getId, item -> String.valueOf(item.getId()), item -> "商店物品 " + item.getId(), SectShopItem::getEnabled,

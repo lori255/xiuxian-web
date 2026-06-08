@@ -12,6 +12,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.player.service.SpiritRootProfile;
@@ -54,6 +55,7 @@ public class ProfessionService {
     private final PlayerItemMapper playerItemMapper;
     private final PlayerService playerService;
     private final InventoryService inventoryService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
     private final ObjectMapper objectMapper;
     private final GoalService goalService;
     private final RealtimeEventService realtimeEventService;
@@ -67,6 +69,7 @@ public class ProfessionService {
             PlayerItemMapper playerItemMapper,
             PlayerService playerService,
             InventoryService inventoryService,
+            ItemCatalogSourceService itemCatalogSourceService,
             ObjectMapper objectMapper,
             GoalService goalService,
             RealtimeEventService realtimeEventService
@@ -79,6 +82,7 @@ public class ProfessionService {
         this.playerItemMapper = playerItemMapper;
         this.playerService = playerService;
         this.inventoryService = inventoryService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
         this.objectMapper = objectMapper;
         this.goalService = goalService;
         this.realtimeEventService = realtimeEventService;
@@ -303,7 +307,7 @@ public class ProfessionService {
                 item.quantity(),
                 owned,
                 owned >= item.quantity(),
-                template == null ? "资源目录缺少该材料" : template.getSourceText()
+                template == null ? java.util.List.of() : itemCatalogSourceService.sourcesForCode(template.getCode())
         );
     }
 

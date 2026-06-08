@@ -4,7 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { api, type InventoryItem } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatEffectType, formatItemType, formatRarity, formatRealm } from '../utils/format'
+import { formatEffectType, formatItemType, formatRarity, formatRealm, formatSources } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -309,7 +309,7 @@ const sellItem = async (item: InventoryItem) => {
 }
 
 const itemTooltip = (item: InventoryItem) => {
-  return `${item.description}\n限制：${realmLabel(item.realmRequired)}\n来源：${item.sourceText}`
+  return `${item.description}\n限制：${realmLabel(item.realmRequired)}\n来源：${formatSources(item.sources)}`
 }
 
 const handleInventoryUpdated = () => {
@@ -409,7 +409,7 @@ onUnmounted(() => {
                   </div>
                 </div>
 
-                <div class="inventory-card-source">{{ item.sourceText || '来源未明' }}</div>
+                <div class="inventory-card-source">{{ formatSources(item.sources) }}</div>
 
                 <div class="inventory-item-effects">
                   <span v-for="effect in itemEffects(item)" :key="effect.type + effect.label" class="inventory-effect-chip">

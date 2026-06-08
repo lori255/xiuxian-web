@@ -24,10 +24,12 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -235,11 +237,27 @@ public class AchievementService {
                 template.getName(),
                 template.getRarity(),
                 template.getAttrJson(),
-                template.getSourceText(),
+                titleSources(template.getCode()),
                 title != null,
                 title != null && Integer.valueOf(1).equals(title.getEquipped()),
                 title == null ? null : title.getAcquiredAt()
         );
+    }
+
+    /** 称号来源动态推算：反查授予该称号的成就，生成结构化来源（无则空列表）。 */
+    private List<ItemCatalogSourceResponse> titleSources(String titleCode) {
+        List<AchievementTemplate> grantedBy = achievementTemplateMapper.selectList(new LambdaQueryWrapper<AchievementTemplate>()
+                .eq(AchievementTemplate::getTitleCode, titleCode)
+                .eq(AchievementTemplate::getEnabled, 1));
+        List<ItemCatalogSourceResponse> sources = new ArrayList<>();
+        for (AchievementTemplate achievement : grantedBy) {
+            sources.add(new ItemCatalogSourceResponse(
+                    "ACHIEVEMENT",
+                    achievement.getName(),
+                    "完成成就后授予",
+                    "/achievements"));
+        }
+        return sources;
     }
 
     private TitleTemplate requireTitle(String titleCode) {

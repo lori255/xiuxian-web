@@ -1,5 +1,7 @@
 package com.xiuxian.game.inventory.dto;
 
+import java.util.List;
+
 public record InventoryItemResponse(
         Long itemId,
         Long templateId,
@@ -8,7 +10,7 @@ public record InventoryItemResponse(
         String itemType,
         String rarity,
         String realmRequired,
-        String sourceText,
+        List<ItemCatalogSourceResponse> sources,
         String description,
         String effectJson,
         Integer quantity

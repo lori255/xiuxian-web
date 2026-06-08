@@ -9,7 +9,6 @@ public record ItemCatalogResponse(
         String itemType,
         String rarity,
         String realmRequired,
-        String sourceText,
         String description,
         String effectJson,
         List<ItemCatalogSourceResponse> sources

@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.merchant.dto.MerchantBuyRequest;
 import com.xiuxian.game.merchant.dto.MerchantSellRequest;
 import com.xiuxian.game.merchant.entity.MerchantDailyOffer;
@@ -62,6 +63,7 @@ class MerchantServiceTest {
     private PlayerMapper playerMapper;
     private PlayerService playerService;
     private InventoryService inventoryService;
+    private ItemCatalogSourceService itemCatalogSourceService;
     private RankingService rankingService;
     private RealtimeEventService realtimeEventService;
     private MerchantService merchantService;
@@ -77,6 +79,7 @@ class MerchantServiceTest {
         playerMapper = mock(PlayerMapper.class);
         playerService = mock(PlayerService.class);
         inventoryService = mock(InventoryService.class);
+        itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         rankingService = mock(RankingService.class);
         realtimeEventService = mock(RealtimeEventService.class);
         Clock clock = Clock.fixed(Instant.parse("2026-06-05T08:00:00Z"), ZoneOffset.UTC);
@@ -93,6 +96,7 @@ class MerchantServiceTest {
                 rankingService,
                 realtimeEventService,
                 GameConfigStub.create(),
+                itemCatalogSourceService,
                 clock
         );
     }
@@ -152,6 +156,7 @@ class MerchantServiceTest {
                 rankingService,
                 realtimeEventService,
                 GameConfigStub.create(),
+                itemCatalogSourceService,
                 Clock.fixed(Instant.parse("2026-06-06T08:00:00Z"), ZoneOffset.UTC)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
@@ -314,9 +319,7 @@ class MerchantServiceTest {
         item.setName("小还丹");
         item.setItemType("PILL");
         item.setRarity("COMMON");
-        item.setRealmRequired("QI_REFINING");
-        item.setSourceText("日常目标、探索、低阶妖兽");
-        item.setDescription("恢复少量气血。");
+        item.setRealmRequired("QI_REFINING");        item.setDescription("恢复少量气血。");
         item.setEnabled(1);
         return item;
     }
@@ -328,9 +331,7 @@ class MerchantServiceTest {
         item.setName("凝露草");
         item.setItemType("MATERIAL");
         item.setRarity("COMMON");
-        item.setRealmRequired("QI_REFINING");
-        item.setSourceText("灵田、迷雾林");
-        item.setDescription("常见灵草。");
+        item.setRealmRequired("QI_REFINING");        item.setDescription("常见灵草。");
         item.setEnabled(1);
         return item;
     }

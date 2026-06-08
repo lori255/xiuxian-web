@@ -10,6 +10,8 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.market.dto.CreateMarketBuyOrderRequest;
 import com.xiuxian.game.market.dto.CreateMarketListingRequest;
@@ -38,6 +40,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -57,6 +60,7 @@ public class MarketService {
     private final PlayerMapper playerMapper;
     private final PlayerService playerService;
     private final InventoryService inventoryService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
     private final RankingService rankingService;
     private final SimpMessagingTemplate messagingTemplate;
     private final RealtimeEventService realtimeEventService;
@@ -72,6 +76,7 @@ public class MarketService {
             PlayerMapper playerMapper,
             PlayerService playerService,
             InventoryService inventoryService,
+            ItemCatalogSourceService itemCatalogSourceService,
             RankingService rankingService,
             SimpMessagingTemplate messagingTemplate,
             RealtimeEventService realtimeEventService,
@@ -86,6 +91,7 @@ public class MarketService {
         this.playerMapper = playerMapper;
         this.playerService = playerService;
         this.inventoryService = inventoryService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
         this.rankingService = rankingService;
         this.messagingTemplate = messagingTemplate;
         this.realtimeEventService = realtimeEventService;
@@ -149,13 +155,14 @@ public class MarketService {
     }
 
     public List<MarketCatalogItemResponse> catalog() {
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = itemCatalogSourceService.allSourcesByCode();
         return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
                         .eq(ItemTemplate::getEnabled, 1)
                         .in(ItemTemplate::getItemType, List.of("PILL", "MATERIAL"))
                         .orderByAsc(ItemTemplate::getItemType)
                         .orderByAsc(ItemTemplate::getId))
                 .stream()
-                .map(this::toCatalogItem)
+                .map(template -> toCatalogItem(template, sourcesByItemCode))
                 .toList();
     }
 
@@ -574,7 +581,7 @@ public class MarketService {
         });
     }
 
-    private MarketCatalogItemResponse toCatalogItem(ItemTemplate template) {
+    private MarketCatalogItemResponse toCatalogItem(ItemTemplate template, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
         long estimate = estimateUnitPrice(template);
         return new MarketCatalogItemResponse(
                 template.getId(),
@@ -583,7 +590,7 @@ public class MarketService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                template.getSourceText(),
+                sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
                 estimate,
                 maxUnitPrice(estimate)

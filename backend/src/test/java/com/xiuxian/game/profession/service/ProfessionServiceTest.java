@@ -16,6 +16,7 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.entity.CraftSession;
@@ -54,6 +55,7 @@ class ProfessionServiceTest {
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemMapper playerItemMapper;
     private InventoryService inventoryService;
+    private ItemCatalogSourceService itemCatalogSourceService;
     private PlayerService playerService;
     private GoalService goalService;
     private ProfessionService professionService;
@@ -67,6 +69,7 @@ class ProfessionServiceTest {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
         inventoryService = mock(InventoryService.class);
+        itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         playerService = mock(PlayerService.class);
         goalService = mock(GoalService.class);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
@@ -83,6 +86,7 @@ class ProfessionServiceTest {
                 playerItemMapper,
                 playerService,
                 inventoryService,
+                itemCatalogSourceService,
                 new ObjectMapper(),
                 goalService,
                 mock(RealtimeEventService.class)
@@ -533,9 +537,7 @@ class ProfessionServiceTest {
         item.setCode("SPIRIT_HERB");
         item.setName("凝露草");
         item.setItemType("MATERIAL");
-        item.setRarity("COMMON");
-        item.setSourceText("灵田、迷雾林");
-        item.setDescription("常见灵草");
+        item.setRarity("COMMON");        item.setDescription("常见灵草");
         item.setEnabled(1);
         return item;
     }
@@ -546,9 +548,7 @@ class ProfessionServiceTest {
         item.setCode("LOW_HEAL_PILL");
         item.setName("小还丹");
         item.setItemType("PILL");
-        item.setRarity("COMMON");
-        item.setSourceText("炼丹");
-        item.setDescription("恢复少量气血");
+        item.setRarity("COMMON");        item.setDescription("恢复少量气血");
         item.setEnabled(1);
         return item;
     }
@@ -559,9 +559,7 @@ class ProfessionServiceTest {
         item.setCode("WOLF_FANG");
         item.setName("狼妖牙");
         item.setItemType("MATERIAL");
-        item.setRarity("COMMON");
-        item.setSourceText("灰鬃狼妖");
-        item.setDescription("低阶妖兽材料");
+        item.setRarity("COMMON");        item.setDescription("低阶妖兽材料");
         item.setEnabled(1);
         return item;
     }
@@ -572,9 +570,7 @@ class ProfessionServiceTest {
         item.setCode("BONE_TEMPERING_POWDER");
         item.setName("淬骨散");
         item.setItemType("PILL");
-        item.setRarity("UNCOMMON");
-        item.setSourceText("石皮山豕、灵田守卫");
-        item.setDescription("药性猛烈，能短暂温养筋骨并推动修为。");
+        item.setRarity("UNCOMMON");        item.setDescription("药性猛烈，能短暂温养筋骨并推动修为。");
         item.setEnabled(1);
         return item;
     }
@@ -601,9 +597,7 @@ class ProfessionServiceTest {
         item.setCode("CORE_LIGHT_FRAGMENT");
         item.setName("丹光碎片");
         item.setItemType("MATERIAL");
-        item.setRarity("RARE");
-        item.setSourceText("金丹照影台");
-        item.setDescription("金丹照影台中剥落的细碎丹光。");
+        item.setRarity("RARE");        item.setDescription("金丹照影台中剥落的细碎丹光。");
         item.setEnabled(1);
         return item;
     }
@@ -614,9 +608,7 @@ class ProfessionServiceTest {
         item.setCode("RUIN_SWORD_FRAGMENT");
         item.setName("遗迹剑片");
         item.setItemType("MATERIAL");
-        item.setRarity("RARE");
-        item.setSourceText("上古遗迹");
-        item.setDescription("断裂剑器残片。");
+        item.setRarity("RARE");        item.setDescription("断裂剑器残片。");
         item.setEnabled(1);
         return item;
     }
@@ -627,9 +619,7 @@ class ProfessionServiceTest {
         item.setCode("ASH_HEART_CINDER");
         item.setName("炉心灰晶");
         item.setItemType("MATERIAL");
-        item.setRarity("RARE");
-        item.setSourceText("灰烬熔窟炉心");
-        item.setDescription("灰烬熔窟深处凝出的暗红灰晶。");
+        item.setRarity("RARE");        item.setDescription("灰烬熔窟深处凝出的暗红灰晶。");
         item.setEnabled(1);
         return item;
     }
@@ -640,9 +630,7 @@ class ProfessionServiceTest {
         item.setCode("CORE_LIGHT_SWORD");
         item.setName("丹光小剑");
         item.setItemType("EQUIPMENT");
-        item.setRarity("EPIC");
-        item.setSourceText("金丹照影台、炼器台锻造");
-        item.setDescription("以丹光碎片贴合残碑剑意重炼的小剑。");
+        item.setRarity("EPIC");        item.setDescription("以丹光碎片贴合残碑剑意重炼的小剑。");
         item.setEnabled(1);
         return item;
     }
@@ -653,9 +641,7 @@ class ProfessionServiceTest {
         item.setCode("BLACK_IRON_ORE");
         item.setName("黑铁矿");
         item.setItemType("MATERIAL");
-        item.setRarity("COMMON");
-        item.setSourceText("黑石矿脉");
-        item.setDescription("矿脉中常见的炼器矿材。");
+        item.setRarity("COMMON");        item.setDescription("矿脉中常见的炼器矿材。");
         item.setEnabled(1);
         return item;
     }
@@ -666,9 +652,7 @@ class ProfessionServiceTest {
         item.setCode("IRON_VEIN_CORE");
         item.setName("铁脉心");
         item.setItemType("MATERIAL");
-        item.setRarity("UNCOMMON");
-        item.setSourceText("黑石矿脉、护脉残匣");
-        item.setDescription("矿脉深处凝成的铁质灵核。");
+        item.setRarity("UNCOMMON");        item.setDescription("矿脉深处凝成的铁质灵核。");
         item.setEnabled(1);
         return item;
     }
@@ -679,9 +663,7 @@ class ProfessionServiceTest {
         item.setCode("MINE_SWORD_BLANK_EDGE");
         item.setName("矿槽温锋剑");
         item.setItemType("EQUIPMENT");
-        item.setRarity("RARE");
-        item.setSourceText("黑石矿脉、剑坯温养、炼器台锻造");
-        item.setDescription("以矿槽剑坯的锋意碎片、黑铁矿和铁脉心锻成的过渡剑器。");
+        item.setRarity("RARE");        item.setDescription("以矿槽剑坯的锋意碎片、黑铁矿和铁脉心锻成的过渡剑器。");
         item.setEnabled(1);
         return item;
     }
@@ -692,9 +674,7 @@ class ProfessionServiceTest {
         item.setCode("BRINE_SPIRIT_INK");
         item.setName("咸灵墨");
         item.setItemType("MATERIAL");
-        item.setRarity("COMMON");
-        item.setSourceText("清溪渡口、潮舟劫修、制符配方");
-        item.setDescription("适合绘制水系护符和补给标记。");
+        item.setRarity("COMMON");        item.setDescription("适合绘制水系护符和补给标记。");
         item.setEnabled(1);
         return item;
     }
@@ -705,9 +685,7 @@ class ProfessionServiceTest {
         item.setCode("ASH_RESONANCE_BELL");
         item.setName("灰响铃");
         item.setItemType("EQUIPMENT");
-        item.setRarity("RARE");
-        item.setSourceText("灰烬熔窟、炼器台温炉");
-        item.setDescription("以炉心灰晶和焦骨板炼成的小铃。");
+        item.setRarity("RARE");        item.setDescription("以炉心灰晶和焦骨板炼成的小铃。");
         item.setEnabled(1);
         return item;
     }
@@ -718,9 +696,7 @@ class ProfessionServiceTest {
         item.setCode("CORE_PATTERN_TALISMAN");
         item.setName("丹纹护符");
         item.setItemType("EQUIPMENT");
-        item.setRarity("EPIC");
-        item.setSourceText("丹光照影线索、制符台绘制");
-        item.setDescription("以咸灵墨拓下照影台丹纹，再封入丹光碎片。");
+        item.setRarity("EPIC");        item.setDescription("以咸灵墨拓下照影台丹纹，再封入丹光碎片。");
         item.setEnabled(1);
         return item;
     }
@@ -731,9 +707,7 @@ class ProfessionServiceTest {
         item.setCode("CORE_PATTERN_SETTLED_CHARM");
         item.setName("丹纹定佩");
         item.setItemType("EQUIPMENT");
-        item.setRarity("EPIC");
-        item.setSourceText("丹纹回廊、制符台重调");
-        item.setDescription("以丹纹护符为底重调成的金丹初期护符。");
+        item.setRarity("EPIC");        item.setDescription("以丹纹护符为底重调成的金丹初期护符。");
         item.setEnabled(1);
         return item;
     }

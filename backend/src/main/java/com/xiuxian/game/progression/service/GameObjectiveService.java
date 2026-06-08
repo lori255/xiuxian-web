@@ -28,6 +28,7 @@ import com.xiuxian.game.profession.dto.RecipeMaterialResponse;
 import com.xiuxian.game.profession.dto.RecipeOutputResponse;
 import com.xiuxian.game.profession.dto.RecipeResponse;
 import com.xiuxian.game.profession.service.ProfessionService;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.progression.dto.GameObjectiveResponse;
 import com.xiuxian.game.progression.dto.RecommendationResponse;
 import com.xiuxian.game.world.entity.MapNode;
@@ -60,6 +61,7 @@ public class GameObjectiveService {
     private final PlayerAchievementMapper playerAchievementMapper;
     private final CultivationPathService cultivationPathService;
     private final ProfessionService professionService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
 
     public GameObjectiveService(
             PlayerService playerService,
@@ -76,7 +78,8 @@ public class GameObjectiveService {
             PlayerLongTaskMapper playerLongTaskMapper,
             PlayerAchievementMapper playerAchievementMapper,
             CultivationPathService cultivationPathService,
-            ProfessionService professionService
+            ProfessionService professionService,
+            ItemCatalogSourceService itemCatalogSourceService
     ) {
         this.playerService = playerService;
         this.goalService = goalService;
@@ -93,6 +96,7 @@ public class GameObjectiveService {
         this.playerAchievementMapper = playerAchievementMapper;
         this.cultivationPathService = cultivationPathService;
         this.professionService = professionService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
     }
 
     public List<GameObjectiveResponse> list(Long playerId) {
@@ -364,7 +368,7 @@ public class GameObjectiveService {
                             ? "潮灵墨可承载照影丹纹，也是丹纹护符和丹纹复描的主要消耗；当前坊市供给偏少，可通过清溪渡口、宗门任务或丹纹线索补货。"
                             : "当前坊市可售数量偏少，可前往世界寻找" + material.getName() + "，或查看已有卖单判断行情。",
                     coreLight || brineInk ? "来自金丹材料缺口" : "来自坊市供给缺口",
-                    material.getSourceText() == null || material.getSourceText().isBlank() ? "推荐探索产地" : "产地：" + material.getSourceText(),
+                    "产地：" + itemCatalogSourceService.summaryForCode(material.getCode()),
                     coreLight ? "/world?intent=SECRET_REALM" : "/world",
                     coreLight ? 79 : brineInk ? 78 : priority--
             ));
@@ -393,7 +397,7 @@ public class GameObjectiveService {
                     "响应求购：" + template.getName(),
                     "坊市有人求购 " + template.getName() + " x" + order.getQuantity() + "，总价 " + (order.getUnitPrice() * order.getQuantity()) + " 灵石。",
                     order.getIntentText() == null || order.getIntentText().isBlank() ? "来自玩家求购" : "求购意图：" + order.getIntentText(),
-                    template.getSourceText() == null || template.getSourceText().isBlank() ? "可查看坊市交付" : "产地：" + template.getSourceText(),
+                    "产地：" + itemCatalogSourceService.summaryForCode(template.getCode()),
                     "/market",
                     priority--
             ));
@@ -448,7 +452,7 @@ public class GameObjectiveService {
                     "补齐材料：" + missing.name(),
                     recipe.name() + " 还缺 " + missing.name() + " x" + lack + "，先去产地或坊市补足材料。",
                     "来自副业配方缺口",
-                    missing.sourceText() == null || missing.sourceText().isBlank() ? "缺口：" + lack : "产地：" + missing.sourceText(),
+                    "产地：" + itemCatalogSourceService.summaryFrom(missing.sources()),
                     GameObjectivePresentation.professionMaterialRoute(missing),
                     priority
             ));

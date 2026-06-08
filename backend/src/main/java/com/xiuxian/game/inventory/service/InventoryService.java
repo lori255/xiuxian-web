@@ -127,11 +127,12 @@ public class InventoryService {
 
     public List<InventoryItemResponse> list(Long playerId) {
         playerService.requirePlayer(playerId);
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = itemCatalogSourceService.allSourcesByCode();
         return playerItemMapper.selectList(new LambdaQueryWrapper<PlayerItem>()
                         .eq(PlayerItem::getPlayerId, playerId)
                         .gt(PlayerItem::getQuantity, 0))
                 .stream()
-                .map(this::toResponse)
+                .map(item -> toResponse(item, sourcesByItemCode))
                 .sorted(Comparator.comparing(InventoryItemResponse::itemType).thenComparing(InventoryItemResponse::name))
                 .toList();
     }
@@ -686,10 +687,10 @@ public class InventoryService {
         }
     }
 
-    private InventoryItemResponse toResponse(PlayerItem playerItem) {
+    private InventoryItemResponse toResponse(PlayerItem playerItem, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
         ItemTemplate template = itemTemplateMapper.selectById(playerItem.getItemTemplateId());
         if (template == null) {
-            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", "", "", "{}", playerItem.getQuantity());
+            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", List.of(), "", "{}", playerItem.getQuantity());
         }
         return new InventoryItemResponse(
                 playerItem.getId(),
@@ -699,7 +700,7 @@ public class InventoryService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                template.getSourceText(),
+                sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
                 template.getEffectJson(),
                 playerItem.getQuantity()
@@ -714,7 +715,6 @@ public class InventoryService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                template.getSourceText(),
                 template.getDescription(),
                 template.getEffectJson(),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of())

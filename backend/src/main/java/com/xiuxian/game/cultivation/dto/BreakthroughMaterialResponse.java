@@ -1,5 +1,8 @@
 package com.xiuxian.game.cultivation.dto;
 
+import java.util.List;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+
 public record BreakthroughMaterialResponse(
         String code,
         String name,
@@ -8,6 +11,6 @@ public record BreakthroughMaterialResponse(
         int requiredQuantity,
         int ownedQuantity,
         boolean sufficient,
-        String sourceText
+        List<ItemCatalogSourceResponse> sources
 ) {
 }

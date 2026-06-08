@@ -9,6 +9,8 @@ import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
 import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.longtask.entity.LongTaskTemplate;
 import com.xiuxian.game.longtask.mapper.LongTaskTemplateMapper;
 import com.xiuxian.game.merchant.entity.MerchantOfferTemplate;
@@ -35,6 +37,7 @@ import org.springframework.stereotype.Service;
 public class ItemCatalogSourceService {
 
     private final ObjectMapper objectMapper;
+    private final ItemTemplateMapper itemTemplateMapper;
     private final NpcTemplateMapper npcTemplateMapper;
     private final RecipeTemplateMapper recipeTemplateMapper;
     private final DelveEventTemplateMapper delveEventTemplateMapper;
@@ -49,6 +52,7 @@ public class ItemCatalogSourceService {
 
     public ItemCatalogSourceService(
             ObjectMapper objectMapper,
+            ItemTemplateMapper itemTemplateMapper,
             NpcTemplateMapper npcTemplateMapper,
             RecipeTemplateMapper recipeTemplateMapper,
             DelveEventTemplateMapper delveEventTemplateMapper,
@@ -62,6 +66,7 @@ public class ItemCatalogSourceService {
             ItemAliasService itemAliasService
     ) {
         this.objectMapper = objectMapper;
+        this.itemTemplateMapper = itemTemplateMapper;
         this.npcTemplateMapper = npcTemplateMapper;
         this.recipeTemplateMapper = recipeTemplateMapper;
         this.delveEventTemplateMapper = delveEventTemplateMapper;
@@ -88,6 +93,71 @@ public class ItemCatalogSourceService {
         collectMerchantOffers(collector);
         collectWorldGatherNodes(collector);
         return collector.toMap();
+    }
+
+    /**
+     * 全量来源映射：自行构建 templateId→code 映射，调用方无需准备。
+     * 一次计算，适合列表接口批量取来源（避免对每个物品重复扫表）。
+     */
+    public Map<String, List<ItemCatalogSourceResponse>> allSourcesByCode() {
+        Map<Long, String> itemCodeByTemplateId = new LinkedHashMap<>();
+        for (ItemTemplate item : itemTemplateMapper.selectList(enabledQuery(ItemTemplate.class))) {
+            if (item.getId() != null && item.getCode() != null) {
+                itemCodeByTemplateId.put(item.getId(), item.getCode());
+            }
+        }
+        return sourcesByItemCode(itemCodeByTemplateId);
+    }
+
+    /** 取单个物品 code 的结构化来源列表（无来源返回空列表）。 */
+    public List<ItemCatalogSourceResponse> sourcesForCode(String code) {
+        if (code == null || code.isBlank()) {
+            return List.of();
+        }
+        return allSourcesByCode().getOrDefault(code, List.of());
+    }
+
+    /**
+     * 由结构化来源列表生成一句中文来源摘要，如「青云坊采集 · 灰鬃狼妖掉落 · 可炼制」。
+     * 供无法展开来源列表、只需一行文字的旧位置使用。无来源时返回兜底语。
+     */
+    public String summaryFrom(List<ItemCatalogSourceResponse> sources) {
+        if (sources == null || sources.isEmpty()) {
+            return "暂无固定产出，可留意坊市流通";
+        }
+        List<String> parts = new ArrayList<>();
+        for (ItemCatalogSourceResponse source : sources) {
+            String text = sourceSummaryText(source);
+            if (!text.isBlank() && !parts.contains(text)) {
+                parts.add(text);
+            }
+            if (parts.size() >= 3) {
+                break;
+            }
+        }
+        return String.join(" · ", parts);
+    }
+
+    /** 直接给一个 code 生成来源摘要。 */
+    public String summaryForCode(String code) {
+        return summaryFrom(sourcesForCode(code));
+    }
+
+    private String sourceSummaryText(ItemCatalogSourceResponse source) {
+        String label = source.label() == null ? "" : source.label();
+        return switch (source.sourceType()) {
+            case "NPC_DROP" -> label + "掉落";
+            case "RECIPE" -> label + "炼制";
+            case "DELVE_EVENT" -> label + "探幽奇遇";
+            case "SECRET_REALM", "SECRET_REALM_FIRST_CLEAR" -> label + "秘境";
+            case "DAILY_TASK" -> "每日目标";
+            case "SECT_TASK" -> "宗门任务";
+            case "SECT_SHOP" -> "宗门商店兑换";
+            case "LONG_TASK" -> "派遣回收";
+            case "MERCHANT" -> "系统商人";
+            case "WORLD_NODE" -> label + "采集";
+            default -> label;
+        };
     }
 
     private void collectNpcDrops(SourceCollector collector) {

@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api, type CultivationPath, type Equipment, type SpiritRootHistory, type SpiritRootOptions, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSpiritRoot } from '../utils/format'
+import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSources, formatSpiritRoot } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -496,7 +496,7 @@ onUnmounted(() => {
                     :key="req.code"
                     class="tag has-tooltip"
                     :class="req.sufficient ? 'tag-success' : ''"
-                    v-tooltip="req.sourceText">
+                    v-tooltip="formatSources(req.sources)">
                     {{ req.name }} {{ spiritRootRequirementText(req.owned, req.required) }}
                   </span>
                 </div>

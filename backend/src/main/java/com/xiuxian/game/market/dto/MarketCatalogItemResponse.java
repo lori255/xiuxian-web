@@ -1,5 +1,8 @@
 package com.xiuxian.game.market.dto;
 
+import java.util.List;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+
 public record MarketCatalogItemResponse(
         Long itemTemplateId,
         String code,
@@ -7,7 +10,7 @@ public record MarketCatalogItemResponse(
         String itemType,
         String rarity,
         String realmRequired,
-        String sourceText,
+        List<ItemCatalogSourceResponse> sources,
         String description,
         Long estimateUnitPrice,
         Long maxUnitPrice

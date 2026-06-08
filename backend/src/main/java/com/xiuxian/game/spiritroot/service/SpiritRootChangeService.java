@@ -8,6 +8,7 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SpiritRootEffectResponse;
@@ -53,6 +54,7 @@ public class SpiritRootChangeService {
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final GoalService goalService;
+    private final ItemCatalogSourceService itemCatalogSourceService;
 
     public SpiritRootChangeService(
             PlayerService playerService,
@@ -65,7 +67,8 @@ public class SpiritRootChangeService {
             ObjectMapper objectMapper,
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
-            GoalService goalService
+            GoalService goalService,
+            ItemCatalogSourceService itemCatalogSourceService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -78,6 +81,7 @@ public class SpiritRootChangeService {
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.goalService = goalService;
+        this.itemCatalogSourceService = itemCatalogSourceService;
     }
 
     public SpiritRootOptionsResponse options(Long playerId) {
@@ -230,7 +234,7 @@ public class SpiritRootChangeService {
                 material.quantity(),
                 ownedQuantity,
                 ownedQuantity >= material.quantity(),
-                template == null ? "材料目录缺失" : template.getSourceText()
+                template == null ? java.util.List.of() : itemCatalogSourceService.sourcesForCode(template.getCode())
         );
     }
 

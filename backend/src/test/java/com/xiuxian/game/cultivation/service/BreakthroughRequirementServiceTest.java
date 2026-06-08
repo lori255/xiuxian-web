@@ -16,6 +16,7 @@ import com.xiuxian.game.cultivation.mapper.BreakthroughRequirementMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.player.entity.Player;
 import java.util.List;
@@ -37,7 +38,8 @@ class BreakthroughRequirementServiceTest {
         breakthroughRequirementMapper = mock(BreakthroughRequirementMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
-        service = new BreakthroughRequirementService(breakthroughRequirementMapper, itemTemplateMapper, playerItemMapper);
+        service = new BreakthroughRequirementService(breakthroughRequirementMapper, itemTemplateMapper, playerItemMapper,
+                mock(ItemCatalogSourceService.class));
     }
 
     @Test
@@ -151,9 +153,7 @@ class BreakthroughRequirementServiceTest {
         item.setCode(code);
         item.setName(name);
         item.setItemType("PILL");
-        item.setRarity("RARE");
-        item.setSourceText("测试来源");
-        item.setEnabled(1);
+        item.setRarity("RARE");        item.setEnabled(1);
         return item;
     }
 

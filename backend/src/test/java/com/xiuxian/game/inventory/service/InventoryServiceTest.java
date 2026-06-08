@@ -136,7 +136,6 @@ class InventoryServiceTest {
                 .extracting(ItemCatalogResponse::code)
                 .containsExactly("LOW_HEAL_PILL", "SPIRIT_HERB", "RUIN_EDGE_SWORD", "SHADOW_RETREAT_TALISMAN");
         Assertions.assertThat(responses.get(0).templateId()).isEqualTo(6001L);
-        Assertions.assertThat(responses.get(0).sourceText()).isEqualTo("测试来源");
         Assertions.assertThat(responses.get(0).sources())
                 .extracting(ItemCatalogSourceResponse::label)
                 .containsExactly("炼制小还丹");
@@ -503,7 +502,6 @@ class InventoryServiceTest {
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");
         item.setEffectJson("{\"effects\":[]}");
-        item.setSourceText("灵田、迷雾林");
         item.setDescription("常见灵草，可作为后续炼丹材料。");
         item.setEnabled(1);
         return item;
@@ -518,7 +516,6 @@ class InventoryServiceTest {
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");
         item.setEffectJson("{\"effects\":[]}");
-        item.setSourceText("灰鬃狼妖");
         item.setDescription("低阶妖兽材料，可用于后续装备打造。");
         item.setEnabled(1);
         return item;
@@ -533,7 +530,6 @@ class InventoryServiceTest {
         item.setRarity(rarity);
         item.setRealmRequired(realmRequired);
         item.setEffectJson("{\"effects\":[]}");
-        item.setSourceText("测试来源");
         item.setDescription("测试描述");
         item.setEnabled(enabled);
         return item;

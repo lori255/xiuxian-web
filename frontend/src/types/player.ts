@@ -1,6 +1,8 @@
 // 玩家相关类型定义
 import { ApiId } from './common'
 
+import { ItemCatalogSource } from '../services/api'
+
 export interface Skill {
   id: number
   code: string
@@ -124,7 +126,7 @@ export interface SpiritRootRequirement {
   required: number
   owned: number
   sufficient: boolean
-  sourceText: string
+  sources: ItemCatalogSource[]
 }
 
 export interface SpiritRootOption {
@@ -175,7 +177,7 @@ export interface Title {
   name: string
   rarity: string
   attrJson: string
-  sourceText: string
+  sources: ItemCatalogSource[]
   acquired: boolean
   equipped: boolean
   acquiredAt: string | null

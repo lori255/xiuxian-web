@@ -1,5 +1,8 @@
 package com.xiuxian.game.achievement.dto;
 
+import java.util.List;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+
 import java.time.LocalDateTime;
 
 public record TitleResponse(
@@ -7,7 +10,7 @@ public record TitleResponse(
         String name,
         String rarity,
         String attrJson,
-        String sourceText,
+        List<ItemCatalogSourceResponse> sources,
         boolean acquired,
         boolean equipped,
         LocalDateTime acquiredAt

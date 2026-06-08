@@ -70,7 +70,6 @@ const filteredItems = computed(() => {
     const textMatched = !query || [
       item.name,
       item.code,
-      item.sourceText,
       item.description,
       ...sourceSearchText(item),
       formatItemType(item.itemType),
@@ -308,7 +307,7 @@ onMounted(() => {
                 </RouterLink>
                 <span v-if="extraSourceCount(item) > 0" class="codex-source-more">另有 {{ extraSourceCount(item) }} 条来源，可搜索筛选查看。</span>
               </div>
-              <span v-else>{{ item.sourceText || '来源未明' }}</span>
+              <span v-else>来源未明</span>
             </footer>
           </article>
         </div>

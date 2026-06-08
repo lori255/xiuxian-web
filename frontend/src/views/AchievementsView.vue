@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { api, type Achievement, type PlayerProfile, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatAchievementType, formatRarity, formatRewardJson } from '../utils/format'
+import { formatAchievementType, formatRarity, formatRewardJson, formatSources } from '../utils/format'
 
 const emit = defineEmits<{
   'profile-updated': [PlayerProfile]
@@ -230,7 +230,7 @@ onUnmounted(() => {
                   <span class="tag" :class="row.title.equipped ? 'tag-success' : ''">{{ titleStatusLabel(row.title) }}</span>
                 </div>
               </div>
-              <span class="text-label reputation-card__line">{{ row.title.sourceText }}</span>
+              <span class="text-label reputation-card__line">{{ formatSources(row.title.sources) }}</span>
               <span class="text-label text-sm text-warning reputation-card__line">{{ titleAttrText(row.title) }}</span>
               <button class="btn btn-small self-start" :class="row.title.equipped ? 'btn-ghost' : 'btn-primary'"
                       :disabled="!row.title.acquired || row.title.equipped || actingTitleCode === row.title.code"

@@ -4,7 +4,7 @@ import { RefreshCcw } from '@lucide/vue'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { api, type InventoryItem, type ProfessionOverview, type Recipe } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatRarity } from '../utils/format'
+import { formatRarity, formatSources } from '../utils/format'
 import { buildMaterialIntentQuery } from '../utils/materialIntent'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -46,7 +46,7 @@ const materialIntentQuery = computed(() => {
     materialName: material.name,
     recipe: selectedRecipe.value?.code || '',
     recipeName: selectedRecipe.value?.name || '',
-    source: material.sourceText || ''
+    source: formatSources(material.sources, '')
   })
 })
 const materialRecoveryRoute = computed(() => primaryMissingMaterial.value
@@ -87,7 +87,7 @@ const primaryProfessionAction = computed(() => {
     return {
       label: '材料缺口',
       title: `补齐 ${primaryMissingMaterial.value.name}`,
-      description: primaryMissingMaterial.value.sourceText || '当前配方材料不足，先补齐材料再炼制。',
+      description: formatSources(primaryMissingMaterial.value.sources, '当前配方材料不足，先补齐材料再炼制。'),
       action: '去坊市求购',
       command: 'route',
       route: { path: '/market', query: materialIntentQuery.value } as RouteLocationRaw

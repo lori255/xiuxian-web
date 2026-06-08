@@ -9,6 +9,7 @@ import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.entity.Player;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,15 +21,18 @@ public class BreakthroughRequirementService {
     private final BreakthroughRequirementMapper breakthroughRequirementMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerItemMapper playerItemMapper;
+    private final ItemCatalogSourceService itemCatalogSourceService;
 
     public BreakthroughRequirementService(
             BreakthroughRequirementMapper breakthroughRequirementMapper,
             ItemTemplateMapper itemTemplateMapper,
-            PlayerItemMapper playerItemMapper
+            PlayerItemMapper playerItemMapper,
+            ItemCatalogSourceService itemCatalogSourceService
     ) {
         this.breakthroughRequirementMapper = breakthroughRequirementMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerItemMapper = playerItemMapper;
+        this.itemCatalogSourceService = itemCatalogSourceService;
     }
 
     public List<BreakthroughMaterialResponse> materialStatus(Long playerId, Player player) {
@@ -44,7 +48,7 @@ public class BreakthroughRequirementService {
                             requirement.getQuantity(),
                             ownedQuantity,
                             ownedQuantity >= requirement.getQuantity(),
-                            template.getSourceText()
+                            itemCatalogSourceService.sourcesForCode(template.getCode())
                     );
                 })
                 .toList();

@@ -1,5 +1,8 @@
 package com.xiuxian.game.spiritroot.dto;
 
+import java.util.List;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+
 public record SpiritRootRequirementResponse(
         String code,
         String name,
@@ -7,6 +10,6 @@ public record SpiritRootRequirementResponse(
         Integer required,
         Integer owned,
         Boolean sufficient,
-        String sourceText
+        List<ItemCatalogSourceResponse> sources
 ) {
 }
