@@ -388,6 +388,10 @@ public class WorldMapService {
         if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
             throw new BusinessException("探幽进度已变化，请刷新后再深入", "DELVE_STEP_STALE");
         }
+        // Prevent exploring beyond max depth (allow reaching maxDepth for core entry)
+        if (delve.getCurrentDepth() > delve.getMaxDepth()) {
+            throw new BusinessException("已超出探幽最大深度，请刷新", "DELVE_BEYOND_MAX_DEPTH");
+        }
         List<String> messages = new ArrayList<>();
         int nextDepth = delve.getCurrentDepth() + 1;
         if (nextDepth >= delve.getMaxDepth()) {
@@ -438,6 +442,10 @@ public class WorldMapService {
         }
         if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
             throw new BusinessException("探幽进度已变化，请刷新后再决策", "DELVE_STEP_STALE");
+        }
+        // Prevent resolving events beyond max depth
+        if (delve.getCurrentDepth() > delve.getMaxDepth()) {
+            throw new BusinessException("已超出探幽最大深度，请刷新", "DELVE_BEYOND_MAX_DEPTH");
         }
         DelveChoiceSpec choice = delveChoiceParser.find(delve.getPendingEventChoicesJson(), choiceCode);
         String eventTitle = readState(delve, "lastEventTitle");
@@ -579,6 +587,7 @@ public class WorldMapService {
 
     /**
      * 按概率与层级抽取一条带选项的复杂事件（原探索事件）。命中返回模板，否则返回 null（走普通逐层事件）。
+     * 已使用过的事件会被过滤，避免同一探索中重复遇到相同事件。
      */
     private DelveEventTemplate rollComplexEvent(MapNode node, int depth) {
         int chance = gameConfigService.intValue("world.delve.complex_event_chance", 30);
