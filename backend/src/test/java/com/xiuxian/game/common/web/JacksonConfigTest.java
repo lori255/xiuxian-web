@@ -1,7 +1,7 @@
 package com.xiuxian.game.common.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xiuxian.game.exploration.dto.ResolveExploreRequest;
+import com.xiuxian.game.exploration.dto.EventChainChoiceRequest;
 import com.xiuxian.game.world.entity.MapRegion;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -18,16 +18,16 @@ class JacksonConfigTest {
         new JacksonConfig().idFieldsAsStringCustomizer().customize(builder);
         ObjectMapper objectMapper = builder.build();
 
-        long sessionId = 2_060_718_339_599_089_700L;
+        long chainId = 2_060_718_339_599_089_700L;
 
-        String json = objectMapper.writeValueAsString(new IdPayload(sessionId, 939L, 6920L));
+        String json = objectMapper.writeValueAsString(new IdPayload(chainId, 939L, 6920L));
         assertThat(json)
                 .contains("\"sessionId\":\"2060718339599089700\"")
                 .contains("\"spiritStone\":939")
                 .contains("\"exp\":6920");
         assertThat(objectMapper.readValue("""
-                {"sessionId":"2060718339599089700","choiceCode":"PICK_CAREFULLY"}
-                """, ResolveExploreRequest.class).sessionId()).isEqualTo(String.valueOf(sessionId));
+                {"chainId":"2060718339599089700","choiceCode":"PICK_CAREFULLY","expectedStep":1}
+                """, EventChainChoiceRequest.class).chainId()).isEqualTo(chainId);
 
         MapRegion region = new MapRegion();
         region.setId(2001L);

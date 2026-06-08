@@ -1,20 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Activity, Gift, History, PackageCheck, ScrollText, Swords } from '@lucide/vue'
-import { api, type BattleHistory, type ExplorationHistory, type RewardRecord, type TimelineRecord } from '../services/api'
+import { api, type BattleHistory, type RewardRecord, type TimelineRecord } from '../services/api'
 import { useAsyncAction } from '../composables/useAsyncAction'
 import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
 
 const records = ref<TimelineRecord[]>([])
 const battles = ref<BattleHistory[]>([])
-const explorations = ref<ExplorationHistory[]>([])
 const rewards = ref<RewardRecord[]>([])
-const activeView = ref<'recent' | 'battle' | 'explore' | 'reward'>('recent')
+const activeView = ref<'recent' | 'battle' | 'reward'>('recent')
 
 const recordViewModes = [
   { key: 'recent', label: '最近结果', description: '按时间查看最近发生的关键记录。' },
   { key: 'battle', label: '战斗复盘', description: '查看战斗过程、胜负和回合摘要。' },
-  { key: 'explore', label: '探索复盘', description: '查看探索选择、结算和事件明细。' },
   { key: 'reward', label: '收益整理', description: '查看奖励来源和具体产出。' }
 ]
 
@@ -23,7 +21,6 @@ const activeRecordMode = computed(() => recordViewModes.find((mode) => mode.key 
 const activeRecordCount = computed(() => {
   if (activeView.value === 'recent') return filteredRecords.value.length
   if (activeView.value === 'battle') return battles.value.length
-  if (activeView.value === 'explore') return explorations.value.length
   return rewards.value.length
 })
 
@@ -87,12 +84,11 @@ const rewardText = (rewardJson: string) => {
 }
 
 const { loading, error, run: load } = useAsyncAction(async () => {
-  const [timeline, battleHistory, explorationHistory, rewardRecords] = await Promise.all([
-    api.timelineRecords(), api.battleHistory(), api.explorationHistory(), api.rewardHistory()
+  const [timeline, battleHistory, rewardRecords] = await Promise.all([
+    api.timelineRecords(), api.battleHistory(), api.rewardHistory()
   ])
   records.value = timeline
   battles.value = battleHistory
-  explorations.value = explorationHistory
   rewards.value = rewardRecords
 }, { errorFallback: '记录加载失败' })
 
@@ -169,27 +165,6 @@ onMounted(load)
             </div>
             <div v-if="battles.length === 0" class="record-empty">
               暂无战报。
-            </div>
-          </template>
-
-          <!-- 探索 -->
-          <template v-else-if="activeView === 'explore'">
-            <div class="record-row" v-for="explore in explorations" :key="explore.id">
-              <span class="record-row__icon"><ScrollText :size="16" /></span>
-              <div class="record-row__body">
-                <div class="record-row__main">
-                  <strong>{{ formatStatus(explore.status) }}</strong>
-                  <span class="tag">探索</span>
-                  <small>{{ formatTime(explore.resolvedAt || explore.createdAt) }}</small>
-                </div>
-                <p>选择：{{ explore.selectedChoice ? formatDetailValue('choice', explore.selectedChoice) : '未决断' }}</p>
-                <div v-if="jsonLines(explore.resultJson, 6).length" class="record-row__details record-row__details--stack">
-                  <span v-for="line in jsonLines(explore.resultJson, 6)" :key="line">{{ line }}</span>
-                </div>
-              </div>
-            </div>
-            <div v-if="explorations.length === 0" class="record-empty">
-              暂无探索详情。
             </div>
           </template>
 

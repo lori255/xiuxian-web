@@ -4,8 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.battle.model.BattleRecord;
-import com.xiuxian.game.exploration.entity.PlayerExplorationSession;
-import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItemUseLog;
 import com.xiuxian.game.inventory.entity.RewardRecord;
@@ -33,7 +31,6 @@ public class RecordsService {
     private final PlayerService playerService;
     private final RewardRecordMapper rewardRecordMapper;
     private final BattleRecordMapper battleRecordMapper;
-    private final PlayerExplorationSessionMapper explorationSessionMapper;
     private final PlayerItemUseLogMapper itemUseLogMapper;
     private final PlayerActionLogMapper actionLogMapper;
     private final ItemTemplateMapper itemTemplateMapper;
@@ -44,7 +41,6 @@ public class RecordsService {
             PlayerService playerService,
             RewardRecordMapper rewardRecordMapper,
             BattleRecordMapper battleRecordMapper,
-            PlayerExplorationSessionMapper explorationSessionMapper,
             PlayerItemUseLogMapper itemUseLogMapper,
             PlayerActionLogMapper actionLogMapper,
             ItemTemplateMapper itemTemplateMapper,
@@ -54,7 +50,6 @@ public class RecordsService {
         this.playerService = playerService;
         this.rewardRecordMapper = rewardRecordMapper;
         this.battleRecordMapper = battleRecordMapper;
-        this.explorationSessionMapper = explorationSessionMapper;
         this.itemUseLogMapper = itemUseLogMapper;
         this.actionLogMapper = actionLogMapper;
         this.itemTemplateMapper = itemTemplateMapper;
@@ -75,7 +70,6 @@ public class RecordsService {
         List<TimelineRecordResponse> records = new ArrayList<>();
         appendRewards(playerId, records);
         appendBattles(playerId, records);
-        appendExploration(playerId, records);
         appendItemUses(playerId, records);
         appendActions(playerId, records);
         return records.stream()
@@ -113,22 +107,6 @@ public class RecordsService {
                         record.getBattleLogJson(),
                         record.getCreatedAt(),
                         resultCard("BATTLE", "战斗记录", record.getWinnerId() == null ? "战斗失败" : "战斗胜利", record.getWinnerId() == null ? "战斗受挫，建议回世界地标重新备战。" : "战斗完成，战利品和记录已归档。", "BATTLE", String.valueOf(record.getId()), record.getBattleLogJson(), List.of("斗法", "战利品", "记录"), List.of("/world?intent=ENCOUNTER", "/records"))
-                )));
-    }
-
-    private void appendExploration(Long playerId, List<TimelineRecordResponse> records) {
-        explorationSessionMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<PlayerExplorationSession>()
-                        .eq(PlayerExplorationSession::getPlayerId, playerId)
-                        .orderByDesc(PlayerExplorationSession::getCreatedAt))
-                .getRecords()
-                .forEach(session -> records.add(new TimelineRecordResponse(
-                        "explore:" + session.getId(),
-                        "EXPLORE",
-                        "探索记录",
-                        displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"),
-                        session.getResultJson(),
-                        session.getResolvedAt() == null ? session.getCreatedAt() : session.getResolvedAt(),
-                        resultCard("EXPLORE", "探索记录", "探索记录", displayNameService.statusLabel(session.getStatus()) + (session.getSelectedChoice() == null ? "" : " · 已决断"), "EXPLORE", String.valueOf(session.getId()), session.getResultJson(), List.of("探索", "情报", "记录"), List.of("/world?intent=CLUE", "/world"))
                 )));
     }
 

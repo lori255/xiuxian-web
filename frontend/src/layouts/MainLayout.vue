@@ -47,7 +47,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
-  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/explore', '/battle', '/secret-realm'] },
+  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/battle', '/secret-realm'] },
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/merchant', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/codex', '/chronicle', '/rankings', '/achievements'] },
@@ -89,7 +89,6 @@ const officeNavLabels: Record<string, string> = {
 }
 
 const officeSubLabels: Record<string, string> = {
-  '/explore': '世界线索',
   '/world-boss': '公共事件',
   '/battle': '世界斗法',
   '/secret-realm': '世界核心',
@@ -115,7 +114,6 @@ const officeSubLabels: Record<string, string> = {
 const officePageTitles: Record<string, string> = {
   '/': '工作台',
   '/world': '区域看板',
-  '/explore': '世界线索',
   '/world-boss': '公共事件',
   '/battle': '世界斗法',
   '/secret-realm': '世界核心',

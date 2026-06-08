@@ -5,7 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.common.web.BusinessException;
-import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
+import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -33,7 +33,7 @@ public class RankingService {
     private final PlayerMapper playerMapper;
     private final PlayerService playerService;
     private final BattleRecordMapper battleRecordMapper;
-    private final PlayerExplorationSessionMapper explorationSessionMapper;
+    private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final SectMemberMapper sectMemberMapper;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -43,7 +43,7 @@ public class RankingService {
             PlayerMapper playerMapper,
             PlayerService playerService,
             BattleRecordMapper battleRecordMapper,
-            PlayerExplorationSessionMapper explorationSessionMapper,
+            PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             SectMemberMapper sectMemberMapper,
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
@@ -52,7 +52,7 @@ public class RankingService {
         this.playerMapper = playerMapper;
         this.playerService = playerService;
         this.battleRecordMapper = battleRecordMapper;
-        this.explorationSessionMapper = explorationSessionMapper;
+        this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.sectMemberMapper = sectMemberMapper;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
@@ -110,7 +110,7 @@ public class RankingService {
     private List<RankingEntryResponse> metricEntries(RankingType rankingType) {
         List<RankingMetricRow> rows = switch (rankingType) {
             case BATTLE -> battleRecordMapper.topBattleWins(limit());
-            case EXPLORE -> explorationSessionMapper.topResolvedExplorations(limit());
+            case EXPLORE -> playerNodeDiscoveryMapper.topConquered(limit());
             case SECT -> sectMemberMapper.topContribution(limit());
             default -> List.of();
         };
@@ -220,7 +220,7 @@ public class RankingService {
         EXP("exp", "修为榜", false, "修为", Comparator.comparing(RankingEntryResponse::exp).reversed()
                 .thenComparing(Comparator.comparing(RankingEntryResponse::powerScore).reversed())),
         BATTLE("battle", "战斗榜", true, "胜场", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
-        EXPLORE("explore", "秘境榜", true, "探索", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
+        EXPLORE("explore", "探幽榜", true, "征服地标", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
         SECT("sect", "宗门贡献榜", true, "贡献", Comparator.comparing(RankingEntryResponse::metricValue).reversed());
 
         private final String type;

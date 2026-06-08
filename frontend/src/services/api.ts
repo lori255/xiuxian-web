@@ -1226,6 +1226,22 @@ export interface MapNode {
   actions: NodeAction[]
 }
 
+export interface DelveEventChoice {
+  code: string
+  label: string
+  risk: number
+  costSpiritStone: number | null
+  rewardHint: string
+}
+
+export interface DelvePendingEvent {
+  eventId: ApiId
+  code: string
+  title: string
+  description: string
+  choices: DelveEventChoice[]
+}
+
 export interface NodeDelve {
   nodeId: ApiId
   nodeName: string
@@ -1239,6 +1255,8 @@ export interface NodeDelve {
   atCore: boolean
   coreLabel: string
   coreRoute: string
+  awaitingChoice: boolean
+  pendingEvent: DelvePendingEvent | null
 }
 
 export interface NodeWorldMap {
@@ -1504,7 +1522,6 @@ export const api = {
   }),
   timelineRecords: () => request<TimelineRecord[]>('/api/records/timeline'),
   battleHistory: () => request<BattleHistory[]>('/api/battle/history'),
-  explorationHistory: () => request<ExplorationHistory[]>('/api/exploration/history'),
   rewardHistory: () => request<RewardRecord[]>('/api/rewards/history'),
   ranking: (type: string) => request<Ranking>(`/api/rankings/${type}`),
   worldToday: () => request<WorldState>('/api/world/today'),
@@ -1536,6 +1553,10 @@ export const api = {
     body: JSON.stringify({ expectedDepth })
   }),
   bankDelve: () => request<NodeWorldMap>('/api/world/delve/bank', { method: 'POST' }),
+  chooseDelveEvent: (expectedDepth: number, choiceCode: string) => request<NodeWorldMap>('/api/world/delve/choose', {
+    method: 'POST',
+    body: JSON.stringify({ expectedDepth, choiceCode })
+  }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',
@@ -1552,20 +1573,7 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ facilityCode })
   }),
-  exploreStatus: () => request<ExploreStatus>('/api/explore/status'),
-  buyExploreIntel: (regionId: ApiId | number) => request<ExploreIntel>('/api/explore/intel', {
-    method: 'POST',
-    body: JSON.stringify({ regionId: String(regionId) })
-  }),
   intelRecords: (limit = 8) => request<PlayerIntel[]>(`/api/explore/intel-records?limit=${limit}`),
-  startExplore: (regionId: ApiId | number, supplyCodes: string[] = [], eventCode?: string) => request<ExploreEvent>('/api/explore/start', {
-    method: 'POST',
-    body: JSON.stringify({ regionId: String(regionId), supplyCodes, eventCode })
-  }),
-  resolveExplore: (sessionId: ApiId | number, choiceCode: string) => request<ExploreResolve>('/api/explore/resolve', {
-    method: 'POST',
-    body: JSON.stringify({ sessionId: String(sessionId), choiceCode })
-  }),
   eventChains: () => request<EventChain[]>('/api/explore/chains'),
   startEventChain: (chainCode?: string) => request<EventChain>('/api/explore/chains/start', {
     method: 'POST',

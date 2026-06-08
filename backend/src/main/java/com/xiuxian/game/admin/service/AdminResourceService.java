@@ -11,8 +11,8 @@ import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.admin.dto.AdminResourceResponse;
 import com.xiuxian.game.admin.dto.AdminResourceTypeResponse;
 import com.xiuxian.game.common.web.BusinessException;
-import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
-import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
+import com.xiuxian.game.world.entity.DelveEventTemplate;
+import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.facility.entity.FacilityTask;
 import com.xiuxian.game.facility.entity.FacilityTemplate;
 import com.xiuxian.game.facility.mapper.FacilityTaskMapper;
@@ -51,7 +51,7 @@ public class AdminResourceService {
             ItemTemplateMapper itemTemplateMapper,
             SkillMapper skillMapper,
             MapRegionMapper mapRegionMapper,
-            ExplorationEventTemplateMapper explorationEventTemplateMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
             NpcTemplateMapper npcTemplateMapper,
             DailyTaskTemplateMapper dailyTaskTemplateMapper,
             WorldStateTemplateMapper worldStateTemplateMapper,
@@ -72,8 +72,8 @@ public class AdminResourceService {
                 skill -> summary("type", skill.getType(), "element", skill.getElement(), "realm", skill.getRealmRequired()));
         register("regions", "区域", mapRegionMapper, MapRegion.class, true, MapRegion::getId, MapRegion::getCode, MapRegion::getName, ignored -> 1,
                 region -> summary("type", region.getRegionType(), "minRealm", region.getMinRealm(), "risk", region.getRiskLevel()));
-        register("explorationEvents", "探索事件", explorationEventTemplateMapper, ExplorationEventTemplate.class, true, ExplorationEventTemplate::getId, ExplorationEventTemplate::getCode, ExplorationEventTemplate::getName, ExplorationEventTemplate::getEnabled,
-                event -> summary("regionId", event.getRegionId(), "type", event.getEventType(), "weight", event.getWeight()));
+        register("delveEvents", "探幽事件", delveEventTemplateMapper, DelveEventTemplate.class, true, DelveEventTemplate::getId, DelveEventTemplate::getCode, DelveEventTemplate::getName, DelveEventTemplate::getEnabled,
+                event -> summary("nodeId", event.getNodeId(), "type", event.getEventType(), "depthBand", event.getDepthBand(), "weight", event.getWeight()));
         register("npcTemplates", "NPC 模板", npcTemplateMapper, NpcTemplate.class, true, NpcTemplate::getId, NpcTemplate::getCode, NpcTemplate::getName, ignored -> 1,
                 npc -> summary("type", npc.getNpcType(), "realm", npc.getRealm(), "level", npc.getRealmLevel()));
         register("dailyTasks", "每日目标", dailyTaskTemplateMapper, DailyTaskTemplate.class, true, DailyTaskTemplate::getId, DailyTaskTemplate::getCode, DailyTaskTemplate::getName, DailyTaskTemplate::getEnabled,

@@ -5,6 +5,7 @@ import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.common.web.ForbiddenException;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
+import com.xiuxian.game.world.dto.DelveChooseRequest;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TeleportNodeRequest;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
@@ -80,6 +81,14 @@ public class WorldController {
     @PostMapping("/delve/bank")
     public ApiResponse<NodeWorldMapResponse> bankDelve(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(worldMapService.bankDelve(playerId));
+    }
+
+    @PostMapping("/delve/choose")
+    public ApiResponse<NodeWorldMapResponse> chooseDelveEvent(@CurrentPlayerId Long playerId, @RequestBody DelveChooseRequest request) {
+        return ApiResponse.ok(worldMapService.resolveDelveEvent(
+                playerId,
+                request == null ? null : request.expectedDepth(),
+                request == null ? null : request.choiceCode()));
     }
 
     @GetMapping("/today")

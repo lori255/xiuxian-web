@@ -2,22 +2,13 @@ package com.xiuxian.game.exploration.controller;
 
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
-import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.dto.EventChainChoiceRequest;
 import com.xiuxian.game.exploration.dto.EventChainResponse;
 import com.xiuxian.game.exploration.dto.EventChainStartRequest;
-import com.xiuxian.game.exploration.dto.ExploreEventResponse;
-import com.xiuxian.game.exploration.dto.ExploreIntelRequest;
-import com.xiuxian.game.exploration.dto.ExploreIntelResponse;
-import com.xiuxian.game.exploration.dto.ExploreRequest;
-import com.xiuxian.game.exploration.dto.ExploreResolveResponse;
-import com.xiuxian.game.exploration.dto.ExploreStatusResponse;
 import com.xiuxian.game.exploration.dto.PlayerIntelResponse;
-import com.xiuxian.game.exploration.dto.ResolveExploreRequest;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
 import com.xiuxian.game.exploration.dto.SecretRealmStartRequest;
 import com.xiuxian.game.exploration.service.EventChainService;
-import com.xiuxian.game.exploration.service.ExplorationService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.exploration.service.SecretRealmService;
 import java.util.List;
@@ -28,67 +19,31 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * 探索相关入口。随机探索事件已融入探幽（见 WorldController /api/world/delve/*），
+ * 本控制器仅保留事件链、秘境与情报记录三类仍在使用的能力。
+ */
 @RestController
 @RequestMapping("/api/explore")
 public class ExplorationController {
 
-    private final ExplorationService explorationService;
     private final EventChainService eventChainService;
     private final SecretRealmService secretRealmService;
     private final PlayerIntelService playerIntelService;
 
     public ExplorationController(
-            ExplorationService explorationService,
             EventChainService eventChainService,
             SecretRealmService secretRealmService,
             PlayerIntelService playerIntelService
     ) {
-        this.explorationService = explorationService;
         this.eventChainService = eventChainService;
         this.secretRealmService = secretRealmService;
         this.playerIntelService = playerIntelService;
     }
 
-    @GetMapping("/status")
-    public ApiResponse<ExploreStatusResponse> status(@CurrentPlayerId Long playerId) {
-        return ApiResponse.ok(explorationService.status(playerId));
-    }
-
-    @PostMapping("/start")
-    public ApiResponse<ExploreEventResponse> start(@CurrentPlayerId Long playerId, @RequestBody(required = false) ExploreRequest request) {
-        Long regionId = request == null ? null : request.regionId();
-        return ApiResponse.ok(explorationService.start(
-                playerId,
-                regionId,
-                request == null ? null : request.supplyCodes(),
-                request == null ? null : request.eventCode()
-        ));
-    }
-
-    @PostMapping("/intel")
-    public ApiResponse<ExploreIntelResponse> intel(@CurrentPlayerId Long playerId, @RequestBody ExploreIntelRequest request) {
-        return ApiResponse.ok(explorationService.buyIntel(playerId, request.regionId()));
-    }
-
     @GetMapping("/intel-records")
     public ApiResponse<List<PlayerIntelResponse>> intelRecords(@CurrentPlayerId Long playerId, @RequestParam(defaultValue = "8") int limit) {
         return ApiResponse.ok(playerIntelService.recent(playerId, limit));
-    }
-
-    @PostMapping("/resolve")
-    public ApiResponse<ExploreResolveResponse> resolve(@CurrentPlayerId Long playerId, @RequestBody ResolveExploreRequest request) {
-        return ApiResponse.ok(explorationService.resolve(playerId, parseSessionId(request.sessionId()), request.choiceCode()));
-    }
-
-    private Long parseSessionId(String sessionId) {
-        if (sessionId == null || sessionId.isBlank()) {
-            throw new BusinessException("探索会话缺失", "EXPLORE_SESSION_ID_REQUIRED");
-        }
-        try {
-            return Long.parseLong(sessionId);
-        } catch (NumberFormatException exception) {
-            throw new BusinessException("探索会话格式错误", "EXPLORE_SESSION_ID_INVALID");
-        }
     }
 
     @GetMapping("/chains")

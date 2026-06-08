@@ -6,7 +6,6 @@ const DashboardView = () => import('../views/DashboardView.vue')
 const CharacterView = () => import('../views/CharacterView.vue')
 const WorldView = () => import('../views/WorldView.vue')
 const WorldBossView = () => import('../views/WorldBossView.vue')
-const ExploreView = () => import('../views/ExploreView.vue')
 const BattleView = () => import('../views/BattleView.vue')
 const SecretRealmView = () => import('../views/SecretRealmView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
@@ -59,12 +58,6 @@ const router = createRouter({
       name: 'battle',
       component: BattleView,
       meta: { title: '斗法', requiresAuth: true }
-    },
-    {
-      path: '/explore',
-      name: 'explore',
-      component: ExploreView,
-      meta: { title: '游历探索', requiresAuth: true }
     },
     {
       path: '/world',
@@ -191,6 +184,11 @@ const router = createRouter({
       name: 'admin-resources',
       component: AdminResourcesView,
       meta: { title: '资源目录', requiresAuth: true }
+    },
+    {
+      // 探索已并入探幽，旧 /explore 链接统一回到世界地图
+      path: '/explore',
+      redirect: '/world'
     }
   ]
 })

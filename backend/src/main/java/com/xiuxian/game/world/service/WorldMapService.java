@@ -11,6 +11,8 @@ import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
@@ -29,13 +31,17 @@ import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapRoute;
+import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.PlayerTeleportLog;
+import com.xiuxian.game.world.dto.DelveEventChoiceResponse;
+import com.xiuxian.game.world.dto.DelvePendingEventResponse;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
+import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
@@ -70,6 +76,9 @@ public class WorldMapService {
     private final MapRouteMapper mapRouteMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final PlayerNodeDelveMapper playerNodeDelveMapper;
+    private final DelveEventTemplateMapper delveEventTemplateMapper;
+    private final DelveChoiceParser delveChoiceParser;
+    private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerPositionMapper playerPositionMapper;
     private final PlayerTeleportLogMapper playerTeleportLogMapper;
     private final PlayerMapper playerMapper;
@@ -90,6 +99,9 @@ public class WorldMapService {
             MapRouteMapper mapRouteMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             PlayerNodeDelveMapper playerNodeDelveMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
+            DelveChoiceParser delveChoiceParser,
+            ItemTemplateMapper itemTemplateMapper,
             PlayerPositionMapper playerPositionMapper,
             PlayerTeleportLogMapper playerTeleportLogMapper,
             PlayerMapper playerMapper,
@@ -109,6 +121,9 @@ public class WorldMapService {
         this.mapRouteMapper = mapRouteMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.playerNodeDelveMapper = playerNodeDelveMapper;
+        this.delveEventTemplateMapper = delveEventTemplateMapper;
+        this.delveChoiceParser = delveChoiceParser;
+        this.itemTemplateMapper = itemTemplateMapper;
         this.playerPositionMapper = playerPositionMapper;
         this.playerTeleportLogMapper = playerTeleportLogMapper;
         this.playerMapper = playerMapper;
@@ -367,6 +382,9 @@ public class WorldMapService {
         if (!delve.getNodeId().equals(node.getId())) {
             throw new BusinessException("探幽地点已变化，请刷新后再深入", "DELVE_NODE_MISMATCH");
         }
+        if (delve.getPendingEventId() != null) {
+            throw new BusinessException("请先处理当前事件再深入", "DELVE_CHOICE_PENDING");
+        }
         if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
             throw new BusinessException("探幽进度已变化，请刷新后再深入", "DELVE_STEP_STALE");
         }
@@ -380,12 +398,84 @@ public class WorldMapService {
             persistDelveProgress(delve, node);
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
-            StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
-            applyStep(delve, node, step);
-            persistDelve(delve);
-            persistDelveProgress(delve, node);
-            messages.add(step.title() + "：" + step.detail());
+            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth);
+            if (complexEvent != null) {
+                // 命中带选项的复杂事件：挂起会话，等待玩家决策（不推进层数）
+                delve.setPendingEventId(complexEvent.getId());
+                delve.setPendingEventChoicesJson(complexEvent.getChoicesJson());
+                writeState(delve, complexEvent.getName(), complexEvent.getDescription());
+                persistDelve(delve);
+                messages.add(complexEvent.getName() + "：" + complexEvent.getDescription());
+                messages.add("请在下方做出抉择。");
+            } else {
+                StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
+                applyStep(delve, node, step);
+                persistDelve(delve);
+                persistDelveProgress(delve, node);
+                messages.add(step.title() + "：" + step.detail());
+            }
         }
+        return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    /**
+     * 处理探幽中挂起的复杂事件选择：扣灵石 → 按选项风险叠加层风险掷成败 →
+     * 成功奖励并入暂存收获、失败按 setback 折损暂存 → 清挂起、推进层数。
+     */
+    @Transactional
+    public NodeWorldMapResponse resolveDelveEvent(Long playerId, Integer expectedDepth, String choiceCode) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        settleCompletedTravel(playerId, position);
+        ensureNotTraveling(position);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        PlayerNodeDelve delve = requireActiveDelve(playerId);
+        if (!delve.getNodeId().equals(node.getId())) {
+            throw new BusinessException("探幽地点已变化，请刷新后再决策", "DELVE_NODE_MISMATCH");
+        }
+        if (delve.getPendingEventId() == null) {
+            throw new BusinessException("当前没有待决策的事件", "DELVE_NO_PENDING_EVENT");
+        }
+        if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
+            throw new BusinessException("探幽进度已变化，请刷新后再决策", "DELVE_STEP_STALE");
+        }
+        DelveChoiceSpec choice = delveChoiceParser.find(delve.getPendingEventChoicesJson(), choiceCode);
+        String eventTitle = readState(delve, "lastEventTitle");
+        List<String> messages = new ArrayList<>();
+
+        // 扣除选项灵石成本（如供奉、购买）
+        if (choice.costSpiritStone() != null && choice.costSpiritStone() > 0) {
+            int spent = playerMapper.spendSpiritStone(playerId, choice.costSpiritStone());
+            if (spent != 1) {
+                throw new BusinessException("灵石不足，无法选择该选项", "SPIRIT_STONE_INSUFFICIENT");
+            }
+        }
+
+        int nextDepth = delve.getCurrentDepth() + 1;
+        int envRisk = computeDelveRisk(node, nextDepth, delve.getMaxDepth());
+        int effectiveRisk = Math.min(95, Math.max(choice.risk(), choice.risk() + envRisk / 3));
+        boolean success = ThreadLocalRandom.current().nextInt(100) >= effectiveRisk;
+
+        if (success) {
+            if (choice.hasReward()) {
+                mergeRewardIntoHaul(delve, choice.rewardJson());
+            }
+            writeState(delve, eventTitle, "你选择「" + choice.label() + "」，应对妥当，收获并入暂存。");
+            messages.add(eventTitle + "：「" + choice.label() + "」成功，收获并入暂存收获。");
+        } else {
+            delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
+                    gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
+            writeState(delve, eventTitle, "你选择「" + choice.label() + "」却遇挫，散落了部分暂存收获。");
+            messages.add(eventTitle + "：「" + choice.label() + "」遇挫，损失部分暂存收获。");
+        }
+
+        // 清挂起、推进层数、重算下一层风险
+        delve.setPendingEventId(null);
+        delve.setPendingEventChoicesJson(null);
+        delve.setCurrentDepth(nextDepth);
+        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        persistDelve(delve);
+        persistDelveProgress(delve, node);
         return buildNodeMap(playerId, position, node, messages, null);
     }
 
@@ -396,6 +486,9 @@ public class WorldMapService {
         MapNode node = ensurePlayerNodePosition(playerId, position);
         settleExpiredDelve(playerId);
         PlayerNodeDelve delve = requireActiveDelve(playerId);
+        if (delve.getPendingEventId() != null) {
+            throw new BusinessException("请先处理当前事件再收手", "DELVE_CHOICE_PENDING");
+        }
         List<String> messages = new ArrayList<>();
         messages.add("你在第 " + delve.getCurrentDepth() + " 层收手离去。");
         messages.addAll(settleDelve(delve, node, "BANKED"));
@@ -484,6 +577,97 @@ public class WorldMapService {
                 scaleYield(15L + depth * 3L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
     }
 
+    /**
+     * 按概率与层级抽取一条带选项的复杂事件（原探索事件）。命中返回模板，否则返回 null（走普通逐层事件）。
+     */
+    private DelveEventTemplate rollComplexEvent(MapNode node, int depth) {
+        int chance = gameConfigService.intValue("world.delve.complex_event_chance", 30);
+        int minDepth = gameConfigService.intValue("world.delve.complex_event_min_depth", 1);
+        if (chance <= 0 || depth < minDepth) {
+            return null;
+        }
+        if (ThreadLocalRandom.current().nextInt(100) >= chance) {
+            return null;
+        }
+        List<DelveEventTemplate> candidates = delveEventTemplateMapper.selectList(
+                new LambdaQueryWrapper<DelveEventTemplate>()
+                        .eq(DelveEventTemplate::getNodeId, node.getId())
+                        .eq(DelveEventTemplate::getEnabled, 1));
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        String band = depthBand(depth, nodeMaxDepth(node));
+        List<DelveEventTemplate> eligible = new ArrayList<>();
+        for (DelveEventTemplate template : candidates) {
+            String tBand = template.getDepthBand() == null ? "ANY" : template.getDepthBand();
+            if ("ANY".equals(tBand) || tBand.equals(band)) {
+                eligible.add(template);
+            }
+        }
+        if (eligible.isEmpty()) {
+            return null;
+        }
+        int totalWeight = 0;
+        for (DelveEventTemplate template : eligible) {
+            totalWeight += Math.max(1, template.getWeight() == null ? 1 : template.getWeight());
+        }
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        for (DelveEventTemplate template : eligible) {
+            roll -= Math.max(1, template.getWeight() == null ? 1 : template.getWeight());
+            if (roll < 0) {
+                return template;
+            }
+        }
+        return eligible.get(eligible.size() - 1);
+    }
+
+    /** 按当前层 / 总层数把深度划分为 EARLY / MID / DEEP。 */
+    private String depthBand(int depth, int maxDepth) {
+        if (maxDepth <= 0) {
+            return "ANY";
+        }
+        double ratio = (double) depth / maxDepth;
+        if (ratio <= 0.34) {
+            return "EARLY";
+        }
+        if (ratio >= 0.67) {
+            return "DEEP";
+        }
+        return "MID";
+    }
+
+    /** 把选项 reward JSON（{exp,spiritStone,items:[{code,quantity}]}）并入探幽暂存收获。 */
+    private void mergeRewardIntoHaul(PlayerNodeDelve delve, String rewardJson) {
+        try {
+            JsonNode reward = objectMapper.readTree(rewardJson);
+            long exp = reward.path("exp").asLong(0);
+            long stone = reward.path("spiritStone").asLong(0);
+            List<DelveItem> items = new ArrayList<>();
+            JsonNode itemsNode = reward.path("items");
+            if (itemsNode.isArray()) {
+                for (JsonNode itemNode : itemsNode) {
+                    String code = itemNode.path("code").asText("");
+                    int quantity = itemNode.path("quantity").asInt(0);
+                    if (code.isBlank() || quantity <= 0) {
+                        continue;
+                    }
+                    items.add(new DelveItem(code, resolveItemName(code), quantity));
+                }
+            }
+            delve.setPendingHaulJson(writeHaul(mergeHaul(readHaul(delve), exp, stone, items)));
+        } catch (Exception exception) {
+            throw new BusinessException("探幽事件奖励解析失败");
+        }
+    }
+
+    /** 按物品 code 解析展示名称，找不到时回退为 code。 */
+    private String resolveItemName(String code) {
+        ItemTemplate template = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getCode, code)
+                .last("LIMIT 1"));
+        return template == null || template.getName() == null ? code : template.getName();
+    }
+
     private StepReward coreBoon(MapNode node, int yieldPercent) {
         int depth = nodeMaxDepth(node);
         long stone = scaleYield(40L + depth * 15L, yieldPercent);
@@ -512,6 +696,8 @@ public class WorldMapService {
         }
         CoreEntry core = nodeCoreEntry(node);
         boolean atCore = delve.getCurrentDepth() + 1 >= delve.getMaxDepth();
+        boolean awaitingChoice = delve.getPendingEventId() != null;
+        DelvePendingEventResponse pendingEvent = awaitingChoice ? buildPendingEvent(delve) : null;
         return new NodeDelveResponse(
                 node.getId(),
                 nodeDisplayName(node),
@@ -524,8 +710,68 @@ public class WorldMapService {
                 haulDisplay(readHaul(delve)),
                 atCore,
                 core.label(),
-                core.route()
+                core.route(),
+                awaitingChoice,
+                pendingEvent
         );
+    }
+
+    /** 构造待决策复杂事件的前端响应（含选项与奖励提示）。 */
+    private DelvePendingEventResponse buildPendingEvent(PlayerNodeDelve delve) {
+        if (delve.getPendingEventId() == null) {
+            return null;
+        }
+        DelveEventTemplate template = delveEventTemplateMapper.selectById(delve.getPendingEventId());
+        String code = template == null ? "" : template.getCode();
+        String title = readState(delve, "lastEventTitle");
+        String description = readState(delve, "lastEventDetail");
+        List<DelveEventChoiceResponse> choices = new ArrayList<>();
+        try {
+            for (DelveChoiceSpec spec : delveChoiceParser.parse(delve.getPendingEventChoicesJson())) {
+                choices.add(new DelveEventChoiceResponse(
+                        spec.code(),
+                        spec.label(),
+                        spec.risk(),
+                        spec.costSpiritStone(),
+                        rewardHint(spec)));
+            }
+        } catch (Exception ignored) {
+            // 解析失败则返回空选项，前端可提示刷新
+        }
+        return new DelvePendingEventResponse(delve.getPendingEventId(), code, title, description, choices);
+    }
+
+    /** 把选项奖励 JSON 转成简短的中文提示，如 "破障丹 x1 · 修为 +145"。 */
+    private String rewardHint(DelveChoiceSpec spec) {
+        if (!spec.hasReward()) {
+            return spec.costSpiritStone() != null && spec.costSpiritStone() > 0
+                    ? "消耗灵石 " + spec.costSpiritStone() : "";
+        }
+        try {
+            JsonNode reward = objectMapper.readTree(spec.rewardJson());
+            List<String> parts = new ArrayList<>();
+            JsonNode itemsNode = reward.path("items");
+            if (itemsNode.isArray()) {
+                for (JsonNode itemNode : itemsNode) {
+                    String code = itemNode.path("code").asText("");
+                    int quantity = itemNode.path("quantity").asInt(0);
+                    if (!code.isBlank() && quantity > 0) {
+                        parts.add(resolveItemName(code) + " x" + quantity);
+                    }
+                }
+            }
+            long stone = reward.path("spiritStone").asLong(0);
+            if (stone > 0) {
+                parts.add("灵石 +" + stone);
+            }
+            long exp = reward.path("exp").asLong(0);
+            if (exp > 0) {
+                parts.add("修为 +" + exp);
+            }
+            return String.join(" · ", parts);
+        } catch (Exception exception) {
+            return "";
+        }
     }
 
     private PlayerNodeDelve activeDelve(Long playerId) {

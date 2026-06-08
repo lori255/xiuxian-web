@@ -7,7 +7,6 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
-import com.xiuxian.game.exploration.mapper.PlayerExplorationSessionMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
@@ -26,7 +25,6 @@ class RecordsServiceTest {
 
     private RewardRecordMapper rewardRecordMapper;
     private BattleRecordMapper battleRecordMapper;
-    private PlayerExplorationSessionMapper explorationSessionMapper;
     private PlayerItemUseLogMapper itemUseLogMapper;
     private PlayerActionLogMapper actionLogMapper;
     private RecordsService recordsService;
@@ -36,7 +34,6 @@ class RecordsServiceTest {
         PlayerService playerService = mock(PlayerService.class);
         rewardRecordMapper = mock(RewardRecordMapper.class);
         battleRecordMapper = mock(BattleRecordMapper.class);
-        explorationSessionMapper = mock(PlayerExplorationSessionMapper.class);
         itemUseLogMapper = mock(PlayerItemUseLogMapper.class);
         actionLogMapper = mock(PlayerActionLogMapper.class);
 
@@ -44,7 +41,6 @@ class RecordsServiceTest {
                 playerService,
                 rewardRecordMapper,
                 battleRecordMapper,
-                explorationSessionMapper,
                 itemUseLogMapper,
                 actionLogMapper,
                 mock(ItemTemplateMapper.class),
@@ -53,7 +49,6 @@ class RecordsServiceTest {
         );
         when(rewardRecordMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));
         when(battleRecordMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));
-        when(explorationSessionMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));
         when(itemUseLogMapper.selectPage(any(), any())).thenReturn(Page.of(1, 20));
     }
 

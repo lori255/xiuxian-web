@@ -14,6 +14,8 @@ public record NodeDelveResponse(
         List<String> pendingHaul,
         Boolean atCore,
         String coreLabel,
-        String coreRoute
+        String coreRoute,
+        Boolean awaitingChoice,
+        DelvePendingEventResponse pendingEvent
 ) {
 }

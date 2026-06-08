@@ -180,6 +180,11 @@ const goDeeper = async () => {
   if (toBattleCore && !error.value) await router.push(current.coreRoute)
 }
 const bankHaul = () => runDelve(() => api.bankDelve(), '收手失败')
+const chooseDelveEvent = (choiceCode: string) => {
+  const current = activeDelve.value
+  if (!current || !current.awaitingChoice) return
+  return runDelve(() => api.chooseDelveEvent(current.currentDepth, choiceCode), '决策失败')
+}
 
 const withNodeContext = (path: string) => {
   const node = selectedNode.value
@@ -747,11 +752,31 @@ onBeforeUnmount(() => {
             </template>
             <span v-else class="text-label">空</span>
           </div>
-          <div v-if="!activeDelve.atCore" class="delve-panel__risk">
+          <div v-if="!activeDelve.atCore && !activeDelve.awaitingChoice" class="delve-panel__risk">
             <span class="text-label">下一步风险 {{ activeDelve.riskPercent }}%</span>
             <div class="delve-risk-bar"><i :style="{ width: activeDelve.riskPercent + '%' }" /></div>
           </div>
-          <div class="delve-panel__actions">
+          <div v-if="activeDelve.awaitingChoice && activeDelve.pendingEvent" class="delve-panel__event">
+            <span class="text-label">{{ activeDelve.pendingEvent.title || '当前事件' }}</span>
+            <p class="delve-event__desc">{{ activeDelve.pendingEvent.description }}</p>
+            <div class="delve-event__choices">
+              <button
+                v-for="choice in activeDelve.pendingEvent.choices"
+                :key="choice.code"
+                class="btn btn-primary delve-event__choice"
+                type="button"
+                :disabled="delveBusy"
+                @click="chooseDelveEvent(choice.code)"
+              >
+                <span class="delve-event__label">{{ choice.label }}</span>
+                <small class="delve-event__meta">
+                  风险 {{ choice.risk }}%{{ choice.costSpiritStone ? ` · 耗灵石 ${choice.costSpiritStone}` : '' }}{{ choice.rewardHint ? ` · ${choice.rewardHint}` : '' }}
+                </small>
+              </button>
+            </div>
+            <p class="text-label delve-panel__hint">先做出抉择，再继续深入或收手。</p>
+          </div>
+          <div v-else class="delve-panel__actions">
             <button class="btn btn-primary" type="button" :disabled="delveBusy" @click="goDeeper">
               {{ delveBusy ? '探查中' : activeDelve.atCore ? activeDelve.coreLabel : `深入（风险 ${activeDelve.riskPercent}%）` }}
             </button>
@@ -946,6 +971,41 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.delve-panel__event {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.delve-event__desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-text);
+}
+
+.delve-event__choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.delve-event__choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.delve-event__label {
+  font-size: 14px;
+}
+
+.delve-event__meta {
+  font-size: 12px;
+  opacity: 0.85;
 }
 
 .delve-risk-bar {

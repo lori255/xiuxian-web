@@ -19,6 +19,10 @@ public class PlayerNodeDelve {
     private Integer yieldPercent;
     private String pendingHaulJson;
     private String stateJson;
+    /** 当前待决策的复杂事件模板ID；非空表示探幽挂起，必须先决策才能继续深入/收手。 */
+    private Long pendingEventId;
+    /** 待决策事件的选项快照（防模板变更），JSON 数组。 */
+    private String pendingEventChoicesJson;
     private LocalDateTime startedAt;
     private LocalDateTime updatedAt;
     private LocalDateTime expiresAt;

@@ -22,7 +22,7 @@ export const worldIntentRoute = (intent: WorldRouteIntent) => `/world?intent=${e
 
 export const worldCenteredRoute = (route: string) => {
   const base = resultRouteBase(route)
-  if (base === '/explore') {
+  if (base === '/world') {
     return route.includes('chainCode=') ? route : worldIntentRoute('CLUE')
   }
   if (base === '/secret-realm') {

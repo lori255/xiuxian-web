@@ -5,8 +5,8 @@ import com.xiuxian.game.achievement.entity.AchievementTemplate;
 import com.xiuxian.game.achievement.entity.TitleTemplate;
 import com.xiuxian.game.achievement.mapper.AchievementTemplateMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
-import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
-import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
+import com.xiuxian.game.world.entity.DelveEventTemplate;
+import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.facility.entity.FacilityTemplate;
 import com.xiuxian.game.facility.mapper.FacilityTemplateMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
@@ -44,7 +44,7 @@ public class DisplayNameService {
     private final WorldStateTemplateMapper worldStateTemplateMapper;
     private final AchievementTemplateMapper achievementTemplateMapper;
     private final TitleTemplateMapper titleTemplateMapper;
-    private final ExplorationEventTemplateMapper explorationEventTemplateMapper;
+    private final DelveEventTemplateMapper delveEventTemplateMapper;
     private final MapRegionMapper mapRegionMapper;
     private final SkillMapper skillMapper;
     private final NpcTemplateMapper npcTemplateMapper;
@@ -60,7 +60,7 @@ public class DisplayNameService {
             WorldStateTemplateMapper worldStateTemplateMapper,
             AchievementTemplateMapper achievementTemplateMapper,
             TitleTemplateMapper titleTemplateMapper,
-            ExplorationEventTemplateMapper explorationEventTemplateMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
             MapRegionMapper mapRegionMapper,
             SkillMapper skillMapper,
             NpcTemplateMapper npcTemplateMapper
@@ -73,7 +73,7 @@ public class DisplayNameService {
         this.worldStateTemplateMapper = worldStateTemplateMapper;
         this.achievementTemplateMapper = achievementTemplateMapper;
         this.titleTemplateMapper = titleTemplateMapper;
-        this.explorationEventTemplateMapper = explorationEventTemplateMapper;
+        this.delveEventTemplateMapper = delveEventTemplateMapper;
         this.mapRegionMapper = mapRegionMapper;
         this.skillMapper = skillMapper;
         this.npcTemplateMapper = npcTemplateMapper;
@@ -108,7 +108,7 @@ public class DisplayNameService {
         appendSafely("world_state_template", () -> appendWorldStates(labels));
         appendSafely("achievement_template", () -> appendAchievements(labels));
         appendSafely("title_template", () -> appendTitles(labels));
-        appendSafely("exploration_event_template", () -> appendExplorationEvents(labels));
+        appendSafely("delve_event_template", () -> appendExplorationEvents(labels));
         appendSafely("map_region", () -> appendRegions(labels));
         appendSafely("skill", () -> appendSkills(labels));
         appendSafely("npc_template", () -> appendNpcs(labels));
@@ -230,7 +230,7 @@ public class DisplayNameService {
     }
 
     private void appendExplorationEvents(Map<String, String> labels) {
-        explorationEventTemplateMapper.selectList(new LambdaQueryWrapper<ExplorationEventTemplate>().eq(ExplorationEventTemplate::getEnabled, 1))
+        delveEventTemplateMapper.selectList(new LambdaQueryWrapper<DelveEventTemplate>().eq(DelveEventTemplate::getEnabled, 1))
                 .forEach(event -> put(labels, event.getCode(), event.getName()));
     }
 

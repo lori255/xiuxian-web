@@ -4,9 +4,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xiuxian.game.exploration.entity.ExplorationEventTemplate;
+import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
-import com.xiuxian.game.exploration.mapper.ExplorationEventTemplateMapper;
+import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.longtask.entity.LongTaskTemplate;
@@ -37,7 +37,7 @@ public class ItemCatalogSourceService {
     private final ObjectMapper objectMapper;
     private final NpcTemplateMapper npcTemplateMapper;
     private final RecipeTemplateMapper recipeTemplateMapper;
-    private final ExplorationEventTemplateMapper explorationEventTemplateMapper;
+    private final DelveEventTemplateMapper delveEventTemplateMapper;
     private final SecretRealmTemplateMapper secretRealmTemplateMapper;
     private final DailyTaskTemplateMapper dailyTaskTemplateMapper;
     private final SectTaskTemplateMapper sectTaskTemplateMapper;
@@ -51,7 +51,7 @@ public class ItemCatalogSourceService {
             ObjectMapper objectMapper,
             NpcTemplateMapper npcTemplateMapper,
             RecipeTemplateMapper recipeTemplateMapper,
-            ExplorationEventTemplateMapper explorationEventTemplateMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
             SecretRealmTemplateMapper secretRealmTemplateMapper,
             DailyTaskTemplateMapper dailyTaskTemplateMapper,
             SectTaskTemplateMapper sectTaskTemplateMapper,
@@ -64,7 +64,7 @@ public class ItemCatalogSourceService {
         this.objectMapper = objectMapper;
         this.npcTemplateMapper = npcTemplateMapper;
         this.recipeTemplateMapper = recipeTemplateMapper;
-        this.explorationEventTemplateMapper = explorationEventTemplateMapper;
+        this.delveEventTemplateMapper = delveEventTemplateMapper;
         this.secretRealmTemplateMapper = secretRealmTemplateMapper;
         this.dailyTaskTemplateMapper = dailyTaskTemplateMapper;
         this.sectTaskTemplateMapper = sectTaskTemplateMapper;
@@ -116,7 +116,7 @@ public class ItemCatalogSourceService {
     }
 
     private void collectExplorationEvents(SourceCollector collector) {
-        for (ExplorationEventTemplate event : explorationEventTemplateMapper.selectList(enabledQuery(ExplorationEventTemplate.class))) {
+        for (DelveEventTemplate event : delveEventTemplateMapper.selectList(enabledQuery(DelveEventTemplate.class))) {
             JsonNode choices = readTree(event.getChoicesJson());
             if (!choices.isArray()) {
                 continue;
@@ -124,7 +124,7 @@ public class ItemCatalogSourceService {
             for (JsonNode choice : choices) {
                 String choiceLabel = choice.path("label").asText("事件选择");
                 for (RewardItem item : rewardItems(choice.path("reward"))) {
-                    collector.add(item.code(), "EXPLORATION_EVENT", event.getName(), choiceLabel + " x" + item.quantity(), "/world?intent=CLUE");
+                    collector.add(item.code(), "DELVE_EVENT", event.getName(), "探幽事件 · " + choiceLabel + " x" + item.quantity(), "/world");
                 }
             }
         }

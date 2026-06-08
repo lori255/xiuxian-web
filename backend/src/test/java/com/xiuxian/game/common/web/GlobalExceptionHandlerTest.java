@@ -3,7 +3,7 @@ package com.xiuxian.game.common.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DeadlockLoserDataAccessException;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DuplicateKeyException;
 
 class GlobalExceptionHandlerTest {
@@ -38,8 +38,8 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void deadlockUsesRetryableCode() {
-        ApiResponse<Void> response = handler.handleDeadlock(new DeadlockLoserDataAccessException("deadlock", null));
+    void lockingFailureUsesRetryableCode() {
+        ApiResponse<Void> response = handler.handleLockingFailure(new CannotAcquireLockException("lock timeout"));
 
         assertThat(response.success()).isFalse();
         assertThat(response.message()).isEqualTo("系统繁忙，请重试");
