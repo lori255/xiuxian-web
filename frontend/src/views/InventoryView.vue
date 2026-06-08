@@ -181,8 +181,8 @@ const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
     for (const effect of parsed.effects || []) {
       const value = effect.value || 0
       switch (effect.type) {
-        case 'HEAL_HP': effects.push({ type: 'HEAL_HP', label: `气血 +${value}%` }); break
-        case 'RESTORE_MP': effects.push({ type: 'RESTORE_MP', label: `灵力 +${value}%` }); break
+        case 'HEAL_HP': effects.push({ type: 'HEAL_HP', label: `气血 +${value}%（按上限）` }); break
+        case 'RESTORE_MP': effects.push({ type: 'RESTORE_MP', label: `灵力 +${value}%（按上限）` }); break
         case 'ADD_EXP': effects.push({ type: 'ADD_EXP', label: `修为 +${value}` }); break
         case 'CLEAR_PILL_TOXIN': effects.push({ type: 'CLEAR_PILL_TOXIN', label: '清丹毒' }); break
         case 'REDUCE_PILL_TOXIN': effects.push({ type: 'REDUCE_PILL_TOXIN', label: `化丹毒 ${value} 层` }); break
@@ -190,7 +190,12 @@ const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
       }
     }
   } catch { effects.push({ type: 'INVALID', label: '异常' }) }
-  if (item.itemType === 'PILL' && !effects.some((e) => e.type.includes('PILL_TOXIN'))) effects.push({ type: 'SIDE_EFFECT', label: '丹毒 +1' })
+  if (item.itemType === 'PILL' && !effects.some((e) => e.type.includes('PILL_TOXIN'))) {
+    const toxin = item.pillToxinPerUse ?? 0
+    effects.push(toxin > 0
+      ? { type: 'SIDE_EFFECT', label: `丹毒 +${toxin}` }
+      : { type: 'SIDE_EFFECT', label: '无丹毒' })
+  }
   return effects.length > 0 ? effects : [{ type: 'NONE', label: '无效果' }]
 }
 

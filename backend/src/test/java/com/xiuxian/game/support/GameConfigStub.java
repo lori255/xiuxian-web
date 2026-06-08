@@ -1,5 +1,8 @@
 package com.xiuxian.game.support;
 
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -62,6 +65,13 @@ public final class GameConfigStub {
         values.put("equipment.repair.material_code", "SPIRIT_HERB");
         values.put("equipment.repair.durability_per_material", "20");
         values.put("equipment.upgrade.material_code", "WOLF_FANG");
+        values.put("pill.toxin.per_pill.common", "5");
+        values.put("pill.toxin.per_pill.uncommon", "3");
+        values.put("pill.toxin.per_pill.rare", "2");
+        values.put("pill.toxin.per_pill.epic", "1");
+        values.put("pill.toxin.per_pill.legendary", "0");
+        values.put("pill.toxin.breakthrough_penalty_per_stack", "2");
+        values.put("pill.toxin.breakthrough_penalty_cap", "30");
         return values;
     }
 
@@ -81,6 +91,19 @@ public final class GameConfigStub {
         when(service.requiredIntList(anyString())).thenAnswer(invocation -> {
             String value = required(values, invocation.getArgument(0));
             return Arrays.stream(value.split(",")).map(String::trim).map(Integer::parseInt).toList();
+        });
+        // 可选读取：命中默认表则用配置值，否则回退到调用方传入的 default
+        when(service.intValue(anyString(), anyInt())).thenAnswer(invocation -> {
+            String value = values.get(invocation.<String>getArgument(0));
+            return value == null ? invocation.<Integer>getArgument(1) : Integer.parseInt(value);
+        });
+        when(service.longValue(anyString(), anyLong())).thenAnswer(invocation -> {
+            String value = values.get(invocation.<String>getArgument(0));
+            return value == null ? invocation.<Long>getArgument(1) : Long.parseLong(value);
+        });
+        when(service.doubleValue(anyString(), anyDouble())).thenAnswer(invocation -> {
+            String value = values.get(invocation.<String>getArgument(0));
+            return value == null ? invocation.<Double>getArgument(1) : Double.parseDouble(value);
         });
         return service;
     }

@@ -13,6 +13,7 @@ public record InventoryItemResponse(
         List<ItemCatalogSourceResponse> sources,
         String description,
         String effectJson,
+        Integer pillToxinPerUse,
         Integer quantity
 ) {
 }

@@ -517,6 +517,7 @@ export interface InventoryItem {
   sources: ItemCatalogSource[]
   description: string
   effectJson: string
+  pillToxinPerUse: number
   quantity: number
 }
 
@@ -530,6 +531,7 @@ export interface ItemCatalogItem {
   sources: ItemCatalogSource[]
   description: string
   effectJson: string
+  pillToxinPerUse: number
 }
 
 export interface ItemCatalogSource {

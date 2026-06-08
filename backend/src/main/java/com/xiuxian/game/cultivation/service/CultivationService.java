@@ -268,7 +268,9 @@ public class CultivationService {
 
         player.setSpiritStone(player.getSpiritStone() - requiredStone);
         player.setExp(player.getExp() - requiredExp);
-        double successRate = Math.min(0.95, 0.72 + player.getRealmLevel() * 0.02 + playerService.spiritRootBreakthroughRatePercent(player) / 100.0);
+        double baseRate = Math.min(0.95, 0.72 + player.getRealmLevel() * 0.02 + playerService.spiritRootBreakthroughRatePercent(player) / 100.0);
+        int toxinPenalty = breakthroughToxinPenaltyPercent(player);
+        double successRate = baseRate * (1.0 - toxinPenalty / 100.0);
         boolean success = ThreadLocalRandom.current().nextDouble() < successRate;
         String event;
         if (success) {
@@ -302,7 +304,7 @@ public class CultivationService {
         }
         goalService.recordAction(playerId, "BREAKTHROUGH", 1, JsonText.of("success", success));
         rankingService.evictAll();
-        List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate, requiredMaterials);
+        List<String> narrative = buildBreakthroughNarrative(player, beforeRealm, beforeLevel, success, requiredStone, successRate, toxinPenalty, requiredMaterials);
         worldService.recordChronicle(
                 playerId,
                 success ? "BREAKTHROUGH_SUCCESS" : "BREAKTHROUGH_FAILED",
@@ -325,13 +327,16 @@ public class CultivationService {
                 RealtimeEventService.RANKING_UPDATED);
     }
 
-    private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate, List<BreakthroughMaterialResponse> requiredMaterials) {
+    private List<String> buildBreakthroughNarrative(Player player, String beforeRealm, Integer beforeLevel, boolean success, long requiredStone, double successRate, int toxinPenalty, List<BreakthroughMaterialResponse> requiredMaterials) {
         List<String> narrative = new ArrayList<>();
         String before = realmName(beforeRealm) + " " + beforeLevel + " 层";
         String after = realmName(player.getRealm()) + " " + player.getRealmLevel() + " 层";
         narrative.add("你封闭洞府门户，收束杂念，将" + before + "的修为压入丹田深处。");
         if (!requiredMaterials.isEmpty()) {
             narrative.add("这次冲关耗去" + formatMaterialSummary(requiredMaterials) + "，用以护持瓶颈处的灵机。");
+        }
+        if (toxinPenalty > 0) {
+            narrative.add("丹毒仍滞留经脉，灵机不畅，本次突破成功率被压制了 " + toxinPenalty + "%。");
         }
         narrative.add(requiredStone + " 枚灵石依次嵌入阵眼，灵气沿经脉回涌，突破成功率约为 " + Math.round(successRate * 100) + "%。");
         if (success) {
@@ -412,6 +417,18 @@ public class CultivationService {
     }
 
     private int toxicityPenaltyPercent(Player player) {
+        return Math.min(45, currentPillToxinStack(player) * 3);
+    }
+
+    /** 丹毒按 ×2%/层 压制突破成功率，上限默认 30%，走 game_config 可调。 */
+    private int breakthroughToxinPenaltyPercent(Player player) {
+        int per = gameConfigService.intValue("pill.toxin.breakthrough_penalty_per_stack", 2);
+        int cap = gameConfigService.intValue("pill.toxin.breakthrough_penalty_cap", 30);
+        return Math.min(cap, currentPillToxinStack(player) * per);
+    }
+
+    /** 当前有效（未过期）丹毒层数；无丹毒返回 0。修炼减速与突破惩罚共用。 */
+    private int currentPillToxinStack(Player player) {
         PlayerStatusEffect toxin = statusEffectMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<PlayerStatusEffect>()
                 .eq(PlayerStatusEffect::getPlayerId, player.getId())
                 .eq(PlayerStatusEffect::getEffectCode, "PILL_TOXIN")
@@ -421,7 +438,7 @@ public class CultivationService {
         if (toxin == null || toxin.getStackCount() == null) {
             return 0;
         }
-        return Math.min(45, Math.max(0, toxin.getStackCount()) * 3);
+        return Math.max(0, toxin.getStackCount());
     }
 
     private long cultivationSeconds(Player player) {

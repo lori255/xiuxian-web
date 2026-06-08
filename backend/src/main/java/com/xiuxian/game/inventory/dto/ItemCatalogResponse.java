@@ -11,6 +11,7 @@ public record ItemCatalogResponse(
         String realmRequired,
         String description,
         String effectJson,
+        Integer pillToxinPerUse,
         List<ItemCatalogSourceResponse> sources
 ) {
 }

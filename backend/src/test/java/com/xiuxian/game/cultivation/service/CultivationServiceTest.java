@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.longThat;
@@ -268,6 +269,29 @@ class CultivationServiceTest {
         );
         verify(goalService).recordAction(eq(PLAYER_ID), eq("BREAKTHROUGH"), eq(1), anyString());
         verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void breakthroughNarrativeReflectsPillToxinPenalty() {
+        LocalDateTime lastOnlineAt = LocalDateTime.now().minusHours(1).withNano(0);
+        Player player = player(lastOnlineAt);
+        player.setExp(1300L);
+        player.setSpiritStone(500L);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.nextBreakthroughExp(player)).thenReturn(1200L);
+        when(playerMapper.applyBreakthroughResult(
+                eq(PLAYER_ID), anyLong(), anyLong(), anyString(), anyInt(),
+                eq(lastOnlineAt), any(LocalDateTime.class), anyString(),
+                anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt()
+        )).thenReturn(1);
+        // 玩家身上有 10 层丹毒 -> 突破成功率应被压制 min(30, 10*2)=20%（配置由 GameConfigStub 提供）
+        com.xiuxian.game.player.entity.PlayerStatusEffect toxin = new com.xiuxian.game.player.entity.PlayerStatusEffect();
+        toxin.setStackCount(10);
+        when(statusEffectMapper.selectOne(any())).thenReturn(toxin);
+
+        var response = cultivationService.breakthrough(PLAYER_ID);
+
+        assertThat(response.narrative()).anyMatch(line -> line.contains("丹毒") && line.contains("压制"));
     }
 
     @Test

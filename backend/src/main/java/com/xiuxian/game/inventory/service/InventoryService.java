@@ -22,6 +22,7 @@ import com.xiuxian.game.inventory.mapper.PlayerItemUseLogMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.meta.service.DisplayNameService;
+import com.xiuxian.game.common.constant.Rarity;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
@@ -184,8 +185,12 @@ public class InventoryService {
         List<String> messages = applyEffects(player, template, effects, useQuantity);
 
         if (shouldAddPillToxin(effects)) {
-            addPillToxin(playerId, useQuantity, template);
-            messages.add("丹毒累积 " + useQuantity + " 层，24 小时后缓慢消散");
+            int per = pillToxinPerPill(template.getRarity());
+            if (per > 0) {
+                addPillToxin(playerId, useQuantity, template);
+                messages.add("丹毒累积 " + (per * useQuantity) + " 层（"
+                        + Rarity.getDisplayName(template.getRarity()) + "品丹药），24 小时后缓慢消散");
+            }
         }
         logItemUse(playerId, template, useQuantity, messages);
         goalService.recordAction(playerId, "USE_PILL", useQuantity, JsonText.of("itemCode", template.getCode()));
@@ -655,6 +660,10 @@ public class InventoryService {
     }
 
     private void addPillToxin(Long playerId, int quantity, ItemTemplate template) {
+        int totalToxin = pillToxinPerPill(template.getRarity()) * quantity;
+        if (totalToxin <= 0) {
+            return;
+        }
         LocalDateTime expiresAt = LocalDateTime.now().plusHours(24);
         int updated = statusEffectMapper.upsertStatusEffect(
                 IdWorker.getId(),
@@ -662,8 +671,8 @@ public class InventoryService {
                 "PILL_TOXIN",
                 "丹毒",
                 "DEBUFF",
-                quantity,
-                quantity,
+                totalToxin,
+                totalToxin,
                 "ITEM",
                 template.getCode(),
                 expiresAt
@@ -671,6 +680,19 @@ public class InventoryService {
         if (updated < 1) {
             throw new BusinessException("丹毒状态保存失败");
         }
+    }
+
+    /** 按丹药品阶返回每颗累积的丹毒层数：品阶越低丹毒越多，LEGENDARY 无毒。走 game_config 可调。 */
+    private int pillToxinPerPill(String rarity) {
+        String normalized = rarity == null ? "COMMON" : rarity;
+        int fallback = switch (normalized) {
+            case "UNCOMMON" -> 3;
+            case "RARE" -> 2;
+            case "EPIC" -> 1;
+            case "LEGENDARY" -> 0;
+            default -> 5; // COMMON
+        };
+        return gameConfigService.intValue("pill.toxin.per_pill." + normalized.toLowerCase(), fallback);
     }
 
     private void logItemUse(Long playerId, ItemTemplate template, int quantity, List<String> messages) {
@@ -690,7 +712,7 @@ public class InventoryService {
     private InventoryItemResponse toResponse(PlayerItem playerItem, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
         ItemTemplate template = itemTemplateMapper.selectById(playerItem.getItemTemplateId());
         if (template == null) {
-            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", List.of(), "", "{}", playerItem.getQuantity());
+            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", List.of(), "", "{}", 0, playerItem.getQuantity());
         }
         return new InventoryItemResponse(
                 playerItem.getId(),
@@ -703,6 +725,7 @@ public class InventoryService {
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
                 template.getEffectJson(),
+                pillToxinPerUse(template),
                 playerItem.getQuantity()
         );
     }
@@ -717,8 +740,24 @@ public class InventoryService {
                 template.getRealmRequired(),
                 template.getDescription(),
                 template.getEffectJson(),
+                pillToxinPerUse(template),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of())
         );
+    }
+
+    /** 该物品服用一颗累积的丹毒层数：仅对会加毒的丹药有值，解毒丹/非丹药为 0。供前端展示。 */
+    private int pillToxinPerUse(ItemTemplate template) {
+        if (template == null || !"PILL".equals(template.getItemType())) {
+            return 0;
+        }
+        try {
+            if (!shouldAddPillToxin(itemEffectParser.parse(template.getEffectJson()))) {
+                return 0;
+            }
+        } catch (Exception ignored) {
+            return 0;
+        }
+        return pillToxinPerPill(template.getRarity());
     }
 
     private static int orderOf(Map<String, Integer> order, String code) {

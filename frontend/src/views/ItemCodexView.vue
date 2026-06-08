@@ -174,6 +174,12 @@ const effectChips = (item: ItemCatalogItem): EffectChip[] => {
   const battleSupply = stringValue(parsed.battleSupply)
   if (battleSupply) chips.push({ label: battleSupplyLabels[battleSupply] || battleSupply, tone: 'warning' })
 
+  // 丹药副作用：按品阶累积的丹毒（由后端 pillToxinPerUse 提供，单一数据源）
+  if (item.itemType === 'PILL') {
+    const toxin = item.pillToxinPerUse ?? 0
+    if (toxin > 0) chips.push({ label: `丹毒 +${toxin}`, tone: 'warning' })
+  }
+
   if (chips.length === 0) {
     return [{ label: item.itemType === 'MATERIAL' ? '无直接使用效果' : '资料未显化', tone: 'plain' }]
   }

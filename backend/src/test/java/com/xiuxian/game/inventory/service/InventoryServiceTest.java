@@ -155,14 +155,16 @@ class InventoryServiceTest {
                 new ItemEffectSpec(ItemEffectType.ADD_EXP, 40)
         ));
         when(playerMapper.applyItemEffectStats(PLAYER_ID, 0, 28, 40L)).thenReturn(1);
+        // LOW_QI_PILL 未设品阶 -> 按 COMMON fallback，每颗 +5 层丹毒
+        when(gameConfigService.intValue(eq("pill.toxin.per_pill.common"), anyInt())).thenReturn(5);
         when(statusEffectMapper.upsertStatusEffect(
                 anyLong(),
                 eq(PLAYER_ID),
                 eq("PILL_TOXIN"),
                 eq("丹毒"),
                 eq("DEBUFF"),
-                eq(1),
-                eq(1),
+                eq(5),
+                eq(5),
                 eq("ITEM"),
                 eq("LOW_QI_PILL"),
                 any(LocalDateTime.class)
@@ -184,14 +186,16 @@ class InventoryServiceTest {
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
         when(itemEffectParser.parse(anyString())).thenReturn(List.of());
+        // COMMON 品丹药每颗 +5 层丹毒
+        when(gameConfigService.intValue(eq("pill.toxin.per_pill.common"), anyInt())).thenReturn(5);
         when(statusEffectMapper.upsertStatusEffect(
                 anyLong(),
                 eq(PLAYER_ID),
                 eq("PILL_TOXIN"),
                 eq("丹毒"),
                 eq("DEBUFF"),
-                eq(1),
-                eq(1),
+                eq(5),
+                eq(5),
                 eq("ITEM"),
                 eq("LOW_HEAL_PILL"),
                 any(LocalDateTime.class)
@@ -206,12 +210,43 @@ class InventoryServiceTest {
                 eq("PILL_TOXIN"),
                 eq("丹毒"),
                 eq("DEBUFF"),
-                eq(1),
-                eq(1),
+                eq(5),
+                eq(5),
                 eq("ITEM"),
                 eq("LOW_HEAL_PILL"),
                 any(LocalDateTime.class)
         );
+    }
+
+    @Test
+    void useItemWithLegendaryPillAddsNoToxin() {
+        ItemTemplate legendary = new ItemTemplate();
+        legendary.setId(6044L);
+        legendary.setCode("NASCENT_REVIVE_PILL");
+        legendary.setName("元婴养魂丹");
+        legendary.setItemType("PILL");
+        legendary.setRarity("LEGENDARY");
+        legendary.setRealmRequired("QI_REFINING");
+        legendary.setEffectJson("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":72}]}");
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6044L));
+        when(itemTemplateMapper.selectById(6044L)).thenReturn(legendary);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(itemEffectParser.parse(anyString())).thenReturn(List.of(
+                new ItemEffectSpec(ItemEffectType.HEAL_HP, 72)));
+        when(playerMapper.applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong())).thenReturn(1);
+        // LEGENDARY 每颗 0 层丹毒
+        when(gameConfigService.intValue(eq("pill.toxin.per_pill.legendary"), anyInt())).thenReturn(0);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        inventoryService.useItem(PLAYER_ID, 6044L, 1);
+
+        // LEGENDARY 无毒：不应调用 upsertStatusEffect
+        verify(statusEffectMapper, never()).upsertStatusEffect(
+                anyLong(), anyLong(), anyString(), anyString(), anyString(),
+                anyInt(), anyInt(), anyString(), anyString(), any(LocalDateTime.class));
     }
 
     @Test
