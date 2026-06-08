@@ -19,8 +19,6 @@ public class MapNode {
     private String zoneName;
     private Integer dangerLevel;
     private Integer spiritDensity;
-    private String resourceTagsJson;
-    private String encounterTagsJson;
     private String unlockRuleJson;
     private String description;
     private Integer sortOrder;

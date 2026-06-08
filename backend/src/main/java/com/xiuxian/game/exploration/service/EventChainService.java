@@ -24,6 +24,8 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapNodeResourceTagMapper;
+import com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
@@ -44,6 +46,8 @@ public class EventChainService {
     private final PlayerEventChainMapper playerEventChainMapper;
     private final PlayerPositionMapper playerPositionMapper;
     private final MapNodeMapper mapNodeMapper;
+    private final MapNodeResourceTagMapper mapNodeResourceTagMapper;
+    private final MapNodeEncounterTagMapper mapNodeEncounterTagMapper;
     private final PlayerService playerService;
     private final RewardService rewardService;
     private final GoalService goalService;
@@ -57,6 +61,8 @@ public class EventChainService {
             PlayerEventChainMapper playerEventChainMapper,
             PlayerPositionMapper playerPositionMapper,
             MapNodeMapper mapNodeMapper,
+            MapNodeResourceTagMapper mapNodeResourceTagMapper,
+            MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
             PlayerService playerService,
             RewardService rewardService,
             GoalService goalService,
@@ -69,6 +75,8 @@ public class EventChainService {
         this.playerEventChainMapper = playerEventChainMapper;
         this.playerPositionMapper = playerPositionMapper;
         this.mapNodeMapper = mapNodeMapper;
+        this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
+        this.mapNodeEncounterTagMapper = mapNodeEncounterTagMapper;
         this.playerService = playerService;
         this.rewardService = rewardService;
         this.goalService = goalService;
@@ -315,8 +323,9 @@ public class EventChainService {
     }
 
     private List<String> locationTags(ChainLocation location, boolean resources) {
-        List<String> tags = new ArrayList<>();
-        tags.addAll(parseStringList(resources ? location.node().getResourceTagsJson() : location.node().getEncounterTagsJson()));
+        List<String> tags = resources
+                ? mapNodeResourceTagMapper.selectTagsByMapNode(location.node().getId())
+                : mapNodeEncounterTagMapper.selectTagsByMapNode(location.node().getId());
         return tags.stream().distinct().toList();
     }
 

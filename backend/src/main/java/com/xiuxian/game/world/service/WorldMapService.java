@@ -42,6 +42,8 @@ import com.xiuxian.game.world.dto.DelveEventChoiceResponse;
 import com.xiuxian.game.world.dto.DelvePendingEventResponse;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapNodeResourceTagMapper;
+import com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper;
 import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
@@ -75,6 +77,8 @@ public class WorldMapService {
     private static final TypeReference<List<String>> STRING_LIST_TYPE = new TypeReference<>() {
     };
     private final MapNodeMapper mapNodeMapper;
+    private final MapNodeResourceTagMapper mapNodeResourceTagMapper;
+    private final MapNodeEncounterTagMapper mapNodeEncounterTagMapper;
     private final MapNodeItemDropMapper mapNodeItemDropMapper;
     private final MapRouteMapper mapRouteMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
@@ -100,6 +104,8 @@ public class WorldMapService {
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
+            MapNodeResourceTagMapper mapNodeResourceTagMapper,
+            MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
             MapNodeItemDropMapper mapNodeItemDropMapper,
             MapRouteMapper mapRouteMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
@@ -124,6 +130,8 @@ public class WorldMapService {
             PlayerService playerService
     ) {
         this.mapNodeMapper = mapNodeMapper;
+        this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
+        this.mapNodeEncounterTagMapper = mapNodeEncounterTagMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
         this.mapRouteMapper = mapRouteMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
@@ -974,7 +982,7 @@ public class WorldMapService {
                 outcome = outcome.withMessages(appendMessages(outcome.messages(), reward.messages()));
             }
         }
-        List<String> sectMessages = sectResourcePointService.registerFromWorldAction(playerId, node, normalizedAction, parseTags(node.getResourceTagsJson()));
+        List<String> sectMessages = sectResourcePointService.registerFromWorldAction(playerId, node, normalizedAction, resourceTags(node));
         if (!sectMessages.isEmpty()) {
             outcome = outcome.withMessages(appendMessages(outcome.messages(), sectMessages));
         }
@@ -1064,8 +1072,8 @@ public class WorldMapService {
                 nodeRisk(node),
                 nodeSpirit(node),
                 node.getDescription(),
-                parseTags(node.getResourceTagsJson()),
-                parseTags(node.getEncounterTagsJson()),
+                resourceTags(node),
+                encounterTags(node),
                 discoveryLevel,
                 exploreDepth,
                 maxDepth,
@@ -1293,9 +1301,9 @@ public class WorldMapService {
     }
 
     private List<NodeActionResponse> nodeActions(MapNode node, CultivationPathResponse currentPath, Set<String> completedActionCodes) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
+        List<String> resourceTags = resourceTags(node);
         List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> encounterTags = encounterTags(node);
         int riskLevel = nodeRisk(node);
         List<NodeActionResponse> actions = new ArrayList<>();
         actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
@@ -1350,8 +1358,8 @@ public class WorldMapService {
     }
 
     private String nodeActionDisabledReason(MapNode node, String actionCode) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> resourceTags = resourceTags(node);
+        List<String> encounterTags = encounterTags(node);
         if ("GATHER".equals(actionCode) && nodeResourceDrops(node).isEmpty()) return "此地暂未配置采集产物";
         if ("TRACK".equals(actionCode) && encounterTags.isEmpty()) return "此地暂未发现可追踪敌踪";
         if ("BREAK_ARRAY".equals(actionCode) && !canBreakArray(node)) return "此地没有可破解阵纹";
@@ -1412,7 +1420,7 @@ public class WorldMapService {
     private ActionOutcome nodeScoutOutcome(MapNode node) {
         List<String> messages = new ArrayList<>();
         messages.add("你沿着" + nodeDisplayName(node) + "边缘侦查，确认此地风险约为 " + nodeRisk(node) + "。");
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> encounterTags = encounterTags(node);
         if (!encounterTags.isEmpty()) {
             messages.add("敌踪：" + String.join("、", encounterTags) + "。建议先检查丹药、装备耐久和主修技能。");
         }
@@ -1457,7 +1465,7 @@ public class WorldMapService {
     }
 
     private ActionOutcome nodeTrackOutcome(MapNode node) {
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> encounterTags = encounterTags(node);
         String enemy = encounterTags.isEmpty() ? "敌踪" : encounterTags.get(0);
         return new ActionOutcome(List.of("你沿着" + enemy + "留下的痕迹追踪，确认了可备战的遭遇位置。", "敌踪已转成斗法准备入口，建议先检查补给和撤退代价。"), "", "BATTLE", "", "", battleRouteForNode(node, "WORLD_NODE"));
     }
@@ -1468,7 +1476,7 @@ public class WorldMapService {
     }
 
     private ActionOutcome nodeIdentifyHerbOutcome(MapNode node) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
+        List<String> resourceTags = resourceTags(node);
         String herb = resourceTags.stream().filter(tag -> tag.contains("草") || tag.contains("药") || tag.contains("木")).findFirst().orElse(resourceTags.isEmpty() ? "灵草" : resourceTags.get(0));
         return new ActionOutcome(List.of("你辨清了" + herb + "的药性和采摘时机。", "药性情报可用于炼丹准备、坊市求购和宗门灵田记录。"), JsonText.of("exp", 9L + nodeSpirit(node) / 12L), "EXPLORE", "", "", "/market");
     }
@@ -1478,7 +1486,7 @@ public class WorldMapService {
     }
 
     private ActionOutcome nodeChallengeOutcome(MapNode node) {
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> encounterTags = encounterTags(node);
         String enemy = encounterTags.isEmpty() ? "拦路敌人" : encounterTags.get(0);
         String title = nodeRisk(node) >= 5 ? "高危地标出现敌踪" : "";
         String summary = title.isBlank() ? "" : "有修士在" + nodeDisplayName(node) + "锁定了" + enemy + "。";
@@ -1491,8 +1499,8 @@ public class WorldMapService {
 
     private ActionOutcome nodeRegisterOutcome(MapNode node) {
         List<String> parts = new ArrayList<>();
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> resourceTags = resourceTags(node);
+        List<String> encounterTags = encounterTags(node);
         if (!resourceTags.isEmpty()) parts.add("资源：" + String.join("、", resourceTags));
         if (!encounterTags.isEmpty()) parts.add("敌踪：" + String.join("、", encounterTags));
         if (isEnterableNode(node)) parts.add("地点：" + nodeTypeName(node.getNodeType()));
@@ -1545,8 +1553,8 @@ public class WorldMapService {
     }
 
     private void recordNodeIntelIfAny(Long playerId, MapNode node, String actionCode, ActionOutcome outcome) {
-        List<String> resourceTags = parseTags(node.getResourceTagsJson());
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> resourceTags = resourceTags(node);
+        List<String> encounterTags = encounterTags(node);
         Map<String, Object> content = new LinkedHashMap<>();
         content.put("nodeId", node.getId());
         content.put("nodeName", nodeDisplayName(node));
@@ -1675,7 +1683,7 @@ public class WorldMapService {
     }
 
     private CoreEntry nodeCoreEntry(MapNode node) {
-        List<String> encounterTags = parseTags(node.getEncounterTagsJson());
+        List<String> encounterTags = encounterTags(node);
         if (isSecretNode(node)) {
             return new CoreEntry("深入秘境核心", "/secret-realm");
         }
@@ -1948,6 +1956,14 @@ public class WorldMapService {
         } catch (Exception exception) {
             return List.of();
         }
+    }
+
+    private List<String> resourceTags(MapNode node) {
+        return mapNodeResourceTagMapper.selectTagsByMapNode(node.getId());
+    }
+
+    private List<String> encounterTags(MapNode node) {
+        return mapNodeEncounterTagMapper.selectTagsByMapNode(node.getId());
     }
 
     private Map<String, Object> itemReward(String code, int quantity) {
