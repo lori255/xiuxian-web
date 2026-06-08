@@ -253,6 +253,17 @@ const effectTypeLabels: Record<string, string> = {
   ADD_EXP: '增长修为'
 }
 
+// 持续状态的具体效果描述（用于 /character 持续状态的悬停提示）
+const statusEffectDescriptions: Record<string, string> = {
+  PILL_TOXIN: [
+    '丹毒滞留经脉，灵机不畅。',
+    '· 每层降低闭关修炼效率 3%（上限 45%）',
+    '· 每层降低突破成功率 2%（上限 30%）',
+    '· 服丹按品阶累积，约 24 小时后自动消散',
+    '· 可服清灵丹清空，或玉清化丹丸化解多层'
+  ].join('\n')
+}
+
 const terrainTypeLabels: Record<string, string> = {
   forest: '青木林',
   mountain: '金锋山',
@@ -742,6 +753,12 @@ export const formatFacilityType = (type: OptionalCode) => fromMap(type, facility
 export const formatAchievementType = (type: OptionalCode) => fromMap(type, achievementTypeLabels, '未知成就')
 export const formatBattleType = (type: OptionalCode) => fromMap(type, battleTypeLabels, '战斗')
 export const formatEffectType = (type: OptionalCode) => fromMap(type, effectTypeLabels, '状态效果')
+
+/** 持续状态的具体效果描述，用于悬停提示；未记载时返回兜底文案。 */
+export const formatStatusEffectDescription = (code: OptionalCode) => {
+  const key = readCode(code)
+  return statusEffectDescriptions[key] || statusEffectDescriptions[key.toUpperCase()] || '该状态的具体效果暂未记载。'
+}
 export const formatItemCode = (code: OptionalCode) => formatCode(code, '未知物品')
 
 export const formatDetailKey = (key: OptionalCode) => {

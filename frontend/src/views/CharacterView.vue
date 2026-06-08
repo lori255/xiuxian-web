@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router'
 import { api, type CultivationPath, type Equipment, type SpiritRootHistory, type SpiritRootOptions, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSources, formatSpiritRoot } from '../utils/format'
+import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSources, formatSpiritRoot, formatStatusEffectDescription } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -271,7 +271,11 @@ onUnmounted(() => {
         <div class="flex-col gap-2">
           <span class="text-label">持续状态</span>
           <div v-if="player.statusEffects.length" class="flex-col gap-1">
-            <div v-for="ef in player.statusEffects" :key="ef.code" class="text-value">
+            <div
+              v-for="ef in player.statusEffects"
+              :key="ef.code"
+              class="has-tooltip text-value"
+              v-tooltip="formatStatusEffectDescription(ef.code)">
               {{ ef.name }} x{{ ef.stackCount }} <span class="text-label">({{ formatEffectExpire(ef.expiresAt) }})</span>
             </div>
           </div>
