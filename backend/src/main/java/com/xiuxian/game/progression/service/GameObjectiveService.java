@@ -10,6 +10,7 @@ import com.xiuxian.game.exploration.entity.PlayerSecretRun;
 import com.xiuxian.game.exploration.mapper.PlayerEventChainMapper;
 import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.longtask.entity.PlayerLongTask;
@@ -38,6 +39,7 @@ import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -361,6 +363,7 @@ public class GameObjectiveService {
                         MarketListing::getItemTemplateId,
                         java.util.stream.Collectors.counting()
                 ));
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByCode = loadSourcesByCode(materials);
 
         int priority = 74;
         for (ItemTemplate material : materials) {
@@ -383,7 +386,7 @@ public class GameObjectiveService {
                             ? "潮灵墨可承载照影丹纹，也是丹纹护符和丹纹复描的主要消耗；当前坊市供给偏少，可通过清溪渡口、宗门任务或丹纹线索补货。"
                             : "当前坊市可售数量偏少，可前往世界寻找" + material.getName() + "，或查看已有卖单判断行情。",
                     coreLight || brineInk ? "来自金丹材料缺口" : "来自坊市供给缺口",
-                    "产地：" + itemCatalogSourceService.summaryForCode(material.getCode()),
+                    "产地：" + itemCatalogSourceService.summaryFrom(sourcesByCode.getOrDefault(material.getCode(), List.of())),
                     coreLight ? "/world?intent=SECRET_REALM" : "/world",
                     coreLight ? 79 : brineInk ? 78 : priority--
             ));
@@ -407,6 +410,7 @@ public class GameObjectiveService {
                 .toList();
         Map<Long, ItemTemplate> templateById = itemTemplateMapper.selectBatchIds(templateIds).stream()
                 .collect(java.util.stream.Collectors.toMap(ItemTemplate::getId, t -> t));
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByCode = loadSourcesByCode(templateById.values().stream().toList());
 
         int priority = 77;
         for (MarketBuyOrder order : orders) {
@@ -423,7 +427,7 @@ public class GameObjectiveService {
                     "响应求购：" + template.getName(),
                     "坊市有人求购 " + template.getName() + " x" + order.getQuantity() + "，总价 " + (order.getUnitPrice() * order.getQuantity()) + " 灵石。",
                     order.getIntentText() == null || order.getIntentText().isBlank() ? "来自玩家求购" : "求购意图：" + order.getIntentText(),
-                    "产地：" + itemCatalogSourceService.summaryForCode(template.getCode()),
+                    "产地：" + itemCatalogSourceService.summaryFrom(sourcesByCode.getOrDefault(template.getCode(), List.of())),
                     "/market",
                     priority--
             ));
@@ -484,6 +488,23 @@ public class GameObjectiveService {
             ));
             added++;
         }
+    }
+
+    private Map<String, List<ItemCatalogSourceResponse>> loadSourcesByCode(List<ItemTemplate> templates) {
+        Map<Long, String> codeByTemplateId = new LinkedHashMap<>();
+        for (ItemTemplate template : templates) {
+            if (template != null && template.getId() != null && template.getCode() != null && !template.getCode().isBlank()) {
+                codeByTemplateId.putIfAbsent(template.getId(), template.getCode());
+            }
+        }
+        if (codeByTemplateId.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, List<ItemCatalogSourceResponse>> sources = itemCatalogSourceService.sourcesByItemCode(
+                codeByTemplateId,
+                codeByTemplateId.values()
+        );
+        return sources == null ? Map.of() : sources;
     }
 
     private void appendSkillObjectives(Long playerId, List<GameObjectiveResponse> objectives) {
