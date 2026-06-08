@@ -31,6 +31,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.npc.mapper.NpcSkillMapper;
 import com.xiuxian.game.npc.service.NpcDecisionService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.npc.service.NpcService;
@@ -82,6 +83,7 @@ public class BattleService {
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final SkillMapper skillMapper;
+    private final NpcSkillMapper npcSkillMapper;
     private final NpcService npcService;
     private final NpcDecisionService npcDecisionService;
     private final BattleRecordMapper battleRecordMapper;
@@ -114,6 +116,7 @@ public class BattleService {
             SkillMapper skillMapper,
             NpcService npcService,
             NpcDecisionService npcDecisionService,
+            NpcSkillMapper npcSkillMapper,
             BattleRecordMapper battleRecordMapper,
             BattleRoomStateMapper battleRoomStateMapper,
             BattleRewardResolver battleRewardResolver,
@@ -142,6 +145,7 @@ public class BattleService {
         this.skillMapper = skillMapper;
         this.npcService = npcService;
         this.npcDecisionService = npcDecisionService;
+        this.npcSkillMapper = npcSkillMapper;
         this.battleRecordMapper = battleRecordMapper;
         this.battleRoomStateMapper = battleRoomStateMapper;
         this.battleRewardResolver = battleRewardResolver;
@@ -1347,14 +1351,7 @@ public class BattleService {
     }
 
     private List<Skill> npcSkills(NpcTemplate npcTemplate) {
-        List<String> codes = parseCodes(npcTemplate.getSkillsJson());
-        List<Skill> skills = new ArrayList<>();
-        for (String code : codes) {
-            Skill skill = skillMapper.selectOne(new LambdaQueryWrapper<Skill>().eq(Skill::getCode, code));
-            if (skill != null) {
-                skills.add(skill);
-            }
-        }
+        List<Skill> skills = npcSkillMapper.selectSkillsByNpc(npcTemplate.getId());
         if (skills.isEmpty()) {
             Skill fallback = skillMapper.selectById(1007L);
             if (fallback == null) {
@@ -1365,14 +1362,6 @@ public class BattleService {
             }
         }
         return skills;
-    }
-
-    private List<String> parseCodes(String json) {
-        try {
-            return objectMapper.readerForListOf(String.class).readValue(json);
-        } catch (Exception exception) {
-            return List.of("BASIC_CLAW");
-        }
     }
 
     private void createRoom(BattleRoom room) {

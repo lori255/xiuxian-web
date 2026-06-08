@@ -19,7 +19,6 @@ public class NpcTemplate {
     private Integer maxMp;
     private Integer attack;
     private Integer defense;
-    private String skillsJson;
     private String decisionTreeJson;
     private String dropTableJson;
     private String profileText;
