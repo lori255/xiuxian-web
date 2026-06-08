@@ -21,6 +21,7 @@ import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
+import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
@@ -108,7 +109,8 @@ class WorldMapServiceTest {
                 sectResourcePointService,
                 mock(CultivationPathService.class),
                 new ObjectMapper(),
-                GameConfigStub.create()
+                GameConfigStub.create(),
+                mock(PlayerService.class)
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
@@ -397,6 +399,7 @@ class WorldMapServiceTest {
         node.setDescription("灵气温和的药田。");
         node.setEnabled(1);
         node.setSortOrder(1);
+        node.setCapabilities(7);  // 可破阵(1) + 可进入(2) + 秘境(4)
         return node;
     }
 
@@ -416,6 +419,7 @@ class WorldMapServiceTest {
         node.setDescription("修士往来的坊市。");
         node.setEnabled(1);
         node.setSortOrder(2);
+        node.setCapabilities(2);  // 可进入(2)
         return node;
     }
 
@@ -435,6 +439,14 @@ class WorldMapServiceTest {
         node.setDescription(name + "测试节点。");
         node.setEnabled(1);
         node.setSortOrder(1);
+        // 根据节点类型设置能力
+        if ("RUINS".equals(nodeType) || "MINE".equals(nodeType) || "CAVE".equals(nodeType)) {
+            node.setCapabilities(7);  // 秘境节点
+        } else if ("PORT".equals(nodeType)) {
+            node.setCapabilities(2);  // 可进入
+        } else {
+            node.setCapabilities(0);  // 无特殊能力
+        }
         return node;
     }
 

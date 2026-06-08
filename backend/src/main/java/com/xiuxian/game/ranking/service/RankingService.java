@@ -271,7 +271,15 @@ public class RankingService {
             return metricLabel;
         }
 
+        /**
+         * 获取境界序号（用于排名比较）
+         *
+         * @deprecated 使用 {@link com.xiuxian.game.realm.service.RealmService#getRealmOrder(String)} 替代
+         */
+        @Deprecated
         private static int realmIndex(String realm) {
+            // TODO: 重构为使用 RealmService，但当前内部类无法访问实例
+            // 暂时保留硬编码逻辑
             return switch (realm) {
                 case "FOUNDATION" -> 1;
                 case "GOLDEN_CORE" -> 2;

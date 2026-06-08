@@ -93,7 +93,8 @@ class InventoryServiceTest {
                 mock(RankingService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 itemCatalogSourceService,
-                gameConfigService
+                gameConfigService,
+                mock(com.xiuxian.game.rarity.service.RarityService.class)
         );
     }
 

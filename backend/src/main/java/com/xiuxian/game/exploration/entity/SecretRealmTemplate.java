@@ -18,6 +18,8 @@ public class SecretRealmTemplate {
     private Integer stepCount;
     private String dropTableJson;
     private String firstClearRewardJson;
+    private Long defaultNpcTemplateId;
+    private Long bossNpcTemplateId;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

@@ -28,6 +28,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.realm.service.RealmService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,6 +56,7 @@ public class PlayerService {
     private final TitleTemplateMapper titleTemplateMapper;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
+    private final RealmService realmService;
 
     public PlayerService(
             PlayerMapper playerMapper,
@@ -67,7 +69,8 @@ public class PlayerService {
             PlayerTitleMapper playerTitleMapper,
             TitleTemplateMapper titleTemplateMapper,
             ObjectMapper objectMapper,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            RealmService realmService
     ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
@@ -80,6 +83,7 @@ public class PlayerService {
         this.titleTemplateMapper = titleTemplateMapper;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
     }
 
     public int maxSkillLevel() {
@@ -752,13 +756,14 @@ public class PlayerService {
         return 1200L * (realmIndex + 1) * Math.max(1, player.getRealmLevel());
     }
 
+    /**
+     * 获取境界序号（用于境界比较）
+     *
+     * @deprecated 使用 {@link RealmService#getRealmOrder(String)} 替代
+     */
+    @Deprecated
     public int realmIndex(String realm) {
-        return switch (realm) {
-            case "FOUNDATION" -> 1;
-            case "GOLDEN_CORE" -> 2;
-            case "NASCHANT_SOUL" -> 3;
-            default -> 0;
-        };
+        return realmService.getRealmOrder(realm);
     }
 
     private Skill requireSkill(Long skillId) {

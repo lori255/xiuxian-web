@@ -37,6 +37,7 @@ import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -62,6 +63,12 @@ public class InventoryService {
             "GOLDEN_CORE", 3,
             "NASCHANT_SOUL", 4
     );
+    /**
+     * 稀有度排序映射（已废弃）
+     *
+     * @deprecated 使用 {@link RarityService#getDisplayOrder(String)} 替代
+     */
+    @Deprecated
     private static final Map<String, Integer> RARITY_ORDER = Map.of(
             "COMMON", 1,
             "UNCOMMON", 2,
@@ -87,6 +94,7 @@ public class InventoryService {
     private final RealtimeEventService realtimeEventService;
     private final ItemCatalogSourceService itemCatalogSourceService;
     private final GameConfigService gameConfigService;
+    private final RarityService rarityService;
 
     public InventoryService(
             PlayerService playerService,
@@ -105,7 +113,8 @@ public class InventoryService {
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
             ItemCatalogSourceService itemCatalogSourceService,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            RarityService rarityService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -124,6 +133,7 @@ public class InventoryService {
         this.realtimeEventService = realtimeEventService;
         this.itemCatalogSourceService = itemCatalogSourceService;
         this.gameConfigService = gameConfigService;
+        this.rarityService = rarityService;
     }
 
     public List<InventoryItemResponse> list(Long playerId) {
@@ -151,8 +161,8 @@ public class InventoryService {
                 .filter(item -> Integer.valueOf(1).equals(item.getEnabled()))
                 .sorted(Comparator
                         .comparing((ItemTemplate item) -> orderOf(ITEM_TYPE_ORDER, item.getItemType()))
-                        .thenComparing(item -> orderOf(REALM_ORDER, item.getRealmRequired()))
-                        .thenComparing(item -> orderOf(RARITY_ORDER, item.getRarity()))
+                        .thenComparing((ItemTemplate item) -> orderOf(REALM_ORDER, item.getRealmRequired()))
+                        .thenComparing((ItemTemplate item) -> rarityService.getDisplayOrder(item.getRarity()))
                         .thenComparing(item -> nullSafe(item.getName())))
                 .map(item -> toCatalogResponse(item, sourcesByItemCode))
                 .toList();
@@ -546,7 +556,7 @@ public class InventoryService {
     private String initialAffixJson(EquipmentEffect effect, String rarity) {
         try {
             // 词缀按稀有度判定，去掉原先 score>=60 的硬断崖：COMMON 无词缀，UNCOMMON 及以上随稀有度递增。
-            int rarityRank = RARITY_ORDER.getOrDefault(rarity == null ? "COMMON" : rarity, 1);
+            int rarityRank = rarityService.getDisplayOrder(rarity == null || rarity.isBlank() ? "COMMON" : rarity);
             if (rarityRank <= 1) {
                 return "{}";
             }

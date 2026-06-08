@@ -447,21 +447,28 @@ public class SecretRealmService {
         goalService.recordAction(run.getPlayerId(), "SECRET_REALM", 1, actionDetail(run, template, "ADVANCE"));
     }
 
+    /**
+     * 获取步骤对应的 NPC 模板 ID
+     * 优先级：步骤配置 > 秘境配置 > 默认兜底
+     */
     private Long stepNpcTemplateId(SecretRealmTemplate template, JsonNode step) {
+        // 1. 优先使用步骤自己配置的 NPC ID
         long configured = step.path("npcTemplateId").asLong(0);
         if (configured > 0) {
             return configured;
         }
-        return switch (template.getCode()) {
-            case "HERB_GARDEN_REALM" -> 3002L;
-            case "RUIN_SWORD_REALM" -> 3005L;
-            case "MINE_HEART_REALM" -> 3007L;
-            case "QINGXI_WATER_REALM" -> 3006L;
-            case "FLAME_BONE_CRYPT" -> 3008L;
-            case "ASH_REFINING_VAULT" -> "BOSS".equals(step.path("type").asText("")) ? 3012L : 3011L;
-            case "CORE_LIGHT_DAIS" -> "BOSS".equals(step.path("type").asText("")) ? 3014L : 3013L;
-            default -> "BOSS".equals(step.path("type").asText("")) ? 3002L : 3001L;
-        };
+
+        // 2. 判断是否为 BOSS 战
+        boolean isBoss = "BOSS".equals(step.path("type").asText(""));
+
+        // 3. 使用秘境模板配置的默认 NPC
+        Long templateId = isBoss ? template.getBossNpcTemplateId() : template.getDefaultNpcTemplateId();
+        if (templateId != null && templateId > 0) {
+            return templateId;
+        }
+
+        // 4. 最后的兜底：普通战斗用灰鬃狼妖，BOSS战用森林妖王
+        return isBoss ? 3002L : 3001L;
     }
 
     private BattleSource parseBattleSource(String sourceId) {

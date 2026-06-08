@@ -518,13 +518,14 @@ public class MarketService {
         return Math.max(1L, order.getUnitPrice()) * Math.max(1, order.getQuantity());
     }
 
+    /**
+     * 获取境界序号（用于价格计算）
+     *
+     * @deprecated 使用 {@link com.xiuxian.game.player.service.PlayerService#realmIndex(String)} 替代
+     */
+    @Deprecated
     private int realmIndex(String realm) {
-        return switch (realm) {
-            case "FOUNDATION" -> 1;
-            case "GOLDEN_CORE" -> 2;
-            case "NASCHANT_SOUL" -> 3;
-            default -> 0;
-        };
+        return playerService.realmIndex(realm);
     }
 
     private void recordTrade(MarketListing listing, Long buyerPlayerId, long totalPrice, int taxRate, long taxAmount, long sellerIncome) {

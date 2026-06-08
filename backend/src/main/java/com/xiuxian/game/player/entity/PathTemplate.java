@@ -16,6 +16,10 @@ public class PathTemplate {
     private String explorationBonusJson;
     private String combatStyleJson;
     private String unlockJson;
+    private String battleHintsJson;
+    private String explorationHintsJson;
+    private String bonusDescription;
+    private String recommendedActionsJson;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

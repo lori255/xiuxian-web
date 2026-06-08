@@ -19,6 +19,7 @@ import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
+import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
@@ -95,6 +96,7 @@ public class WorldMapService {
     private final CultivationPathService cultivationPathService;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
+    private final PlayerService playerService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -118,7 +120,8 @@ public class WorldMapService {
             SectResourcePointService sectResourcePointService,
             CultivationPathService cultivationPathService,
             ObjectMapper objectMapper,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            PlayerService playerService
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
@@ -142,6 +145,7 @@ public class WorldMapService {
         this.cultivationPathService = cultivationPathService;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
+        this.playerService = playerService;
     }
 
     @Transactional
@@ -1640,10 +1644,7 @@ public class WorldMapService {
     }
 
     private boolean canBreakArray(MapNode node) {
-        return switch (node.getNodeType() == null ? "" : node.getNodeType()) {
-            case "RUINS", "CAVE", "HERB_FIELD", "MINE", "VOID_RIFT", "ABYSS", "NECROPOLIS" -> true;
-            default -> false;
-        };
+        return node.getCapabilities() != null && (node.getCapabilities() & 1) != 0;
     }
 
     private boolean canIdentifyHerb(MapNode node, List<String> resourceTags) {
@@ -1663,17 +1664,11 @@ public class WorldMapService {
     }
 
     private boolean isEnterableNode(MapNode node) {
-        return switch (node.getNodeType() == null ? "" : node.getNodeType()) {
-            case "MARKET", "FERRY", "PORT", "HERB_FIELD", "MINE", "RUINS", "CAVE", "SECT", "SKY_CITY", "VOID_RIFT", "ABYSS", "NECROPOLIS" -> true;
-            default -> false;
-        };
+        return node.getCapabilities() != null && (node.getCapabilities() & 2) != 0;
     }
 
     private boolean isSecretNode(MapNode node) {
-        return switch (node.getNodeType() == null ? "" : node.getNodeType()) {
-            case "HERB_FIELD", "MINE", "RUINS", "CAVE", "VOID_RIFT", "ABYSS", "NECROPOLIS" -> true;
-            default -> false;
-        };
+        return node.getCapabilities() != null && (node.getCapabilities() & 4) != 0;
     }
 
     private int nodeMaxDepth(MapNode node) {
@@ -1923,16 +1918,24 @@ public class WorldMapService {
         return "低风险";
     }
 
+    /**
+     * 获取境界序号（用于境界比较）
+     *
+     * @deprecated 使用 {@link com.xiuxian.game.player.service.PlayerService#realmIndex(String)} 替代
+     */
+    @Deprecated
     private int realmIndex(String realm) {
-        return switch (realm == null ? "" : realm) {
-            case "FOUNDATION" -> 1;
-            case "GOLDEN_CORE" -> 2;
-            case "NASCHANT_SOUL" -> 3;
-            default -> 0;
-        };
+        return playerService.realmIndex(realm);
     }
 
+    /**
+     * 获取境界名称
+     *
+     * @deprecated 使用 {@link com.xiuxian.game.realm.service.RealmService#getRealmName(String)} 替代
+     */
+    @Deprecated
     private String realmName(String realm) {
+        // TODO: 未来可直接使用 RealmService.getRealmName()
         return switch (realm == null ? "" : realm) {
             case "FOUNDATION" -> "筑基";
             case "GOLDEN_CORE" -> "金丹";

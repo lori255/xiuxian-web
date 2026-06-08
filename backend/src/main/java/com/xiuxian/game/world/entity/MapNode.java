@@ -26,6 +26,7 @@ public class MapNode {
     private Integer sortOrder;
     private Integer enabled;
     private Integer hasTeleport;
+    private Integer capabilities;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

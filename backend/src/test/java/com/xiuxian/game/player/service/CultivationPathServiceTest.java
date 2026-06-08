@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.PathTemplate;
@@ -34,7 +35,7 @@ class CultivationPathServiceTest {
         playerService = mock(PlayerService.class);
         pathTemplateMapper = mock(PathTemplateMapper.class);
         playerPathMapper = mock(PlayerPathMapper.class);
-        service = new CultivationPathService(playerService, pathTemplateMapper, playerPathMapper);
+        service = new CultivationPathService(playerService, pathTemplateMapper, playerPathMapper, new ObjectMapper());
         when(pathTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template("SWORD", "剑修"), template("ALCHEMY", "丹修")));
         when(pathTemplateMapper.selectById("SWORD")).thenReturn(template("SWORD", "剑修"));
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);

@@ -1,6 +1,8 @@
 package com.xiuxian.game.player.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.PathTemplate;
@@ -22,15 +24,18 @@ public class CultivationPathService {
     private final PlayerService playerService;
     private final PathTemplateMapper pathTemplateMapper;
     private final PlayerPathMapper playerPathMapper;
+    private final ObjectMapper objectMapper;
 
     public CultivationPathService(
             PlayerService playerService,
             PathTemplateMapper pathTemplateMapper,
-            PlayerPathMapper playerPathMapper
+            PlayerPathMapper playerPathMapper,
+            ObjectMapper objectMapper
     ) {
         this.playerService = playerService;
         this.pathTemplateMapper = pathTemplateMapper;
         this.playerPathMapper = playerPathMapper;
+        this.objectMapper = objectMapper;
     }
 
     public List<CultivationPathResponse> list(Long playerId) {
@@ -60,18 +65,28 @@ public class CultivationPathService {
         return realmIndex > 0 || ("QI_REFINING".equals(player.getRealm()) && realmLevel >= 3);
     }
 
+    /**
+     * 获取战斗准备提示
+     * 从数据库配置读取，替代硬编码
+     */
     public List<String> battlePreparationHints(Long playerId) {
         return current(playerId)
-                .map(path -> switch (path.pathCode()) {
-                    case "SWORD" -> List.of("剑修路线：优先装配高伤害功法，抓住爆发窗口速战速决。");
-                    case "BODY" -> List.of("体修路线：可考虑守势承伤，先确认气血和装备耐久。");
-                    case "ALCHEMY" -> List.of("丹修路线：战前准备恢复丹药，持久战收益更稳定。");
-                    case "SPELL" -> List.of("法修路线：关注灵力余量，优先使用五行术法和控场节奏。");
-                    default -> List.<String>of();
+                .flatMap(path -> {
+                    PathTemplate template = pathTemplateMapper.selectById(path.pathCode());
+                    if (template == null || template.getBattleHintsJson() == null) {
+                        return Optional.empty();
+                    }
+                    return Optional.of(parseJsonArray(template.getBattleHintsJson()));
                 })
                 .orElse(List.of());
     }
 
+    /**
+     * 获取世界行动提示（保留原有逻辑，未来可配置化）
+     *
+     * @deprecated 未来可通过数据库配置替代
+     */
+    @Deprecated
     public List<String> worldActionHints(CultivationPathResponse path, String actionCode) {
         if (path == null) {
             return List.of();
@@ -211,5 +226,19 @@ public class CultivationPathService {
             case "SPELL" -> "下一节点：完成一次五行或阵法相关目标";
             default -> "下一节点：继续修行";
         };
+    }
+
+    /**
+     * 解析 JSON 数组为字符串列表
+     */
+    private List<String> parseJsonArray(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 }

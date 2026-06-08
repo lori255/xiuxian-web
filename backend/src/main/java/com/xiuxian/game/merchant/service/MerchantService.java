@@ -477,13 +477,14 @@ public class MerchantService {
         );
     }
 
+    /**
+     * 获取境界序号（用于价格计算）
+     *
+     * @deprecated 使用 {@link com.xiuxian.game.player.service.PlayerService#realmIndex(String)} 替代
+     */
+    @Deprecated
     private int realmIndex(String realm) {
-        return switch (realm) {
-            case "FOUNDATION" -> 1;
-            case "GOLDEN_CORE" -> 2;
-            case "NASCHANT_SOUL" -> 3;
-            default -> 0;
-        };
+        return playerService.realmIndex(realm);
     }
 
     private record OfferSeed(Long itemTemplateId, String itemCode, String offerType, int stockLimit, int rarityWeight) {
