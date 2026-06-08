@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -30,6 +31,7 @@ import com.xiuxian.game.profession.mapper.RecipeTemplateMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -293,6 +295,29 @@ class ProfessionServiceTest {
         verify(playerProfessionMapper).addExp(PLAYER_ID, "TALISMAN", 94L);
         verify(goalService).recordAction(eq(PLAYER_ID), eq("PROFESSION_CRAFT"), eq(1), eq("{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}"));
         assertThat(response.messages()).containsExactly("重调丹纹定佩成功：获得 丹纹定佩 x1，副业经验 +94");
+    }
+
+    @Test
+    void overviewBatchesRecipeMaterialSources() {
+        stubCatalog(boneTemperingRecipe());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession(1, 0L)));
+        when(playerItemMapper.selectList(any())).thenReturn(List.of(wolfFangItem(1), playerItem(1)));
+        ItemCatalogSourceResponse dropSource = new ItemCatalogSourceResponse("NPC_DROP", "灰鬃狼妖", "战胜后掉落，概率 35%", "/battle");
+        ItemCatalogSourceResponse gatherSource = new ItemCatalogSourceResponse("WORLD_NODE", "青云坊", "采集 x1", "/world");
+        when(itemCatalogSourceService.allSourcesByCode()).thenReturn(Map.of(
+                "WOLF_FANG", List.of(dropSource),
+                "SPIRIT_HERB", List.of(gatherSource)
+        ));
+
+        var response = professionService.overview(PLAYER_ID);
+
+        assertThat(response.recipes()).hasSize(1);
+        assertThat(response.recipes().get(0).requirements())
+                .extracting(requirement -> requirement.sources().get(0))
+                .containsExactly(dropSource, gatherSource);
+        verify(itemCatalogSourceService).allSourcesByCode();
+        verify(itemCatalogSourceService, never()).sourcesForCode(any());
     }
 
     private void stubCatalog() {

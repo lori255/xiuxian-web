@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -111,6 +112,10 @@ public class ProfessionService {
                         .eq(ItemTemplate::getEnabled, 1))
                 .stream()
                 .collect(Collectors.toMap(ItemTemplate::getCode, Function.identity(), (left, right) -> left));
+        Map<String, List<ItemCatalogSourceResponse>> loadedSourcesByItemCode = itemCatalogSourceService.allSourcesByCode();
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = loadedSourcesByItemCode == null
+                ? Map.of()
+                : loadedSourcesByItemCode;
 
         List<ProfessionResponse> professions = templates.stream()
                 .map(template -> toProfessionResponse(template, playerProfessionByCode.get(template.getCode()), selectedProfessionCode, canSelectProfession))
@@ -127,7 +132,8 @@ public class ProfessionService {
                         playerProfessionByCode.get(recipe.getProfessionCode()),
                         selectedProfessionCode,
                         itemByCode,
-                        ownedByTemplateId
+                        ownedByTemplateId,
+                        sourcesByItemCode
                 ))
                 .toList();
         return new ProfessionOverviewResponse(professions, recipes);
@@ -268,13 +274,14 @@ public class ProfessionService {
             PlayerProfession playerProfession,
             String selectedProfessionCode,
             Map<String, ItemTemplate> itemByCode,
-            Map<Long, Integer> ownedByTemplateId
+            Map<Long, Integer> ownedByTemplateId,
+            Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode
     ) {
         int level = playerProfession == null || playerProfession.getLevel() == null ? 1 : playerProfession.getLevel();
         boolean professionSelected = recipe.getProfessionCode().equals(selectedProfessionCode);
         boolean unlocked = professionSelected && level >= recipe.getMinLevel();
         List<RecipeMaterialResponse> requirements = parseItemArray(recipe.getInputJson()).stream()
-                .map(item -> toRequirement(item, itemByCode.get(item.code()), ownedByTemplateId))
+                .map(item -> toRequirement(item, itemByCode.get(item.code()), ownedByTemplateId, sourcesByItemCode))
                 .toList();
         List<RecipeOutputResponse> outputs = parseOutputItems(recipe.getOutputJson()).stream()
                 .map(item -> toOutput(item, itemByCode.get(item.code())))
@@ -297,7 +304,12 @@ public class ProfessionService {
         );
     }
 
-    private RecipeMaterialResponse toRequirement(ItemQuantity item, ItemTemplate template, Map<Long, Integer> ownedByTemplateId) {
+    private RecipeMaterialResponse toRequirement(
+            ItemQuantity item,
+            ItemTemplate template,
+            Map<Long, Integer> ownedByTemplateId,
+            Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode
+    ) {
         int owned = template == null ? 0 : ownedByTemplateId.getOrDefault(template.getId(), 0);
         return new RecipeMaterialResponse(
                 item.code(),
@@ -307,7 +319,7 @@ public class ProfessionService {
                 item.quantity(),
                 owned,
                 owned >= item.quantity(),
-                template == null ? java.util.List.of() : itemCatalogSourceService.sourcesForCode(template.getCode())
+                template == null ? List.of() : sourcesByItemCode.getOrDefault(template.getCode(), List.of())
         );
     }
 
