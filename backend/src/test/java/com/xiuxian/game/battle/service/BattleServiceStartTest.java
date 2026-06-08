@@ -120,6 +120,7 @@ class BattleServiceStartTest {
                 skillMapper,
                 npcService,
                 mock(NpcDecisionService.class),
+                mock(com.xiuxian.game.npc.mapper.NpcSkillMapper.class),
                 battleRecordMapper,
                 battleRoomStateMapper,
                 battleRewardResolver,

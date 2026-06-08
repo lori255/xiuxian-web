@@ -83,6 +83,8 @@ class ProfessionServiceTest {
                 professionTemplateMapper,
                 playerProfessionMapper,
                 recipeTemplateMapper,
+                mock(com.xiuxian.game.profession.mapper.RecipeInputMapper.class),
+                mock(com.xiuxian.game.profession.mapper.RecipeOutputMapper.class),
                 craftSessionMapper,
                 itemTemplateMapper,
                 playerItemMapper,
@@ -357,8 +359,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("ALCHEMY");
         recipe.setName("炼制小还丹");
         recipe.setMinLevel(1);
-        recipe.setInputJson("[{\"code\":\"SPIRIT_HERB\",\"quantity\":2}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"LOW_HEAL_PILL\",\"quantity\":1}],\"professionExp\":12}");
         recipe.setUsageTagsJson("[\"探索补给\",\"战斗恢复\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;
@@ -371,8 +371,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("ALCHEMY");
         recipe.setName("炼制淬骨散");
         recipe.setMinLevel(1);
-        recipe.setInputJson("[{\"code\":\"WOLF_FANG\",\"quantity\":1},{\"code\":\"SPIRIT_HERB\",\"quantity\":1}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"BONE_TEMPERING_POWDER\",\"quantity\":1}],\"professionExp\":18}");
         recipe.setUsageTagsJson("[\"战斗掉落\",\"体魄温养\",\"坊市流通\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;
@@ -385,8 +383,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("ARTIFACT");
         recipe.setName("锻造丹光小剑");
         recipe.setMinLevel(5);
-        recipe.setInputJson("[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1},{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_LIGHT_SWORD\",\"quantity\":1}],\"professionExp\":90}");
         recipe.setUsageTagsJson("[\"金丹初期\",\"遗迹剑意\",\"丹光炼器\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;
@@ -399,8 +395,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("TALISMAN");
         recipe.setName("绘制丹纹护符");
         recipe.setMinLevel(5);
-        recipe.setInputJson("[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1},{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2},{\"code\":\"ASH_RESONANCE_BELL\",\"quantity\":1}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}],\"professionExp\":86}");
         recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹稳压\",\"制符护身\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;
@@ -413,8 +407,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("TALISMAN");
         recipe.setName("重调丹纹定佩");
         recipe.setMinLevel(5);
-        recipe.setInputJson("[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2},{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"CORE_PATTERN_SETTLED_CHARM\",\"quantity\":1}],\"professionExp\":94}");
         recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹回廊\",\"制符护身\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;
@@ -427,8 +419,6 @@ class ProfessionServiceTest {
         recipe.setProfessionCode("ARTIFACT");
         recipe.setName("锻造矿槽温锋剑");
         recipe.setMinLevel(3);
-        recipe.setInputJson("[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1},{\"code\":\"BLACK_IRON_ORE\",\"quantity\":2},{\"code\":\"IRON_VEIN_CORE\",\"quantity\":1}]");
-        recipe.setOutputJson("{\"items\":[{\"code\":\"MINE_SWORD_BLANK_EDGE\",\"quantity\":1}],\"professionExp\":52}");
         recipe.setUsageTagsJson("[\"筑基剑器\",\"矿槽锋意\",\"丹光小剑前置\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
         return recipe;

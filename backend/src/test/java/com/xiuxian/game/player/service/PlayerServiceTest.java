@@ -248,7 +248,6 @@ class PlayerServiceTest {
         skill.setCooldown(0);
         skill.setRealmRequired("GOLDEN_CORE");
         skill.setPassiveEffectJson("{\"mp\":12,\"defense\":2,\"exploreRiskReduction\":2}");
-        skill.setUpgradeCostJson("{\"learnExp\":820,\"learnSpiritStone\":205,\"upgradeExpBase\":285,\"upgradeSpiritStoneBase\":82}");
         skill.setDescription("以定佩巡纹后的回压痕路反照金丹气机。");
         skill.setEnabled(1);
         return skill;

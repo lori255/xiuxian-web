@@ -63,6 +63,8 @@ class EventChainServiceTest {
                 playerEventChainMapper,
                 playerPositionMapper,
                 mapNodeMapper,
+                mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class),
+                mock(com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper.class),
                 playerService,
                 rewardService,
                 goalService,
@@ -126,8 +128,6 @@ class EventChainServiceTest {
         node.setId(15003L);
         node.setName("百草灵田");
         node.setNodeType("HERB_FIELD");
-        node.setResourceTagsJson("[\"灵草\"]");
-        node.setEncounterTagsJson("[]");
         return node;
     }
 

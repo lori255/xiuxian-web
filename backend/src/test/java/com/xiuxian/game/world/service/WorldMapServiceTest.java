@@ -89,6 +89,8 @@ class WorldMapServiceTest {
         sectResourcePointService = mock(SectResourcePointService.class);
         service = new WorldMapService(
                 mapNodeMapper,
+                mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class),
+                mock(com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper.class),
                 mapNodeItemDropMapper,
                 mapRouteMapper,
                 playerNodeDiscoveryMapper,
@@ -394,8 +396,6 @@ class WorldMapServiceTest {
         node.setZoneName("青云平原");
         node.setDangerLevel(3);
         node.setSpiritDensity(72);
-        node.setResourceTagsJson("[\"灵草\",\"木系材料\"]");
-        node.setEncounterTagsJson("[\"山林妖兽\"]");
         node.setDescription("灵气温和的药田。");
         node.setEnabled(1);
         node.setSortOrder(1);
@@ -414,8 +414,6 @@ class WorldMapServiceTest {
         node.setZoneName("青云平原");
         node.setDangerLevel(1);
         node.setSpiritDensity(50);
-        node.setResourceTagsJson("[\"补给\"]");
-        node.setEncounterTagsJson("[]");
         node.setDescription("修士往来的坊市。");
         node.setEnabled(1);
         node.setSortOrder(2);
@@ -434,8 +432,6 @@ class WorldMapServiceTest {
         node.setZoneName("测试地界");
         node.setDangerLevel(dangerLevel);
         node.setSpiritDensity(80);
-        node.setResourceTagsJson("[]");
-        node.setEncounterTagsJson(encounterTagsJson);
         node.setDescription(name + "测试节点。");
         node.setEnabled(1);
         node.setSortOrder(1);
