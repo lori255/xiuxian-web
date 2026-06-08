@@ -39,6 +39,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -345,11 +346,25 @@ public class GameObjectiveService {
                 .orderByDesc(ItemTemplate::getRarity)
                 .orderByAsc(ItemTemplate::getId)
                 .last("LIMIT 5"));
+        if (materials.isEmpty()) {
+            return;
+        }
+
+        // Batch load listing counts to avoid N+1 query
+        List<Long> materialIds = materials.stream().map(ItemTemplate::getId).toList();
+        Map<Long, Long> listingCountByTemplateId = marketListingMapper.selectList(
+                new LambdaQueryWrapper<MarketListing>()
+                        .in(MarketListing::getItemTemplateId, materialIds)
+                        .eq(MarketListing::getStatus, "LISTED"))
+                .stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        MarketListing::getItemTemplateId,
+                        java.util.stream.Collectors.counting()
+                ));
+
         int priority = 74;
         for (ItemTemplate material : materials) {
-            long activeListings = marketListingMapper.selectCount(new LambdaQueryWrapper<MarketListing>()
-                    .eq(MarketListing::getItemTemplateId, material.getId())
-                    .eq(MarketListing::getStatus, "LISTED"));
+            long activeListings = listingCountByTemplateId.getOrDefault(material.getId(), 0L);
             if (activeListings >= MARKET_SUPPLY_FLOOR) {
                 continue;
             }
@@ -382,9 +397,20 @@ public class GameObjectiveService {
                 .orderByDesc(MarketBuyOrder::getUnitPrice)
                 .orderByDesc(MarketBuyOrder::getCreatedAt)
                 .last("LIMIT 3"));
+        if (orders.isEmpty()) {
+            return;
+        }
+        // Batch load templates to avoid N+1 query
+        List<Long> templateIds = orders.stream()
+                .map(MarketBuyOrder::getItemTemplateId)
+                .distinct()
+                .toList();
+        Map<Long, ItemTemplate> templateById = itemTemplateMapper.selectBatchIds(templateIds).stream()
+                .collect(java.util.stream.Collectors.toMap(ItemTemplate::getId, t -> t));
+
         int priority = 77;
         for (MarketBuyOrder order : orders) {
-            ItemTemplate template = itemTemplateMapper.selectById(order.getItemTemplateId());
+            ItemTemplate template = templateById.get(order.getItemTemplateId());
             if (template == null) {
                 continue;
             }

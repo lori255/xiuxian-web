@@ -27,6 +27,7 @@ import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
+import org.springframework.cache.annotation.Cacheable;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,6 +100,7 @@ public class ItemCatalogSourceService {
      * 全量来源映射：自行构建 templateId→code 映射，调用方无需准备。
      * 一次计算，适合列表接口批量取来源（避免对每个物品重复扫表）。
      */
+    @Cacheable(value = "itemSources", key = "'allByCode'")
     public Map<String, List<ItemCatalogSourceResponse>> allSourcesByCode() {
         Map<Long, String> itemCodeByTemplateId = new LinkedHashMap<>();
         for (ItemTemplate item : itemTemplateMapper.selectList(enabledQuery(ItemTemplate.class))) {

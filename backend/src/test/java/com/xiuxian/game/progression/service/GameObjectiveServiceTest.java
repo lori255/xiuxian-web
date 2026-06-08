@@ -113,6 +113,7 @@ class GameObjectiveServiceTest {
         when(marketListingMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
         when(marketBuyOrderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(buyOrder()));
         when(itemTemplateMapper.selectById(6003L)).thenReturn(material());
+        when(itemTemplateMapper.selectBatchIds(any())).thenReturn(List.of(material()));
         when(battleRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(battleLoss());
         when(professionService.overview(PLAYER_ID)).thenReturn(professionOverview());
 
