@@ -30,6 +30,7 @@ import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
+import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
@@ -40,6 +41,7 @@ import com.xiuxian.game.world.dto.DelveEventChoiceResponse;
 import com.xiuxian.game.world.dto.DelvePendingEventResponse;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
@@ -82,6 +84,7 @@ public class WorldMapService {
     private final PlayerPositionMapper playerPositionMapper;
     private final PlayerTeleportLogMapper playerTeleportLogMapper;
     private final PlayerMapper playerMapper;
+    private final MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
     private final WorldService worldService;
     private final GoalService goalService;
     private final RewardService rewardService;
@@ -105,6 +108,7 @@ public class WorldMapService {
             PlayerPositionMapper playerPositionMapper,
             PlayerTeleportLogMapper playerTeleportLogMapper,
             PlayerMapper playerMapper,
+            MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
             WorldService worldService,
             GoalService goalService,
             RewardService rewardService,
@@ -127,6 +131,7 @@ public class WorldMapService {
         this.playerPositionMapper = playerPositionMapper;
         this.playerTeleportLogMapper = playerTeleportLogMapper;
         this.playerMapper = playerMapper;
+        this.mapNodeNpcEncounterMapper = mapNodeNpcEncounterMapper;
         this.worldService = worldService;
         this.goalService = goalService;
         this.rewardService = rewardService;
@@ -1551,7 +1556,7 @@ public class WorldMapService {
 
         if (("SCOUT".equals(actionCode) || "TRACK".equals(actionCode)) && !encounterTags.isEmpty()) {
             content.put("encounters", String.join("、", encounterTags));
-            content.put("npcTemplateId", npcTemplateIdForNode(node));
+            content.put("npcTemplateId", npcTemplateIdForNode(node, "WORLD_NODE"));
             playerIntelService.record(playerId, "ENCOUNTER", "WORLD_NODE", node.getId() + ":" + actionCode, "发现敌踪：" + encounterTags.get(0), content, outcome.routeTarget(), LocalDateTime.now().plusDays(3));
             return;
         }
@@ -1748,7 +1753,7 @@ public class WorldMapService {
     }
 
     public Long battleNpcTemplateIdForSource(String sourceType, String sourceId) {
-        return npcTemplateIdForNode(requireBattleSourceNode(sourceType, sourceId));
+        return npcTemplateIdForNode(requireBattleSourceNode(sourceType, sourceId), sourceType);
     }
 
     public String battleSourceName(String sourceType, String sourceId) {
@@ -1785,13 +1790,26 @@ public class WorldMapService {
         return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
-    private Long npcTemplateIdForNode(MapNode node) {
-        String type = node.getNodeType() == null ? "" : node.getNodeType();
-        if ("RUINS".equals(type) || "CAVE".equals(type) || "VOID_RIFT".equals(type)) return 3005L;
-        if ("MINE".equals(type)) return 3004L;
-        if ("FOREST".equals(type) || "HERB_FIELD".equals(type)) return nodeRisk(node) >= 4 ? 3002L : 3001L;
-        if ("WASTELAND".equals(type) || "VOLCANO".equals(type) || nodeRisk(node) >= 5) return 3003L;
-        return 3001L;
+    private Long npcTemplateIdForNode(MapNode node, String sourceType) {
+        List<MapNodeNpcEncounter> encounters = npcEncounters(node.getId(), sourceType);
+        if (encounters.isEmpty() && "WORLD_NODE_CORE".equals(sourceType)) {
+            encounters = npcEncounters(node.getId(), "WORLD_NODE");
+        }
+        return encounters.stream()
+                .findFirst()
+                .map(MapNodeNpcEncounter::getNpcTemplateId)
+                .orElseThrow(() -> new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND"));
+    }
+
+    private List<MapNodeNpcEncounter> npcEncounters(Long nodeId, String sourceType) {
+        if (nodeId == null || sourceType == null || sourceType.isBlank()) return List.of();
+        return mapNodeNpcEncounterMapper.selectList(new LambdaQueryWrapper<MapNodeNpcEncounter>()
+                .eq(MapNodeNpcEncounter::getMapNodeId, nodeId)
+                .eq(MapNodeNpcEncounter::getSourceType, sourceType)
+                .eq(MapNodeNpcEncounter::getEnabled, 1)
+                .orderByDesc(MapNodeNpcEncounter::getPriority)
+                .orderByDesc(MapNodeNpcEncounter::getWeight)
+                .orderByAsc(MapNodeNpcEncounter::getId));
     }
 
     private String nodeTypeName(String nodeType) {

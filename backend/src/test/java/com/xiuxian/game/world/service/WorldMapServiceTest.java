@@ -28,12 +28,14 @@ import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
+import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
@@ -60,6 +62,7 @@ class WorldMapServiceTest {
     private PlayerPositionMapper playerPositionMapper;
     private PlayerTeleportLogMapper playerTeleportLogMapper;
     private PlayerMapper playerMapper;
+    private MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerActionLogMapper playerActionLogMapper;
@@ -77,6 +80,7 @@ class WorldMapServiceTest {
         playerPositionMapper = mock(PlayerPositionMapper.class);
         playerTeleportLogMapper = mock(PlayerTeleportLogMapper.class);
         playerMapper = mock(PlayerMapper.class);
+        mapNodeNpcEncounterMapper = mock(MapNodeNpcEncounterMapper.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         playerActionLogMapper = mock(PlayerActionLogMapper.class);
@@ -94,6 +98,7 @@ class WorldMapServiceTest {
                 playerPositionMapper,
                 playerTeleportLogMapper,
                 playerMapper,
+                mapNodeNpcEncounterMapper,
                 mock(WorldService.class),
                 goalService,
                 rewardService,
@@ -287,6 +292,56 @@ class WorldMapServiceTest {
         assertThat(position.getTravelArriveAt()).isAfter(LocalDateTime.now());
     }
 
+    @Test
+    void battleSourceUsesConfiguredCoreEncounter() {
+        MapNode node = battleNode(15010L, "CORE_LIGHT_DAIS_NODE", 2005L, "金丹照影台", "RUINS", 8,
+                "[\"丹光照影\",\"金影试压\",\"丹纹守影\"]");
+        when(mapNodeMapper.selectById(15010L)).thenReturn(node);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(15010L, 3014L, "WORLD_NODE_CORE", 200, 100)));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15010");
+
+        assertThat(npcTemplateId).isEqualTo(3014L);
+    }
+
+    @Test
+    void expandedNodeUsesConfiguredEncounterInsteadOfWolfFallback() {
+        MapNode node = battleNode(16001L, "TIDE_SOUND_PORT_NODE", 2101L, "潮音外港", "PORT", 3,
+                "[\"海盗散修\",\"潮汐小妖\"]");
+        when(mapNodeMapper.selectById(16001L)).thenReturn(node);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(16001L, 3009L, "WORLD_NODE", 120, 100)));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource("WORLD_NODE", "16001");
+
+        assertThat(npcTemplateId).isEqualTo(3009L);
+    }
+
+    @Test
+    void expandedHighRealmNodeUsesMonsterLadderTemplate() {
+        MapNode node = battleNode(16205L, "THUNDER_EDGE_STEPPE_NODE", 2302L, "雷缘草原", "THUNDER", 8,
+                "[\"雷角犀\",\"电纹狼\"]");
+        when(mapNodeMapper.selectById(16205L)).thenReturn(node);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(16205L, 3016L, "WORLD_NODE", 120, 100)));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource("WORLD_NODE", "16205");
+
+        assertThat(npcTemplateId).isEqualTo(3016L);
+    }
+
+    @Test
+    void coreBattleFallsBackToNormalEncounterWhenCoreIsNotConfigured() {
+        MapNode node = battleNode(15008L, "BLACKSTONE_MINE_NODE", 2007L, "黑石矿脉", "MINE", 5,
+                "[\"矿脉守卫\"]");
+        when(mapNodeMapper.selectById(15008L)).thenReturn(node);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of())
+                .thenReturn(List.of(encounter(15008L, 3007L, "WORLD_NODE", 100, 100)));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15008");
+
+        assertThat(npcTemplateId).isEqualTo(3007L);
+    }
+
     private PlayerNodeDelve activeDelveFixture(long nodeId, int depth, int maxDepth) {
         PlayerNodeDelve delve = new PlayerNodeDelve();
         delve.setId(999L);
@@ -362,6 +417,37 @@ class WorldMapServiceTest {
         node.setEnabled(1);
         node.setSortOrder(2);
         return node;
+    }
+
+    private MapNode battleNode(long id, String code, long regionId, String name, String nodeType, int dangerLevel, String encounterTagsJson) {
+        MapNode node = new MapNode();
+        node.setId(id);
+        node.setCode(code);
+        node.setRegionId(regionId);
+        node.setName(name);
+        node.setNodeType(nodeType);
+        node.setContinentName("测试大洲");
+        node.setZoneName("测试地界");
+        node.setDangerLevel(dangerLevel);
+        node.setSpiritDensity(80);
+        node.setResourceTagsJson("[]");
+        node.setEncounterTagsJson(encounterTagsJson);
+        node.setDescription(name + "测试节点。");
+        node.setEnabled(1);
+        node.setSortOrder(1);
+        return node;
+    }
+
+    private MapNodeNpcEncounter encounter(long nodeId, long npcTemplateId, String sourceType, int priority, int weight) {
+        MapNodeNpcEncounter encounter = new MapNodeNpcEncounter();
+        encounter.setId(nodeId * 100 + npcTemplateId);
+        encounter.setMapNodeId(nodeId);
+        encounter.setNpcTemplateId(npcTemplateId);
+        encounter.setSourceType(sourceType);
+        encounter.setPriority(priority);
+        encounter.setWeight(weight);
+        encounter.setEnabled(1);
+        return encounter;
     }
 
     private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity) {
