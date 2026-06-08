@@ -792,48 +792,22 @@ public class PlayerService {
     }
 
     private long learnExpCost(Skill skill) {
-        JsonNode cost = upgradeCost(skill);
-        JsonNode configured = cost.get("learnExp");
-        if (configured != null && configured.isLong()) {
-            return Math.max(0L, configured.asLong());
-        }
-        if (configured != null && configured.isInt()) {
-            return Math.max(0L, configured.asLong());
-        }
-        return 120L * (realmIndex(skill.getRealmRequired()) + 1);
+        return skill.getLearnExp() == null ? 0L : Math.max(0L, skill.getLearnExp());
     }
 
     private long learnSpiritStoneCost(Skill skill) {
-        JsonNode cost = upgradeCost(skill);
-        JsonNode configured = cost.get("learnSpiritStone");
-        if (configured != null && configured.isLong()) {
-            return Math.max(0L, configured.asLong());
-        }
-        if (configured != null && configured.isInt()) {
-            return Math.max(0L, configured.asLong());
-        }
-        return 30L * (realmIndex(skill.getRealmRequired()) + 1);
+        return skill.getLearnSpiritStone() == null ? 0L : Math.max(0L, skill.getLearnSpiritStone());
     }
 
     private long upgradeExpCost(Skill skill, int currentLevel) {
-        return upgradeCostBase(skill, "upgradeExpBase", 80L) * Math.max(1, currentLevel);
+        long base = skill.getUpgradeExpBase() == null ? 80L : Math.max(0L, skill.getUpgradeExpBase());
+        return base * Math.max(1, currentLevel);
     }
 
     private long upgradeSpiritStoneCost(Skill skill, int currentLevel) {
-        return upgradeCostBase(skill, "upgradeSpiritStoneBase", 20L) * Math.max(1, currentLevel);
+        long base = skill.getUpgradeSpiritStoneBase() == null ? 20L : Math.max(0L, skill.getUpgradeSpiritStoneBase());
+        return base * Math.max(1, currentLevel);
     }
-
-    private long upgradeCostBase(Skill skill, String field, long fallback) {
-        JsonNode configured = upgradeCost(skill).get(field);
-        if (configured == null) {
-            return fallback;
-        }
-        if (!configured.isInt() && !configured.isLong()) {
-            throw new BusinessException("功法升级配置 " + field + " 必须是整数");
-        }
-        return Math.max(0L, configured.asLong());
-    }
-
     private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill) {
         int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
         boolean learned = playerSkill != null;
@@ -956,9 +930,6 @@ public class PlayerService {
         return parseJsonObject(passiveEffectJson(skill), "功法被动效果配置错误");
     }
 
-    private JsonNode upgradeCost(Skill skill) {
-        return parseJsonObject(upgradeCostJson(skill), "功法升级消耗配置错误");
-    }
 
     private JsonNode parseJsonObject(String json, String errorMessage) {
         try {
@@ -998,7 +969,13 @@ public class PlayerService {
     }
 
     private String upgradeCostJson(Skill skill) {
-        return skill.getUpgradeCostJson() == null || skill.getUpgradeCostJson().isBlank() ? "{}" : skill.getUpgradeCostJson();
+        return String.format(
+            "{\"learnExp\":%d,\"learnSpiritStone\":%d,\"upgradeExpBase\":%d,\"upgradeSpiritStoneBase\":%d}",
+            skill.getLearnExp() == null ? 0 : skill.getLearnExp(),
+            skill.getLearnSpiritStone() == null ? 0 : skill.getLearnSpiritStone(),
+            skill.getUpgradeExpBase() == null ? 80 : skill.getUpgradeExpBase(),
+            skill.getUpgradeSpiritStoneBase() == null ? 20 : skill.getUpgradeSpiritStoneBase()
+        );
     }
 
     private int safeNumber(Integer value) {

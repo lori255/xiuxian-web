@@ -19,8 +19,11 @@ public class Skill {
     private Integer mpCost;
     private Integer cooldown;
     private String realmRequired;
+    private Long learnExp;
+    private Long learnSpiritStone;
+    private Long upgradeExpBase;
+    private Long upgradeSpiritStoneBase;
     private String passiveEffectJson;
-    private String upgradeCostJson;
     private Integer enabled;
     private String description;
     private LocalDateTime createdAt;
