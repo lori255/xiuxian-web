@@ -737,7 +737,7 @@ ON DUPLICATE KEY UPDATE
     enabled = VALUES(enabled);
 
 INSERT INTO exploration_supply_template (id, item_template_id, effect_code, risk_reduction, max_quantity, sort_order, enabled)
-SELECT 18201, item.id, 'CLARITY_GUARD', 8, 1, 10, 1
+SELECT 18201, item.id, 'CLARITY_GUARD', 8, 1, 10, 0
 FROM item_template item
 WHERE item.code = 'CLEAR_TOXIN_PILL'
 ON DUPLICATE KEY UPDATE
@@ -812,7 +812,7 @@ SELECT seed.id, merchant.id, item.id, seed.offer_type, seed.pool_code, seed.pool
 FROM (
     SELECT 17101 AS id, 'LOW_HEAL_PILL' AS item_code, 'NORMAL' AS offer_type, 'NORMAL' AS pool_code, 100 AS pool_chance_percent, 8 AS stock_limit, 100 AS rarity_weight, 10 AS sort_order, 1 AS enabled
     UNION ALL SELECT 17102, 'LOW_QI_PILL', 'NORMAL', 'NORMAL', 100, 6, 100, 20, 1
-    UNION ALL SELECT 17103, 'CLEAR_TOXIN_PILL', 'NORMAL', 'NORMAL', 100, 4, 100, 30, 1
+    UNION ALL SELECT 17103, 'CLEAR_TOXIN_PILL', 'NORMAL', 'NORMAL', 100, 4, 100, 30, 0
     UNION ALL SELECT 17104, 'SPIRIT_HERB', 'NORMAL', 'NORMAL', 100, 12, 100, 40, 1
     UNION ALL SELECT 17105, 'WARM_JADE_DEW', 'NORMAL', 'NORMAL', 100, 8, 100, 50, 1
     UNION ALL SELECT 17106, 'WOLF_FANG', 'DAILY_SPECIAL', 'COMMON', 100, 4, 100, 110, 1
