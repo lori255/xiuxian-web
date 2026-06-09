@@ -6,6 +6,7 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
@@ -21,17 +22,20 @@ public class BattleRewardResolver {
     private final RewardService rewardService;
     private final ObjectMapper objectMapper;
     private final WorldService worldService;
+    private final RealmService realmService;
 
     public BattleRewardResolver(
             DropTableParser dropTableParser,
             RewardService rewardService,
             ObjectMapper objectMapper,
-            WorldService worldService
+            WorldService worldService,
+            RealmService realmService
     ) {
         this.dropTableParser = dropTableParser;
         this.rewardService = rewardService;
         this.objectMapper = objectMapper;
         this.worldService = worldService;
+        this.realmService = realmService;
     }
 
     public RewardSummary grantWinner(Long playerId, NpcTemplate npcTemplate) {
@@ -50,8 +54,16 @@ public class BattleRewardResolver {
     }
 
     String buildRewardJson(NpcTemplate npcTemplate, WorldStateResponse worldState) {
-        long exp = 120L * Math.max(1, npcTemplate.getRealmLevel());
-        long spiritStone = 20L * Math.max(1, npcTemplate.getRealmLevel());
+        // 经验计算：基础值 × (境界序号 + 1) × 境界层数
+        // 炼气1层(realm=0): 80 × 1 × 1 = 80
+        // 筑基1层(realm=1): 80 × 2 × 1 = 160
+        // 金丹2层(realm=2): 80 × 3 × 2 = 480
+        // 元婴1层(realm=3): 80 × 4 × 1 = 320
+        int realmIndex = realmService.getRealmOrder(npcTemplate.getRealm());
+        int realmLevel = Math.max(1, npcTemplate.getRealmLevel());
+        long exp = 80L * (realmIndex + 1) * realmLevel;
+        long spiritStone = 20L * (realmIndex + 1) * realmLevel;
+
         List<BattleRewardItem> items = new ArrayList<>();
         for (DropSpec drop : dropTableParser.parse(npcTemplate.getDropTableJson())) {
             if ("SPIRIT_STONE".equals(drop.item())) {
