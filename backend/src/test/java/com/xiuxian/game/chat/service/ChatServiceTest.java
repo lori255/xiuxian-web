@@ -22,6 +22,7 @@ import com.xiuxian.game.support.GameConfigStub;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 class ChatServiceTest {
@@ -73,6 +74,25 @@ class ChatServiceTest {
         assertThat(response.senderName()).isEqualTo("青岚");
         verify(chatMessageMapper).insert(any(ChatMessage.class));
         verify(messagingTemplate).convertAndSend(eq("/topic/chat/hall"), any(ChatMessageResponse.class));
+    }
+
+    @Test
+    void broadcastSystemStoresAndBroadcastsMessageWithoutSender() {
+        chatService.broadcastSystem(" 世界 Boss 来袭 ");
+
+        ArgumentCaptor<ChatMessage> messageCaptor = ArgumentCaptor.forClass(ChatMessage.class);
+        verify(chatMessageMapper).insert(messageCaptor.capture());
+        ChatMessage stored = messageCaptor.getValue();
+        assertThat(stored.getChannelType()).isEqualTo("HALL");
+        assertThat(stored.getSenderPlayerId()).isNull();
+        assertThat(stored.getContent()).isEqualTo("世界 Boss 来袭");
+
+        ArgumentCaptor<ChatMessageResponse> responseCaptor = ArgumentCaptor.forClass(ChatMessageResponse.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/chat/hall"), responseCaptor.capture());
+        ChatMessageResponse response = responseCaptor.getValue();
+        assertThat(response.senderPlayerId()).isNull();
+        assertThat(response.senderName()).isEqualTo("系统消息");
+        assertThat(response.content()).isEqualTo("世界 Boss 来袭");
     }
 
     @Test

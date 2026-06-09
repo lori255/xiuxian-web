@@ -323,14 +323,14 @@ public class ChatService {
     }
 
     private ChatMessageResponse toResponse(Long viewerPlayerId, ChatMessage message, Map<Long, Player> players, Map<Long, ItemTemplate> items) {
-        Player sender = players.get(message.getSenderPlayerId());
+        Player sender = message.getSenderPlayerId() == null ? null : players.get(message.getSenderPlayerId());
         Player receiver = message.getReceiverPlayerId() == null ? null : players.get(message.getReceiverPlayerId());
         ItemTemplate gift = message.getGiftItemTemplateId() == null ? null : items.get(message.getGiftItemTemplateId());
         return new ChatMessageResponse(
                 message.getId(),
                 message.getChannelType(),
                 message.getSenderPlayerId(),
-                sender == null ? "未知修士" : sender.getNickname(),
+                message.getSenderPlayerId() == null ? "系统消息" : (sender == null ? "未知修士" : sender.getNickname()),
                 message.getReceiverPlayerId(),
                 receiver == null ? "" : receiver.getNickname(),
                 message.getContent() == null ? "" : message.getContent(),
@@ -345,7 +345,9 @@ public class ChatService {
     private Map<Long, Player> playerMaps(List<ChatMessage> messages) {
         Set<Long> ids = new HashSet<>();
         for (ChatMessage message : messages) {
-            ids.add(message.getSenderPlayerId());
+            if (message.getSenderPlayerId() != null) {
+                ids.add(message.getSenderPlayerId());
+            }
             if (message.getReceiverPlayerId() != null) {
                 ids.add(message.getReceiverPlayerId());
             }
