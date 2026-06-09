@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound } from '@lucide/vue'
 import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
@@ -26,6 +26,7 @@ const resultCard = ref<GameResultCard | null>(null)
 const activeDrawer = ref<'actions' | 'log' | ''>('')
 const travelRemainingSeconds = ref(0)
 let travelCountdownTimer: number | undefined
+let applyingRouteNodeFocus = false
 
 type LocationAction = {
   key: string
@@ -46,6 +47,11 @@ const currentNode = computed(() => world.value?.currentNode || null)
 const activeTraveling = computed(() => Boolean(world.value?.traveling))
 const activeTravelDestination = computed(() => (world.value?.destinationNodeId ? world.value.nodes.find((node) => node.id === world.value?.destinationNodeId) || null : null))
 const activeTravelDestinationName = computed(() => world.value?.destinationName || activeTravelDestination.value?.name || '目的地')
+
+const queryString = (value: unknown) => {
+  if (Array.isArray(value)) return value[0] ? String(value[0]) : ''
+  return value ? String(value) : ''
+}
 
 const intentActionCodes: Record<LocationIntent, string[]> = {
   RESOURCE: ['GATHER', 'IDENTIFY_HERB', 'REGISTER', 'SEARCH'],
@@ -408,7 +414,7 @@ const load = async () => {
   notice.value = ''
   try {
     world.value = await api.nodeWorldMap()
-    selectedNodeId.value = world.value.traveling ? world.value.destinationNodeId || world.value.currentNode.id : world.value.currentNode.id
+    applyRouteNodeFocus()
     resultCard.value = world.value.resultCard
     log.value.unshift(...world.value.messages)
   } catch (err) {
@@ -416,6 +422,23 @@ const load = async () => {
   } finally {
     loading.value = false
   }
+}
+
+const applyRouteNodeFocus = () => {
+  if (!world.value) return
+  applyingRouteNodeFocus = true
+  const routeNodeId = queryString(route.query.nodeId)
+  const fallbackNodeId = world.value.traveling ? world.value.destinationNodeId || world.value.currentNode.id : world.value.currentNode.id
+  const routeNode = routeNodeId
+    ? world.value.nodes.find((node) => String(node.id) === routeNodeId)
+    : null
+  const nextNode = routeNode || world.value.nodes.find((node) => String(node.id) === String(fallbackNodeId)) || world.value.currentNode
+  selectedNodeId.value = nextNode.id
+  selectedContinent.value = nextNode.continentName || '全部'
+  selectedZone.value = nextNode.zoneName || '全部'
+  void nextTick(() => {
+    applyingRouteNodeFocus = false
+  })
 }
 
 const travel = async (node: MapNode) => {
@@ -559,7 +582,12 @@ const travelText = (node: MapNode) => {
 }
 
 watch(selectedContinent, () => {
+  if (applyingRouteNodeFocus) return
   selectedZone.value = '全部'
+})
+
+watch(() => [route.query.nodeId, route.query.intent], () => {
+  applyRouteNodeFocus()
 })
 
 watch(

@@ -124,6 +124,7 @@ const battleSupplyLabels: Record<string, string> = {
 
 const sourceTypeLabels: Record<string, string> = {
   WORLD_NODE: '地图',
+  DELVE_EVENT: '探幽',
   EXPLORATION_EVENT: '事件',
   SECRET_REALM: '秘境',
   SECRET_REALM_FIRST_CLEAR: '首通',
@@ -138,7 +139,7 @@ const sourceTypeLabels: Record<string, string> = {
 
 const visibleSources = (item: ItemCatalogItem) => (item.sources || []).slice(0, 4)
 const extraSourceCount = (item: ItemCatalogItem) => Math.max(0, (item.sources?.length || 0) - visibleSources(item).length)
-const sourceTypeLabel = (sourceType: string) => sourceTypeLabels[sourceType] || sourceType
+const sourceTypeLabel = (sourceType: string) => sourceTypeLabels[sourceType?.toUpperCase?.() || ''] || '来源'
 
 const effectChips = (item: ItemCatalogItem): EffectChip[] => {
   const parsed = parseEffectJson(item.effectJson)

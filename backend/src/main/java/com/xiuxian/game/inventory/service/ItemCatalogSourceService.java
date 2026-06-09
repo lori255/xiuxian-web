@@ -1,6 +1,5 @@
 package com.xiuxian.game.inventory.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -26,11 +25,16 @@ import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.entity.SectTaskTemplate;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeItemDrop;
+import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,8 +57,9 @@ public class ItemCatalogSourceService {
     private final SectShopItemMapper sectShopItemMapper;
     private final LongTaskTemplateMapper longTaskTemplateMapper;
     private final MapNodeItemDropMapper mapNodeItemDropMapper;
+    private final MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
+    private final MapNodeMapper mapNodeMapper;
     private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
-    private final ItemAliasService itemAliasService;
 
     public ItemCatalogSourceService(
             ObjectMapper objectMapper,
@@ -69,8 +74,9 @@ public class ItemCatalogSourceService {
             SectShopItemMapper sectShopItemMapper,
             LongTaskTemplateMapper longTaskTemplateMapper,
             MapNodeItemDropMapper mapNodeItemDropMapper,
-            MerchantOfferTemplateMapper merchantOfferTemplateMapper,
-            ItemAliasService itemAliasService
+            MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
+            MapNodeMapper mapNodeMapper,
+            MerchantOfferTemplateMapper merchantOfferTemplateMapper
     ) {
         this.objectMapper = objectMapper;
         this.itemTemplateMapper = itemTemplateMapper;
@@ -84,8 +90,9 @@ public class ItemCatalogSourceService {
         this.sectShopItemMapper = sectShopItemMapper;
         this.longTaskTemplateMapper = longTaskTemplateMapper;
         this.mapNodeItemDropMapper = mapNodeItemDropMapper;
+        this.mapNodeNpcEncounterMapper = mapNodeNpcEncounterMapper;
+        this.mapNodeMapper = mapNodeMapper;
         this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
-        this.itemAliasService = itemAliasService;
     }
 
     public Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode(Map<Long, String> itemCodeByTemplateId) {
@@ -192,9 +199,9 @@ public class ItemCatalogSourceService {
 
     private void collectNpcDrops(SourceCollector collector) {
         List<NpcDropSource> dropSources = new ArrayList<>();
-        Set<String> rawItemCodes = new LinkedHashSet<>();
-        for (NpcTemplate npc : npcTemplateMapper.selectList(null)) {
-            JsonNode drops = readTree(npc.getDropTableJson());
+        Set<String> enabledItemCodes = enabledItemCodes();
+        for (ReachableNpcSource npcSource : reachableNpcSources()) {
+            JsonNode drops = readTree(npcSource.npc().getDropTableJson());
             if (!drops.isArray()) {
                 continue;
             }
@@ -203,17 +210,16 @@ public class ItemCatalogSourceService {
                 if (rawCode.isBlank()) {
                     continue;
                 }
+                String code = rawCode.toUpperCase();
+                if (!enabledItemCodes.contains(code) || "SPIRIT_STONE".equals(code)) {
+                    continue;
+                }
                 String chance = drop.has("chance") ? Math.round(drop.path("chance").asDouble() * 100) + "%" : "必定";
-                rawItemCodes.add(rawCode);
-                dropSources.add(new NpcDropSource(rawCode, npc.getName(), chance));
+                dropSources.add(new NpcDropSource(code, npcSource.npc().getName(), npcSource.detailPrefix(), chance, npcSource.routeTarget()));
             }
         }
-        Map<String, String> canonicalCodeByRawCode = itemAliasService.canonicalCodes(rawItemCodes);
         for (NpcDropSource dropSource : dropSources) {
-            String code = canonicalCodeByRawCode.getOrDefault(dropSource.rawCode(), dropSource.rawCode().toUpperCase());
-            if (!"SPIRIT_STONE".equals(code)) {
-                collector.add(code, "NPC_DROP", dropSource.npcName(), "战胜后掉落，概率 " + dropSource.chance(), "/battle");
-            }
+            collector.add(dropSource.code(), "NPC_DROP", dropSource.npcName(), dropSource.detailPrefix() + "，战胜后掉落，概率 " + dropSource.chance(), dropSource.routeTarget());
         }
     }
 
@@ -226,7 +232,12 @@ public class ItemCatalogSourceService {
     }
 
     private void collectExplorationEvents(SourceCollector collector) {
+        Map<Long, MapNode> nodeById = enabledNodesById();
         for (DelveEventTemplate event : delveEventTemplateMapper.selectList(enabledQuery(DelveEventTemplate.class))) {
+            MapNode node = nodeById.get(event.getNodeId());
+            if (node == null) {
+                continue;
+            }
             JsonNode choices = readTree(event.getChoicesJson());
             if (!choices.isArray()) {
                 continue;
@@ -234,25 +245,27 @@ public class ItemCatalogSourceService {
             for (JsonNode choice : choices) {
                 String choiceLabel = choice.path("label").asText("事件选择");
                 for (RewardItem item : rewardItems(choice.path("reward"))) {
-                    collector.add(item.code(), "DELVE_EVENT", event.getName(), "探幽事件 · " + choiceLabel + " x" + item.quantity(), "/world");
+                    collector.add(item.code(), "DELVE_EVENT", event.getName(), node.getName() + "探幽事件 · " + choiceLabel + " x" + item.quantity(), routeForWorldNode(event.getNodeId(), "CLUE"));
                 }
             }
         }
     }
 
     private void collectSecretRealms(SourceCollector collector) {
+        Collection<MapNode> nodes = enabledNodesById().values();
         for (SecretRealmTemplate realm : secretRealmTemplateMapper.selectList(enabledQuery(SecretRealmTemplate.class))) {
+            String route = routeForSecretRealm(realm, nodes);
             JsonNode steps = readTree(realm.getDropTableJson());
             if (steps.isArray()) {
                 for (JsonNode step : steps) {
                     String title = step.path("title").asText("秘境步骤");
                     for (RewardItem item : rewardItems(step.path("reward"))) {
-                        collector.add(item.code(), "SECRET_REALM", realm.getName(), title + " x" + item.quantity(), "/secret-realm");
+                        collector.add(item.code(), "SECRET_REALM", realm.getName(), title + " x" + item.quantity(), route);
                     }
                 }
             }
             for (RewardItem item : rewardItems(realm.getFirstClearRewardJson())) {
-                collector.add(item.code(), "SECRET_REALM_FIRST_CLEAR", realm.getName(), "首通奖励 x" + item.quantity(), "/secret-realm");
+                collector.add(item.code(), "SECRET_REALM_FIRST_CLEAR", realm.getName(), "首通奖励 x" + item.quantity(), route);
             }
         }
     }
@@ -298,8 +311,133 @@ public class ItemCatalogSourceService {
 
     private void collectWorldGatherNodes(SourceCollector collector) {
         for (MapNodeItemDrop drop : mapNodeItemDropMapper.selectEnabledDropsWithNode()) {
-            collector.add(drop.getItemCode(), "WORLD_NODE", drop.getNodeName(), "采集/探幽可获得 " + drop.getItemName(), "/world");
+            collector.add(drop.getItemCode(), "WORLD_NODE", drop.getNodeName(), "采集/探幽可获得 " + drop.getItemName(), routeForWorldNode(drop.getMapNodeId(), "RESOURCE"));
         }
+    }
+
+    private List<ReachableNpcSource> reachableNpcSources() {
+        List<ReachableNpcSource> sources = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Map<Long, NpcTemplate> npcById = enabledNpcsById();
+        Map<Long, MapNode> nodeById = enabledNodesById();
+        for (MapNodeNpcEncounter encounter : mapNodeNpcEncounterMapper.selectList(enabledQuery(MapNodeNpcEncounter.class))) {
+            NpcTemplate npc = npcById.get(encounter.getNpcTemplateId());
+            MapNode node = nodeById.get(encounter.getMapNodeId());
+            if (npc == null || node == null) {
+                continue;
+            }
+            String sourceType = encounter.getSourceType() == null ? "" : encounter.getSourceType();
+            boolean core = "WORLD_NODE_CORE".equals(sourceType);
+            String detail = node.getName() + (core ? "核心守关" : "敌踪");
+            String route = routeForWorldNode(node.getId(), core ? "SECRET_REALM" : "ENCOUNTER");
+            addReachableNpcSource(sources, seen, npc, detail, route);
+        }
+        for (SecretRealmTemplate realm : secretRealmTemplateMapper.selectList(enabledQuery(SecretRealmTemplate.class))) {
+            String route = routeForSecretRealm(realm, nodeById.values());
+            addSecretRealmNpcSource(sources, seen, npcById, realm.getDefaultNpcTemplateId(), realm.getName() + "守关战", route);
+            addSecretRealmNpcSource(sources, seen, npcById, realm.getBossNpcTemplateId(), realm.getName() + "最终守关", route);
+        }
+        return sources;
+    }
+
+    private void addSecretRealmNpcSource(List<ReachableNpcSource> sources, Set<String> seen, Map<Long, NpcTemplate> npcById, Long npcId, String detail, String route) {
+        if (npcId == null) {
+            return;
+        }
+        NpcTemplate npc = npcById.get(npcId);
+        if (npc != null) {
+            addReachableNpcSource(sources, seen, npc, detail, route);
+        }
+    }
+
+    private void addReachableNpcSource(List<ReachableNpcSource> sources, Set<String> seen, NpcTemplate npc, String detail, String route) {
+        String key = npc.getId() + "|" + detail + "|" + route;
+        if (seen.add(key)) {
+            sources.add(new ReachableNpcSource(npc, detail, route));
+        }
+    }
+
+    private Map<Long, NpcTemplate> enabledNpcsById() {
+        Map<Long, NpcTemplate> result = new LinkedHashMap<>();
+        for (NpcTemplate npc : npcTemplateMapper.selectList(null)) {
+            if (npc.getId() != null) {
+                result.put(npc.getId(), npc);
+            }
+        }
+        return result;
+    }
+
+    private Set<String> enabledItemCodes() {
+        Set<String> result = new LinkedHashSet<>();
+        for (ItemTemplate item : itemTemplateMapper.selectList(enabledQuery(ItemTemplate.class))) {
+            if (item.getCode() != null && !item.getCode().isBlank()) {
+                result.add(item.getCode().toUpperCase());
+            }
+        }
+        return result;
+    }
+
+    private Map<Long, MapNode> enabledNodesById() {
+        Map<Long, MapNode> result = new LinkedHashMap<>();
+        for (MapNode node : mapNodeMapper.selectList(enabledQuery(MapNode.class))) {
+            if (node.getId() != null) {
+                result.put(node.getId(), node);
+            }
+        }
+        return result;
+    }
+
+    private String routeForWorldNode(Long nodeId, String intent) {
+        String normalizedIntent = intent == null || intent.isBlank() ? "CLUE" : intent;
+        return nodeId == null
+                ? "/world?intent=" + normalizedIntent
+                : "/world?nodeId=" + nodeId + "&intent=" + normalizedIntent;
+    }
+
+    private String routeForSecretRealm(SecretRealmTemplate realm, Collection<MapNode> nodes) {
+        for (MapNode node : nodes) {
+            if (secretRealmEntranceMatches(realm, node)) {
+                return routeForWorldNode(node.getId(), "SECRET_REALM");
+            }
+        }
+        return "/world?intent=SECRET_REALM";
+    }
+
+    private boolean secretRealmEntranceMatches(SecretRealmTemplate realm, MapNode node) {
+        JsonNode rule = readTree(realm.getEntranceRuleJson());
+        String terrain = rule.path("terrain").asText("");
+        if (!terrain.isBlank() && !terrainMatches(terrain, node)) {
+            return false;
+        }
+        String specialLocation = rule.path("specialLocation").asText("");
+        return specialLocation.isBlank() || specialMatches(specialLocation, node);
+    }
+
+    private boolean terrainMatches(String terrain, MapNode node) {
+        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
+        return switch (terrain) {
+            case "ruins" -> "RUINS".equals(nodeType);
+            case "forest" -> "FOREST".equals(nodeType) || "HERB_FIELD".equals(nodeType);
+            case "mountain" -> "MINE".equals(nodeType);
+            case "water" -> "FERRY".equals(nodeType) || "PORT".equals(nodeType) || "MARSH".equals(nodeType) || "REEF".equals(nodeType);
+            case "wasteland" -> "WASTELAND".equals(nodeType) || "VOLCANO".equals(nodeType);
+            case "town" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "plain" -> "FIELD".equals(nodeType) || "CAVE".equals(nodeType);
+            default -> false;
+        };
+    }
+
+    private boolean specialMatches(String specialLocation, MapNode node) {
+        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
+        return switch (specialLocation) {
+            case "HERB_FIELD" -> "HERB_FIELD".equals(nodeType);
+            case "RUINS" -> "RUINS".equals(nodeType);
+            case "CAVE" -> "CAVE".equals(nodeType);
+            case "MINE" -> "MINE".equals(nodeType);
+            case "TOWN", "MARKET_TOWN" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
+            case "SECRET_REALM" -> "RUINS".equals(nodeType) || "CAVE".equals(nodeType) || "VOLCANO".equals(nodeType);
+            default -> specialLocation.equals(nodeType);
+        };
     }
 
     private List<RewardItem> rewardItems(String json) {
@@ -340,7 +478,10 @@ public class ItemCatalogSourceService {
     private record RewardItem(String code, int quantity) {
     }
 
-    private record NpcDropSource(String rawCode, String npcName, String chance) {
+    private record ReachableNpcSource(NpcTemplate npc, String detailPrefix, String routeTarget) {
+    }
+
+    private record NpcDropSource(String code, String npcName, String detailPrefix, String chance, String routeTarget) {
     }
 
     private static class SourceCollector {
