@@ -36,7 +36,7 @@ public class SkillManualProvisioningService {
     private static final Logger log = LoggerFactory.getLogger(SkillManualProvisioningService.class);
     private static final String MERCHANT_CODE = "QINGYUN_MERCHANT";
     private static final String MERCHANT_OFFER_TYPE = "DAILY_SPECIAL";
-    private static final String SKILL_MANUAL_POOL = "SKILL_MANUAL";
+    private static final String SKILL_MANUAL_POOL_PREFIX = "SKILL_MANUAL_";
     private static final String WORLD_DROP_TYPE = "SKILL_MANUAL";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -252,7 +252,7 @@ public class SkillManualProvisioningService {
             offer.setMerchantId(merchant.getId());
             offer.setItemTemplateId(manual.getId());
             offer.setOfferType(MERCHANT_OFFER_TYPE);
-            offer.setPoolCode(SKILL_MANUAL_POOL);
+            offer.setPoolCode(manualPoolCode(skill));
             offer.setPoolChancePercent(poolChancePercent(skill));
             offer.setStockLimit(1);
             offer.setRarityWeight(rarityWeight(skill));
@@ -263,8 +263,9 @@ public class SkillManualProvisioningService {
             return;
         }
         boolean changed = false;
-        if (!SKILL_MANUAL_POOL.equals(existing.getPoolCode())) {
-            existing.setPoolCode(SKILL_MANUAL_POOL);
+        String poolCode = manualPoolCode(skill);
+        if (!poolCode.equals(existing.getPoolCode())) {
+            existing.setPoolCode(poolCode);
             changed = true;
         }
         Integer poolChancePercent = poolChancePercent(skill);
@@ -439,7 +440,25 @@ public class SkillManualProvisioningService {
     }
 
     private int manualSortOrder(Skill skill) {
-        return Math.toIntExact(Math.min(Integer.MAX_VALUE, 5000L + safeSkillId(skill)));
+        return Math.toIntExact(Math.min(Integer.MAX_VALUE, manualSortBase(skill) + safeSkillId(skill)));
+    }
+
+    private int manualSortBase(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> 9000;
+            case "GOLDEN_CORE" -> 8000;
+            case "FOUNDATION" -> 7000;
+            default -> 6000;
+        };
+    }
+
+    private String manualPoolCode(Skill skill) {
+        return SKILL_MANUAL_POOL_PREFIX + switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> "NASCHANT_SOUL";
+            case "GOLDEN_CORE" -> "GOLDEN_CORE";
+            case "FOUNDATION" -> "FOUNDATION";
+            default -> "QI_REFINING";
+        };
     }
 
     private String worldNodeCode(Skill skill) {

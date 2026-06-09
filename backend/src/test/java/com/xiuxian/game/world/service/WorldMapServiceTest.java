@@ -164,6 +164,20 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void gatherActionUsesWeightedNodeDrop() {
+        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15001L)).thenReturn(List.of(
+                nodeDrop(15001L, "ZERO_WEIGHT_ITEM", "零权重物品", 1, 0),
+                nodeDrop(15001L, "SKILL_MANUAL_TEST", "测试玉简", 1, 10)
+        ));
+
+        service.act(PLAYER_ID, "GATHER");
+
+        ArgumentCaptor<String> rewardCaptor = ArgumentCaptor.forClass(String.class);
+        verify(rewardService).grant(eq(PLAYER_ID), rewardCaptor.capture(), eq("WORLD_NODE_ACTION"), eq("15001:GATHER"));
+        assertThat(rewardCaptor.getValue()).contains("SKILL_MANUAL_TEST");
+    }
+
+    @Test
     void nodeMapExposesDepthProgressAndCoreEntry() {
         NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
 
@@ -458,6 +472,10 @@ class WorldMapServiceTest {
     }
 
     private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity) {
+        return nodeDrop(nodeId, itemCode, itemName, quantity, 100);
+    }
+
+    private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity, int weight) {
         MapNodeItemDrop drop = new MapNodeItemDrop();
         drop.setId(170000L + nodeId);
         drop.setMapNodeId(nodeId);
@@ -465,7 +483,7 @@ class WorldMapServiceTest {
         drop.setItemName(itemName);
         drop.setQuantityMin(quantity);
         drop.setQuantityMax(quantity);
-        drop.setWeight(100);
+        drop.setWeight(weight);
         drop.setEnabled(1);
         return drop;
     }

@@ -1451,7 +1451,7 @@ public class WorldMapService {
         if (drops.isEmpty()) {
             throw new BusinessException("此地暂未配置采集产物", "WORLD_GATHER_REWARD_MISSING");
         }
-        return drops.get(0);
+        return selectWeightedDrop(drops);
     }
 
     private List<ResourceDrop> nodeResourceDrops(MapNode node) {
@@ -1468,7 +1468,24 @@ public class WorldMapService {
         int max = Math.max(min, drop.getQuantityMax() == null ? min : drop.getQuantityMax());
         int quantity = min == max ? min : ThreadLocalRandom.current().nextInt(min, max + 1);
         String itemName = drop.getItemName() == null || drop.getItemName().isBlank() ? drop.getItemCode() : drop.getItemName();
-        return new ResourceDrop(drop.getItemCode(), itemName, quantity);
+        return new ResourceDrop(drop.getItemCode(), itemName, quantity, Math.max(0, drop.getWeight() == null ? 0 : drop.getWeight()));
+    }
+
+    private ResourceDrop selectWeightedDrop(List<ResourceDrop> drops) {
+        int totalWeight = drops.stream()
+                .mapToInt(ResourceDrop::weight)
+                .sum();
+        if (totalWeight <= 0) {
+            return drops.get(0);
+        }
+        int cursor = ThreadLocalRandom.current().nextInt(totalWeight);
+        for (ResourceDrop drop : drops) {
+            cursor -= drop.weight();
+            if (cursor < 0) {
+                return drop;
+            }
+        }
+        return drops.get(drops.size() - 1);
     }
 
     private ActionOutcome nodeSearchOutcome(MapNode node) {
@@ -1993,7 +2010,7 @@ public class WorldMapService {
     private record IntentActionSelection(String actionCode, String message) {
     }
 
-    private record ResourceDrop(String itemCode, String itemName, int quantity) {
+    private record ResourceDrop(String itemCode, String itemName, int quantity, int weight) {
     }
 
     private record ActionOutcome(

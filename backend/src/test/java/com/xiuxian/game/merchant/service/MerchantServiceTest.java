@@ -51,6 +51,10 @@ class MerchantServiceTest {
     private static final long OFFER_ID = 88L;
     private static final long HEAL_PILL_ID = 6001L;
     private static final long HERB_ID = 6003L;
+    private static final long QI_MANUAL_ID = 7001L;
+    private static final long FOUNDATION_MANUAL_ID = 7002L;
+    private static final long ZERO_WEIGHT_ITEM_ID = 7003L;
+    private static final long WEIGHTED_ITEM_ID = 7004L;
     private static final long PLAYER_ITEM_ID = 100L;
     private static final LocalDate TODAY = LocalDate.of(2026, 6, 5);
 
@@ -139,6 +143,51 @@ class MerchantServiceTest {
         merchantService.overview(PLAYER_ID);
 
         verify(offerMapper, never()).insert(any(MerchantDailyOffer.class));
+    }
+
+    @Test
+    void overviewCanSelectSeparateSkillManualRealmPools() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
+        when(offerMapper.selectCount(any())).thenReturn(0L);
+        when(merchantOfferTemplateMapper.selectEnabledByMerchantId(MERCHANT_ID)).thenReturn(List.of(
+                offerTemplate(QI_MANUAL_ID, "SKILL_MANUAL_QI_EDGE", "DAILY_SPECIAL", "SKILL_MANUAL_QI_REFINING", 100, 1, 40, 6100),
+                offerTemplate(FOUNDATION_MANUAL_ID, "SKILL_MANUAL_FOUNDATION_EDGE", "DAILY_SPECIAL", "SKILL_MANUAL_FOUNDATION", 100, 1, 18, 7200)
+        ));
+        when(itemTemplateMapper.selectById(QI_MANUAL_ID)).thenReturn(skillManual(QI_MANUAL_ID, "SKILL_MANUAL_QI_EDGE", "QI_REFINING", "COMMON"));
+        when(itemTemplateMapper.selectById(FOUNDATION_MANUAL_ID)).thenReturn(skillManual(FOUNDATION_MANUAL_ID, "SKILL_MANUAL_FOUNDATION_EDGE", "FOUNDATION", "UNCOMMON"));
+        when(offerMapper.selectList(any())).thenReturn(List.of());
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        merchantService.overview(PLAYER_ID);
+
+        ArgumentCaptor<MerchantDailyOffer> offerCaptor = ArgumentCaptor.forClass(MerchantDailyOffer.class);
+        verify(offerMapper, atLeastOnce()).insert(offerCaptor.capture());
+        assertThat(offerCaptor.getAllValues())
+                .extracting(MerchantDailyOffer::getItemTemplateId)
+                .contains(QI_MANUAL_ID, FOUNDATION_MANUAL_ID);
+    }
+
+    @Test
+    void overviewUsesRarityWeightWhenChoosingWithinSpecialPool() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
+        when(offerMapper.selectCount(any())).thenReturn(0L);
+        when(merchantOfferTemplateMapper.selectEnabledByMerchantId(MERCHANT_ID)).thenReturn(List.of(
+                offerTemplate(ZERO_WEIGHT_ITEM_ID, "ZERO_WEIGHT", "DAILY_SPECIAL", "TEST_POOL", 100, 1, 0, 10),
+                offerTemplate(WEIGHTED_ITEM_ID, "WEIGHTED_ITEM", "DAILY_SPECIAL", "TEST_POOL", 100, 1, 100, 20)
+        ));
+        when(itemTemplateMapper.selectById(WEIGHTED_ITEM_ID)).thenReturn(skillManual(WEIGHTED_ITEM_ID, "WEIGHTED_ITEM", "QI_REFINING", "COMMON"));
+        when(offerMapper.selectList(any())).thenReturn(List.of());
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        merchantService.overview(PLAYER_ID);
+
+        ArgumentCaptor<MerchantDailyOffer> offerCaptor = ArgumentCaptor.forClass(MerchantDailyOffer.class);
+        verify(offerMapper, atLeastOnce()).insert(offerCaptor.capture());
+        assertThat(offerCaptor.getAllValues())
+                .extracting(MerchantDailyOffer::getItemTemplateId)
+                .containsExactly(WEIGHTED_ITEM_ID);
     }
 
     @Test
@@ -332,6 +381,18 @@ class MerchantServiceTest {
         item.setItemType("MATERIAL");
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");        item.setDescription("常见灵草。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate skillManual(Long id, String code, String realm, String rarity) {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(id);
+        item.setCode(code);
+        item.setName(code + "玉简");
+        item.setItemType("SKILL_MANUAL");
+        item.setRarity(rarity);
+        item.setRealmRequired(realm);
         item.setEnabled(1);
         return item;
     }

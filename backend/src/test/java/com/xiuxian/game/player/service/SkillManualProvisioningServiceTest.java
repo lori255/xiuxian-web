@@ -126,10 +126,10 @@ class SkillManualProvisioningServiceTest {
         assertThat(offerCaptor.getValue().getMerchantId()).isEqualTo(merchant.getId());
         assertThat(offerCaptor.getValue().getItemTemplateId()).isEqualTo(manual.getId());
         assertThat(offerCaptor.getValue().getOfferType()).isEqualTo("DAILY_SPECIAL");
-        assertThat(offerCaptor.getValue().getPoolCode()).isEqualTo("SKILL_MANUAL");
+        assertThat(offerCaptor.getValue().getPoolCode()).isEqualTo("SKILL_MANUAL_GOLDEN_CORE");
         assertThat(offerCaptor.getValue().getPoolChancePercent()).isEqualTo(8);
         assertThat(offerCaptor.getValue().getRarityWeight()).isEqualTo(6);
-        assertThat(offerCaptor.getValue().getSortOrder()).isEqualTo(5201);
+        assertThat(offerCaptor.getValue().getSortOrder()).isEqualTo(8201);
 
         ArgumentCaptor<MapNodeItemDrop> dropCaptor = ArgumentCaptor.forClass(MapNodeItemDrop.class);
         verify(mapNodeItemDropMapper).insert(dropCaptor.capture());
@@ -150,7 +150,7 @@ class SkillManualProvisioningServiceTest {
         SkillManual mapping = mapping(200L, skill.getId(), manual.getId());
         SectShopItem sectShopItem = sectShopItem(300L, manual.getId(), 3, 520L);
         MerchantTemplate merchant = merchant(11L);
-        MerchantOfferTemplate offer = merchantOffer(400L, merchant.getId(), manual.getId(), 18, 18, 5012);
+        MerchantOfferTemplate offer = merchantOffer(400L, merchant.getId(), manual.getId(), 18, 18, 7012);
         MapNode node = node(21L);
         MapNodeItemDrop drop = nodeDrop(500L, node.getId(), manual.getId(), 2);
 
@@ -268,7 +268,7 @@ class SkillManualProvisioningServiceTest {
         offer.setMerchantId(merchantId);
         offer.setItemTemplateId(itemTemplateId);
         offer.setOfferType("DAILY_SPECIAL");
-        offer.setPoolCode("SKILL_MANUAL");
+        offer.setPoolCode("SKILL_MANUAL_FOUNDATION");
         offer.setPoolChancePercent(poolChance);
         offer.setStockLimit(1);
         offer.setRarityWeight(rarityWeight);

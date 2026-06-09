@@ -260,10 +260,7 @@ public class MerchantService {
             if (random.nextInt(100) >= pool.chancePercent()) {
                 continue;
             }
-            List<OfferSeed> candidates = new ArrayList<>(pool.items());
-            candidates.sort(Comparator.comparing(OfferSeed::itemCode));
-            OfferSeed seed = candidates.get(random.nextInt(candidates.size()));
-            selected.add(seed);
+            selected.add(selectWeightedSeed(pool.items(), random));
         }
         return selected;
     }
@@ -281,10 +278,40 @@ public class MerchantService {
                     .toList();
             if (!items.isEmpty()) {
                 int chance = Math.max(0, Math.min(100, entry.getValue().get(0).getPoolChancePercent() == null ? 100 : entry.getValue().get(0).getPoolChancePercent()));
-                pools.add(new SpecialPool(entry.getKey(), chance, items));
+                int sortOrder = entry.getValue().stream()
+                        .map(MerchantOfferTemplate::getSortOrder)
+                        .filter(Objects::nonNull)
+                        .min(Integer::compareTo)
+                        .orElse(Integer.MAX_VALUE);
+                pools.add(new SpecialPool(entry.getKey(), chance, sortOrder, items));
             }
         }
-        return pools;
+        return pools.stream()
+                .sorted(Comparator.comparingInt(SpecialPool::sortOrder).thenComparing(SpecialPool::name))
+                .toList();
+    }
+
+    private OfferSeed selectWeightedSeed(List<OfferSeed> candidates, Random random) {
+        int totalWeight = candidates.stream()
+                .mapToInt(seed -> Math.max(0, seed.rarityWeight()))
+                .sum();
+        if (totalWeight <= 0) {
+            return candidates.stream()
+                    .sorted(Comparator.comparing(OfferSeed::itemCode))
+                    .findFirst()
+                    .orElseThrow();
+        }
+        int cursor = random.nextInt(totalWeight);
+        List<OfferSeed> sorted = candidates.stream()
+                .sorted(Comparator.comparing(OfferSeed::itemCode))
+                .toList();
+        for (OfferSeed seed : sorted) {
+            cursor -= Math.max(0, seed.rarityWeight());
+            if (cursor < 0) {
+                return seed;
+            }
+        }
+        return sorted.get(sorted.size() - 1);
     }
 
     private OfferSeed toSeed(MerchantOfferTemplate template) {
@@ -507,6 +534,6 @@ public class MerchantService {
     private record OfferSeed(Long itemTemplateId, String itemCode, String offerType, int stockLimit, int rarityWeight) {
     }
 
-    private record SpecialPool(String name, int chancePercent, List<OfferSeed> items) {
+    private record SpecialPool(String name, int chancePercent, int sortOrder, List<OfferSeed> items) {
     }
 }
