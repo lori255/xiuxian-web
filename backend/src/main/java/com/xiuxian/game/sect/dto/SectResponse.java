@@ -8,6 +8,10 @@ public record SectResponse(
         String notice,
         String ownerPlayerId,
         long memberCount,
-        boolean joined
+        boolean joined,
+        Integer maxLevel,
+        Long nextLevelCost,
+        Boolean canUpgrade,
+        String upgradeUnavailableReason
 ) {
 }

@@ -127,6 +127,16 @@ const primaryProfessionRoutePath = computed(() => routePath(primaryProfessionAct
 
 const formatExp = (value: number) => value.toLocaleString('zh-CN')
 
+const professionExpText = (profession: { level: number; maxLevel?: number; currentLevelExp?: number; nextLevelExp?: number }) => {
+  if ((profession.maxLevel || 10) <= profession.level || !profession.nextLevelExp) return '已满级'
+  return `${formatExp(profession.currentLevelExp || 0)} / ${formatExp(profession.nextLevelExp)}`
+}
+
+const professionProgress = (profession: { levelProgressPercent?: number; level: number; maxLevel?: number }) => {
+  if ((profession.maxLevel || 10) <= profession.level) return 100
+  return Math.max(0, Math.min(100, profession.levelProgressPercent ?? 0))
+}
+
 const recipeMaterialSummary = (recipe: Recipe) => {
   const total = recipe.requirements.length
   const ready = recipe.requirements.filter((material) => material.sufficient).length
@@ -235,6 +245,7 @@ onMounted(load)
         <InfoRow label="已开放副业" :value="`${professions.length} 项`" />
         <InfoRow label="可立即炼制" :value="`${craftableCount} 个配方`" value-color="var(--color-success)" />
         <InfoRow v-if="chosenProfession" label="已选副业" :value="`${chosenProfession.name} Lv.${chosenProfession.level}`" />
+        <InfoRow v-if="chosenProfession" label="副业经验" :value="professionExpText(chosenProfession)" />
         <InfoRow v-else-if="selectedProfession" label="候选副业" :value="selectedProfession.selectable ? '可确认选择' : selectedProfession.lockedReason" />
       </div>
 
@@ -295,7 +306,10 @@ onMounted(load)
             :disabled="Boolean(chosenProfession && !profession.selected)"
             @click="selectProfession(profession.code)">
             <span>{{ profession.name }}</span>
-            <strong>{{ profession.selected ? '已选择' : profession.selectable ? '可选择' : profession.lockedReason || `Lv.${profession.level}` }}</strong>
+            <strong>{{ profession.selected ? `Lv.${profession.level} · ${professionExpText(profession)}` : profession.selectable ? '可选择' : profession.lockedReason || `Lv.${profession.level}` }}</strong>
+            <div class="profession-switch__meter" aria-hidden="true">
+              <span :style="{ width: `${professionProgress(profession)}%` }"></span>
+            </div>
             <small>{{ profession.description }}</small>
           </button>
         </section>
@@ -493,6 +507,20 @@ onMounted(load)
 .profession-switch strong {
   color: var(--color-primary);
   font-size: 12px;
+}
+
+.profession-switch__meter {
+  overflow: hidden;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-border) 70%, transparent);
+}
+
+.profession-switch__meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
 }
 
 .profession-switch small {

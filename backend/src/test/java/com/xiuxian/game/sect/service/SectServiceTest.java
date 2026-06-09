@@ -25,6 +25,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.entity.PlayerSectShopPurchase;
 import com.xiuxian.game.sect.entity.PlayerSectTask;
@@ -40,6 +41,7 @@ import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -57,6 +59,7 @@ class SectServiceTest {
     private ItemPresentationService itemPresentationService;
     private RewardService rewardService;
     private GoalService goalService;
+    private RarityService rarityService;
     private PlayerMapper playerMapper;
     private PlayerService playerService;
     private GameConfigService gameConfigService;
@@ -75,6 +78,7 @@ class SectServiceTest {
         itemPresentationService = mock(ItemPresentationService.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
+        rarityService = mock(RarityService.class);
         playerMapper = mock(PlayerMapper.class);
         playerService = mock(PlayerService.class);
         gameConfigService = mock(GameConfigService.class);
@@ -94,6 +98,7 @@ class SectServiceTest {
                 rewardService,
                 goalService,
                 mock(RankingService.class),
+                rarityService,
                 new ObjectMapper(),
                 mock(RealtimeEventService.class),
                 gameConfigService
@@ -105,8 +110,11 @@ class SectServiceTest {
         when(itemTemplateMapper.selectById(900L)).thenReturn(itemTemplate());
         when(playerMapper.selectById(1L)).thenReturn(player());
         when(playerService.requirePlayer(1L)).thenReturn(player());
+        when(rarityService.getDropWeight(any())).thenReturn(100);
         when(gameConfigService.requiredPositiveInt("sect.daily_task_limit")).thenReturn(5);
         when(gameConfigService.requiredPositiveInt("sect.max_notice_length")).thenReturn(80);
+        when(gameConfigService.requiredPositiveInt("sect.max_level")).thenReturn(10);
+        when(gameConfigService.requiredIntList("sect.upgrade_costs")).thenReturn(Arrays.asList(2400, 7200, 15000, 30000, 54000, 90000, 140000, 210000, 300000));
     }
 
     @Test
@@ -293,6 +301,74 @@ class SectServiceTest {
     }
 
     @Test
+    void upgradeConsumesSectFundAndIncreasesLevelForOwner() {
+        SectMember owner = member(500L);
+        owner.setRole("OWNER");
+        Sect sect = sect();
+        sect.setFund(2500L);
+        Sect upgradedSect = sect();
+        upgradedSect.setLevel(2);
+        upgradedSect.setFund(100L);
+        when(sectMemberMapper.selectOne(any())).thenReturn(owner);
+        when(sectMapper.selectById(500L)).thenReturn(sect, upgradedSect);
+        when(sectMapper.upgrade(500L, 1, 10, 2400L)).thenReturn(1);
+        when(sectMemberMapper.selectById(100L)).thenReturn(owner);
+
+        var response = sectService.upgrade(1L);
+
+        assertThat(response.sect().level()).isEqualTo(2);
+        assertThat(response.sect().fund()).isEqualTo(100L);
+        assertThat(response.sect().nextLevelCost()).isEqualTo(7200L);
+        verify(sectMapper).upgrade(500L, 1, 10, 2400L);
+    }
+
+    @Test
+    void upgradeRejectsWhenSectFundIsInsufficient() {
+        SectMember owner = member(500L);
+        owner.setRole("OWNER");
+        Sect sect = sect();
+        sect.setFund(2399L);
+        when(sectMemberMapper.selectOne(any())).thenReturn(owner);
+        when(sectMapper.selectById(500L)).thenReturn(sect);
+
+        assertThatThrownBy(() -> sectService.upgrade(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("宗门资金不足，还差 1");
+
+        verify(sectMapper, never()).upgrade(anyLong(), any(Integer.class), any(Integer.class), anyLong());
+    }
+
+    @Test
+    void upgradeRejectsNonOwner() {
+        SectMember member = member(500L);
+        member.setRole("MEMBER");
+        when(sectMemberMapper.selectOne(any())).thenReturn(member);
+
+        assertThatThrownBy(() -> sectService.upgrade(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("只有宗主可以升级宗门");
+
+        verify(sectMapper, never()).upgrade(anyLong(), any(Integer.class), any(Integer.class), anyLong());
+    }
+
+    @Test
+    void upgradeRejectsAtMaxLevel() {
+        SectMember owner = member(500L);
+        owner.setRole("OWNER");
+        Sect sect = sect();
+        sect.setLevel(10);
+        sect.setFund(999999L);
+        when(sectMemberMapper.selectOne(any())).thenReturn(owner);
+        when(sectMapper.selectById(500L)).thenReturn(sect);
+
+        assertThatThrownBy(() -> sectService.upgrade(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("宗门已达最高等级");
+
+        verify(sectMapper, never()).upgrade(anyLong(), any(Integer.class), any(Integer.class), anyLong());
+    }
+
+    @Test
     void completeSectTaskRejectsWhenDailyFiveTaskLimitReached() {
         when(taskTemplateMapper.selectOne(any())).thenReturn(fieldDewPouchTask());
         when(playerSectTaskMapper.selectList(any())).thenReturn(java.util.List.of(
@@ -476,6 +552,55 @@ class SectServiceTest {
     }
 
     @Test
+    void shopShowsFiveDailySkillManualsForEachUnlockedSectLevel() {
+        Sect sect = sect();
+        sect.setLevel(2);
+        when(sectMapper.selectById(500L)).thenReturn(sect);
+        List<SectShopItem> shopItems = new java.util.ArrayList<>();
+        List<ItemTemplate> templates = new java.util.ArrayList<>();
+        shopItems.add(shopItem());
+        templates.add(itemTemplate());
+        for (int i = 0; i < 7; i++) {
+            shopItems.add(skillManualShopItem(800L + i, 1800L + i, 1));
+            templates.add(skillManualTemplate(1800L + i, "QI_MANUAL_" + i, "COMMON"));
+        }
+        for (int i = 0; i < 7; i++) {
+            shopItems.add(skillManualShopItem(900L + i, 1900L + i, 2));
+            templates.add(skillManualTemplate(1900L + i, "FD_MANUAL_" + i, "RARE"));
+        }
+        when(shopItemMapper.selectList(any())).thenReturn(shopItems);
+        when(itemTemplateMapper.selectList(any())).thenReturn(templates);
+
+        var response = sectService.shop(1L);
+
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType())).hasSize(10);
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 1).hasSize(5);
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 2).hasSize(5);
+        assertThat(response).anyMatch(item -> item.id().equals(700L));
+    }
+
+    @Test
+    void shopHidesSkillManualsAboveSectLevel() {
+        Sect sect = sect();
+        sect.setLevel(1);
+        when(sectMapper.selectById(500L)).thenReturn(sect);
+        List<SectShopItem> shopItems = List.of(
+                skillManualShopItem(800L, 1800L, 1),
+                skillManualShopItem(900L, 1900L, 2)
+        );
+        List<ItemTemplate> templates = List.of(
+                skillManualTemplate(1800L, "QI_MANUAL", "COMMON"),
+                skillManualTemplate(1900L, "FD_MANUAL", "RARE")
+        );
+        when(shopItemMapper.selectList(any())).thenReturn(shopItems);
+        when(itemTemplateMapper.selectList(any())).thenReturn(templates);
+
+        var response = sectService.shop(1L);
+
+        assertThat(response).extracting(item -> item.id()).containsExactly(800L);
+    }
+
+    @Test
     void createRejectsOverlongNoticeBeforeDatabaseWrite() {
         when(sectMemberMapper.selectOne(any())).thenReturn(null);
 
@@ -545,6 +670,17 @@ class SectServiceTest {
         item.setSectLevelRequired(4);
         item.setItemTemplateId(6116L);
         item.setCostContribution(240L);
+        item.setWeeklyLimit(1);
+        item.setEnabled(1);
+        return item;
+    }
+
+    private SectShopItem skillManualShopItem(Long id, Long itemTemplateId, int sectLevelRequired) {
+        SectShopItem item = new SectShopItem();
+        item.setId(id);
+        item.setSectLevelRequired(sectLevelRequired);
+        item.setItemTemplateId(itemTemplateId);
+        item.setCostContribution(120L * sectLevelRequired);
         item.setWeeklyLimit(1);
         item.setEnabled(1);
         return item;
@@ -710,6 +846,18 @@ class SectServiceTest {
         template.setItemType("EQUIPMENT");
         template.setRarity("EPIC");
         template.setRealmRequired("GOLDEN_CORE");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private ItemTemplate skillManualTemplate(Long id, String code, String rarity) {
+        ItemTemplate template = new ItemTemplate();
+        template.setId(id);
+        template.setCode(code);
+        template.setName(code + "玉简");
+        template.setItemType("SKILL_MANUAL");
+        template.setRarity(rarity);
+        template.setRealmRequired("QI_REFINING");
         template.setEnabled(1);
         return template;
     }

@@ -49,6 +49,10 @@ public final class GameConfigStub {
         values.put("sect.report_contribution", "1");
         values.put("sect.max_notice_length", "80");
         values.put("sect.daily_task_limit", "5");
+        values.put("sect.max_level", "10");
+        values.put("sect.upgrade_costs", "2400,7200,15000,30000,54000,90000,140000,210000,300000");
+        values.put("profession.max_level", "10");
+        values.put("profession.level_exp_base", "100");
         values.put("worldboss.daily_attack_limit", "10");
         values.put("worldboss.top_limit", "10");
         values.put("world.delve.ttl_minutes", "30");

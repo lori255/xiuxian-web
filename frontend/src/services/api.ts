@@ -589,6 +589,10 @@ export interface Profession {
   selected: boolean
   selectable: boolean
   lockedReason: string
+  maxLevel: number
+  currentLevelExp: number
+  nextLevelExp: number
+  levelProgressPercent: number
 }
 
 export interface RecipeMaterial {
@@ -965,6 +969,10 @@ export interface Sect {
   ownerPlayerId: string
   memberCount: number
   joined: boolean
+  maxLevel: number
+  nextLevelCost: number
+  canUpgrade: boolean
+  upgradeUnavailableReason: string
 }
 
 export interface SectMember {
@@ -1526,6 +1534,7 @@ export const api = {
   }),
   joinSect: (sectId: string) => request<SectOverview>(`/api/sects/${sectId}/join`, { method: 'POST' }),
   leaveSect: () => request<SectOverview>('/api/sects/leave', { method: 'POST' }),
+  upgradeSect: () => request<SectOverview>('/api/sects/upgrade', { method: 'POST' }),
   sectTasks: () => request<SectTask[]>('/api/sects/tasks'),
   sectResourcePoints: () => request<SectResourcePoint[]>('/api/sects/resource-points'),
   socialCards: () => request<SocialCard[]>('/api/social/cards'),

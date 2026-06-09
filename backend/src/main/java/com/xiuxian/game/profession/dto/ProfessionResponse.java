@@ -9,6 +9,10 @@ public record ProfessionResponse(
         Boolean enabled,
         Boolean selected,
         Boolean selectable,
-        String lockedReason
+        String lockedReason,
+        Integer maxLevel,
+        Long currentLevelExp,
+        Long nextLevelExp,
+        Integer levelProgressPercent
 ) {
 }

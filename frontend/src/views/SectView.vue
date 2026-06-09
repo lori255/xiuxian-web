@@ -28,6 +28,7 @@ const showCreateSect = ref(false)
 const showLeaveConfirm = ref(false)
 const selectedItemDetail = ref<ItemDetail | null>(null)
 const loadingShopItemId = ref<number | null>(null)
+const upgradingSect = ref(false)
 const sectListRef = ref<HTMLElement | null>(null)
 type SectPanel = 'tasks' | 'resources' | 'shop'
 type PrimarySectAction = {
@@ -60,6 +61,20 @@ const availableTasks = computed(() => sectTaskLimitReached.value ? [] : tasks.va
 const dangerousResourcePoints = computed(() => resourcePoints.value.filter((point) => point.riskLevel >= 3))
 const availableShopItems = computed(() => shopItems.value.filter((item) => item.available))
 const canBuildContribution = computed(() => availableTasks.value.length > 0 || resourcePoints.value.length > 0)
+const isSectOwner = computed(() => overview.value.me?.role === 'OWNER')
+const sectLevelProgressPercent = computed(() => {
+  const sect = overview.value.sect
+  if (!sect || !sect.nextLevelCost) return 100
+  return Math.max(0, Math.min(100, Math.floor((sect.fund || 0) * 100 / sect.nextLevelCost)))
+})
+const sectUpgradeDisabledReason = computed(() => {
+  const sect = overview.value.sect
+  if (!sect) return '尚未加入宗门'
+  if (!isSectOwner.value) return '只有宗主可以升级宗门'
+  if (sect.upgradeUnavailableReason) return sect.upgradeUnavailableReason
+  if (!sect.canUpgrade) return '暂不可升级'
+  return ''
+})
 const activeSectMode = computed(() => sectPanelModes.find((mode) => mode.key === activeSectPanel.value) || sectPanelModes[0])
 const activeSectCount = computed(() => {
   if (activeSectPanel.value === 'tasks') return tasks.value.length
@@ -297,6 +312,22 @@ const leaveSect = async () => {
   }
 }
 
+const upgradeSect = async () => {
+  if (upgradingSect.value || sectUpgradeDisabledReason.value) return
+  upgradingSect.value = true
+  error.value = ''
+  try {
+    overview.value = await api.upgradeSect()
+    messages.value.unshift(`宗门提升至 Lv.${overview.value.sect?.level || 0}`)
+    await load()
+    emitXiuxianEvent(xiuxianEvents.sectUpdated)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '宗门升级失败'
+  } finally {
+    upgradingSect.value = false
+  }
+}
+
 const completeTask = async (task: SectTask) => {
   if (task.completedToday || sectTaskLimitReached.value) return
   loading.value = true
@@ -385,6 +416,29 @@ onUnmounted(() => {
             <InfoRow label="宗门等级/资金" :value="`Lv.${overview.sect?.level || 0} · 资金 ${overview.sect?.fund || 0}`" />
             <InfoRow label="资源/可兑换" :value="`${resourcePoints.length} 处 · ${availableShopItems.length} 件`" />
           </div>
+
+          <section class="sect-upgrade-panel">
+            <div class="sect-upgrade-panel__head">
+              <div>
+                <span class="text-label">宗门建设</span>
+                <strong>Lv.{{ overview.sect?.level || 0 }} / Lv.{{ overview.sect?.maxLevel || 10 }}</strong>
+              </div>
+              <button
+                class="btn btn-small btn-primary"
+                type="button"
+                :disabled="loading || upgradingSect || Boolean(sectUpgradeDisabledReason)"
+                :title="sectUpgradeDisabledReason || '升级宗门'"
+                @click="upgradeSect">
+                {{ upgradingSect ? '升级中' : '升级' }}
+              </button>
+            </div>
+            <div class="sect-upgrade-meter" aria-hidden="true">
+              <span :style="{ width: `${sectLevelProgressPercent}%` }"></span>
+            </div>
+            <small class="text-label">
+              {{ overview.sect?.nextLevelCost ? `资金 ${overview.sect?.fund || 0} / ${overview.sect.nextLevelCost}` : '已达最高等级' }}
+            </small>
+          </section>
 
           <div class="sect-loop-card">
             <span class="text-label">宗门去向</span>
@@ -658,6 +712,48 @@ onUnmounted(() => {
 
 .sect-mode-select select {
   width: 100%;
+}
+
+.sect-upgrade-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+}
+
+.sect-upgrade-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sect-upgrade-panel__head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sect-upgrade-panel__head strong {
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
+.sect-upgrade-meter {
+  overflow: hidden;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-border) 64%, transparent);
+}
+
+.sect-upgrade-meter span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
 }
 
 .sect-loop-card {

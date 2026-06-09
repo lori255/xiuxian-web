@@ -47,4 +47,19 @@ public interface PlayerProfessionMapper extends BaseMapper<PlayerProfession> {
             @Param("professionCode") String professionCode,
             @Param("exp") long exp
     );
+
+    @Update("""
+            UPDATE player_profession
+            SET level = #{level},
+                exp = #{exp},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE player_id = #{playerId}
+              AND profession_code = #{professionCode}
+            """)
+    int updateProgress(
+            @Param("playerId") Long playerId,
+            @Param("professionCode") String professionCode,
+            @Param("level") int level,
+            @Param("exp") long exp
+    );
 }

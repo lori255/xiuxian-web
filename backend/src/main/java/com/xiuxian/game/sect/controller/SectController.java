@@ -53,6 +53,11 @@ public class SectController {
         return ApiResponse.ok(sectService.leave(playerId));
     }
 
+    @PostMapping("/upgrade")
+    public ApiResponse<SectOverviewResponse> upgrade(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(sectService.upgrade(playerId));
+    }
+
     @GetMapping("/me")
     public ApiResponse<SectOverviewResponse> mine(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(sectService.mine(playerId));

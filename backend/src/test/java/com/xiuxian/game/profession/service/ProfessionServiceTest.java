@@ -18,6 +18,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.entity.CraftSession;
@@ -27,6 +28,8 @@ import com.xiuxian.game.profession.entity.RecipeTemplate;
 import com.xiuxian.game.profession.mapper.CraftSessionMapper;
 import com.xiuxian.game.profession.mapper.PlayerProfessionMapper;
 import com.xiuxian.game.profession.mapper.ProfessionTemplateMapper;
+import com.xiuxian.game.profession.mapper.RecipeInputMapper;
+import com.xiuxian.game.profession.mapper.RecipeOutputMapper;
 import com.xiuxian.game.profession.mapper.RecipeTemplateMapper;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
@@ -53,6 +56,8 @@ class ProfessionServiceTest {
     private ProfessionTemplateMapper professionTemplateMapper;
     private PlayerProfessionMapper playerProfessionMapper;
     private RecipeTemplateMapper recipeTemplateMapper;
+    private RecipeInputMapper recipeInputMapper;
+    private RecipeOutputMapper recipeOutputMapper;
     private CraftSessionMapper craftSessionMapper;
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerItemMapper playerItemMapper;
@@ -60,6 +65,7 @@ class ProfessionServiceTest {
     private ItemCatalogSourceService itemCatalogSourceService;
     private PlayerService playerService;
     private GoalService goalService;
+    private GameConfigService gameConfigService;
     private ProfessionService professionService;
 
     @BeforeEach
@@ -67,6 +73,8 @@ class ProfessionServiceTest {
         professionTemplateMapper = mock(ProfessionTemplateMapper.class);
         playerProfessionMapper = mock(PlayerProfessionMapper.class);
         recipeTemplateMapper = mock(RecipeTemplateMapper.class);
+        recipeInputMapper = mock(RecipeInputMapper.class);
+        recipeOutputMapper = mock(RecipeOutputMapper.class);
         craftSessionMapper = mock(CraftSessionMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
@@ -74,17 +82,20 @@ class ProfessionServiceTest {
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         playerService = mock(PlayerService.class);
         goalService = mock(GoalService.class);
+        gameConfigService = mock(GameConfigService.class);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
         when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
         when(playerService.realmIndex("NASCHANT_SOUL")).thenReturn(3);
+        when(gameConfigService.requiredPositiveInt("profession.max_level")).thenReturn(10);
+        when(gameConfigService.requiredLong("profession.level_exp_base")).thenReturn(100L);
         professionService = new ProfessionService(
                 professionTemplateMapper,
                 playerProfessionMapper,
                 recipeTemplateMapper,
-                mock(com.xiuxian.game.profession.mapper.RecipeInputMapper.class),
-                mock(com.xiuxian.game.profession.mapper.RecipeOutputMapper.class),
+                recipeInputMapper,
+                recipeOutputMapper,
                 craftSessionMapper,
                 itemTemplateMapper,
                 playerItemMapper,
@@ -93,7 +104,8 @@ class ProfessionServiceTest {
                 itemCatalogSourceService,
                 new ObjectMapper(),
                 goalService,
-                mock(RealtimeEventService.class)
+                mock(RealtimeEventService.class),
+                gameConfigService
         );
     }
 
@@ -187,6 +199,34 @@ class ProfessionServiceTest {
                 .hasMessage("筑基 1 层后才能选择副业");
 
         verify(playerProfessionMapper, never()).upsertSelected(any(), eq(PLAYER_ID), eq("ALCHEMY"));
+    }
+
+    @Test
+    void craftAutoLevelsProfessionAndKeepsOverflowExp() {
+        stubCatalog();
+        RecipeTemplate recipe = lowHealRecipe();
+        recipe.setProfessionExp(16);
+        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemyProfession());
+        when(recipeTemplateMapper.selectOne(any())).thenReturn(recipe);
+        when(recipeInputMapper.selectInputsByRecipe(12101L)).thenReturn(List.of(new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", 2)));
+        when(recipeOutputMapper.selectOutputsByRecipe(12101L)).thenReturn(List.of(new RecipeOutputMapper.ItemQuantityRow("LOW_HEAL_PILL", 1)));
+        PlayerProfession before = playerProfession(1, 90L);
+        PlayerProfession afterAdd = playerProfession(1, 106L);
+        when(playerProfessionMapper.selectOne(any())).thenReturn(before, before, afterAdd);
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of(playerProfession(2, 6L)));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+        when(playerItemMapper.decrementQuantity(HERB_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of(playerItem(1)));
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        var response = professionService.craft(PLAYER_ID, "LOW_HEAL_PILL_RECIPE");
+
+        verify(playerProfessionMapper).addExp(PLAYER_ID, "ALCHEMY", 16L);
+        verify(playerProfessionMapper).updateProgress(PLAYER_ID, "ALCHEMY", 2, 6L);
+        assertThat(response.messages()).containsExactly(
+                "炼制小还丹成功：获得 小还丹 x1，副业经验 +16",
+                "炼丹提升至 Lv.2"
+        );
     }
 
     @Test
@@ -340,12 +380,7 @@ class ProfessionServiceTest {
     }
 
     private void stubCatalog(RecipeTemplate recipe, List<ItemTemplate> items) {
-        ProfessionTemplate alchemy = new ProfessionTemplate();
-        alchemy.setId(12001L);
-        alchemy.setCode("ALCHEMY");
-        alchemy.setName("炼丹");
-        alchemy.setDescription("炼制补给");
-        alchemy.setEnabled(1);
+        ProfessionTemplate alchemy = alchemyProfession();
         ProfessionTemplate artifact = new ProfessionTemplate();
         artifact.setId(12002L);
         artifact.setCode("ARTIFACT");
@@ -358,6 +393,16 @@ class ProfessionServiceTest {
         when(professionTemplateMapper.selectOne(any())).thenReturn(alchemy, artifact);
         when(professionTemplateMapper.selectList(any())).thenReturn(List.of(alchemy, artifact));
         when(itemTemplateMapper.selectList(any())).thenReturn(items);
+    }
+
+    private ProfessionTemplate alchemyProfession() {
+        ProfessionTemplate alchemy = new ProfessionTemplate();
+        alchemy.setId(12001L);
+        alchemy.setCode("ALCHEMY");
+        alchemy.setName("炼丹");
+        alchemy.setDescription("炼制补给");
+        alchemy.setEnabled(1);
+        return alchemy;
     }
 
     private RecipeTemplate lowHealRecipe() {

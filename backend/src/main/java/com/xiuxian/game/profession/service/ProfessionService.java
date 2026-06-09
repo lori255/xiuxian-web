@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.player.service.SpiritRootProfile;
@@ -65,6 +66,7 @@ public class ProfessionService {
     private final ObjectMapper objectMapper;
     private final GoalService goalService;
     private final RealtimeEventService realtimeEventService;
+    private final GameConfigService gameConfigService;
 
     public ProfessionService(
             ProfessionTemplateMapper professionTemplateMapper,
@@ -80,7 +82,8 @@ public class ProfessionService {
             ItemCatalogSourceService itemCatalogSourceService,
             ObjectMapper objectMapper,
             GoalService goalService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService
     ) {
         this.professionTemplateMapper = professionTemplateMapper;
         this.playerProfessionMapper = playerProfessionMapper;
@@ -96,6 +99,7 @@ public class ProfessionService {
         this.objectMapper = objectMapper;
         this.goalService = goalService;
         this.realtimeEventService = realtimeEventService;
+        this.gameConfigService = gameConfigService;
     }
 
     public ProfessionOverviewResponse overview(Long playerId) {
@@ -267,14 +271,15 @@ public class ProfessionService {
         long baseProfessionExp = professionExp(recipe);
         long rootProfessionExp = spiritRootProfessionExpBonus(player, baseProfessionExp);
         long professionExp = baseProfessionExp + rootProfessionExp;
+        ProfessionLevelResult levelResult = ProfessionLevelResult.noChange(level, normalizeExp(playerProfession == null ? null : playerProfession.getExp()));
         if (professionExp > 0) {
-            playerProfessionMapper.addExp(playerId, recipe.getProfessionCode(), professionExp);
+            levelResult = applyProfessionExpAndLevel(playerId, recipe.getProfessionCode(), level, normalizeExp(playerProfession == null ? null : playerProfession.getExp()), professionExp);
         }
         recordCraftSession(playerId, recipe, requirements, outputs, professionExp);
         goalService.recordAction(playerId, "PROFESSION_CRAFT", 1, JsonText.of("recipeCode", recipe.getCode()));
         notifyPlayer(playerId);
 
-        List<String> messages = craftMessages(recipe, outputs, baseProfessionExp, rootProfessionExp, itemByCode);
+        List<String> messages = craftMessages(recipe, outputs, baseProfessionExp, rootProfessionExp, itemByCode, profession.getName(), levelResult);
         List<InventoryItemResponse> inventory = inventoryService.list(playerId);
         return new CraftResponse(overview(playerId), inventory, messages);
     }
@@ -288,16 +293,27 @@ public class ProfessionService {
         } else if (anySelected && !selected) {
             lockedReason = "已选择其他副业";
         }
+        int level = normalizeLevel(progress == null ? null : progress.getLevel());
+        long exp = normalizeExp(progress == null ? null : progress.getExp());
+        int maxLevel = professionMaxLevel();
+        long nextLevelExp = level >= maxLevel ? 0L : professionNextLevelExp(level);
+        int progressPercent = level >= maxLevel || nextLevelExp <= 0
+                ? 100
+                : (int) Math.max(0, Math.min(100, exp * 100 / nextLevelExp));
         return new ProfessionResponse(
                 template.getCode(),
                 template.getName(),
                 template.getDescription(),
-                progress == null || progress.getLevel() == null ? 1 : progress.getLevel(),
-                progress == null || progress.getExp() == null ? 0L : progress.getExp(),
+                level,
+                exp,
                 Integer.valueOf(1).equals(template.getEnabled()),
                 selected,
                 canSelectProfession && !anySelected,
-                lockedReason
+                lockedReason,
+                maxLevel,
+                exp,
+                nextLevelExp,
+                progressPercent
         );
     }
 
@@ -458,7 +474,64 @@ public class ProfessionService {
                 RealtimeEventService.GOALS_UPDATED);
     }
 
-    private List<String> craftMessages(RecipeTemplate recipe, List<ItemQuantity> outputs, long baseProfessionExp, long rootProfessionExp, Map<String, ItemTemplate> itemByCode) {
+    private ProfessionLevelResult applyProfessionExpAndLevel(Long playerId, String professionCode, int previousLevel, long previousExp, long gainedExp) {
+        playerProfessionMapper.addExp(playerId, professionCode, gainedExp);
+        PlayerProfession refreshed = playerProfessionMapper.selectOne(new LambdaQueryWrapper<PlayerProfession>()
+                .eq(PlayerProfession::getPlayerId, playerId)
+                .eq(PlayerProfession::getProfessionCode, professionCode)
+                .last("LIMIT 1"));
+        int level = normalizeLevel(refreshed == null ? previousLevel : refreshed.getLevel());
+        long exp = normalizeExp(refreshed == null ? previousExp + gainedExp : refreshed.getExp());
+        int maxLevel = professionMaxLevel();
+        boolean leveled = false;
+        while (level < maxLevel) {
+            long required = professionNextLevelExp(level);
+            if (exp < required) {
+                break;
+            }
+            exp -= required;
+            level += 1;
+            leveled = true;
+        }
+        if (level >= maxLevel) {
+            level = maxLevel;
+        }
+        if (leveled) {
+            playerProfessionMapper.updateProgress(playerId, professionCode, level, exp);
+        }
+        return new ProfessionLevelResult(previousLevel, level, exp, leveled);
+    }
+
+    private int professionMaxLevel() {
+        return gameConfigService.requiredPositiveInt("profession.max_level");
+    }
+
+    private long professionNextLevelExp(int currentLevel) {
+        long base = gameConfigService.requiredLong("profession.level_exp_base");
+        if (base <= 0) {
+            throw new BusinessException("副业升级经验配置非法");
+        }
+        long level = Math.max(1L, currentLevel);
+        return base * level * level;
+    }
+
+    private int normalizeLevel(Integer level) {
+        return Math.max(1, level == null ? 1 : level);
+    }
+
+    private long normalizeExp(Long exp) {
+        return Math.max(0L, exp == null ? 0L : exp);
+    }
+
+    private List<String> craftMessages(
+            RecipeTemplate recipe,
+            List<ItemQuantity> outputs,
+            long baseProfessionExp,
+            long rootProfessionExp,
+            Map<String, ItemTemplate> itemByCode,
+            String professionName,
+            ProfessionLevelResult levelResult
+    ) {
         String outputText = outputs.stream()
                 .map(item -> {
                     ItemTemplate template = itemByCode.get(item.code());
@@ -468,7 +541,12 @@ public class ProfessionService {
         long professionExp = baseProfessionExp + rootProfessionExp;
         String expText = professionExp > 0 ? "，副业经验 +" + professionExp : "";
         String rootText = rootProfessionExp > 0 ? "（灵根亲和 +" + rootProfessionExp + "）" : "";
-        return List.of(recipe.getName() + "成功：获得 " + outputText + expText + rootText);
+        List<String> messages = new ArrayList<>();
+        messages.add(recipe.getName() + "成功：获得 " + outputText + expText + rootText);
+        if (levelResult.leveled()) {
+            messages.add(professionName + "提升至 Lv." + levelResult.currentLevel());
+        }
+        return messages;
     }
 
     private long spiritRootProfessionExpBonus(Player player, long baseProfessionExp) {
@@ -539,5 +617,11 @@ public class ProfessionService {
     }
 
     private record ItemQuantity(String code, int quantity) {
+    }
+
+    private record ProfessionLevelResult(int previousLevel, int currentLevel, long currentExp, boolean leveled) {
+        static ProfessionLevelResult noChange(int level, long exp) {
+            return new ProfessionLevelResult(level, level, exp, false);
+        }
     }
 }

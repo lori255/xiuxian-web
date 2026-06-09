@@ -19,6 +19,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.dto.CreateSectRequest;
 import com.xiuxian.game.sect.dto.SectMemberResponse;
@@ -43,8 +44,13 @@ import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -56,6 +62,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SectService {
 
+    private static final String SKILL_MANUAL_ITEM_TYPE = "SKILL_MANUAL";
+    private static final int DAILY_SKILL_MANUALS_PER_SECT_LEVEL = 5;
 
     private final SectMapper sectMapper;
     private final SectMemberMapper sectMemberMapper;
@@ -71,6 +79,7 @@ public class SectService {
     private final RewardService rewardService;
     private final GoalService goalService;
     private final RankingService rankingService;
+    private final RarityService rarityService;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
@@ -90,6 +99,7 @@ public class SectService {
             RewardService rewardService,
             GoalService goalService,
             RankingService rankingService,
+            RarityService rarityService,
             ObjectMapper objectMapper,
             RealtimeEventService realtimeEventService,
             GameConfigService gameConfigService
@@ -108,6 +118,7 @@ public class SectService {
         this.rewardService = rewardService;
         this.goalService = goalService;
         this.rankingService = rankingService;
+        this.rarityService = rarityService;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
@@ -255,7 +266,8 @@ public class SectService {
                         .orderByAsc(SectShopItem::getSectLevelRequired)
                         .orderByAsc(SectShopItem::getCostContribution));
         Map<Long, ItemTemplate> templateMap = shopItemTemplates(items);
-        return items
+        List<SectShopItem> visibleItems = dailyVisibleShopItems(items, templateMap, sect);
+        return visibleItems
                 .stream()
                 .map(item -> toShopItemListResponse(item, templateMap.get(item.getItemTemplateId()), sect, member, purchasedQuantity(purchaseMap, item.getId())))
                 .toList();
@@ -268,8 +280,12 @@ public class SectService {
         if (item == null || !Integer.valueOf(1).equals(item.getEnabled())) {
             throw new BusinessException("宗门商店物品不存在");
         }
+        ItemTemplate template = requireItem(item.getItemTemplateId());
+        if (!isShopItemVisibleToday(item, sect, template)) {
+            throw new BusinessException("该功法今日未上架");
+        }
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
-        return toShopItemDetailResponse(item, sect, member, purchasedQuantity(purchaseMap, item.getId()));
+        return toShopItemDetailResponse(item, template, sect, member, purchasedQuantity(purchaseMap, item.getId()));
     }
 
     @Transactional
@@ -280,6 +296,10 @@ public class SectService {
         if (item == null || !Integer.valueOf(1).equals(item.getEnabled())) {
             throw new BusinessException("宗门商店物品不存在");
         }
+        ItemTemplate template = requireItem(item.getItemTemplateId());
+        if (!isShopItemVisibleToday(item, sect, template)) {
+            throw new BusinessException("该功法今日未上架");
+        }
         if (sect.getLevel() < item.getSectLevelRequired()) {
             throw new BusinessException("宗门等级不足");
         }
@@ -289,7 +309,6 @@ public class SectService {
             throw new BusinessException("宗门贡献不足");
         }
         rankingService.evict("sect");
-        ItemTemplate template = requireItem(item.getItemTemplateId());
         rewardService.addItem(playerId, template, 1);
         goalService.recordAction(playerId, "SECT_SHOP_PURCHASE", 1,
                 JsonText.of("shopItemId", String.valueOf(item.getId()), "itemCode", template.getCode(),
@@ -298,11 +317,39 @@ public class SectService {
         notifySectState(playerId);
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
         return new SectShopBuyResponse(
-                toShopItemDetailResponse(item, sect, refreshed, purchasedQuantity(purchaseMap, item.getId())),
+                toShopItemDetailResponse(item, template, sect, refreshed, purchasedQuantity(purchaseMap, item.getId())),
                 toMemberResponse(refreshed),
                 toSectResponse(sect, true),
                 List.of("兑换 " + template.getName() + " x1，消耗贡献 " + item.getCostContribution())
         );
+    }
+
+    @Transactional
+    public SectOverviewResponse upgrade(Long playerId) {
+        SectMember member = requireMember(playerId);
+        if (!"OWNER".equals(member.getRole())) {
+            throw new BusinessException("只有宗主可以升级宗门");
+        }
+        Sect sect = requireSect(member.getSectId());
+        int currentLevel = normalizeLevel(sect.getLevel());
+        int maxLevel = sectMaxLevel();
+        if (currentLevel >= maxLevel) {
+            throw new BusinessException("宗门已达最高等级");
+        }
+        long cost = sectNextLevelCost(currentLevel);
+        long fund = normalizeFund(sect.getFund());
+        if (fund < cost) {
+            throw new BusinessException("宗门资金不足，还差 " + (cost - fund));
+        }
+        int upgraded = sectMapper.upgrade(sect.getId(), currentLevel, maxLevel, cost);
+        if (upgraded != 1) {
+            throw new BusinessException("宗门资金或等级已变化，请刷新后重试");
+        }
+        Sect refreshedSect = requireSect(sect.getId());
+        SectMember refreshedMember = sectMemberMapper.selectById(member.getId());
+        notifySectState(playerId);
+        realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "upgraded");
+        return overview(refreshedSect, refreshedMember == null ? member : refreshedMember);
     }
 
     private void notifySectState(Long playerId) {
@@ -325,7 +372,24 @@ public class SectService {
 
     private SectResponse toSectResponse(Sect sect, boolean joined) {
         long memberCount = sectMemberMapper.selectCount(new LambdaQueryWrapper<SectMember>().eq(SectMember::getSectId, sect.getId()));
-        return new SectResponse(String.valueOf(sect.getId()), sect.getName(), sect.getLevel(), sect.getFund(), sect.getNotice(), String.valueOf(sect.getOwnerPlayerId()), memberCount, joined);
+        int currentLevel = normalizeLevel(sect.getLevel());
+        int maxLevel = sectMaxLevel();
+        long nextLevelCost = currentLevel >= maxLevel ? 0L : sectNextLevelCost(currentLevel);
+        String unavailableReason = sectUpgradeUnavailableReason(sect, maxLevel, nextLevelCost);
+        return new SectResponse(
+                String.valueOf(sect.getId()),
+                sect.getName(),
+                currentLevel,
+                normalizeFund(sect.getFund()),
+                sect.getNotice(),
+                String.valueOf(sect.getOwnerPlayerId()),
+                memberCount,
+                joined,
+                maxLevel,
+                nextLevelCost,
+                unavailableReason.isBlank(),
+                unavailableReason
+        );
     }
 
     private SectMemberResponse toMemberResponse(SectMember member) {
@@ -380,6 +444,42 @@ public class SectService {
         return gameConfigService.requiredPositiveInt("sect.daily_task_limit");
     }
 
+    private int sectMaxLevel() {
+        return gameConfigService.requiredPositiveInt("sect.max_level");
+    }
+
+    private long sectNextLevelCost(int currentLevel) {
+        List<Integer> costs = gameConfigService.requiredIntList("sect.upgrade_costs");
+        if (currentLevel <= 0 || currentLevel > costs.size()) {
+            throw new BusinessException("宗门升级消耗配置缺少 Lv." + currentLevel);
+        }
+        long cost = costs.get(currentLevel - 1);
+        if (cost <= 0) {
+            throw new BusinessException("宗门升级消耗配置非法");
+        }
+        return cost;
+    }
+
+    private String sectUpgradeUnavailableReason(Sect sect, int maxLevel, long nextLevelCost) {
+        int currentLevel = normalizeLevel(sect.getLevel());
+        if (currentLevel >= maxLevel) {
+            return "宗门已达最高等级";
+        }
+        long fund = normalizeFund(sect.getFund());
+        if (fund < nextLevelCost) {
+            return "宗门资金不足，还差 " + (nextLevelCost - fund);
+        }
+        return "";
+    }
+
+    private int normalizeLevel(Integer level) {
+        return Math.max(1, level == null ? 1 : level);
+    }
+
+    private long normalizeFund(Long fund) {
+        return Math.max(0L, fund == null ? 0L : fund);
+    }
+
     private SectShopItemResponse toShopItemListResponse(SectShopItem item, ItemTemplate template, Sect sect, SectMember member, int purchasedThisWeek) {
         ItemTemplate availableTemplate = requireLoadedItem(template);
         return toShopItemResponse(item, availableTemplate, sect, member, purchasedThisWeek, false);
@@ -387,6 +487,10 @@ public class SectService {
 
     private SectShopItemResponse toShopItemDetailResponse(SectShopItem item, Sect sect, SectMember member, int purchasedThisWeek) {
         return toShopItemResponse(item, requireItem(item.getItemTemplateId()), sect, member, purchasedThisWeek, true);
+    }
+
+    private SectShopItemResponse toShopItemDetailResponse(SectShopItem item, ItemTemplate template, Sect sect, SectMember member, int purchasedThisWeek) {
+        return toShopItemResponse(item, template, sect, member, purchasedThisWeek, true);
     }
 
     private SectShopItemResponse toShopItemResponse(SectShopItem item, ItemTemplate template, Sect sect, SectMember member, int purchasedThisWeek, boolean includeDetail) {
@@ -435,6 +539,81 @@ public class SectService {
                         .eq(ItemTemplate::getEnabled, 1))
                 .stream()
                 .collect(Collectors.toMap(ItemTemplate::getId, Function.identity(), (left, right) -> left));
+    }
+
+    private List<SectShopItem> dailyVisibleShopItems(List<SectShopItem> items, Map<Long, ItemTemplate> templateMap, Sect sect) {
+        Map<Integer, List<SectShopItem>> manualItemsByLevel = items.stream()
+                .filter(item -> isSkillManual(templateMap.get(item.getItemTemplateId())))
+                .collect(Collectors.groupingBy(item -> Math.max(1, item.getSectLevelRequired() == null ? 1 : item.getSectLevelRequired())));
+        Set<Long> selectedManualIds = new HashSet<>();
+        int maxLevel = Math.max(0, sect.getLevel());
+        for (int level = 1; level <= maxLevel; level++) {
+            List<SectShopItem> levelItems = manualItemsByLevel.getOrDefault(level, List.of());
+            selectedManualIds.addAll(selectDailySkillManuals(levelItems, templateMap, level).stream()
+                    .map(SectShopItem::getId)
+                    .collect(Collectors.toSet()));
+        }
+        return items.stream()
+                .filter(item -> !isSkillManual(templateMap.get(item.getItemTemplateId())) || selectedManualIds.contains(item.getId()))
+                .toList();
+    }
+
+    private List<SectShopItem> selectDailySkillManuals(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, int sectLevelRequired) {
+        List<SectShopItem> remaining = candidates.stream()
+                .sorted(Comparator.comparing(item -> templateMap.get(item.getItemTemplateId()).getCode()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        Random random = new Random(Objects.hash("sect-shop-skill-manual", LocalDate.now(), sectLevelRequired));
+        List<SectShopItem> selected = new ArrayList<>();
+        while (!remaining.isEmpty() && selected.size() < DAILY_SKILL_MANUALS_PER_SECT_LEVEL) {
+            SectShopItem selectedItem = selectWeightedManual(remaining, templateMap, random);
+            selected.add(selectedItem);
+            remaining.remove(selectedItem);
+        }
+        return selected;
+    }
+
+    private SectShopItem selectWeightedManual(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, Random random) {
+        int totalWeight = candidates.stream()
+                .mapToInt(item -> dailyManualWeight(templateMap.get(item.getItemTemplateId())))
+                .sum();
+        if (totalWeight <= 0) {
+            return candidates.get(0);
+        }
+        int cursor = random.nextInt(totalWeight);
+        for (SectShopItem item : candidates) {
+            cursor -= dailyManualWeight(templateMap.get(item.getItemTemplateId()));
+            if (cursor < 0) {
+                return item;
+            }
+        }
+        return candidates.get(candidates.size() - 1);
+    }
+
+    private boolean isShopItemVisibleToday(SectShopItem item, Sect sect, ItemTemplate template) {
+        if (!isSkillManual(template)) {
+            return true;
+        }
+        if (sect.getLevel() < item.getSectLevelRequired()) {
+            return false;
+        }
+        List<SectShopItem> sameLevelItems = shopItemMapper.selectList(new LambdaQueryWrapper<SectShopItem>()
+                .eq(SectShopItem::getEnabled, 1)
+                .eq(SectShopItem::getSectLevelRequired, item.getSectLevelRequired()));
+        Map<Long, ItemTemplate> templateMap = shopItemTemplates(sameLevelItems);
+        List<SectShopItem> sameLevelManuals = sameLevelItems.stream()
+                .filter(candidate -> isSkillManual(templateMap.get(candidate.getItemTemplateId())))
+                .toList();
+        return selectDailySkillManuals(sameLevelManuals, templateMap, item.getSectLevelRequired())
+                .stream()
+                .anyMatch(selected -> selected.getId().equals(item.getId()));
+    }
+
+    private boolean isSkillManual(ItemTemplate template) {
+        return template != null && SKILL_MANUAL_ITEM_TYPE.equals(template.getItemType());
+    }
+
+    private int dailyManualWeight(ItemTemplate template) {
+        return Math.max(1, rarityService.getDropWeight(template == null ? null : template.getRarity()));
     }
 
     private String shopUnavailableReason(SectShopItem item, Sect sect, SectMember member, Integer remainingThisWeek) {
