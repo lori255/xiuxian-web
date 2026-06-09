@@ -27,7 +27,7 @@ CREATE TABLE npc_skill (
     INDEX idx_npc_skill_npc (npc_template_id),
     INDEX idx_npc_skill_skill (skill_id),
     UNIQUE KEY uk_npc_skill (npc_template_id, skill_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='NPC 技能配置表（替代 npc_template.skills_json）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='NPC 技能配置表（替代 npc_template.skills_json）';
 
 -- 回填：炸开 skills_json 数组，按 code JOIN skill 表取 skill_id。
 -- ID 采用 5e18 起始的独立区段，远高于当前雪花 ID（约 2.06e18），避免与运行时插入冲突。
@@ -41,7 +41,7 @@ FROM npc_template n
 JOIN JSON_TABLE(
     n.skills_json,
     '$[*]' COLUMNS (
-        skill_code VARCHAR(64) PATH '$',
+        skill_code VARCHAR(64) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$',
         ord FOR ORDINALITY
     )
 ) jt ON TRUE

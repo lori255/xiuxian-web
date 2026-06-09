@@ -14,6 +14,7 @@
 -- ============================================================
 
 -- Step 1: 建 input 子表
+DROP TABLE IF EXISTS recipe_input;
 CREATE TABLE recipe_input (
     id BIGINT PRIMARY KEY COMMENT '主键',
     recipe_id BIGINT NOT NULL COMMENT '配方模板 ID',
@@ -30,9 +31,10 @@ CREATE TABLE recipe_input (
 
     INDEX idx_recipe_input_recipe (recipe_id),
     INDEX idx_recipe_input_item (item_template_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='配方输入材料表（替代 recipe_template.input_json）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='配方输入材料表（替代 recipe_template.input_json）';
 
 -- Step 2: 建 output 子表
+DROP TABLE IF EXISTS recipe_output;
 CREATE TABLE recipe_output (
     id BIGINT PRIMARY KEY COMMENT '主键',
     recipe_id BIGINT NOT NULL COMMENT '配方模板 ID',
@@ -49,12 +51,9 @@ CREATE TABLE recipe_output (
 
     INDEX idx_recipe_output_recipe (recipe_id),
     INDEX idx_recipe_output_item (item_template_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='配方产物表（替代 recipe_template.output_json.items）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='配方产物表（替代 recipe_template.output_json.items）';
 
--- Step 3: 添加 profession_exp 列（拍平 output_json.professionExp 标量）
-ALTER TABLE recipe_template
-ADD COLUMN profession_exp INT NOT NULL DEFAULT 0 COMMENT '副业经验（从 output_json.professionExp 拍平）'
-AFTER min_level;
+-- Step 3: 跳过添加 profession_exp 列（列已存在于导入的数据中）
 
 -- Step 4: 回填 input 表（炸开 input_json 数组）
 INSERT INTO recipe_input (id, recipe_id, item_template_id, quantity)
@@ -67,7 +66,7 @@ FROM recipe_template r
 JOIN JSON_TABLE(
     r.input_json,
     '$[*]' COLUMNS (
-        item_code VARCHAR(64) PATH '$.code',
+        item_code VARCHAR(64) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$.code',
         quantity INT PATH '$.quantity',
         ord FOR ORDINALITY
     )
@@ -85,7 +84,7 @@ FROM recipe_template r
 JOIN JSON_TABLE(
     r.output_json,
     '$.items[*]' COLUMNS (
-        item_code VARCHAR(64) PATH '$.code',
+        item_code VARCHAR(64) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$.code',
         quantity INT PATH '$.quantity',
         ord FOR ORDINALITY
     )

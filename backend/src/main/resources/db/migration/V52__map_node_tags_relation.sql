@@ -11,6 +11,7 @@
 -- ============================================================
 
 -- Step 1: 建 resource_tag 子表
+DROP TABLE IF EXISTS map_node_resource_tag;
 CREATE TABLE map_node_resource_tag (
     id BIGINT PRIMARY KEY COMMENT '主键',
     map_node_id BIGINT NOT NULL COMMENT '地图节点 ID',
@@ -24,9 +25,10 @@ CREATE TABLE map_node_resource_tag (
 
     INDEX idx_map_node_resource_tag_node (map_node_id),
     INDEX idx_map_node_resource_tag_tag (tag)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='地图节点资源标签表（替代 map_node.resource_tags_json）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地图节点资源标签表（替代 map_node.resource_tags_json）';
 
 -- Step 2: 建 encounter_tag 子表
+DROP TABLE IF EXISTS map_node_encounter_tag;
 CREATE TABLE map_node_encounter_tag (
     id BIGINT PRIMARY KEY COMMENT '主键',
     map_node_id BIGINT NOT NULL COMMENT '地图节点 ID',
@@ -40,7 +42,7 @@ CREATE TABLE map_node_encounter_tag (
 
     INDEX idx_map_node_encounter_tag_node (map_node_id),
     INDEX idx_map_node_encounter_tag_tag (tag)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='地图节点遭遇标签表（替代 map_node.encounter_tags_json）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='地图节点遭遇标签表（替代 map_node.encounter_tags_json）';
 
 -- Step 3: 回填 resource_tag（炸开 resource_tags_json 数组）
 INSERT INTO map_node_resource_tag (id, map_node_id, tag, ordinal)
@@ -53,7 +55,7 @@ FROM map_node n
 JOIN JSON_TABLE(
     n.resource_tags_json,
     '$[*]' COLUMNS (
-        tag VARCHAR(64) PATH '$',
+        tag VARCHAR(64) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$',
         ord FOR ORDINALITY
     )
 ) jt ON TRUE
@@ -70,7 +72,7 @@ FROM map_node n
 JOIN JSON_TABLE(
     n.encounter_tags_json,
     '$[*]' COLUMNS (
-        tag VARCHAR(64) PATH '$',
+        tag VARCHAR(64) CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci PATH '$',
         ord FOR ORDINALITY
     )
 ) jt ON TRUE
