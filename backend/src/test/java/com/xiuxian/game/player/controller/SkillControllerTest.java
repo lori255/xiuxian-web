@@ -105,7 +105,6 @@ class SkillControllerTest {
                 38,
                 4,
                 "以照影丹纹护住金丹回潮。",
-                "{\"mp\":6,\"defense\":2}",
                 "{\"learnExp\":760}",
                 "护盾 1 回合",
                 "护盾 1 回合",

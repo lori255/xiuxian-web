@@ -35,7 +35,7 @@ public record SpiritRootProfile(
             new SpiritRootProfile("ICE", "冰灵根", 28, 18, 20, 2, 3, 8, 5, 2, 4, 2, 2, 9, 3, 4, List.of("ICE", "WATER")),
             new SpiritRootProfile("THUNDER", "雷灵根", 24, 12, 18, 6, 1, 9, 5, 1, 3, 5, 1, 10, 2, 5, List.of("THUNDER")),
             new SpiritRootProfile("HEAVENLY", "天灵根", 10, 30, 30, 5, 5, 14, 8, 3, 3, 3, 3, 5, 4, 4, List.of("METAL", "WOOD", "WATER", "FIRE", "EARTH")),
-            new SpiritRootProfile("CHAOS", "混沌灵根", 2, 40, 40, 7, 7, 18, 10, 4, 4, 4, 4, 4, 6, 6, List.of("METAL", "WOOD", "WATER", "FIRE", "EARTH", "WIND", "ICE", "THUNDER"))
+            new SpiritRootProfile("CHAOS", "混沌灵根", 2, 40, 40, 7, 7, 18, 10, 4, 4, 4, 4, 4, 6, 6, List.of("METAL", "WOOD", "WATER", "FIRE", "EARTH", "WIND", "ICE", "THUNDER", "MIXED"))
     );
 
     static SpiritRootProfile random() {

@@ -23,10 +23,12 @@ import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillEffect;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
@@ -48,6 +50,7 @@ public class PlayerService {
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
+    private final SkillEffectMapper skillEffectMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final PlayerStatusEffectMapper statusEffectMapper;
     private final PlayerEquipmentMapper playerEquipmentMapper;
@@ -63,6 +66,7 @@ public class PlayerService {
     public PlayerService(
             PlayerMapper playerMapper,
             SkillMapper skillMapper,
+            SkillEffectMapper skillEffectMapper,
             PlayerSkillMapper playerSkillMapper,
             PlayerStatusEffectMapper statusEffectMapper,
             PlayerEquipmentMapper playerEquipmentMapper,
@@ -77,6 +81,7 @@ public class PlayerService {
     ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
+        this.skillEffectMapper = skillEffectMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.statusEffectMapper = statusEffectMapper;
         this.playerEquipmentMapper = playerEquipmentMapper;
@@ -242,11 +247,12 @@ public class PlayerService {
                 new LambdaQueryWrapper<PlayerSkill>().eq(PlayerSkill::getPlayerId, player.getId())
         );
         Map<Long, Skill> skillById = skillsById(playerSkills);
+        Map<Long, List<SkillEffect>> effectsBySkillId = skillEffectsBySkillId(skillById.keySet());
         List<SkillResponse> skills = new ArrayList<>();
         for (PlayerSkill playerSkill : playerSkills) {
             Skill skill = skillById.get(playerSkill.getSkillId());
             if (skill != null) {
-                skills.add(toSkillResponse(skill, playerSkill));
+                skills.add(toSkillResponse(skill, playerSkill, effectsBySkillId.getOrDefault(skill.getId(), List.of())));
             }
         }
         List<StatusEffectResponse> statusEffects = statusEffectMapper.selectList(new LambdaQueryWrapper<PlayerStatusEffect>()
@@ -311,11 +317,15 @@ public class PlayerService {
         List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
                 .orderByAsc(Skill::getRealmRequired)
                 .orderByAsc(Skill::getId));
+        Map<Long, List<SkillEffect>> effectsBySkillId = skillEffectsBySkillId(skills.stream()
+                .map(Skill::getId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet()));
         return skills.stream()
                 .filter(this::isPlayerLearnable)
                 .map(skill -> {
                     PlayerSkill playerSkill = learnedBySkillId.get(skill.getId());
-                    return toSkillResponse(skill, playerSkill);
+                    return toSkillResponse(skill, playerSkill, effectsBySkillId.getOrDefault(skill.getId(), List.of()));
                 })
                 .toList();
     }
@@ -817,6 +827,10 @@ public class PlayerService {
         return base * Math.max(1, currentLevel);
     }
     private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill) {
+        return toSkillResponse(skill, playerSkill, List.of());
+    }
+
+    private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill, List<SkillEffect> effects) {
         int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
         boolean learned = playerSkill != null;
         int currentEffectLevel = learned ? level : 1;
@@ -833,10 +847,9 @@ public class PlayerService {
                 safeNumber(skill.getMpCost()),
                 safeNumber(skill.getCooldown()),
                 skill.getDescription(),
-                passiveEffectJson(skill),
                 upgradeCostJson(skill),
-                effectSummary(skill, currentEffectLevel),
-                effectSummary(skill, nextEffectLevel),
+                effectSummary(skill, currentEffectLevel, effects),
+                effectSummary(skill, nextEffectLevel, effects),
                 level,
                 playerSkill != null && Integer.valueOf(1).equals(playerSkill.getEquipped()),
                 learned,
@@ -846,7 +859,15 @@ public class PlayerService {
     }
 
     private String effectSummary(Skill skill, int level) {
+        return effectSummary(skill, level, List.of());
+    }
+
+    private String effectSummary(Skill skill, int level, List<SkillEffect> effects) {
         if (!isPassiveSkill(skill)) {
+            List<String> activeParts = activeEffectSummary(effects, level);
+            if (!activeParts.isEmpty()) {
+                return String.join(" / ", activeParts);
+            }
             int value = Math.round(Math.abs(safeNumber(skill.getDamage())) * (1.0f + Math.max(0, level - 1) * 0.12f));
             if ("SUPPORT".equals(skill.getType()) || safeNumber(skill.getDamage()) < 0) {
                 return "治疗 " + value;
@@ -856,7 +877,7 @@ public class PlayerService {
             }
             return "伤害 " + value;
         }
-        SkillPassiveEffect effect = parsePassiveEffect(skill, level);
+        SkillPassiveEffect effect = passiveEffect(level, effects);
         List<String> parts = new ArrayList<>();
         if (effect.hp() > 0) {
             parts.add("气血 +" + effect.hp());
@@ -882,19 +903,75 @@ public class PlayerService {
         return parts.isEmpty() ? "被动功法" : String.join(" / ", parts);
     }
 
+    private List<String> activeEffectSummary(List<SkillEffect> effects, int level) {
+        List<String> parts = new ArrayList<>();
+        for (SkillEffect effect : activeEffects(effects)) {
+            int value = effectValue(effect, level);
+            String type = normalize(effect.getEffectType());
+            switch (type) {
+                case "DAMAGE" -> {
+                    if (value > 0) {
+                        parts.add("伤害 " + value);
+                    }
+                }
+                case "HEAL" -> {
+                    if (value > 0) {
+                        parts.add("治疗 " + value);
+                    }
+                }
+                case "SHIELD" -> parts.add("护盾 " + value + " / " + effectDuration(effect, level) + " 回合");
+                case "CONTROL" -> parts.add(controlLabel(effect) + " " + effectDuration(effect, level) + " 回合");
+                case "DOT" -> parts.add("持续伤害 " + value + " / " + effectDuration(effect, level) + " 回合");
+                case "HOT" -> parts.add("持续治疗 " + value + " / " + effectDuration(effect, level) + " 回合");
+                case "STAT_REDUCE" -> {
+                    if (value > 0) {
+                        parts.add(statLabel(effect.getStatKey()) + " -" + value + " / " + effectDuration(effect, level) + " 回合");
+                    }
+                }
+                case "MP_RESTORE" -> {
+                    if (value > 0) {
+                        parts.add("回灵 " + value);
+                    }
+                }
+                case "SHIELD_BREAK" -> {
+                    if (value > 0) {
+                        parts.add("破盾 " + value);
+                    }
+                }
+                default -> {
+                }
+            }
+        }
+        return parts;
+    }
+
     private List<SkillPassiveEffect> equippedSkillPassiveEffects(Long playerId) {
         List<SkillPassiveEffect> effects = new ArrayList<>();
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId)
                 .eq(PlayerSkill::getEquipped, 1));
         Map<Long, Skill> skillById = skillsById(playerSkills);
+        Map<Long, List<SkillEffect>> effectsBySkillId = skillEffectsBySkillId(skillById.keySet());
         for (PlayerSkill playerSkill : playerSkills) {
             Skill skill = skillById.get(playerSkill.getSkillId());
             if (isPassiveSkill(skill)) {
-                effects.add(parsePassiveEffect(skill, safeSkillLevel(playerSkill)));
+                effects.add(passiveEffect(safeSkillLevel(playerSkill), effectsBySkillId.getOrDefault(skill.getId(), List.of())));
             }
         }
         return effects;
+    }
+
+    private Map<Long, List<SkillEffect>> skillEffectsBySkillId(Set<Long> skillIds) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            return Map.of();
+        }
+        return skillEffectMapper.selectList(new LambdaQueryWrapper<SkillEffect>()
+                        .in(SkillEffect::getSkillId, skillIds)
+                        .eq(SkillEffect::getEnabled, 1)
+                        .orderByAsc(SkillEffect::getPriority)
+                        .orderByAsc(SkillEffect::getId))
+                .stream()
+                .collect(Collectors.groupingBy(SkillEffect::getSkillId));
     }
 
     private Map<Long, Skill> skillsById(List<PlayerSkill> playerSkills) {
@@ -921,47 +998,94 @@ public class PlayerService {
                 .collect(Collectors.toMap(ItemTemplate::getId, Function.identity(), (left, right) -> left));
     }
 
-    private SkillPassiveEffect parsePassiveEffect(Skill skill, int level) {
-        JsonNode root = passiveEffect(skill);
-        return new SkillPassiveEffect(
-                passiveInt(root, "hp") * level,
-                passiveInt(root, "mp") * level,
-                passiveInt(root, "attack") * level,
-                passiveInt(root, "defense") * level,
-                passiveInt(root, "cultivationRatePercent") * level,
-                passiveInt(root, "breakthroughRatePercent") * level,
-                passiveInt(root, "exploreRiskReduction") * level
-        );
-    }
-
-    private JsonNode passiveEffect(Skill skill) {
-        return parseJsonObject(passiveEffectJson(skill), "功法被动效果配置错误");
-    }
-
-
-    private JsonNode parseJsonObject(String json, String errorMessage) {
-        try {
-            JsonNode root = objectMapper.readTree(json == null || json.isBlank() ? "{}" : json);
-            if (root == null || !root.isObject()) {
-                throw new BusinessException(errorMessage);
+    private SkillPassiveEffect passiveEffect(int level, List<SkillEffect> effects) {
+        List<SkillEffect> passiveEffects = passiveEffects(effects);
+        if (passiveEffects.isEmpty()) {
+            return new SkillPassiveEffect(0, 0, 0, 0, 0, 0, 0);
+        }
+        int hp = 0;
+        int mp = 0;
+        int attack = 0;
+        int defense = 0;
+        int cultivationRatePercent = 0;
+        int breakthroughRatePercent = 0;
+        int exploreRiskReduction = 0;
+        for (SkillEffect effect : passiveEffects) {
+            if (!"STAT_BONUS".equals(normalize(effect.getEffectType()))) {
+                continue;
             }
-            return root;
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException(errorMessage);
+            int value = effectValue(effect, level);
+            switch (normalize(effect.getStatKey())) {
+                case "HP" -> hp += value;
+                case "MP" -> mp += value;
+                case "ATTACK" -> attack += value;
+                case "DEFENSE" -> defense += value;
+                case "CULTIVATION_RATE" -> cultivationRatePercent += value;
+                case "BREAKTHROUGH_RATE" -> breakthroughRatePercent += value;
+                case "EXPLORE_RISK" -> exploreRiskReduction += value;
+                default -> {
+                }
+            }
         }
+        return new SkillPassiveEffect(hp, mp, attack, defense, cultivationRatePercent, breakthroughRatePercent, exploreRiskReduction);
     }
 
-    private int passiveInt(JsonNode root, String field) {
-        JsonNode node = root.get(field);
-        if (node == null) {
-            return 0;
+    private List<SkillEffect> passiveEffects(List<SkillEffect> effects) {
+        return effects == null ? List.of() : effects.stream()
+                .filter(effect -> "PASSIVE".equals(normalize(effect.getScope())))
+                .filter(effect -> !Integer.valueOf(0).equals(effect.getEnabled()))
+                .toList();
+    }
+
+    private List<SkillEffect> activeEffects(List<SkillEffect> effects) {
+        return effects == null ? List.of() : effects.stream()
+                .filter(effect -> "ACTIVE".equals(normalize(effect.getScope())))
+                .filter(effect -> !Integer.valueOf(0).equals(effect.getEnabled()))
+                .toList();
+    }
+
+    private int effectValue(SkillEffect effect, int level) {
+        int base = effect.getBaseValue() == null ? 0 : effect.getBaseValue();
+        int perLevel = effect.getValuePerLevel() == null ? 0 : effect.getValuePerLevel();
+        int value = base + perLevel * Math.max(0, level - 1);
+        int percent = (effect.getPercentValue() == null ? 0 : effect.getPercentValue())
+                + (effect.getPercentPerLevel() == null ? 0 : effect.getPercentPerLevel()) * Math.max(0, level - 1);
+        if (percent != 0) {
+            value = Math.round(value * (1.0f + percent / 100.0f));
         }
-        if (!node.isInt() || node.asInt() < 0) {
-            throw new BusinessException("功法被动字段 " + field + " 必须是非负整数");
-        }
-        return node.asInt();
+        return Math.max(0, value);
+    }
+
+    private int effectDuration(SkillEffect effect, int level) {
+        int base = effect.getDurationRounds() == null ? 1 : effect.getDurationRounds();
+        int perLevel = effect.getDurationPerLevel() == null ? 0 : effect.getDurationPerLevel();
+        return Math.max(1, base + perLevel * Math.max(0, level - 1));
+    }
+
+    private String controlLabel(SkillEffect effect) {
+        return switch (normalize(effect.getStatKey())) {
+            case "STUN" -> "眩晕";
+            case "ROOT" -> "定身";
+            case "SILENCE" -> "封禁";
+            default -> "控制";
+        };
+    }
+
+    private String statLabel(String statKey) {
+        return switch (normalize(statKey)) {
+            case "HP" -> "气血";
+            case "MP" -> "灵力";
+            case "ATTACK" -> "攻击";
+            case "DEFENSE" -> "防御";
+            case "CULTIVATION_RATE" -> "修炼";
+            case "BREAKTHROUGH_RATE" -> "突破";
+            case "EXPLORE_RISK" -> "探索风险";
+            default -> statKey == null ? "属性" : statKey;
+        };
+    }
+
+    private String normalize(String value) {
+        return value == null ? "" : value.trim().toUpperCase();
     }
 
     private int activeShieldRounds(int level) {
@@ -970,10 +1094,6 @@ public class PlayerService {
 
     private String pathType(Skill skill) {
         return skill.getPathType() == null || skill.getPathType().isBlank() ? "COMBAT" : skill.getPathType();
-    }
-
-    private String passiveEffectJson(Skill skill) {
-        return skill.getPassiveEffectJson() == null || skill.getPassiveEffectJson().isBlank() ? "{}" : skill.getPassiveEffectJson();
     }
 
     private String upgradeCostJson(Skill skill) {

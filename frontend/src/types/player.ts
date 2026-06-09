@@ -15,7 +15,6 @@ export interface Skill {
   mpCost: number
   cooldown: number
   description: string
-  passiveEffectJson: string
   upgradeCostJson: string
   passiveSummary: string
   nextLevelSummary: string

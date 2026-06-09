@@ -20,10 +20,12 @@ import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillEffect;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
@@ -39,6 +41,7 @@ class PlayerServiceTest {
 
     private PlayerMapper playerMapper;
     private SkillMapper skillMapper;
+    private SkillEffectMapper skillEffectMapper;
     private PlayerSkillMapper playerSkillMapper;
     private PlayerEquipmentMapper playerEquipmentMapper;
     private PlayerTitleMapper playerTitleMapper;
@@ -50,6 +53,7 @@ class PlayerServiceTest {
     void setUp() {
         playerMapper = mock(PlayerMapper.class);
         skillMapper = mock(SkillMapper.class);
+        skillEffectMapper = mock(SkillEffectMapper.class);
         playerSkillMapper = mock(PlayerSkillMapper.class);
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
@@ -60,11 +64,13 @@ class PlayerServiceTest {
         when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
         when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
         when(realmService.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
+        when(realmService.getRealmOrder("NASCHANT_SOUL")).thenReturn(3);
         when(realmService.getRealmOrder("NASCENT_SOUL")).thenReturn(3);
 
         playerService = new PlayerService(
                 playerMapper,
                 skillMapper,
+                skillEffectMapper,
                 playerSkillMapper,
                 mock(PlayerStatusEffectMapper.class),
                 playerEquipmentMapper,
@@ -79,6 +85,7 @@ class PlayerServiceTest {
         );
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(skillEffectMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerTitleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
     }
@@ -86,6 +93,11 @@ class PlayerServiceTest {
     @Test
     void skillCatalogSummarizesCorePatternReflowPassiveAndCosts() {
         when(skillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(corePatternReflowSkill()));
+        when(skillEffectMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                passiveEffect(1019L, "MP", 12, 20),
+                passiveEffect(1019L, "DEFENSE", 2, 40),
+                passiveEffect(1019L, "EXPLORE_RISK", 2, 70)
+        ));
 
         List<SkillResponse> skills = playerService.skillCatalog(PLAYER_ID);
 
@@ -252,7 +264,6 @@ class PlayerServiceTest {
         skill.setMpCost(0);
         skill.setCooldown(0);
         skill.setRealmRequired("GOLDEN_CORE");
-        skill.setPassiveEffectJson("{\"mp\":12,\"defense\":2,\"exploreRiskReduction\":2}");
         skill.setDescription("以定佩巡纹后的回压痕路反照金丹气机。");
         skill.setEnabled(1);
         // 技能升级消耗（已从 upgrade_cost_json 拆分为列）
@@ -261,5 +272,26 @@ class PlayerServiceTest {
         skill.setUpgradeExpBase(820L);
         skill.setUpgradeSpiritStoneBase(205L);
         return skill;
+    }
+
+    private SkillEffect passiveEffect(Long skillId, String statKey, int value, int priority) {
+        SkillEffect effect = new SkillEffect();
+        effect.setId(skillId * 100 + priority);
+        effect.setSkillId(skillId);
+        effect.setScope("PASSIVE");
+        effect.setTriggerTiming("ON_EQUIP");
+        effect.setTarget("SELF");
+        effect.setEffectType("STAT_BONUS");
+        effect.setStatKey(statKey);
+        effect.setBaseValue(value);
+        effect.setValuePerLevel(value);
+        effect.setPercentValue(0);
+        effect.setPercentPerLevel(0);
+        effect.setDurationRounds(0);
+        effect.setDurationPerLevel(0);
+        effect.setChancePercent(100);
+        effect.setPriority(priority);
+        effect.setEnabled(1);
+        return effect;
     }
 }

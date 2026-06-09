@@ -4,12 +4,15 @@ import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.model.BattleStats;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillEffect;
 import com.xiuxian.game.player.service.SpiritRootProfile;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 final class BattleEngine {
 
@@ -29,6 +32,10 @@ final class BattleEngine {
     }
 
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression) {
+        return resolveRound(room, playerSkill, npcSkill, List.of(), npcSkillLevel, stance, defenderStance, playerTimeout, roundSeconds, suppression);
+    }
+
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, List<SkillEffect> npcEffects, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression) {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
@@ -38,22 +45,30 @@ final class BattleEngine {
         if (Boolean.TRUE.equals(room.pvp()) && !playerTimeout) {
             npc = applyIncomingStanceBeforeAction(npc, normalizedDefenderStance);
         }
+        boolean playerUsedSkill = false;
         if (playerTimeout) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
+        } else if (player.hasBuff("STUN")) {
+            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 被眩晕压制，未能出手");
         } else {
-            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), normalizedStance, playerSkill.level(), suppression);
+            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), playerSkill.effects(), normalizedStance, playerSkill.level(), suppression);
             player = playerResult.attacker();
             npc = playerResult.defender();
             stats = stats.recordPlayerAction(playerResult.damage(), playerResult.healing(), playerResult.mpCost(), room.roundNumber());
             player = applyStanceAfterAction(player, normalizedStance);
+            playerUsedSkill = true;
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 使用 " + playerSkill.skill().getName() + "，" + stanceLabel(normalizedStance) + "，" + playerResult.message());
         }
 
-        if (npc.hp() > 0 && npcSkill != null) {
+        boolean npcUsedSkill = false;
+        if (npc.hp() > 0 && npc.hasBuff("STUN")) {
+            logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 被眩晕压制，未能出手");
+        } else if (npc.hp() > 0 && npcSkill != null) {
             String npcActionStance = Boolean.TRUE.equals(room.pvp()) ? normalizedDefenderStance : "BALANCED";
-            RoundResult npcResult = applySkill(npc, player, npcSkill, npcActionStance, Math.max(1, npcSkillLevel), suppression);
+            RoundResult npcResult = applySkill(npc, player, npcSkill, npcEffects, npcActionStance, Math.max(1, npcSkillLevel), suppression);
             npc = npcResult.attacker();
             player = npcResult.defender();
+            npcUsedSkill = true;
             stats = stats.recordNpcAction(npcResult.damage());
             if (Boolean.TRUE.equals(room.pvp())) {
                 npc = applyStanceAfterAction(npc, normalizedDefenderStance);
@@ -63,15 +78,26 @@ final class BattleEngine {
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 灵力不足，未能出手");
         }
 
+        StatusTickResult statusTick = applyRoundEndStatuses(player, npc, room.roundNumber());
+        player = statusTick.player();
+        npc = statusTick.npc();
+        if (statusTick.npcDamage() > 0 || statusTick.playerHealing() > 0) {
+            stats = stats.recordPlayerAction(statusTick.npcDamage(), statusTick.playerHealing(), 0, room.roundNumber());
+        }
+        if (statusTick.playerDamage() > 0) {
+            stats = stats.recordNpcAction(statusTick.playerDamage());
+        }
+        logs.addAll(statusTick.logs());
+
         Map<String, Integer> playerCooldowns = tickCooldowns(room.playerCooldowns());
-        if (!playerTimeout) {
+        if (playerUsedSkill) {
             int playerCooldown = cooldownRemainingAfterUse(playerSkill.skill());
             if (playerCooldown > 0) {
                 playerCooldowns.put(String.valueOf(playerSkill.skill().getId()), playerCooldown);
             }
         }
         Map<String, Integer> npcCooldowns = tickCooldowns(room.npcCooldowns());
-        if (npcSkill != null) {
+        if (npcUsedSkill) {
             int npcCooldown = cooldownRemainingAfterUse(npcSkill);
             if (npcCooldown > 0) {
                 npcCooldowns.put(String.valueOf(npcSkill.getId()), npcCooldown);
@@ -154,7 +180,66 @@ final class BattleEngine {
         return room.version() == null ? 0 : room.version();
     }
 
-    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression) {
+    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression) {
+        List<SkillEffect> activeEffects = activeEffects(effects);
+        if (!activeEffects.isEmpty()) {
+            return applyConfiguredSkill(attacker, defender, skill, activeEffects, stance, level, suppression);
+        }
+        return applyLegacySkill(attacker, defender, skill, stance, level, suppression);
+    }
+
+    private static RoundResult applyConfiguredSkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression) {
+        RootAffinity affinity = rootAffinity(attacker, skill);
+        int mpCost = adjustedMpCost(skill, affinity);
+        BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), Math.max(0, attacker.mp() - mpCost));
+        BattleFighter nextDefender = defender;
+        int totalDamage = 0;
+        int totalHealing = 0;
+        List<String> messages = new ArrayList<>();
+        for (SkillEffect effect : effects) {
+            if (!effectRolls(effect, nextAttacker, nextDefender, suppression)) {
+                continue;
+            }
+            EffectResult result = applyEffect(nextAttacker, nextDefender, skill, effect, stance, level, affinity, suppression);
+            nextAttacker = result.attacker();
+            nextDefender = result.defender();
+            totalDamage += result.damage();
+            totalHealing += result.healing();
+            if (!result.message().isBlank()) {
+                messages.add(result.message());
+            }
+            if (nextDefender.hp() <= 0) {
+                break;
+            }
+        }
+        if (messages.isEmpty()) {
+            messages.add("灵机流转，却未形成有效影响");
+        }
+        return new RoundResult(nextAttacker, nextDefender, totalDamage, totalHealing, mpCost, String.join("，", messages));
+    }
+
+    private static EffectResult applyEffect(BattleFighter attacker, BattleFighter defender, Skill skill, SkillEffect effect, String stance, int level, RootAffinity affinity, LevelSuppression suppression) {
+        String type = normalize(effect.getEffectType());
+        int value = effectValue(effect, level);
+        int duration = effectDuration(effect, level);
+        EffectAdjustment adjustment = suppressibleEnemyEffect(effect, type)
+                ? suppression.adjustEffect(attacker, defender, value, duration)
+                : new EffectAdjustment(value, duration, "");
+        return switch (type) {
+            case "DAMAGE" -> damageEffect(attacker, defender, skill, value, stance, affinity, suppression);
+            case "HEAL" -> healEffect(attacker, defender, value, affinity);
+            case "SHIELD" -> shieldEffect(attacker, defender, value, duration, affinity);
+            case "CONTROL" -> controlEffect(attacker, defender, effect, adjustment.duration(), adjustment.prefix());
+            case "DOT" -> statusEffect(attacker, defender, statusCode(effect, "DOT"), adjustment.value(), adjustment.duration(), adjustment.prefix() + "持续伤害");
+            case "HOT" -> selfStatusEffect(attacker, defender, statusCode(effect, "HOT"), value, duration, "持续治疗");
+            case "STAT_REDUCE" -> statusEffect(attacker, defender, statusCode(effect, "REDUCE_" + normalize(effect.getStatKey())), adjustment.value(), adjustment.duration(), adjustment.prefix() + statName(effect.getStatKey()) + "削弱");
+            case "MP_RESTORE" -> mpRestoreEffect(attacker, defender, value);
+            case "SHIELD_BREAK" -> shieldBreakEffect(attacker, defender, adjustment.value(), adjustment.prefix());
+            default -> new EffectResult(attacker, defender, 0, 0, "");
+        };
+    }
+
+    private static RoundResult applyLegacySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression) {
         RootAffinity affinity = rootAffinity(attacker, skill);
         int mpCost = adjustedMpCost(skill, affinity);
         int nextMp = Math.max(0, attacker.mp() - mpCost);
@@ -198,6 +283,84 @@ final class BattleEngine {
         return new RoundResult(nextAttacker, nextDefender, damage, 0, mpCost, prefix + "造成 " + damage + " 点影响");
     }
 
+    private static EffectResult damageEffect(BattleFighter attacker, BattleFighter defender, Skill skill, int skillDamage, String stance, RootAffinity affinity, LevelSuppression suppression) {
+        int shieldReduction = shieldReduction(defender);
+        int damage = Math.max(1, effectiveAttack(attacker) + Math.max(0, skillDamage) - effectiveDefense(defender) - shieldReduction);
+        StringBuilder prefix = new StringBuilder();
+        BattleFighter nextAttacker = attacker;
+        if ("PLAYER".equals(attacker.type())) {
+            if (attacker.hasBuff("CHARGED")) {
+                damage = Math.max(1, Math.round(damage * 1.5f));
+                nextAttacker = nextAttacker.withoutBuff("CHARGED");
+                prefix.append("蓄势强化，");
+            }
+            damage = switch (stance) {
+                case "ATTACK" -> Math.max(1, Math.round(damage * 1.2f));
+                case "DEFENSE" -> Math.max(1, Math.round(damage * 0.85f));
+                default -> damage;
+            };
+        }
+        damage = applyIncomingStanceModifier(defender, damage);
+        ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
+        damage = applyAffinity(elemental.damage(), affinity);
+        prefix.append(elemental.prefix());
+        prefix.append(affinity.prefix());
+        SuppressionResult suppressionResult = suppression.adjust(attacker, defender, damage);
+        damage = suppressionResult.damage();
+        prefix.append(suppressionResult.prefix());
+        BattleFighter nextDefender = defender.withHpMp(Math.max(0, defender.hp() - damage), defender.mp());
+        return new EffectResult(nextAttacker, nextDefender, damage, 0, prefix + "造成 " + damage + " 点影响");
+    }
+
+    private static EffectResult healEffect(BattleFighter attacker, BattleFighter defender, int value, RootAffinity affinity) {
+        int heal = applyAffinity(Math.max(0, value), affinity);
+        BattleFighter nextAttacker = attacker.withHpMp(Math.min(attacker.maxHp(), attacker.hp() + heal), attacker.mp());
+        return new EffectResult(nextAttacker, defender, 0, heal, affinity.prefix() + "恢复 " + heal + " 点体力");
+    }
+
+    private static EffectResult shieldEffect(BattleFighter attacker, BattleFighter defender, int value, int duration, RootAffinity affinity) {
+        int shieldValue = applyAffinity(Math.max(12, value), affinity);
+        BattleFighter nextAttacker = attacker.withBuff("SHIELD", duration, shieldValue);
+        return new EffectResult(nextAttacker, defender, 0, 0, affinity.prefix() + "进入护身状态，减伤 " + shieldValue + "，持续 " + duration + " 回合");
+    }
+
+    private static EffectResult controlEffect(BattleFighter attacker, BattleFighter defender, SkillEffect effect, int duration, String prefix) {
+        String control = switch (normalize(effect.getStatKey())) {
+            case "ROOT" -> "ROOT";
+            case "SILENCE" -> "SILENCE";
+            default -> "STUN";
+        };
+        BattleFighter nextDefender = defender.withBuff(control, duration);
+        return new EffectResult(attacker, nextDefender, 0, 0, prefix + controlName(control) + " " + duration + " 回合");
+    }
+
+    private static EffectResult statusEffect(BattleFighter attacker, BattleFighter defender, String code, int value, int duration, String label) {
+        BattleFighter nextDefender = defender.withBuff(code, duration, Math.max(0, value));
+        return new EffectResult(attacker, nextDefender, 0, 0, label + " " + Math.max(0, value) + "，持续 " + duration + " 回合");
+    }
+
+    private static EffectResult selfStatusEffect(BattleFighter attacker, BattleFighter defender, String code, int value, int duration, String label) {
+        BattleFighter nextAttacker = attacker.withBuff(code, duration, Math.max(0, value));
+        return new EffectResult(nextAttacker, defender, 0, 0, label + " " + Math.max(0, value) + "，持续 " + duration + " 回合");
+    }
+
+    private static EffectResult mpRestoreEffect(BattleFighter attacker, BattleFighter defender, int value) {
+        int restored = Math.max(0, value);
+        BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), Math.min(attacker.maxMp(), attacker.mp() + restored));
+        return new EffectResult(nextAttacker, defender, 0, 0, "回灵 " + restored + " 点");
+    }
+
+    private static EffectResult shieldBreakEffect(BattleFighter attacker, BattleFighter defender, int value, String prefix) {
+        if (!defender.hasBuff("SHIELD")) {
+            return new EffectResult(attacker, defender, 0, 0, "");
+        }
+        int remainingShield = shieldReduction(defender) - Math.max(0, value);
+        BattleFighter nextDefender = remainingShield <= 0
+                ? defender.withoutBuff("SHIELD")
+                : defender.withBuff("SHIELD", 1, remainingShield);
+        return new EffectResult(attacker, nextDefender, 0, 0, prefix + "破开护身 " + Math.max(0, value) + " 点");
+    }
+
     private static RootAffinity rootAffinity(BattleFighter attacker, Skill skill) {
         if (!"PLAYER".equals(attacker.type()) || skill == null) {
             return RootAffinity.none();
@@ -228,8 +391,11 @@ final class BattleEngine {
         if (!defender.hasBuff("SHIELD")) {
             return 0;
         }
-        int bonusPercent = defender.buffMagnitude("SHIELD").orElse(0);
-        return Math.max(1, Math.round(12 * (1.0f + Math.max(0, bonusPercent) / 100.0f)));
+        int magnitude = defender.buffMagnitude("SHIELD").orElse(0);
+        if (magnitude >= 12) {
+            return magnitude;
+        }
+        return Math.max(1, Math.round(12 * (1.0f + Math.max(0, magnitude) / 100.0f)));
     }
 
     private static int applyAffinity(int value, RootAffinity affinity) {
@@ -297,7 +463,178 @@ final class BattleEngine {
         return next;
     }
 
-    record PlayerSkillAction(Skill skill, int level) {
+    private static List<SkillEffect> activeEffects(List<SkillEffect> effects) {
+        if (effects == null || effects.isEmpty()) {
+            return List.of();
+        }
+        return effects.stream()
+                .filter(effect -> "ACTIVE".equals(normalize(effect.getScope())))
+                .filter(effect -> !Integer.valueOf(0).equals(effect.getEnabled()))
+                .sorted(Comparator.comparingInt(effect -> effect.getPriority() == null ? 0 : effect.getPriority()))
+                .toList();
+    }
+
+    private static boolean effectRolls(SkillEffect effect, BattleFighter attacker, BattleFighter defender, LevelSuppression suppression) {
+        int chance = effect.getChancePercent() == null ? 100 : Math.max(0, Math.min(100, effect.getChancePercent()));
+        if ("CONTROL".equals(normalize(effect.getEffectType())) && targetsEnemy(effect)) {
+            chance = suppression.adjustEffectChance(attacker, defender, chance);
+        }
+        return chance >= 100 || ThreadLocalRandom.current().nextInt(100) < chance;
+    }
+
+    private static int effectValue(SkillEffect effect, int level) {
+        int base = effect.getBaseValue() == null ? 0 : effect.getBaseValue();
+        int perLevel = effect.getValuePerLevel() == null ? 0 : effect.getValuePerLevel();
+        int value = base + perLevel * Math.max(0, level - 1);
+        int percent = (effect.getPercentValue() == null ? 0 : effect.getPercentValue())
+                + (effect.getPercentPerLevel() == null ? 0 : effect.getPercentPerLevel()) * Math.max(0, level - 1);
+        if (percent != 0) {
+            value = Math.round(value * (1.0f + percent / 100.0f));
+        }
+        return Math.max(0, value);
+    }
+
+    private static int effectDuration(SkillEffect effect, int level) {
+        int base = effect.getDurationRounds() == null ? 1 : effect.getDurationRounds();
+        int perLevel = effect.getDurationPerLevel() == null ? 0 : effect.getDurationPerLevel();
+        return Math.max(1, base + perLevel * Math.max(0, level - 1));
+    }
+
+    private static boolean suppressibleEnemyEffect(SkillEffect effect, String type) {
+        if (!targetsEnemy(effect)) {
+            return false;
+        }
+        return switch (type) {
+            case "CONTROL", "DOT", "STAT_REDUCE", "SHIELD_BREAK" -> true;
+            default -> false;
+        };
+    }
+
+    private static boolean targetsEnemy(SkillEffect effect) {
+        String target = normalize(effect.getTarget());
+        return target.isBlank() || "ENEMY".equals(target);
+    }
+
+    private static int effectiveAttack(BattleFighter fighter) {
+        return Math.max(1, fighter.attack() - fighter.buffMagnitude("REDUCE_ATTACK").orElse(0));
+    }
+
+    private static int effectiveDefense(BattleFighter fighter) {
+        return Math.max(0, fighter.defense() - fighter.buffMagnitude("REDUCE_DEFENSE").orElse(0));
+    }
+
+    private static String statusCode(SkillEffect effect, String fallback) {
+        String key = normalize(effect.getStatKey());
+        if (key.isBlank()) {
+            return fallback;
+        }
+        if ("DOT".equals(fallback) || "HOT".equals(fallback)) {
+            return fallback + "_" + key;
+        }
+        return key;
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.trim().toUpperCase();
+    }
+
+    private static String controlName(String control) {
+        return switch (control) {
+            case "ROOT" -> "定身";
+            case "SILENCE" -> "封禁";
+            default -> "眩晕";
+        };
+    }
+
+    private static String statName(String statKey) {
+        return switch (normalize(statKey)) {
+            case "ATTACK" -> "攻击";
+            case "DEFENSE" -> "防御";
+            case "MP" -> "灵力";
+            default -> "属性";
+        };
+    }
+
+    private static StatusTickResult applyRoundEndStatuses(BattleFighter player, BattleFighter npc, int round) {
+        List<String> logs = new ArrayList<>();
+        StatusTick playerTick = tickStatuses(player);
+        StatusTick npcTick = tickStatuses(npc);
+        BattleFighter nextPlayer = playerTick.fighter();
+        BattleFighter nextNpc = npcTick.fighter();
+        if (playerTick.damage() > 0) {
+            logs.add("第 " + round + " 回合：" + player.name() + " 受持续影响，损失 " + playerTick.damage() + " 点体力");
+        }
+        if (playerTick.healing() > 0) {
+            logs.add("第 " + round + " 回合：" + player.name() + " 气机回流，恢复 " + playerTick.healing() + " 点体力");
+        }
+        if (npcTick.damage() > 0) {
+            logs.add("第 " + round + " 回合：" + npc.name() + " 受持续影响，损失 " + npcTick.damage() + " 点体力");
+        }
+        if (npcTick.healing() > 0) {
+            logs.add("第 " + round + " 回合：" + npc.name() + " 气机回流，恢复 " + npcTick.healing() + " 点体力");
+        }
+        return new StatusTickResult(
+                nextPlayer,
+                nextNpc,
+                logs,
+                playerTick.damage(),
+                playerTick.healing(),
+                npcTick.damage(),
+                npcTick.healing()
+        );
+    }
+
+    private static StatusTick tickStatuses(BattleFighter fighter) {
+        int damage = 0;
+        int healing = 0;
+        for (String buff : fighter.buffs()) {
+            if (buff.startsWith("DOT_")) {
+                damage += buffMagnitude(buff);
+            }
+            if (buff.startsWith("HOT_")) {
+                healing += buffMagnitude(buff);
+            }
+        }
+        BattleFighter next = fighter.withHpMp(
+                Math.min(fighter.maxHp(), Math.max(0, fighter.hp() - damage) + healing),
+                fighter.mp()
+        );
+        return new StatusTick(next, damage, healing);
+    }
+
+    private static int buffMagnitude(String buff) {
+        String[] parts = buff.split(":", 3);
+        if (parts.length < 3) {
+            return 0;
+        }
+        try {
+            return Math.max(0, Integer.parseInt(parts[2]));
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
+    }
+
+    record PlayerSkillAction(Skill skill, int level, List<SkillEffect> effects) {
+        PlayerSkillAction(Skill skill, int level) {
+            this(skill, level, List.of());
+        }
+    }
+
+    private record EffectResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, String message) {
+    }
+
+    private record StatusTick(BattleFighter fighter, int damage, int healing) {
+    }
+
+    private record StatusTickResult(
+            BattleFighter player,
+            BattleFighter npc,
+            List<String> logs,
+            int playerDamage,
+            int playerHealing,
+            int npcDamage,
+            int npcHealing
+    ) {
     }
 
     // 等级压制：以「境界序号*9 + 层数」为综合战斗等级，按双方等级差对最终伤害做乘算。
@@ -313,15 +650,53 @@ final class BattleEngine {
             if (!active() || damage <= 0) {
                 return new SuppressionResult(Math.max(1, damage), "");
             }
-            int diff = combatLevel(attacker) - combatLevel(defender);
-            if (diff == 0) {
+            int boundedPercent = boundedPercent(attacker, defender);
+            if (boundedPercent == 0) {
                 return new SuppressionResult(damage, "");
             }
-            int rawPercent = diff * perLevelPercent;
-            int boundedPercent = Math.max(-maxPercent, Math.min(maxPercent, rawPercent));
             int adjusted = Math.max(1, Math.round(damage * (1.0f + boundedPercent / 100.0f)));
-            String prefix = diff > 0 ? "等级压制，" : "境界差距，";
+            String prefix = boundedPercent > 0 ? "等级压制，" : "境界差距，";
             return new SuppressionResult(adjusted, prefix);
+        }
+
+        EffectAdjustment adjustEffect(BattleFighter attacker, BattleFighter defender, int value, int duration) {
+            if (!active()) {
+                return new EffectAdjustment(Math.max(0, value), Math.max(1, duration), "");
+            }
+            int boundedPercent = boundedPercent(attacker, defender);
+            if (boundedPercent == 0) {
+                return new EffectAdjustment(Math.max(0, value), Math.max(1, duration), "");
+            }
+            int adjustedValue = value <= 0
+                    ? 0
+                    : Math.max(1, Math.round(value * (1.0f + boundedPercent / 100.0f)));
+            int adjustedDuration = Math.max(1, duration);
+            if (boundedPercent < 0 && duration > 1) {
+                int durationPenalty = Math.max(1, Math.abs(boundedPercent) / 35);
+                adjustedDuration = Math.max(1, duration - durationPenalty);
+            }
+            String prefix = boundedPercent > 0 ? "等级压制，" : "境界差距，";
+            return new EffectAdjustment(adjustedValue, adjustedDuration, prefix);
+        }
+
+        int adjustEffectChance(BattleFighter attacker, BattleFighter defender, int chance) {
+            if (!active() || chance <= 0) {
+                return Math.max(0, chance);
+            }
+            int boundedPercent = boundedPercent(attacker, defender);
+            if (boundedPercent == 0) {
+                return Math.min(100, chance);
+            }
+            return Math.max(1, Math.min(100, Math.round(chance * (1.0f + boundedPercent / 100.0f))));
+        }
+
+        private int boundedPercent(BattleFighter attacker, BattleFighter defender) {
+            int diff = combatLevel(attacker) - combatLevel(defender);
+            if (diff == 0) {
+                return 0;
+            }
+            int rawPercent = diff * perLevelPercent;
+            return Math.max(-maxPercent, Math.min(maxPercent, rawPercent));
         }
     }
 
@@ -338,6 +713,9 @@ final class BattleEngine {
     }
 
     record SuppressionResult(int damage, String prefix) {
+    }
+
+    record EffectAdjustment(int value, int duration, String prefix) {
     }
 
     private record RootAffinity(int percent, String prefix) {

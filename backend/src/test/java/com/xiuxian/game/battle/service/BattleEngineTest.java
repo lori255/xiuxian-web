@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillEffect;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -127,15 +128,15 @@ class BattleEngineTest {
     void playerSpiritRootAffinityBoostsMatchingElementSkill() {
         BattleRoom neutral = BattleEngine.resolveRound(
                 room(playerWithRoot("WOOD"), npc(120)),
-                new BattleEngine.PlayerSkillAction(skill(1001L, "火行剑气", "ATTACK", "FIRE", 20, 0, 1), 1),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "雷行剑气", "ATTACK", "THUNDER", 20, 0, 1), 1),
                 null,
                 "BALANCED",
                 false,
                 30
         );
         BattleRoom matching = BattleEngine.resolveRound(
-                room(playerWithRoot("FIRE"), npc(120)),
-                new BattleEngine.PlayerSkillAction(skill(1001L, "火行剑气", "ATTACK", "FIRE", 20, 0, 1), 1),
+                room(playerWithRoot("THUNDER"), npc(120)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "雷行剑气", "ATTACK", "THUNDER", 20, 0, 1), 1),
                 null,
                 "BALANCED",
                 false,
@@ -169,6 +170,65 @@ class BattleEngineTest {
 
         assertThat(matching.battleLog()).anySatisfy(log -> assertThat(log).contains("灵根亲和", "进入护身状态"));
         assertThat(matching.player().hp()).isGreaterThan(neutral.player().hp());
+    }
+
+    @Test
+    void configuredControlEffectStunsNpcForCurrentRound() {
+        Skill vineSnare = skill(2001L, "缠藤锁影", "CONTROL", "WOOD", 1, 0, 1);
+        Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(120)),
+                new BattleEngine.PlayerSkillAction(vineSnare, 1, List.of(effect(2001L, "CONTROL", "STUN", 0, 1, 20))),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.player().hp()).isEqualTo(100);
+        assertThat(next.npcCooldowns()).isEmpty();
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("眩晕 1 回合"));
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("灰鬃狼妖 被眩晕压制，未能出手"));
+    }
+
+    @Test
+    void configuredDotTicksAtRoundEndAndCountsAsPlayerDamage() {
+        Skill flameMark = skill(2002L, "赤焰印", "ATTACK", "FIRE", 0, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(80)),
+                new BattleEngine.PlayerSkillAction(flameMark, 1, List.of(effect(2002L, "DOT", "BURN", 7, 1, 20))),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.npc().hp()).isEqualTo(73);
+        assertThat(next.stats().damageDealt()).isEqualTo(7);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("受持续影响，损失 7 点体力"));
+    }
+
+    @Test
+    void realmGapWeakensConfiguredEnemyEffects() {
+        Skill flameMark = skill(2002L, "赤焰印", "ATTACK", "FIRE", 0, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npcWithRealm(80, "FOUNDATION", 1)),
+                new BattleEngine.PlayerSkillAction(flameMark, 1, List.of(effect(2002L, "DOT", "BURN", 20, 1, 20))),
+                null,
+                1,
+                "BALANCED",
+                "BALANCED",
+                false,
+                30,
+                new BattleEngine.LevelSuppression(6, 85)
+        );
+
+        assertThat(next.npc().hp()).isEqualTo(71);
+        assertThat(next.stats().damageDealt()).isEqualTo(9);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("境界差距，持续伤害 9"));
     }
 
     private BattleRoom room(BattleFighter player, BattleFighter npc) {
@@ -245,6 +305,10 @@ class BattleEngineTest {
         return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "", "QI_REFINING", 1, hp, 80, 20, 20, 20, 5, List.of());
     }
 
+    private BattleFighter npcWithRealm(int hp, String realm, int realmLevel) {
+        return new BattleFighter("npc:3001", "灰鬃狼妖", "NPC", 3001L, "", realm, realmLevel, hp, 80, 20, 20, 20, 5, List.of());
+    }
+
     private BattleFighter defenderPlayer(int hp) {
         return new BattleFighter("player:2", "对手修士", "PLAYER", 2L, "METAL", "QI_REFINING", 1, hp, 100, 40, 40, 20, 5, List.of());
     }
@@ -259,5 +323,26 @@ class BattleEngineTest {
         skill.setMpCost(mpCost);
         skill.setCooldown(cooldown);
         return skill;
+    }
+
+    private SkillEffect effect(Long skillId, String effectType, String statKey, int baseValue, int duration, int priority) {
+        SkillEffect effect = new SkillEffect();
+        effect.setId(skillId + priority);
+        effect.setSkillId(skillId);
+        effect.setScope("ACTIVE");
+        effect.setTriggerTiming("ON_HIT");
+        effect.setTarget("ENEMY");
+        effect.setEffectType(effectType);
+        effect.setStatKey(statKey);
+        effect.setBaseValue(baseValue);
+        effect.setValuePerLevel(0);
+        effect.setPercentValue(0);
+        effect.setPercentPerLevel(0);
+        effect.setDurationRounds(duration);
+        effect.setDurationPerLevel(0);
+        effect.setChancePercent(100);
+        effect.setPriority(priority);
+        effect.setEnabled(1);
+        return effect;
     }
 }

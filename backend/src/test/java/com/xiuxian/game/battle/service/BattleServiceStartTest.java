@@ -32,6 +32,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
+import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
@@ -65,6 +66,7 @@ class BattleServiceStartTest {
     private ItemTemplateMapper itemTemplateMapper;
     private PlayerSkillMapper playerSkillMapper;
     private SkillMapper skillMapper;
+    private SkillEffectMapper skillEffectMapper;
     private BattleRecordMapper battleRecordMapper;
     private BattleRoomStateMapper battleRoomStateMapper;
     private BattleRewardResolver battleRewardResolver;
@@ -89,6 +91,7 @@ class BattleServiceStartTest {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         playerSkillMapper = mock(PlayerSkillMapper.class);
         skillMapper = mock(SkillMapper.class);
+        skillEffectMapper = mock(SkillEffectMapper.class);
         battleRecordMapper = mock(BattleRecordMapper.class);
         battleRoomStateMapper = mock(BattleRoomStateMapper.class);
         battleRewardResolver = mock(BattleRewardResolver.class);
@@ -118,6 +121,7 @@ class BattleServiceStartTest {
                 itemTemplateMapper,
                 playerSkillMapper,
                 skillMapper,
+                skillEffectMapper,
                 npcService,
                 mock(NpcDecisionService.class),
                 mock(com.xiuxian.game.npc.mapper.NpcSkillMapper.class),

@@ -12,7 +12,6 @@ public record SkillResponse(
         Integer mpCost,
         Integer cooldown,
         String description,
-        String passiveEffectJson,
         String upgradeCostJson,
         String passiveSummary,
         String nextLevelSummary,

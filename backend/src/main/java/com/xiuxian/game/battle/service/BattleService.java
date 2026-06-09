@@ -38,9 +38,11 @@ import com.xiuxian.game.npc.service.NpcService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
+import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
@@ -83,6 +85,7 @@ public class BattleService {
     private final ItemTemplateMapper itemTemplateMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final SkillMapper skillMapper;
+    private final SkillEffectMapper skillEffectMapper;
     private final NpcSkillMapper npcSkillMapper;
     private final NpcService npcService;
     private final NpcDecisionService npcDecisionService;
@@ -114,6 +117,7 @@ public class BattleService {
             ItemTemplateMapper itemTemplateMapper,
             PlayerSkillMapper playerSkillMapper,
             SkillMapper skillMapper,
+            SkillEffectMapper skillEffectMapper,
             NpcService npcService,
             NpcDecisionService npcDecisionService,
             NpcSkillMapper npcSkillMapper,
@@ -143,6 +147,7 @@ public class BattleService {
         this.itemTemplateMapper = itemTemplateMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.skillMapper = skillMapper;
+        this.skillEffectMapper = skillEffectMapper;
         this.npcService = npcService;
         this.npcDecisionService = npcDecisionService;
         this.npcSkillMapper = npcSkillMapper;
@@ -727,8 +732,9 @@ public class BattleService {
         PlayerSkillContext defenderSkill = room.pendingDefenderSkillId() == null ? autoPlayerSkill(room.defenderPlayerId(), room.npc()) : requireOwnedSkill(room.defenderPlayerId(), room.pendingDefenderSkillId());
         BattleRoom nextRoom = BattleEngine.resolveRound(
                 room,
-                attackerSkill == null ? null : new BattleEngine.PlayerSkillAction(attackerSkill.skill(), attackerSkill.level()),
+                attackerSkill == null ? null : new BattleEngine.PlayerSkillAction(attackerSkill.skill(), attackerSkill.level(), attackerSkill.effects()),
                 defenderSkill == null ? null : defenderSkill.skill(),
+                defenderSkill == null ? List.of() : defenderSkill.effects(),
                 defenderSkill == null ? 1 : defenderSkill.level(),
                 room.pendingPlayerStance() == null || room.pendingPlayerStance().isBlank() ? "BALANCED" : room.pendingPlayerStance(),
                 room.pendingDefenderStance() == null || room.pendingDefenderStance().isBlank() ? "BALANCED" : room.pendingDefenderStance(),
@@ -841,7 +847,7 @@ public class BattleService {
         for (PlayerSkill playerSkill : playerSkills) {
             Skill skill = skillMap.get(playerSkill.getSkillId());
             if (skill != null) {
-                contexts.add(new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel())));
+                contexts.add(new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel()), skillEffects(skill)));
             }
         }
         return contexts;
@@ -850,8 +856,8 @@ public class BattleService {
     private BattleRoom resolveRound(Long playerId, BattleRoom room, NpcTemplate npcTemplate, PlayerSkillContext playerSkill, String stance, boolean playerTimeout) {
         List<Skill> npcSkillList = npcSkills(npcTemplate);
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
-        BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level());
-        return BattleEngine.resolveRound(room, action, npcSkill, 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression());
+        BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level(), playerSkill.effects());
+        return BattleEngine.resolveRound(room, action, npcSkill, skillEffects(npcSkill), 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression());
     }
 
     private BattleEngine.LevelSuppression levelSuppression() {
@@ -1351,7 +1357,18 @@ public class BattleService {
         if ("PASSIVE".equals(skill.getType())) {
             throw new BusinessException("被动功法不能主动施展");
         }
-        return new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel()));
+        return new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel()), skillEffects(skill));
+    }
+
+    private List<SkillEffect> skillEffects(Skill skill) {
+        if (skill == null || skill.getId() == null) {
+            return List.of();
+        }
+        return skillEffectMapper.selectList(new LambdaQueryWrapper<SkillEffect>()
+                .eq(SkillEffect::getSkillId, skill.getId())
+                .eq(SkillEffect::getEnabled, 1)
+                .orderByAsc(SkillEffect::getPriority)
+                .orderByAsc(SkillEffect::getId));
     }
 
     private List<Skill> npcSkills(NpcTemplate npcTemplate) {
@@ -1618,7 +1635,7 @@ public class BattleService {
     ) {
     }
 
-    private record PlayerSkillContext(Skill skill, int level) {
+    private record PlayerSkillContext(Skill skill, int level, List<SkillEffect> effects) {
     }
 
     private record BattleSourceOutcome(List<String> messages, List<BattleFollowUpAction> actions) {

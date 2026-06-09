@@ -23,7 +23,6 @@ public class Skill {
     private Long learnSpiritStone;
     private Long upgradeExpBase;
     private Long upgradeSpiritStoneBase;
-    private String passiveEffectJson;
     private Integer enabled;
     private String description;
     private LocalDateTime createdAt;

@@ -66,6 +66,8 @@ const skillPathLabels: Record<string, string> = {
   DEFENSE: '护身',
   TUNA: '吐纳',
   BODY: '炼体',
+  MIND: '守心',
+  MIXED: '混元',
   BEAST: '妖术'
 }
 
