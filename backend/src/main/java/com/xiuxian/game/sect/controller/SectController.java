@@ -82,4 +82,9 @@ public class SectController {
     public ApiResponse<SectShopBuyResponse> buy(@CurrentPlayerId Long playerId, @PathVariable Long shopItemId) {
         return ApiResponse.ok(sectService.buyShopItem(playerId, shopItemId));
     }
+
+    @PostMapping("/shop/buy")
+    public ApiResponse<SectShopBuyResponse> buyLegacy(@CurrentPlayerId Long playerId, @RequestBody BuySectShopItemRequest request) {
+        return ApiResponse.ok(sectService.buyShopItem(playerId, request.shopItemId()));
+    }
 }
