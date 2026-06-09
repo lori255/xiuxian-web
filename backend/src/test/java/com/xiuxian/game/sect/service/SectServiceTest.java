@@ -21,7 +21,9 @@ import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
@@ -61,6 +63,7 @@ class SectServiceTest {
     private GoalService goalService;
     private RarityService rarityService;
     private PlayerMapper playerMapper;
+    private SkillMapper skillMapper;
     private PlayerService playerService;
     private GameConfigService gameConfigService;
     private SectService sectService;
@@ -80,6 +83,7 @@ class SectServiceTest {
         goalService = mock(GoalService.class);
         rarityService = mock(RarityService.class);
         playerMapper = mock(PlayerMapper.class);
+        skillMapper = mock(SkillMapper.class);
         playerService = mock(PlayerService.class);
         gameConfigService = mock(GameConfigService.class);
 
@@ -94,6 +98,7 @@ class SectServiceTest {
                 itemCatalogSourceService,
                 itemPresentationService,
                 playerMapper,
+                skillMapper,
                 playerService,
                 rewardService,
                 goalService,
@@ -513,6 +518,9 @@ class SectServiceTest {
 
     @Test
     void shopReturnsLightweightListWithoutLoadingSourcesPerItem() {
+        Sect sect = sect();
+        sect.setLevel(4);
+        when(sectMapper.selectById(500L)).thenReturn(sect);
         when(shopItemMapper.selectList(any())).thenReturn(List.of(shopItem(), coreLightFragmentShopItem()));
         when(itemTemplateMapper.selectList(any())).thenReturn(List.of(itemTemplate(), coreLightFragment()));
         when(shopPurchaseMapper.selectList(any())).thenReturn(List.of(purchase(700L, 1)));
@@ -552,7 +560,7 @@ class SectServiceTest {
     }
 
     @Test
-    void shopShowsFiveDailySkillManualsForEachUnlockedSectLevel() {
+    void shopShowsOneDailySkillManualForEachElementAndUnlockedSectLevel() {
         Sect sect = sect();
         sect.setLevel(2);
         when(sectMapper.selectById(500L)).thenReturn(sect);
@@ -560,23 +568,56 @@ class SectServiceTest {
         List<ItemTemplate> templates = new java.util.ArrayList<>();
         shopItems.add(shopItem());
         templates.add(itemTemplate());
-        for (int i = 0; i < 7; i++) {
+        List<Skill> skills = new java.util.ArrayList<>();
+        for (int i = 0; i < 3; i++) {
             shopItems.add(skillManualShopItem(800L + i, 1800L + i, 1));
-            templates.add(skillManualTemplate(1800L + i, "QI_MANUAL_" + i, "COMMON"));
+            templates.add(skillManualTemplate(1800L + i, "QI_METAL_" + i, "COMMON"));
+            skills.add(skill("QI_METAL_" + i, "METAL"));
         }
-        for (int i = 0; i < 7; i++) {
+        for (int i = 0; i < 3; i++) {
+            shopItems.add(skillManualShopItem(830L + i, 1830L + i, 1));
+            templates.add(skillManualTemplate(1830L + i, "QI_WOOD_" + i, "COMMON"));
+            skills.add(skill("QI_WOOD_" + i, "WOOD"));
+        }
+        for (int i = 0; i < 3; i++) {
             shopItems.add(skillManualShopItem(900L + i, 1900L + i, 2));
-            templates.add(skillManualTemplate(1900L + i, "FD_MANUAL_" + i, "RARE"));
+            templates.add(skillManualTemplate(1900L + i, "FD_METAL_" + i, "RARE"));
+            skills.add(skill("FD_METAL_" + i, "METAL"));
         }
+        for (int i = 0; i < 3; i++) {
+            shopItems.add(skillManualShopItem(930L + i, 1930L + i, 2));
+            templates.add(skillManualTemplate(1930L + i, "FD_WOOD_" + i, "RARE"));
+            skills.add(skill("FD_WOOD_" + i, "WOOD"));
+        }
+        when(shopItemMapper.selectList(any())).thenReturn(shopItems);
+        when(itemTemplateMapper.selectList(any())).thenReturn(templates);
+        when(skillMapper.selectList(any())).thenReturn(skills);
+
+        var response = sectService.shop(1L);
+
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType())).hasSize(4);
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 1).hasSize(2);
+        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 2).hasSize(2);
+        assertThat(response).anyMatch(item -> item.id().equals(700L));
+    }
+
+    @Test
+    void shopRotatesDailyNonManualItemsByTypeAndSectLevel() {
+        List<SectShopItem> shopItems = new java.util.ArrayList<>();
+        List<ItemTemplate> templates = new java.util.ArrayList<>();
+        addShopItems(shopItems, templates, "EQUIPMENT", "EQ", 4, 1000L);
+        addShopItems(shopItems, templates, "PILL", "PILL", 5, 1100L);
+        addShopItems(shopItems, templates, "MATERIAL", "MAT", 4, 1200L);
+        addShopItems(shopItems, templates, "TALISMAN", "TAL", 3, 1300L);
         when(shopItemMapper.selectList(any())).thenReturn(shopItems);
         when(itemTemplateMapper.selectList(any())).thenReturn(templates);
 
         var response = sectService.shop(1L);
 
-        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType())).hasSize(10);
-        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 1).hasSize(5);
-        assertThat(response).filteredOn(item -> "SKILL_MANUAL".equals(item.itemType()) && item.sectLevelRequired() == 2).hasSize(5);
-        assertThat(response).anyMatch(item -> item.id().equals(700L));
+        assertThat(response).filteredOn(item -> "EQUIPMENT".equals(item.itemType())).hasSize(2);
+        assertThat(response).filteredOn(item -> "PILL".equals(item.itemType())).hasSize(3);
+        assertThat(response).filteredOn(item -> "MATERIAL".equals(item.itemType())).hasSize(2);
+        assertThat(response).filteredOn(item -> "TALISMAN".equals(item.itemType())).hasSize(1);
     }
 
     @Test
@@ -594,6 +635,7 @@ class SectServiceTest {
         );
         when(shopItemMapper.selectList(any())).thenReturn(shopItems);
         when(itemTemplateMapper.selectList(any())).thenReturn(templates);
+        when(skillMapper.selectList(any())).thenReturn(List.of(skill("QI_MANUAL", "METAL"), skill("FD_MANUAL", "METAL")));
 
         var response = sectService.shop(1L);
 
@@ -853,10 +895,49 @@ class SectServiceTest {
     private ItemTemplate skillManualTemplate(Long id, String code, String rarity) {
         ItemTemplate template = new ItemTemplate();
         template.setId(id);
-        template.setCode(code);
+        template.setCode("SKILL_MANUAL_" + code);
         template.setName(code + "玉简");
         template.setItemType("SKILL_MANUAL");
         template.setRarity(rarity);
+        template.setRealmRequired("QI_REFINING");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private Skill skill(String code, String element) {
+        Skill skill = new Skill();
+        skill.setCode(code);
+        skill.setElement(element);
+        skill.setEnabled(1);
+        return skill;
+    }
+
+    private void addShopItems(List<SectShopItem> shopItems, List<ItemTemplate> templates, String itemType, String codePrefix, int count, long idBase) {
+        for (int i = 0; i < count; i++) {
+            long id = idBase + i;
+            shopItems.add(typedShopItem(id, id + 10000, itemType, codePrefix + "_" + i));
+            templates.add(typedTemplate(id + 10000, itemType, codePrefix + "_" + i));
+        }
+    }
+
+    private SectShopItem typedShopItem(Long id, Long itemTemplateId, String itemType, String code) {
+        SectShopItem item = new SectShopItem();
+        item.setId(id);
+        item.setSectLevelRequired(1);
+        item.setItemTemplateId(itemTemplateId);
+        item.setCostContribution(100L);
+        item.setWeeklyLimit(1);
+        item.setEnabled(1);
+        return item;
+    }
+
+    private ItemTemplate typedTemplate(Long id, String itemType, String code) {
+        ItemTemplate template = new ItemTemplate();
+        template.setId(id);
+        template.setCode(code);
+        template.setName(code);
+        template.setItemType(itemType);
+        template.setRarity("COMMON");
         template.setRealmRequired("QI_REFINING");
         template.setEnabled(1);
         return template;

@@ -15,7 +15,9 @@ import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
@@ -63,7 +65,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class SectService {
 
     private static final String SKILL_MANUAL_ITEM_TYPE = "SKILL_MANUAL";
-    private static final int DAILY_SKILL_MANUALS_PER_SECT_LEVEL = 5;
+    private static final String SKILL_MANUAL_CODE_PREFIX = "SKILL_MANUAL_";
+    private static final String EQUIPMENT_ITEM_TYPE = "EQUIPMENT";
+    private static final String PILL_ITEM_TYPE = "PILL";
+    private static final String MATERIAL_ITEM_TYPE = "MATERIAL";
+    private static final String TALISMAN_ITEM_TYPE = "TALISMAN";
+    private static final int DAILY_EQUIPMENT_PER_SECT_LEVEL = 2;
+    private static final int DAILY_PILLS_PER_SECT_LEVEL = 3;
+    private static final int DAILY_MATERIALS_PER_SECT_LEVEL = 2;
+    private static final int DAILY_TALISMANS_PER_SECT_LEVEL = 1;
 
     private final SectMapper sectMapper;
     private final SectMemberMapper sectMemberMapper;
@@ -75,6 +85,7 @@ public class SectService {
     private final ItemCatalogSourceService itemCatalogSourceService;
     private final ItemPresentationService itemPresentationService;
     private final PlayerMapper playerMapper;
+    private final SkillMapper skillMapper;
     private final PlayerService playerService;
     private final RewardService rewardService;
     private final GoalService goalService;
@@ -95,6 +106,7 @@ public class SectService {
             ItemCatalogSourceService itemCatalogSourceService,
             ItemPresentationService itemPresentationService,
             PlayerMapper playerMapper,
+            SkillMapper skillMapper,
             PlayerService playerService,
             RewardService rewardService,
             GoalService goalService,
@@ -114,6 +126,7 @@ public class SectService {
         this.itemCatalogSourceService = itemCatalogSourceService;
         this.itemPresentationService = itemPresentationService;
         this.playerMapper = playerMapper;
+        this.skillMapper = skillMapper;
         this.playerService = playerService;
         this.rewardService = rewardService;
         this.goalService = goalService;
@@ -282,7 +295,7 @@ public class SectService {
         }
         ItemTemplate template = requireItem(item.getItemTemplateId());
         if (!isShopItemVisibleToday(item, sect, template)) {
-            throw new BusinessException("该功法今日未上架");
+            throw new BusinessException("该商品今日未上架");
         }
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
         return toShopItemDetailResponse(item, template, sect, member, purchasedQuantity(purchaseMap, item.getId()));
@@ -298,7 +311,7 @@ public class SectService {
         }
         ItemTemplate template = requireItem(item.getItemTemplateId());
         if (!isShopItemVisibleToday(item, sect, template)) {
-            throw new BusinessException("该功法今日未上架");
+            throw new BusinessException("该商品今日未上架");
         }
         if (sect.getLevel() < item.getSectLevelRequired()) {
             throw new BusinessException("宗门等级不足");
@@ -542,46 +555,91 @@ public class SectService {
     }
 
     private List<SectShopItem> dailyVisibleShopItems(List<SectShopItem> items, Map<Long, ItemTemplate> templateMap, Sect sect) {
-        Map<Integer, List<SectShopItem>> manualItemsByLevel = items.stream()
-                .filter(item -> isSkillManual(templateMap.get(item.getItemTemplateId())))
-                .collect(Collectors.groupingBy(item -> Math.max(1, item.getSectLevelRequired() == null ? 1 : item.getSectLevelRequired())));
-        Set<Long> selectedManualIds = new HashSet<>();
+        Map<Integer, List<SectShopItem>> itemsByLevel = items.stream()
+                .collect(Collectors.groupingBy(this::normalizedSectLevelRequired));
+        Map<String, String> skillElementByCode = skillElementByCode(items, templateMap);
+        Set<Long> selectedItemIds = new HashSet<>();
         int maxLevel = Math.max(0, sect.getLevel());
         for (int level = 1; level <= maxLevel; level++) {
-            List<SectShopItem> levelItems = manualItemsByLevel.getOrDefault(level, List.of());
-            selectedManualIds.addAll(selectDailySkillManuals(levelItems, templateMap, level).stream()
+            List<SectShopItem> levelItems = itemsByLevel.getOrDefault(level, List.of());
+            selectedItemIds.addAll(selectDailyItemsForLevel(levelItems, templateMap, skillElementByCode, level).stream()
                     .map(SectShopItem::getId)
                     .collect(Collectors.toSet()));
         }
         return items.stream()
-                .filter(item -> !isSkillManual(templateMap.get(item.getItemTemplateId())) || selectedManualIds.contains(item.getId()))
+                .filter(item -> selectedItemIds.contains(item.getId()))
                 .toList();
     }
 
-    private List<SectShopItem> selectDailySkillManuals(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, int sectLevelRequired) {
+    private List<SectShopItem> selectDailyItemsForLevel(
+            List<SectShopItem> candidates,
+            Map<Long, ItemTemplate> templateMap,
+            Map<String, String> skillElementByCode,
+            int sectLevelRequired
+    ) {
+        List<SectShopItem> selected = new ArrayList<>();
+        selected.addAll(selectDailySkillManuals(candidates, templateMap, skillElementByCode, sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, EQUIPMENT_ITEM_TYPE, DAILY_EQUIPMENT_PER_SECT_LEVEL, sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, PILL_ITEM_TYPE, DAILY_PILLS_PER_SECT_LEVEL, sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, MATERIAL_ITEM_TYPE, DAILY_MATERIALS_PER_SECT_LEVEL, sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, TALISMAN_ITEM_TYPE, DAILY_TALISMANS_PER_SECT_LEVEL, sectLevelRequired));
+        return selected;
+    }
+
+    private List<SectShopItem> selectDailySkillManuals(
+            List<SectShopItem> candidates,
+            Map<Long, ItemTemplate> templateMap,
+            Map<String, String> skillElementByCode,
+            int sectLevelRequired
+    ) {
+        Map<String, List<SectShopItem>> manualItemsByElement = candidates.stream()
+                .filter(item -> isSkillManual(templateMap.get(item.getItemTemplateId())))
+                .collect(Collectors.groupingBy(item -> skillManualElement(templateMap.get(item.getItemTemplateId()), skillElementByCode)));
+        List<SectShopItem> selected = new ArrayList<>();
+        manualItemsByElement.entrySet().stream()
+                .filter(entry -> entry.getKey() != null && !entry.getKey().isBlank())
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> selected.addAll(selectDailyWeightedItems(
+                        entry.getValue(),
+                        templateMap,
+                        1,
+                        sectLevelRequired,
+                        SKILL_MANUAL_ITEM_TYPE + ":" + entry.getKey()
+                )));
+        return selected;
+    }
+
+    private List<SectShopItem> selectDailyItemsByType(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, String itemType, int limit, int sectLevelRequired) {
+        List<SectShopItem> typeItems = candidates.stream()
+                .filter(item -> itemType.equals(itemType(templateMap.get(item.getItemTemplateId()))))
+                .toList();
+        return selectDailyWeightedItems(typeItems, templateMap, limit, sectLevelRequired, itemType);
+    }
+
+    private List<SectShopItem> selectDailyWeightedItems(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, int limit, int sectLevelRequired, String groupKey) {
         List<SectShopItem> remaining = candidates.stream()
                 .sorted(Comparator.comparing(item -> templateMap.get(item.getItemTemplateId()).getCode()))
                 .collect(Collectors.toCollection(ArrayList::new));
-        Random random = new Random(Objects.hash("sect-shop-skill-manual", LocalDate.now(), sectLevelRequired));
+        Random random = new Random(Objects.hash("sect-shop", LocalDate.now(), sectLevelRequired, groupKey));
         List<SectShopItem> selected = new ArrayList<>();
-        while (!remaining.isEmpty() && selected.size() < DAILY_SKILL_MANUALS_PER_SECT_LEVEL) {
-            SectShopItem selectedItem = selectWeightedManual(remaining, templateMap, random);
+        while (!remaining.isEmpty() && selected.size() < limit) {
+            SectShopItem selectedItem = selectWeightedItem(remaining, templateMap, random);
             selected.add(selectedItem);
             remaining.remove(selectedItem);
         }
         return selected;
     }
 
-    private SectShopItem selectWeightedManual(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, Random random) {
+    private SectShopItem selectWeightedItem(List<SectShopItem> candidates, Map<Long, ItemTemplate> templateMap, Random random) {
         int totalWeight = candidates.stream()
-                .mapToInt(item -> dailyManualWeight(templateMap.get(item.getItemTemplateId())))
+                .mapToInt(item -> dailyItemWeight(templateMap.get(item.getItemTemplateId())))
                 .sum();
         if (totalWeight <= 0) {
             return candidates.get(0);
         }
         int cursor = random.nextInt(totalWeight);
         for (SectShopItem item : candidates) {
-            cursor -= dailyManualWeight(templateMap.get(item.getItemTemplateId()));
+            cursor -= dailyItemWeight(templateMap.get(item.getItemTemplateId()));
             if (cursor < 0) {
                 return item;
             }
@@ -600,10 +658,8 @@ public class SectService {
                 .eq(SectShopItem::getEnabled, 1)
                 .eq(SectShopItem::getSectLevelRequired, item.getSectLevelRequired()));
         Map<Long, ItemTemplate> templateMap = shopItemTemplates(sameLevelItems);
-        List<SectShopItem> sameLevelManuals = sameLevelItems.stream()
-                .filter(candidate -> isSkillManual(templateMap.get(candidate.getItemTemplateId())))
-                .toList();
-        return selectDailySkillManuals(sameLevelManuals, templateMap, item.getSectLevelRequired())
+        Map<String, String> skillElementByCode = skillElementByCode(sameLevelItems, templateMap);
+        return selectDailyItemsForLevel(sameLevelItems, templateMap, skillElementByCode, item.getSectLevelRequired())
                 .stream()
                 .anyMatch(selected -> selected.getId().equals(item.getId()));
     }
@@ -612,8 +668,40 @@ public class SectService {
         return template != null && SKILL_MANUAL_ITEM_TYPE.equals(template.getItemType());
     }
 
-    private int dailyManualWeight(ItemTemplate template) {
+    private String itemType(ItemTemplate template) {
+        return template == null ? "" : template.getItemType();
+    }
+
+    private int dailyItemWeight(ItemTemplate template) {
         return Math.max(1, rarityService.getDropWeight(template == null ? null : template.getRarity()));
+    }
+
+    private int normalizedSectLevelRequired(SectShopItem item) {
+        return Math.max(1, item.getSectLevelRequired() == null ? 1 : item.getSectLevelRequired());
+    }
+
+    private Map<String, String> skillElementByCode(List<SectShopItem> items, Map<Long, ItemTemplate> templateMap) {
+        boolean hasSkillManual = items.stream()
+                .anyMatch(item -> isSkillManual(templateMap.get(item.getItemTemplateId())));
+        if (!hasSkillManual) {
+            return Map.of();
+        }
+        List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
+                .eq(Skill::getEnabled, 1)
+                .ne(Skill::getElement, "BEAST"));
+        if (CollectionUtils.isEmpty(skills)) {
+            return Map.of();
+        }
+        return skills.stream()
+                .filter(skill -> skill.getCode() != null && skill.getElement() != null)
+                .collect(Collectors.toMap(Skill::getCode, Skill::getElement, (left, right) -> left));
+    }
+
+    private String skillManualElement(ItemTemplate template, Map<String, String> skillElementByCode) {
+        if (template == null || template.getCode() == null || !template.getCode().startsWith(SKILL_MANUAL_CODE_PREFIX)) {
+            return "";
+        }
+        return skillElementByCode.getOrDefault(template.getCode().substring(SKILL_MANUAL_CODE_PREFIX.length()), "");
     }
 
     private String shopUnavailableReason(SectShopItem item, Sect sect, SectMember member, Integer remainingThisWeek) {
