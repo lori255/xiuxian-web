@@ -34,6 +34,7 @@ import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
+import com.xiuxian.game.world.entity.PlayerTeleportLog;
 import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
@@ -310,6 +311,50 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void teleportRequiresSourceTeleportArray() {
+        PlayerNodeDiscovery discovery = new PlayerNodeDiscovery();
+        discovery.setPlayerId(PLAYER_ID);
+        discovery.setNodeId(15002L);
+        when(playerNodeDiscoveryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(discovery);
+        MapNode target = marketNode();
+        target.setHasTeleport(1);
+        when(mapNodeMapper.selectById(15002L)).thenReturn(target);
+
+        assertThatThrownBy(() -> service.teleport(PLAYER_ID, 15002L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("TELEPORT_SOURCE_NO_ARRAY");
+    }
+
+    @Test
+    void teleportMovesBetweenTeleportArraysAndRecordsCost() {
+        MapNode source = herbNode();
+        source.setHasTeleport(1);
+        MapNode target = marketNode();
+        target.setHasTeleport(1);
+        PlayerPosition position = position(15001L);
+        PlayerNodeDiscovery discovery = new PlayerNodeDiscovery();
+        discovery.setPlayerId(PLAYER_ID);
+        discovery.setNodeId(15002L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position);
+        when(mapNodeMapper.selectById(15001L)).thenReturn(source);
+        when(mapNodeMapper.selectById(15002L)).thenReturn(target);
+        when(mapNodeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(source, target));
+        when(playerNodeDiscoveryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(discovery);
+        when(playerMapper.spendSpiritStone(eq(PLAYER_ID), eq(55L))).thenReturn(1);
+        when(mapRouteMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(route()));
+
+        NodeWorldMapResponse response = service.teleport(PLAYER_ID, 15002L);
+
+        assertThat(response.currentNode().id()).isEqualTo(15002L);
+        assertThat(position.getCurrentNodeId()).isEqualTo(15002L);
+        ArgumentCaptor<PlayerTeleportLog> logCaptor = ArgumentCaptor.forClass(PlayerTeleportLog.class);
+        verify(playerTeleportLogMapper).insert(logCaptor.capture());
+        assertThat(logCaptor.getValue().getSpiritStoneCost()).isEqualTo(55);
+        verify(playerMapper).spendSpiritStone(eq(PLAYER_ID), eq(55L));
+    }
+
+    @Test
     void battleSourceUsesConfiguredCoreEncounter() {
         MapNode node = battleNode(15010L, "CORE_LIGHT_DAIS_NODE", 2005L, "金丹照影台", "RUINS", 8,
                 "[\"丹光照影\",\"金影试压\",\"丹纹守影\"]");
@@ -411,6 +456,7 @@ class WorldMapServiceTest {
         node.setSpiritDensity(72);
         node.setDescription("灵气温和的药田。");
         node.setEnabled(1);
+        node.setHasTeleport(0);
         node.setSortOrder(1);
         node.setCapabilities(7);  // 可破阵(1) + 可进入(2) + 秘境(4)
         return node;
@@ -429,6 +475,7 @@ class WorldMapServiceTest {
         node.setSpiritDensity(50);
         node.setDescription("修士往来的坊市。");
         node.setEnabled(1);
+        node.setHasTeleport(0);
         node.setSortOrder(2);
         node.setCapabilities(2);  // 可进入(2)
         return node;

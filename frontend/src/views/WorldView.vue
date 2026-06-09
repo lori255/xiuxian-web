@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound } from '@lucide/vue'
+import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
 import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
@@ -460,6 +460,10 @@ const travel = async (node: MapNode) => {
 
 const teleport = async (node: MapNode) => {
   if (traveling.value || activeTraveling.value || node.current || !node.hasTeleport) return
+  if (!currentNode.value?.hasTeleport) {
+    notice.value = '当前位置没有传送阵，需先前往有传送阵的地标'
+    return
+  }
   if (node.discoveryLevel === 'DISCOVERED' && node.teleportCost == null) {
     notice.value = '尚未发现该传送阵，先走一次再传送'
     return
@@ -510,6 +514,7 @@ const nodeClass = (node: MapNode) => [
   node.current ? 'current' : '',
   activeTraveling.value && node.id === world.value?.destinationNodeId ? 'travel-target' : '',
   selectedNode.value?.id === node.id ? 'selected' : '',
+  node.hasTeleport ? 'has-teleport' : '',
   !node.reachable && !node.current ? 'locked' : ''
 ]
 
@@ -706,7 +711,13 @@ onBeforeUnmount(() => {
               :class="nodeClass(node)"
               :title="node.description"
               @click="selectedNodeId = node.id">
-              <span class="map-node-card__icon"><CircleDot v-if="node.current" :size="18" /><Landmark v-else :size="18" /></span>
+              <span class="map-node-card__icon">
+                <CircleDot v-if="node.current" :size="18" />
+                <Landmark v-else :size="18" />
+                <span v-if="node.hasTeleport" class="map-node-card__teleport" title="设有传送阵" aria-label="设有传送阵">
+                  <Waypoints :size="13" />
+                </span>
+              </span>
               <span class="map-node-card__body">
                 <strong>{{ node.name }}</strong>
                 <small>{{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}</small>
@@ -760,7 +771,7 @@ onBeforeUnmount(() => {
         <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
           {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
         </button>
-        <button v-if="selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
+        <button v-if="currentNode?.hasTeleport && selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
           传送 ({{ selectedNode.teleportCost }} 石)
         </button>
         <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后再显示此地可执行的主行动。' }}</span>
@@ -839,7 +850,7 @@ onBeforeUnmount(() => {
           <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
             {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
           </button>
-          <button v-if="selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
+          <button v-if="currentNode?.hasTeleport && selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
             传送 ({{ selectedNode.teleportCost }} 石)
           </button>
           <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。' }}</span>

@@ -59,14 +59,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Queue;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Service;
@@ -223,6 +223,9 @@ public class WorldMapService {
             throw new BusinessException("正在赶往" + activeTravel.destinationName() + "，无法传送", "MAP_NODE_TRAVEL_IN_PROGRESS");
         }
         MapNode targetNode = requireNode(targetNodeId);
+        if (!Integer.valueOf(1).equals(currentNode.getHasTeleport())) {
+            throw new BusinessException(currentNode.getName() + "无传送阵，需先前往有传送阵的地标", "TELEPORT_SOURCE_NO_ARRAY");
+        }
         if (targetNode.getId().equals(currentNode.getId())) {
             return buildNodeMap(playerId, position, currentNode, List.of("你已在" + currentNode.getName() + "传送阵旁。"), null);
         }
@@ -245,7 +248,8 @@ public class WorldMapService {
                 throw new BusinessException("传送冷却中，尚余 " + remaining + " 秒", "TELEPORT_ON_COOLDOWN");
             }
         }
-        int cost = calculateTeleportCost(currentNode.getId(), targetNode.getId());
+        int cost = calculateTeleportCost(currentNode.getId(), targetNode.getId())
+                .orElseThrow(() -> new BusinessException(currentNode.getName() + "与" + targetNode.getName() + "之间的阵网尚未连通", "TELEPORT_ARRAY_NOT_CONNECTED"));
         requirePlayer(playerId);
         if (cost > 0) {
             int spent = playerMapper.spendSpiritStone(playerId, (long) cost);
@@ -265,7 +269,7 @@ public class WorldMapService {
         log.setTeleportedAt(now);
         playerTeleportLogMapper.insert(log);
         return buildNodeMap(playerId, position, targetNode,
-                List.of("你步入" + currentNode.getName() + "传送阵，灵光一闪，已抵达" + targetNode.getName() + "。"), null);
+                List.of("你步入" + currentNode.getName() + "传送阵，灵光一闪，已抵达" + targetNode.getName() + "传送阵。"), null);
     }
 
     @Transactional
@@ -1021,6 +1025,7 @@ public class WorldMapService {
             routeByTarget.put(route.getToNodeId(), route);
         }
         Player player = playerMapper.selectById(playerId);
+        Map<Long, Integer> teleportCostsByNode = teleportCostsFrom(currentNode);
         List<MapNode> nodes = mapNodeMapper.selectList(new LambdaQueryWrapper<MapNode>()
                         .eq(MapNode::getEnabled, 1)
                         .orderByAsc(MapNode::getSortOrder)
@@ -1031,14 +1036,14 @@ public class WorldMapService {
                         || routeByTarget.containsKey(node.getId()))
                 .toList();
         List<MapNodeResponse> responses = nodes.stream()
-                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, currentPath, playerId, currentNode))
+                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, currentPath, playerId, currentNode, teleportCostsByNode))
                 .toList();
         List<String> continents = responses.stream().map(MapNodeResponse::continentName).distinct().toList();
         List<String> zones = responses.stream().map(MapNodeResponse::zoneName).distinct().toList();
         MapNodeResponse currentResponse = responses.stream()
                 .filter(MapNodeResponse::current)
                 .findFirst()
-                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, currentPath, playerId, currentNode));
+                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, currentPath, playerId, currentNode, teleportCostsByNode));
         TravelStatus travelStatus = travelStatus(position);
         return new NodeWorldMapResponse(
                 currentResponse,
@@ -1056,7 +1061,7 @@ public class WorldMapService {
         );
     }
 
-    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId, MapNode currentNode) {
+    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId, MapNode currentNode, Map<Long, Integer> teleportCostsByNode) {
         String disabledReason = routeDisabledReason(route, player);
         boolean reachable = current || (route != null && disabledReason.isBlank());
         String discoveryLevel = discovery != null ? discovery.getDiscoveryLevel() : (current ? "EXPLORED" : "DISCOVERED");
@@ -1066,8 +1071,10 @@ public class WorldMapService {
         boolean fullyExplored = exploreDepth >= maxDepth;
         CoreEntry coreEntry = nodeCoreEntry(node);
         Integer teleportCost = null;
-        if (Integer.valueOf(1).equals(node.getHasTeleport()) && discovery != null && currentNode != null) {
-            teleportCost = calculateTeleportCost(currentNode.getId(), node.getId());
+        if (Integer.valueOf(1).equals(node.getHasTeleport())
+                && Integer.valueOf(1).equals(currentNode.getHasTeleport())
+                && discovery != null) {
+            teleportCost = teleportCostsByNode.get(node.getId());
         }
         return new MapNodeResponse(
                 node.getId(),
@@ -1229,32 +1236,57 @@ public class WorldMapService {
                 .eq(MapRoute::getEnabled, 1));
     }
 
-    private int calculateTeleportCost(Long fromNodeId, Long toNodeId) {
+    private Optional<Integer> calculateTeleportCost(Long fromNodeId, Long toNodeId) {
+        return Optional.ofNullable(teleportCostsFrom(fromNodeId).get(toNodeId));
+    }
+
+    private Map<Long, Integer> teleportCostsFrom(MapNode currentNode) {
+        if (!Integer.valueOf(1).equals(currentNode.getHasTeleport())) {
+            return Map.of();
+        }
+        return teleportCostsFrom(currentNode.getId());
+    }
+
+    private Map<Long, Integer> teleportCostsFrom(Long fromNodeId) {
         int baseCost = gameConfigService.intValue("world.teleport.base_cost", 50);
         int costPerMinute = gameConfigService.intValue("world.teleport.cost_per_minute", 5);
-        if (fromNodeId.equals(toNodeId)) {
-            return 0;
+        Map<Long, Integer> travelSecondsByNode = shortestTravelSecondsFrom(fromNodeId);
+        Map<Long, Integer> costs = new HashMap<>();
+        for (Map.Entry<Long, Integer> entry : travelSecondsByNode.entrySet()) {
+            int minutes = (int) Math.ceil(entry.getValue() / 60.0);
+            costs.put(entry.getKey(), entry.getKey().equals(fromNodeId) ? 0 : baseCost + minutes * costPerMinute);
         }
-        // BFS 找最短路径的 travel_seconds
+        return costs;
+    }
+
+    private Map<Long, Integer> shortestTravelSecondsFrom(Long fromNodeId) {
+        Map<Long, List<MapRoute>> routesBySource = new HashMap<>();
+        for (MapRoute route : mapRouteMapper.selectList(new LambdaQueryWrapper<MapRoute>()
+                .eq(MapRoute::getEnabled, 1))) {
+            routesBySource.computeIfAbsent(route.getFromNodeId(), ignored -> new ArrayList<>()).add(route);
+        }
         Map<Long, Integer> distanceMap = new HashMap<>();
-        Queue<Long> queue = new LinkedList<>();
-        queue.add(fromNodeId);
+        PriorityQueue<NodeDistance> queue = new PriorityQueue<>(Comparator.comparingInt(NodeDistance::travelSeconds));
         distanceMap.put(fromNodeId, 0);
+        queue.add(new NodeDistance(fromNodeId, 0));
         while (!queue.isEmpty()) {
-            Long current = queue.poll();
-            int currentDist = distanceMap.get(current);
-            for (MapRoute route : enabledRoutesFrom(current)) {
+            NodeDistance current = queue.poll();
+            if (current.travelSeconds() != distanceMap.getOrDefault(current.nodeId(), Integer.MAX_VALUE)) {
+                continue;
+            }
+            for (MapRoute route : routesBySource.getOrDefault(current.nodeId(), List.of())) {
                 Long neighbor = route.getToNodeId();
-                int newDist = currentDist + (route.getTravelSeconds() == null ? 0 : route.getTravelSeconds());
+                int newDist = current.travelSeconds() + Math.max(0, route.getTravelSeconds() == null ? 0 : route.getTravelSeconds());
                 if (!distanceMap.containsKey(neighbor) || newDist < distanceMap.get(neighbor)) {
                     distanceMap.put(neighbor, newDist);
-                    queue.add(neighbor);
+                    queue.add(new NodeDistance(neighbor, newDist));
                 }
             }
         }
-        int travelSeconds = distanceMap.getOrDefault(toNodeId, 0);
-        int minutes = (int) Math.ceil(travelSeconds / 60.0);
-        return baseCost + minutes * costPerMinute;
+        return distanceMap;
+    }
+
+    private record NodeDistance(Long nodeId, int travelSeconds) {
     }
 
     private Map<Long, PlayerNodeDiscovery> nodeDiscoveryByNode(Long playerId) {
