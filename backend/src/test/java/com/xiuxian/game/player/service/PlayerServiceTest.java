@@ -200,6 +200,50 @@ class PlayerServiceTest {
     }
 
     @Test
+    void forgetSkillRefundsThirtyPercentOfUpgradeCostsOnly() {
+        PlayerSkill owned = playerSkill(2011L, 1, "ACTIVE");
+        owned.setLevel(4);
+        Skill skill = testSkill(2011L, "METAL_FLASH", "ATTACK", "METAL");
+        skill.setLearnExp(1000L);
+        skill.setLearnSpiritStone(300L);
+        skill.setUpgradeExpBase(100L);
+        skill.setUpgradeSpiritStoneBase(50L);
+        when(playerSkillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(owned);
+        when(skillMapper.selectById(2011L)).thenReturn(skill);
+        when(playerSkillMapper.deleteOwnedSkill(PLAYER_ID, 2011L)).thenReturn(1);
+        when(playerMapper.refundSkillResources(PLAYER_ID, 180L, 90L)).thenReturn(1);
+
+        var response = playerService.forgetSkill(PLAYER_ID, 2011L);
+
+        assertThat(response.refundedExp()).isEqualTo(180L);
+        assertThat(response.refundedSpiritStone()).isEqualTo(90L);
+        verify(playerSkillMapper).deleteOwnedSkill(PLAYER_ID, 2011L);
+        verify(playerMapper).refundSkillResources(PLAYER_ID, 180L, 90L);
+    }
+
+    @Test
+    void unequipIncompatibleSkillsOnlyRemovesSkillsBlockedByNewRoot() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("EARTH");
+        List<PlayerSkill> equipped = List.of(
+                playerSkill(2020L, 1, "ACTIVE"),
+                playerSkill(2021L, 1, "ACTIVE"),
+                playerSkill(2022L, 1, "PASSIVE")
+        );
+        when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(equipped);
+        when(skillMapper.selectBatchIds(any())).thenReturn(List.of(
+                testSkill(2020L, "EARTH_WALL", "DEFENSE", "EARTH"),
+                testSkill(2021L, "FIRE_BURST", "ATTACK", "FIRE"),
+                testSkill(2022L, "MIXED_BREATH", "PASSIVE", "MIXED")
+        ));
+
+        List<String> removed = playerService.unequipIncompatibleSkills(PLAYER_ID, player);
+
+        assertThat(removed).containsExactly("FIRE_BURST", "MIXED_BREATH");
+        verify(playerSkillMapper).unequipBatch(PLAYER_ID, "2021,2022");
+    }
+
+    @Test
     void effectiveStatsIncludeSpiritRootBonuses() {
         Player player = goldenCorePlayer();
         player.setSpiritRoot("THUNDER");

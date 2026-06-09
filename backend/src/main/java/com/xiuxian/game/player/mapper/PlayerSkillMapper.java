@@ -30,6 +30,16 @@ public interface PlayerSkillMapper extends BaseMapper<PlayerSkill> {
 
     @Update("""
             UPDATE player_skill
+            SET equipped = 0,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE player_id = #{playerId}
+              AND skill_id IN (${skillIdsCsv})
+              AND equipped = 1
+            """)
+    int unequipBatch(@Param("playerId") Long playerId, @Param("skillIdsCsv") String skillIdsCsv);
+
+    @Update("""
+            UPDATE player_skill
             SET level = level + 1,
                 updated_at = CURRENT_TIMESTAMP
             WHERE player_id = #{playerId}
@@ -43,4 +53,11 @@ public interface PlayerSkillMapper extends BaseMapper<PlayerSkill> {
             @Param("expectedLevel") int expectedLevel,
             @Param("maxLevel") int maxLevel
     );
+
+    @Update("""
+            DELETE FROM player_skill
+            WHERE player_id = #{playerId}
+              AND skill_id = #{skillId}
+            """)
+    int deleteOwnedSkill(@Param("playerId") Long playerId, @Param("skillId") Long skillId);
 }

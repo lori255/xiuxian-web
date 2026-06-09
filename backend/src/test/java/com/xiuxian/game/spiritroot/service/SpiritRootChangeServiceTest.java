@@ -2,12 +2,14 @@ package com.xiuxian.game.spiritroot.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.battle.mapper.BattleRoomStateMapper;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -67,7 +69,8 @@ class SpiritRootChangeServiceTest {
                 mock(RankingService.class),
                 mock(RealtimeEventService.class),
                 goalService,
-                mock(ItemCatalogSourceService.class)
+                mock(ItemCatalogSourceService.class),
+                mock(BattleRoomStateMapper.class)
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
@@ -97,6 +100,7 @@ class SpiritRootChangeServiceTest {
         ));
         when(playerMapper.spendSpiritStone(PLAYER_ID, 5000L)).thenReturn(1);
         when(playerMapper.changeSpiritRoot(PLAYER_ID, "WOOD", "THUNDER")).thenReturn(1);
+        when(playerService.unequipIncompatibleSkills(eq(PLAYER_ID), any(Player.class))).thenReturn(List.of("青木诀"));
         when(playerItemMapper.decrementQuantity(11L, PLAYER_ID, 1)).thenReturn(1);
         when(playerItemMapper.decrementQuantity(12L, PLAYER_ID, 3)).thenReturn(1);
         when(playerItemMapper.decrementQuantity(13L, PLAYER_ID, 2)).thenReturn(1);
@@ -106,6 +110,7 @@ class SpiritRootChangeServiceTest {
 
         assertThat(response.fromRoot()).isEqualTo("WOOD");
         assertThat(response.toRoot()).isEqualTo("THUNDER");
+        assertThat(response.message()).contains("青木诀", "已卸下");
         assertThat(response.consumed()).contains("雷劫髓 x1", "无垢玉髓 x3", "镇灵符 x2", "灵石 x5000");
         verify(playerItemMapper).decrementQuantity(11L, PLAYER_ID, 1);
         verify(playerItemMapper).decrementQuantity(12L, PLAYER_ID, 3);

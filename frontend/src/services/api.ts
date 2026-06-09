@@ -29,6 +29,15 @@ export interface Skill {
   acquisitionSources: ItemCatalogSource[]
 }
 
+export interface ForgetSkillResult {
+  skillId: number
+  skillCode: string
+  skillName: string
+  refundedExp: number
+  refundedSpiritStone: number
+  profile: PlayerProfile
+}
+
 export interface PlayerProfile {
   id: number
   username: string
@@ -1410,6 +1419,10 @@ export const api = {
     body: JSON.stringify({ skillId })
   }),
   upgradeSkill: (skillId: number) => request<PlayerProfile>('/api/skills/upgrade', {
+    method: 'POST',
+    body: JSON.stringify({ skillId })
+  }),
+  forgetSkill: (skillId: number) => request<ForgetSkillResult>('/api/skills/forget', {
     method: 'POST',
     body: JSON.stringify({ skillId })
   }),

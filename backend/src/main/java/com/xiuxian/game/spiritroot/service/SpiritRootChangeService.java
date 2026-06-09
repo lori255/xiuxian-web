@@ -3,6 +3,7 @@ package com.xiuxian.game.spiritroot.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.battle.mapper.BattleRoomStateMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
@@ -55,6 +56,7 @@ public class SpiritRootChangeService {
     private final RealtimeEventService realtimeEventService;
     private final GoalService goalService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final BattleRoomStateMapper battleRoomStateMapper;
 
     public SpiritRootChangeService(
             PlayerService playerService,
@@ -68,7 +70,8 @@ public class SpiritRootChangeService {
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
             GoalService goalService,
-            ItemCatalogSourceService itemCatalogSourceService
+            ItemCatalogSourceService itemCatalogSourceService,
+            BattleRoomStateMapper battleRoomStateMapper
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -82,6 +85,7 @@ public class SpiritRootChangeService {
         this.realtimeEventService = realtimeEventService;
         this.goalService = goalService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.battleRoomStateMapper = battleRoomStateMapper;
     }
 
     public SpiritRootOptionsResponse options(Long playerId) {
@@ -126,6 +130,9 @@ public class SpiritRootChangeService {
         if (playerService.isResting(player)) {
             throw new BusinessException("打坐中不能重塑灵根");
         }
+        if (battleRoomStateMapper.selectActiveByPlayer(playerId) != null) {
+            throw new BusinessException("战斗中不能重塑灵根");
+        }
         SpiritRootProfile fromRoot = SpiritRootProfile.of(player.getSpiritRoot());
         SpiritRootProfile toRoot = SpiritRootProfile.of(config.targetRoot());
         if (fromRoot.code().equals(toRoot.code())) {
@@ -168,6 +175,10 @@ public class SpiritRootChangeService {
         if (playerMapper.changeSpiritRoot(playerId, fromRoot.code(), toRoot.code()) != 1) {
             throw new BusinessException("角色状态已变化，请重试");
         }
+        Player changedPlayer = new Player();
+        changedPlayer.setId(playerId);
+        changedPlayer.setSpiritRoot(toRoot.code());
+        List<String> unequippedSkills = playerService.unequipIncompatibleSkills(playerId, changedPlayer);
         recordSuccess(playerId, fromRoot.code(), toRoot.code(), config, templates);
         goalService.recordAction(playerId, "SPIRIT_ROOT_CHANGE", 1,
                 JsonText.of("fromRoot", fromRoot.code(), "toRoot", toRoot.code()));
@@ -183,10 +194,18 @@ public class SpiritRootChangeService {
                 fromRoot.name(),
                 toRoot.code(),
                 toRoot.name(),
-                "灵根已重塑为" + toRoot.name(),
+                changeMessage(toRoot.name(), unequippedSkills),
                 consumedMessages(config, templates),
                 profile
         );
+    }
+
+    private String changeMessage(String toRootName, List<String> unequippedSkills) {
+        String base = "灵根已重塑为" + toRootName;
+        if (unequippedSkills == null || unequippedSkills.isEmpty()) {
+            return base;
+        }
+        return base + "；" + unequippedSkills.size() + " 门功法因灵根不合已卸下：" + String.join("、", unequippedSkills);
     }
 
     private SpiritRootOptionResponse toOption(

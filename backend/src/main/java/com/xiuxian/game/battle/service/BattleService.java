@@ -819,7 +819,9 @@ public class BattleService {
     }
 
     private PlayerSkillContext autoPlayerSkill(Long playerId, BattleFighter fighter) {
+        Player player = playerId == null ? null : playerMapper.selectById(playerId);
         return playerSkillContexts(playerId).stream()
+                .filter(context -> player == null || playerService.canUseSkillWithSpiritRoot(player, context.skill()))
                 .filter(context -> fighter.mp() >= Math.max(0, context.skill().getMpCost()))
                 .findFirst()
                 .orElse(null);
@@ -1357,6 +1359,7 @@ public class BattleService {
         if ("PASSIVE".equals(skill.getType())) {
             throw new BusinessException("被动功法不能主动施展");
         }
+        playerService.validatePlayerCanUseSkill(requireBattlePlayer(playerId, "角色不存在"), skill);
         return new PlayerSkillContext(skill, Math.max(1, playerSkill.getLevel()), skillEffects(skill));
     }
 

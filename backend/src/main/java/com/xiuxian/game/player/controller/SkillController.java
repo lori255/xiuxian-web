@@ -3,6 +3,7 @@ package com.xiuxian.game.player.controller;
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.ApiResponse;
+import com.xiuxian.game.player.dto.ForgetSkillResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillActionRequest;
 import com.xiuxian.game.player.dto.SkillResponse;
@@ -62,6 +63,19 @@ public class SkillController {
     public ApiResponse<PlayerProfileResponse> upgrade(@CurrentPlayerId Long playerId, @RequestBody SkillActionRequest request) {
         PlayerProfileResponse response = playerService.upgradeSkill(playerId, request.skillId());
         goalService.recordAction(playerId, "LEARN_SKILL", 1, skillActionDetail(response, request.skillId(), "upgrade"));
+        rankingService.evictAll();
+        return ApiResponse.ok(response);
+    }
+
+    @PostMapping("/forget")
+    public ApiResponse<ForgetSkillResponse> forget(@CurrentPlayerId Long playerId, @RequestBody SkillActionRequest request) {
+        ForgetSkillResponse response = playerService.forgetSkill(playerId, request.skillId());
+        goalService.recordAction(playerId, "FORGET_SKILL", 1, JsonText.of(
+                "skillId", response.skillId(),
+                "skillCode", response.skillCode(),
+                "refundedExp", response.refundedExp(),
+                "refundedSpiritStone", response.refundedSpiritStone()
+        ));
         rankingService.evictAll();
         return ApiResponse.ok(response);
     }

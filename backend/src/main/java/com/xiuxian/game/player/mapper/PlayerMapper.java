@@ -36,6 +36,21 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
+            SET exp = exp + #{exp},
+                spirit_stone = spirit_stone + #{spiritStone},
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND (cultivation_status IS NULL OR cultivation_status <> 'CULTIVATING')
+            """)
+    int refundSkillResources(
+            @Param("playerId") Long playerId,
+            @Param("exp") long exp,
+            @Param("spiritStone") long spiritStone
+    );
+
+    @Update("""
+            UPDATE player
             SET hp = LEAST(#{maxHp}, hp + #{healHp}),
                 mp = LEAST(#{maxMp}, mp + #{restoreMp}),
                 exp = exp + #{exp},

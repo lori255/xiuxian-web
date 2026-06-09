@@ -24,6 +24,7 @@ const selectedTypeFilter = ref('ALL')
 const loading = ref(true)
 const actingSkillId = ref<number | null>(null)
 const error = ref('')
+const actionMessage = ref('')
 let refreshQueued = false
 
 const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
@@ -185,14 +186,20 @@ const refreshSkills = async (nextPlayer: PlayerProfile) => {
   skills.value = await api.skillCatalog()
 }
 
-const runSkillAction = async (skill: Skill, action: 'equip' | 'unequip' | 'upgrade') => {
+const runSkillAction = async (skill: Skill, action: 'equip' | 'unequip' | 'upgrade' | 'forget') => {
   if (actingSkillId.value !== null) return
   actingSkillId.value = skill.id
   error.value = ''
+  actionMessage.value = ''
   try {
     if (action === 'equip') await refreshSkills(await api.equipSkill(skill.id))
     else if (action === 'unequip') await refreshSkills(await api.unequipSkill(skill.id))
-    else await refreshSkills(await api.upgradeSkill(skill.id))
+    else if (action === 'upgrade') await refreshSkills(await api.upgradeSkill(skill.id))
+    else {
+      const result = await api.forgetSkill(skill.id)
+      actionMessage.value = `已遗忘 ${result.skillName}，返还 ${result.refundedExp} 修为 / ${result.refundedSpiritStone} 灵石`
+      await refreshSkills(result.profile)
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '功法操作失败'
   } finally {
@@ -216,6 +223,7 @@ const applyPrimarySkillAction = async () => {
 const load = async () => {
   loading.value = true
   error.value = ''
+  actionMessage.value = ''
   try {
     const [profile, catalog] = await Promise.all([playerStore.refreshPlayer(), api.skillCatalog()])
     playerStore.setPlayer(profile)
@@ -250,6 +258,7 @@ onUnmounted(() => {
 <template>
   <div class="skills-view">
     <div v-if="error" class="global-toast">{{ error }}</div>
+    <div v-if="actionMessage" class="global-toast global-toast--success">{{ actionMessage }}</div>
 
     <template v-if="player">
       <SplitLayout>
@@ -397,6 +406,9 @@ onUnmounted(() => {
                       </button>
                       <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'upgrade'))" :title="disabledReason(skill, 'upgrade')" @click="runSkillAction(skill, 'upgrade')">
                         升级
+                      </button>
+                      <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" title="遗忘后返还升级消耗的 30%，购买功法玉简消耗不返还" @click="runSkillAction(skill, 'forget')">
+                        遗忘
                       </button>
                       <small>耗 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
                     </template>

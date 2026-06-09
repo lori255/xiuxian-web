@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.dto.EquipmentResponse;
+import com.xiuxian.game.player.dto.ForgetSkillResponse;
 import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +56,7 @@ public class PlayerService {
     // 离线/在线一致，无需前端轮询。
     private static final String SLOT_ACTIVE = "ACTIVE";
     private static final String SLOT_PASSIVE = "PASSIVE";
+    private static final int FORGET_SKILL_REFUND_PERCENT = 30;
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -418,6 +421,38 @@ public class PlayerService {
         }
         realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
+    }
+
+    @Transactional
+    public ForgetSkillResponse forgetSkill(Long playerId, Long skillId) {
+        Player player = requirePlayer(playerId);
+        if (isInCultivation(player)) {
+            throw new BusinessException("闭关中不能遗忘功法");
+        }
+        PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
+        if (playerSkill == null) {
+            throw new BusinessException("未掌握该功法");
+        }
+        Skill skill = requireSkill(skillId);
+        int level = safeSkillLevel(playerSkill);
+        long refundedExp = skillUpgradeRefundExp(skill, level);
+        long refundedSpiritStone = skillUpgradeRefundSpiritStone(skill, level);
+        if (playerSkillMapper.deleteOwnedSkill(playerId, skillId) != 1) {
+            throw new BusinessException("功法遗忘失败");
+        }
+        if ((refundedExp > 0 || refundedSpiritStone > 0)
+                && playerMapper.refundSkillResources(playerId, refundedExp, refundedSpiritStone) != 1) {
+            throw new BusinessException("功法返还失败");
+        }
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
+        return new ForgetSkillResponse(
+                skill.getId(),
+                skill.getCode(),
+                skill.getName(),
+                refundedExp,
+                refundedSpiritStone,
+                toProfile(requirePlayer(playerId))
+        );
     }
 
     @Transactional
@@ -831,13 +866,17 @@ public class PlayerService {
         }
     }
 
-    private void validatePlayerCanUseSkill(Player player, Skill skill) {
+    public void validatePlayerCanUseSkill(Player player, Skill skill) {
         if (!isPlayerLearnable(skill)) {
             throw new BusinessException("该功法不可使用");
         }
         if (!hasSkillElementAffinity(player, skill)) {
             throw new BusinessException("灵根不合，无法使用该元素功法");
         }
+    }
+
+    public boolean canUseSkillWithSpiritRoot(Player player, Skill skill) {
+        return isPlayerLearnable(skill) && hasSkillElementAffinity(player, skill);
     }
 
     private boolean hasSkillElementAffinity(Player player, Skill skill) {
@@ -851,6 +890,33 @@ public class PlayerService {
                     || root.affinityElements().stream().anyMatch(element::equals);
         }
         return root.affinityElements().stream().anyMatch(element::equals);
+    }
+
+    public List<String> unequipIncompatibleSkills(Long playerId, Player player) {
+        List<PlayerSkill> equippedSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId)
+                .eq(PlayerSkill::getEquipped, 1));
+        if (equippedSkills.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Skill> skillById = skillsById(equippedSkills);
+        List<Skill> incompatible = equippedSkills.stream()
+                .map(playerSkill -> skillById.get(playerSkill.getSkillId()))
+                .filter(skill -> skill != null && !canUseSkillWithSpiritRoot(player, skill))
+                .toList();
+        if (incompatible.isEmpty()) {
+            return List.of();
+        }
+        String skillIdsCsv = incompatible.stream()
+                .map(Skill::getId)
+                .map(String::valueOf)
+                .filter(id -> Pattern.matches("\\d+", id))
+                .collect(Collectors.joining(","));
+        if (skillIdsCsv.isBlank()) {
+            return List.of();
+        }
+        playerSkillMapper.unequipBatch(playerId, skillIdsCsv);
+        return incompatible.stream().map(Skill::getName).toList();
     }
 
     private int safeSkillLevel(PlayerSkill playerSkill) {
@@ -918,6 +984,34 @@ public class PlayerService {
     private long upgradeSpiritStoneCost(Skill skill, int currentLevel) {
         long base = skill.getUpgradeSpiritStoneBase() == null ? 20L : Math.max(0L, skill.getUpgradeSpiritStoneBase());
         return base * Math.max(1, currentLevel);
+    }
+
+    private long skillUpgradeRefundExp(Skill skill, int currentLevel) {
+        return percent(totalUpgradeExpCost(skill, currentLevel), FORGET_SKILL_REFUND_PERCENT);
+    }
+
+    private long skillUpgradeRefundSpiritStone(Skill skill, int currentLevel) {
+        return percent(totalUpgradeSpiritStoneCost(skill, currentLevel), FORGET_SKILL_REFUND_PERCENT);
+    }
+
+    private long totalUpgradeExpCost(Skill skill, int currentLevel) {
+        long total = 0L;
+        for (int level = 1; level < Math.max(1, currentLevel); level++) {
+            total += upgradeExpCost(skill, level);
+        }
+        return total;
+    }
+
+    private long totalUpgradeSpiritStoneCost(Skill skill, int currentLevel) {
+        long total = 0L;
+        for (int level = 1; level < Math.max(1, currentLevel); level++) {
+            total += upgradeSpiritStoneCost(skill, level);
+        }
+        return total;
+    }
+
+    private long percent(long value, int percent) {
+        return Math.max(0L, value) * Math.max(0, percent) / 100L;
     }
 
     private Map<Long, SkillManual> skillManualsBySkillId(Set<Long> skillIds) {
@@ -1090,11 +1184,12 @@ public class PlayerService {
         List<PlayerSkill> playerSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
                 .eq(PlayerSkill::getPlayerId, playerId)
                 .eq(PlayerSkill::getEquipped, 1));
+        Player player = playerMapper.selectById(playerId);
         Map<Long, Skill> skillById = skillsById(playerSkills);
         Map<Long, List<SkillEffect>> effectsBySkillId = skillEffectsBySkillId(skillById.keySet());
         for (PlayerSkill playerSkill : playerSkills) {
             Skill skill = skillById.get(playerSkill.getSkillId());
-            if (isPassiveSkill(skill)) {
+            if (isPassiveSkill(skill) && canUseSkillWithSpiritRoot(player, skill)) {
                 effects.add(passiveEffect(safeSkillLevel(playerSkill), effectsBySkillId.getOrDefault(skill.getId(), List.of())));
             }
         }
