@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ItemDetail } from '../types/item'
-import { formatItemType, formatRarity, formatRealm, formatSources } from '../utils/format'
+import { formatItemCode, formatItemType, formatRarity, formatRealm, formatSources } from '../utils/format'
 import { itemEffectChips } from '../utils/itemEffects'
 import Modal from './Modal.vue'
 
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const chips = computed(() => props.item
-  ? itemEffectChips(props.item.effectJson, props.item.itemType, props.item.pillToxinPerUse || 0)
+  ? itemEffectChips(props.item.effectJson, props.item.itemType, props.item.pillToxinPerUse || 0, props.item.code)
   : [])
 
 const visibleSources = computed(() => (props.item?.sources || []).slice(0, 5))
@@ -46,7 +46,7 @@ const sourceText = computed(() => formatSources(props.item?.sources, '来源未�
         <span class="tag">{{ formatItemType(item.itemType) }}</span>
         <span class="tag">{{ formatRealm(item.realmRequired) }}</span>
         <span v-if="item.quantity != null" class="tag">数量 {{ item.quantity }}</span>
-        <span v-if="item.code" class="tag">{{ item.code }}</span>
+        <span v-if="item.code" class="tag">{{ formatItemCode(item.code) }}</span>
       </div>
 
       <p class="item-detail-description">{{ item.description || '暂无描述' }}</p>

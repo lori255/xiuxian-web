@@ -1,4 +1,4 @@
-import { formatEffectType } from './format'
+import { formatCode, formatEffectType } from './format'
 
 export type ItemEffectTone = 'plain' | 'good' | 'warning' | 'power'
 
@@ -32,7 +32,8 @@ const parseEffectJson = (effectJson: string | null | undefined) => {
 export const itemEffectChips = (
   effectJson: string | null | undefined,
   itemType: string | null | undefined,
-  pillToxinPerUse = 0
+  pillToxinPerUse = 0,
+  itemCode?: string | null
 ): ItemEffectChip[] => {
   const parsed = parseEffectJson(effectJson)
   if (!parsed) return [{ label: '效果待辨', tone: 'warning' }]
@@ -49,7 +50,11 @@ export const itemEffectChips = (
     else if (type === 'ADD_EXP' && value != null) chips.push({ label: `修为 +${value}`, tone: 'power' })
     else if (type === 'CLEAR_PILL_TOXIN') chips.push({ label: '清丹毒', tone: 'warning' })
     else if (type === 'REDUCE_PILL_TOXIN' && value != null) chips.push({ label: `化丹毒 ${value} 层`, tone: 'warning' })
-    else if (type === 'UNLOCK_SKILL') chips.push({ label: '领悟功法', tone: 'power' })
+    else if (type === 'UNLOCK_SKILL') {
+      const skillCode = stringValue(effect.skillCode) || stringValue(effect.skill) || stringValue(effect.code) || manualSkillCode(itemCode)
+      const skillName = skillCode ? formatCode(skillCode, '') : ''
+      chips.push({ label: skillName ? `领悟功法：${skillName}` : '领悟功法', tone: 'power' })
+    }
     else if (type) chips.push({ label: formatEffectType(type), tone: 'plain' })
   }
 
@@ -78,4 +83,9 @@ export const itemEffectChips = (
     return [{ label: itemType === 'MATERIAL' ? '无直接效果' : '效果未明', tone: 'plain' }]
   }
   return chips
+}
+
+const manualSkillCode = (itemCode: string | null | undefined) => {
+  const code = stringValue(itemCode)
+  return code.startsWith('SKILL_MANUAL_') ? code.slice('SKILL_MANUAL_'.length) : ''
 }

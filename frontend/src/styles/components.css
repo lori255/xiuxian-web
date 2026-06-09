@@ -108,7 +108,8 @@
   font-weight: 700;
   text-align: left;
   text-decoration: underline;
-  text-decoration-color: transparent;
+  text-decoration-style: dashed;
+  text-decoration-color: var(--color-border);
   text-underline-offset: 3px;
   cursor: pointer;
 }
