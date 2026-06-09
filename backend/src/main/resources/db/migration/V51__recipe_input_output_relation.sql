@@ -53,7 +53,24 @@ CREATE TABLE recipe_output (
     INDEX idx_recipe_output_item (item_template_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='配方产物表（替代 recipe_template.output_json.items）';
 
--- Step 3: 跳过添加 profession_exp 列（列已存在于导入的数据中）
+-- Step 3: 添加 profession_exp 列。
+-- 部分已导入环境可能提前带有该列；MySQL 不支持 ADD COLUMN IF NOT EXISTS，
+-- 因此用 information_schema + prepared statement 做兼容。
+SET @recipe_profession_exp_exists = (
+    SELECT COUNT(*)
+    FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE()
+      AND TABLE_NAME = 'recipe_template'
+      AND COLUMN_NAME = 'profession_exp'
+);
+SET @recipe_profession_exp_ddl = IF(
+    @recipe_profession_exp_exists = 0,
+    'ALTER TABLE recipe_template ADD COLUMN profession_exp INT NOT NULL DEFAULT 0',
+    'SELECT 1'
+);
+PREPARE recipe_profession_exp_stmt FROM @recipe_profession_exp_ddl;
+EXECUTE recipe_profession_exp_stmt;
+DEALLOCATE PREPARE recipe_profession_exp_stmt;
 
 -- Step 4: 回填 input 表（炸开 input_json 数组）
 INSERT INTO recipe_input (id, recipe_id, item_template_id, quantity)
