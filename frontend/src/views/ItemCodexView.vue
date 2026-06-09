@@ -29,6 +29,7 @@ const typeOptions: FilterOption[] = [
   { key: 'ALL', label: '全部' },
   { key: 'PILL', label: '丹药' },
   { key: 'MATERIAL', label: '材料' },
+  { key: 'SKILL_MANUAL', label: '功法书' },
   { key: 'EQUIPMENT', label: '装备' },
   { key: 'TALISMAN', label: '符箓' },
   { key: 'OTHER', label: '其他' }
@@ -51,7 +52,7 @@ const realmOptions: FilterOption[] = [
   { key: 'NASCHANT_SOUL', label: '元婴' }
 ]
 
-const knownTypes = new Set(['PILL', 'MATERIAL', 'EQUIPMENT', 'TALISMAN'])
+const knownTypes = new Set(['PILL', 'MATERIAL', 'SKILL_MANUAL', 'EQUIPMENT', 'TALISMAN'])
 
 const totalCount = computed(() => items.value.length)
 const pillCount = computed(() => items.value.filter(item => item.itemType === 'PILL').length)
@@ -157,6 +158,7 @@ const effectChips = (item: ItemCatalogItem): EffectChip[] => {
     if (type === 'ADD_EXP' && value != null) chips.push({ label: `修为 +${value}`, tone: 'power' })
     if (type === 'CLEAR_PILL_TOXIN') chips.push({ label: '清丹毒', tone: 'warning' })
     if (type === 'REDUCE_PILL_TOXIN' && value != null) chips.push({ label: `化丹毒 ${value} 层`, tone: 'warning' })
+    if (type === 'UNLOCK_SKILL') chips.push({ label: '领悟功法', tone: 'power' })
   }
 
   const slot = stringValue(parsed.slot)
@@ -190,6 +192,7 @@ const effectChips = (item: ItemCatalogItem): EffectChip[] => {
 const itemToneClass = (item: ItemCatalogItem) => {
   if (item.itemType === 'PILL') return 'codex-item--pill'
   if (item.itemType === 'MATERIAL') return 'codex-item--material'
+  if (item.itemType === 'SKILL_MANUAL') return 'codex-item--manual'
   if (item.itemType === 'EQUIPMENT') return 'codex-item--equipment'
   if (item.itemType === 'TALISMAN') return 'codex-item--talisman'
   return 'codex-item--other'
@@ -474,6 +477,10 @@ onMounted(() => {
 
 .codex-item--equipment {
   --codex-tone: var(--color-primary);
+}
+
+.codex-item--manual {
+  --codex-tone: var(--color-danger, var(--color-warning));
 }
 
 .codex-item--talisman,

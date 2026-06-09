@@ -25,20 +25,23 @@ const actingItemId = ref<number | null>(null)
 
 const inventoryModes = [
   { key: 'ALL', label: '全部收获', description: '先看整备台给出的去向，再处理列表里的具体物品。' },
-  { key: 'READY', label: '战斗可用', description: '丹药优先服务斗法、秘境、探索和破境前恢复。' },
+  { key: 'READY', label: '战斗可用', description: '丹药优先服务斗法、秘境、探索和破境前恢复；功法书用于补齐构筑。' },
   { key: 'CRAFT', label: '炼制材料', description: '材料进入副业，也可以对照坊市求购和宗门建设需求。' },
-  { key: 'TRADE', label: '可交易', description: '多余丹药和材料进入坊市，换成灵石或补齐缺口。' },
+  { key: 'TRADE', label: '可交易', description: '多余丹药、材料和功法书进入坊市，换成灵石或补齐缺口。' },
   { key: 'GEAR', label: '法器整备', description: '先换装提升战力，低评分法器再考虑出售。' }
 ]
+
+const tradeableTypes = new Set(['PILL', 'MATERIAL', 'SKILL_MANUAL'])
+const usableTypes = new Set(['PILL', 'SKILL_MANUAL'])
 
 interface ParsedItemEffect { type: string; label: string }
 interface EquipmentStats { slot: string; hp: number; mp: number; attack: number; defense: number; score: number }
 
 const filteredItems = computed(() => {
   if (activeType.value === 'ALL') return items.value
-  if (activeType.value === 'READY') return items.value.filter((item) => item.itemType === 'PILL')
+  if (activeType.value === 'READY') return items.value.filter((item) => usableTypes.has(item.itemType))
   if (activeType.value === 'CRAFT') return items.value.filter((item) => item.itemType === 'MATERIAL')
-  if (activeType.value === 'TRADE') return items.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType))
+  if (activeType.value === 'TRADE') return items.value.filter((item) => tradeableTypes.has(item.itemType))
   if (activeType.value === 'GEAR') return items.value.filter((item) => item.itemType === 'EQUIPMENT')
   return items.value
 })
@@ -46,7 +49,8 @@ const filteredItems = computed(() => {
 const pillCount = computed(() => items.value.filter((item) => item.itemType === 'PILL').reduce((sum, item) => sum + item.quantity, 0))
 const materialCount = computed(() => items.value.filter((item) => item.itemType === 'MATERIAL').reduce((sum, item) => sum + item.quantity, 0))
 const equipmentCount = computed(() => items.value.filter((item) => item.itemType === 'EQUIPMENT').reduce((sum, item) => sum + item.quantity, 0))
-const tradeableCount = computed(() => items.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType) && item.quantity > 0).length)
+const manualCount = computed(() => items.value.filter((item) => item.itemType === 'SKILL_MANUAL').reduce((sum, item) => sum + item.quantity, 0))
+const tradeableCount = computed(() => items.value.filter((item) => tradeableTypes.has(item.itemType) && item.quantity > 0).length)
 const upgradeEquipmentCount = computed(() => items.value.filter((item) => (equipmentComparison(item)?.score || 0) > 0).length)
 
 const activeInventoryMode = computed(() => inventoryModes.find((mode) => mode.key === activeType.value) || inventoryModes[0])
@@ -55,6 +59,7 @@ const inventoryFlowChips = computed(() => [
   primaryPreparation.value.label,
   `丹药 ${pillCount.value}`,
   `材料 ${materialCount.value}`,
+  `功法书 ${manualCount.value}`,
   `法器 ${equipmentCount.value}`
 ])
 
@@ -110,11 +115,22 @@ const primaryPreparation = computed(() => {
       command: 'route'
     }
   }
+  if (manualCount.value > 0) {
+    return {
+      label: '功法补齐',
+      title: `${manualCount.value} 本功法书可处理`,
+      description: '功法书可直接领悟，重复或暂时不用的玉简可以进入坊市流通。',
+      action: '筛选功法书',
+      route: '/skills',
+      mode: 'READY',
+      command: 'filter'
+    }
+  }
   if (tradeableCount.value > 0) {
     return {
       label: '可交易',
       title: `${tradeableCount.value} 类物品可流转`,
-      description: '多余丹药和材料可以去坊市换灵石，或反向补齐破境、炼制缺口。',
+      description: '多余丹药、材料和功法书可以去坊市换灵石，或反向补齐破境、炼制和构筑缺口。',
       action: '看行情',
       route: '/market',
       mode: 'TRADE',
@@ -142,7 +158,7 @@ const meetsRealmRequirement = (item: InventoryItem) => {
 const useDisabledReason = (item: InventoryItem) => {
   if (actingItemId.value === item.itemId) return '处理中'
   if (inCultivation.value) return '闭关中'
-  if (item.itemType !== 'PILL') return '不可用'
+  if (!usableTypes.has(item.itemType)) return '不可用'
   if (!meetsRealmRequirement(item)) return `需${realmLabel(item.realmRequired)}`
   return ''
 }
@@ -186,6 +202,7 @@ const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
         case 'ADD_EXP': effects.push({ type: 'ADD_EXP', label: `修为 +${value}` }); break
         case 'CLEAR_PILL_TOXIN': effects.push({ type: 'CLEAR_PILL_TOXIN', label: '清丹毒' }); break
         case 'REDUCE_PILL_TOXIN': effects.push({ type: 'REDUCE_PILL_TOXIN', label: `化丹毒 ${value} 层` }); break
+        case 'UNLOCK_SKILL': effects.push({ type: 'UNLOCK_SKILL', label: '领悟功法' }); break
         default: if (effect.type) effects.push({ type: effect.type, label: formatEffectType(effect.type) })
       }
     }
@@ -345,10 +362,11 @@ onUnmounted(() => {
         <div class="inventory-flow-card">
           <span class="text-label">储物概览</span>
           <strong>{{ items.length }} 类物品</strong>
-          <small>丹药进战斗，材料进副业或坊市，法器先换装再处理。</small>
+          <small>丹药进战斗，功法书补构筑，材料进副业或坊市，法器先换装再处理。</small>
           <div class="inventory-flow-card__stats">
             <span>丹药 {{ pillCount }}</span>
             <span>材料 {{ materialCount }}</span>
+            <span>功法书 {{ manualCount }}</span>
             <span>法器 {{ equipmentCount }}</span>
           </div>
         </div>
@@ -436,14 +454,14 @@ onUnmounted(() => {
                           :disabled="Boolean(sellDisabledReason(item))"
                           :title="sellDisabledReason(item)"
                           @click="pendingSale = item">出售</button>
-                  <button v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost"
+                  <button v-if="usableTypes.has(item.itemType)" class="btn btn-small btn-ghost"
                           :disabled="Boolean(useDisabledReason(item))"
                           :title="useDisabledReason(item)"
                           @click="useItem(item)">
                     {{ useDisabledReason(item) || '使用' }}
                   </button>
                   <RouterLink v-if="item.itemType === 'PILL'" class="btn btn-small btn-ghost" to="/world?intent=PREPARE">整备</RouterLink>
-                  <RouterLink v-if="item.itemType === 'PILL' || item.itemType === 'MATERIAL'" class="btn btn-small btn-ghost" to="/market">行情</RouterLink>
+                  <RouterLink v-if="tradeableTypes.has(item.itemType)" class="btn btn-small btn-ghost" to="/market">行情</RouterLink>
                   <RouterLink v-if="item.itemType === 'MATERIAL'" class="btn btn-small btn-primary" to="/professions">炼制</RouterLink>
                 </div>
               </article>

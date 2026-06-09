@@ -63,8 +63,9 @@ let refreshInFlight = false
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
 
 const intentFilters = marketIntentFilters
+const tradeableTypes = new Set(['PILL', 'MATERIAL', 'SKILL_MANUAL'])
 
-const tradeableItems = computed(() => inventory.value.filter((item) => ['PILL', 'MATERIAL'].includes(item.itemType) && item.quantity > 0))
+const tradeableItems = computed(() => inventory.value.filter((item) => tradeableTypes.has(item.itemType) && item.quantity > 0))
 const selectedItem = computed(() => tradeableItems.value.find((item) => item.templateId === selectedItemTemplateId.value) || null)
 const buyOrderItem = computed(() => catalog.value.find((item) => item.itemTemplateId === buyOrderItemTemplateId.value) || null)
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
@@ -103,7 +104,7 @@ const hotPriceSignals = computed(() => priceSignals.value
   })
   .slice(0, 4))
 const supplyListings = computed(() => allListedItems.value.filter((listing) => listing.itemType === 'PILL').length)
-const gapListings = computed(() => allListedItems.value.filter((listing) => listing.itemType === 'PILL' || listing.itemType === 'MATERIAL').length)
+const gapListings = computed(() => allListedItems.value.filter((listing) => tradeableTypes.has(listing.itemType)).length)
 const sellableStacks = computed(() => tradeableItems.value.length)
 
 const primaryMarketAction = computed(() => {
@@ -145,7 +146,7 @@ const primaryMarketAction = computed(() => {
     return {
       label: '库存变现',
       title: `${sellableStacks.value} 类物品可流转`,
-      description: '没有现成求购时，把多余丹药和材料上架，灵石再回到破境、补给和炼制。',
+      description: '没有现成求购时，把多余丹药、材料和功法书上架，灵石再回到破境、补给、炼制和构筑。',
       action: '摆摊出售',
       intent: 'ALL',
       command: 'sell',
@@ -166,8 +167,8 @@ const primaryMarketAction = computed(() => {
   if (gapListings.value > 0) {
     return {
       label: '补齐缺口',
-      title: `${gapListings.value} 单材料或丹药在售`,
-      description: '查看现货补齐炼制、宗门或破境缺口，处理完再回到主线。',
+      title: `${gapListings.value} 单物资或功法书在售`,
+      description: '查看现货补齐炼制、宗门、破境或功法构筑缺口，处理完再回到主线。',
       action: '看现货',
       intent: 'ALCHEMY',
       command: 'filter',
@@ -177,7 +178,7 @@ const primaryMarketAction = computed(() => {
   return {
     label: '继续获取',
     title: '坊市暂无明确处理项',
-    description: '先回世界、探索或战斗获取材料和丹药，再回坊市变现或补缺口。',
+    description: '先回世界、探索或战斗获取材料、丹药和功法书，再回坊市变现或补缺口。',
     action: '回世界',
     intent: 'ALL',
     command: 'route',
@@ -554,7 +555,7 @@ onUnmounted(() => {
           </div>
           <div class="market-command-bar__actions">
             <button class="btn btn-primary" type="button" :disabled="loading" @click="handlePrimaryMarketAction">{{ primaryMarketAction.action }}</button>
-            <button class="btn btn-ghost" type="button" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制或破境缺口')">发布求购</button>
+            <button class="btn btn-ghost" type="button" :disabled="loading || inCultivation" @click="openBuyOrderPanel('ALCHEMY', '补齐炼制、破境或功法缺口')">发布求购</button>
             <button class="btn btn-ghost" type="button" :disabled="loading || inCultivation || tradeableItems.length === 0" @click="showSellPanel = true">摆摊出售</button>
           </div>
         </div>
@@ -622,7 +623,7 @@ onUnmounted(() => {
 
               <div v-if="listedItems.length === 0" class="state-panel">
                 <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 挂单` : '暂无在售现货' }}</strong>
-                <span>{{ professionMaterialIntent ? '可发布求购，或去世界、派遣补材料。' : '暂无人在售卖物品。可摆摊出售自己的丹药或材料。' }}</span>
+                <span>{{ professionMaterialIntent ? '可发布求购，或去世界、派遣补材料。' : '暂无人在售卖物品。可摆摊出售自己的丹药、材料或功法书。' }}</span>
               </div>
             </div>
           </section>
@@ -658,7 +659,7 @@ onUnmounted(() => {
 
               <div v-if="openBuyOrders.length === 0" class="state-panel">
                 <strong>{{ professionMaterialIntent ? `暂无 ${professionMaterialIntent.materialName} 求购` : '暂无求购委托' }}</strong>
-                <span>{{ professionMaterialIntent ? '还没有其他修士求购此材料，可先发布自己的求购单。' : '可发布炼丹、宗门建设或破境材料需求。' }}</span>
+                <span>{{ professionMaterialIntent ? '还没有其他修士求购此材料，可先发布自己的求购单。' : '可发布炼丹、宗门建设、破境材料或功法书需求。' }}</span>
               </div>
             </div>
           </section>
@@ -683,7 +684,7 @@ onUnmounted(() => {
                 </div>
                 <div v-if="activeMyListings.length === 0" class="state-panel state-panel--short">
                   <strong>当前没有上架商品</strong>
-                  <span>可上架丹药或材料。</span>
+                <span>可上架丹药、材料或功法书。</span>
                 </div>
               </div>
             </div>
@@ -707,7 +708,7 @@ onUnmounted(() => {
                 </div>
                 <div v-if="activeMyBuyOrders.length === 0" class="state-panel state-panel--short">
                   <strong>当前没有求购</strong>
-                  <span>可发布材料、丹药或破境补给需求。</span>
+                  <span>可发布材料、丹药、功法书或破境补给需求。</span>
                 </div>
               </div>
             </div>
@@ -816,6 +817,7 @@ onUnmounted(() => {
             <option value="ALCHEMY">炼丹缺口</option>
             <option value="SECT_BUILD">宗门建设</option>
             <option value="BREAKTHROUGH">破境准备</option>
+            <option value="SKILL">功法补齐</option>
             <option value="SPECULATION">行情投机</option>
             <option value="GENERAL">普通求购</option>
           </select>

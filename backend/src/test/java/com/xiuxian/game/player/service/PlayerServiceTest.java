@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
@@ -26,6 +27,7 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillEffectMapper;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
@@ -42,6 +44,7 @@ class PlayerServiceTest {
     private PlayerMapper playerMapper;
     private SkillMapper skillMapper;
     private SkillEffectMapper skillEffectMapper;
+    private SkillManualMapper skillManualMapper;
     private PlayerSkillMapper playerSkillMapper;
     private PlayerEquipmentMapper playerEquipmentMapper;
     private PlayerTitleMapper playerTitleMapper;
@@ -54,6 +57,7 @@ class PlayerServiceTest {
         playerMapper = mock(PlayerMapper.class);
         skillMapper = mock(SkillMapper.class);
         skillEffectMapper = mock(SkillEffectMapper.class);
+        skillManualMapper = mock(SkillManualMapper.class);
         playerSkillMapper = mock(PlayerSkillMapper.class);
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
@@ -71,10 +75,12 @@ class PlayerServiceTest {
                 playerMapper,
                 skillMapper,
                 skillEffectMapper,
+                skillManualMapper,
                 playerSkillMapper,
                 mock(PlayerStatusEffectMapper.class),
                 playerEquipmentMapper,
                 mock(ItemTemplateMapper.class),
+                mock(ItemCatalogSourceService.class),
                 new EquipmentEffectParser(new ObjectMapper()),
                 playerTitleMapper,
                 mock(TitleTemplateMapper.class),
@@ -86,6 +92,7 @@ class PlayerServiceTest {
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(skillEffectMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(skillManualMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerTitleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
     }

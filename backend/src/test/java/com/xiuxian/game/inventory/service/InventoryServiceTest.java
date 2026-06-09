@@ -26,6 +26,7 @@ import com.xiuxian.game.meta.service.DisplayNameService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
+import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -254,6 +255,27 @@ class InventoryServiceTest {
                 eq("LOW_HEAL_PILL"),
                 any(LocalDateTime.class)
         );
+    }
+
+    @Test
+    void useSkillManualUnlocksSkillWithoutPillToxin() {
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 111001L));
+        when(itemTemplateMapper.selectById(111001L)).thenReturn(skillManual());
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(itemEffectParser.parse(anyString())).thenReturn(List.of(new ItemEffectSpec(ItemEffectType.UNLOCK_SKILL, 0)));
+        when(playerService.learnSkillFromManual(PLAYER_ID, 111001L)).thenReturn(skill("BASIC_SWORD_QI", "基础剑气"));
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        var response = inventoryService.useItem(PLAYER_ID, 111001L, 99);
+
+        Assertions.assertThat(response.messages()).contains("领悟功法：基础剑气");
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1);
+        verify(playerService).learnSkillFromManual(PLAYER_ID, 111001L);
+        verify(statusEffectMapper, never()).upsertStatusEffect(anyLong(), anyLong(), anyString(), anyString(), anyString(), anyInt(), anyInt(), anyString(), anyString(), any(LocalDateTime.class));
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("LEARN_SKILL"), eq(1), eq("{\"itemCode\":\"SKILL_MANUAL_BASIC_SWORD_QI\",\"skillId\":1001,\"skillCode\":\"BASIC_SWORD_QI\",\"action\":\"manual\"}"));
+        verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("USE_PILL"), anyInt(), anyString());
     }
 
     @Test
@@ -565,6 +587,28 @@ class InventoryServiceTest {
         item.setRealmRequired("QI_REFINING");
         item.setEffectJson("{\"effects\":[{\"type\":\"RESTORE_MP\",\"value\":35},{\"type\":\"ADD_EXP\",\"value\":40}]}");
         return item;
+    }
+
+    private ItemTemplate skillManual() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(111001L);
+        item.setCode("SKILL_MANUAL_BASIC_SWORD_QI");
+        item.setName("基础剑气玉简");
+        item.setItemType("SKILL_MANUAL");
+        item.setRarity("COMMON");
+        item.setRealmRequired("QI_REFINING");
+        item.setEffectJson("{\"effects\":[{\"type\":\"UNLOCK_SKILL\"}]}");
+        item.setDescription("记载基础剑气的玉简。");
+        item.setEnabled(1);
+        return item;
+    }
+
+    private Skill skill(String code, String name) {
+        Skill skill = new Skill();
+        skill.setId(1001L);
+        skill.setCode(code);
+        skill.setName(name);
+        return skill;
     }
 
     private ItemTemplate spiritHerb() {

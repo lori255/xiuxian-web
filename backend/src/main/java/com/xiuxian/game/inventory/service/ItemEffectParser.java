@@ -34,13 +34,18 @@ public class ItemEffectParser {
             if (!effect.isObject()) {
                 throw new BusinessException("物品效果项必须是对象");
             }
-            validateFields(effect, Set.of("type", "value"), "未知物品效果项字段：");
             JsonNode typeNode = effect.path("type");
             if (!typeNode.isTextual()) {
                 throw new BusinessException("物品效果 type 必须是文本");
             }
             ItemEffectType type = parseType(typeNode.asText());
-            specs.add(new ItemEffectSpec(type, readPositiveInt(effect.path("value"))));
+            if (type == ItemEffectType.UNLOCK_SKILL) {
+                validateFields(effect, Set.of("type"), "未知物品效果项字段：");
+                specs.add(new ItemEffectSpec(type, 0));
+            } else {
+                validateFields(effect, Set.of("type", "value"), "未知物品效果项字段：");
+                specs.add(new ItemEffectSpec(type, readPositiveInt(effect.path("value"))));
+            }
         }
         return specs;
     }
@@ -96,5 +101,6 @@ enum ItemEffectType {
     RESTORE_MP,
     ADD_EXP,
     CLEAR_PILL_TOXIN,
-    REDUCE_PILL_TOXIN
+    REDUCE_PILL_TOXIN,
+    UNLOCK_SKILL
 }

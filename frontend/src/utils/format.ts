@@ -41,6 +41,7 @@ const itemTypeLabels: Record<string, string> = {
   MATERIAL: '材料',
   EQUIPMENT: '装备',
   TALISMAN: '符箓',
+  SKILL_MANUAL: '功法书',
   CURRENCY: '货币',
   RESOURCE: '资源',
   TREASURE: '奇珍',
@@ -252,7 +253,10 @@ const effectTypeLabels: Record<string, string> = {
   BATTLE_BUFF: '战斗增益',
   HEAL_HP: '恢复气血',
   RESTORE_MP: '恢复灵力',
-  ADD_EXP: '增长修为'
+  ADD_EXP: '增长修为',
+  CLEAR_PILL_TOXIN: '清除丹毒',
+  REDUCE_PILL_TOXIN: '化解丹毒',
+  UNLOCK_SKILL: '领悟功法'
 }
 
 // 持续状态的具体效果描述（用于 /character 持续状态的悬停提示）

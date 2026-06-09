@@ -112,7 +112,10 @@ class SkillControllerTest {
                 false,
                 true,
                 270L,
-                76L
+                76L,
+                "",
+                "",
+                List.of()
         );
     }
 }

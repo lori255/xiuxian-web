@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.constant.ItemTypes;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -158,7 +159,7 @@ public class MarketService {
         Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = itemCatalogSourceService.allSourcesByCode();
         return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
                         .eq(ItemTemplate::getEnabled, 1)
-                        .in(ItemTemplate::getItemType, List.of("PILL", "MATERIAL"))
+                        .in(ItemTemplate::getItemType, ItemTypes.marketTradeableTypes())
                         .orderByAsc(ItemTemplate::getItemType)
                         .orderByAsc(ItemTemplate::getId))
                 .stream()
@@ -169,7 +170,7 @@ public class MarketService {
     public List<MarketPriceSignalResponse> priceSignals() {
         return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
                         .eq(ItemTemplate::getEnabled, 1)
-                        .in(ItemTemplate::getItemType, List.of("PILL", "MATERIAL"))
+                        .in(ItemTemplate::getItemType, ItemTypes.marketTradeableTypes())
                         .orderByAsc(ItemTemplate::getItemType)
                         .orderByAsc(ItemTemplate::getId))
                 .stream()
@@ -432,8 +433,8 @@ public class MarketService {
 
     private ItemTemplate requireTradeableTemplate(Long itemTemplateId) {
         ItemTemplate template = requireTemplate(itemTemplateId);
-        if (!"PILL".equals(template.getItemType()) && !"MATERIAL".equals(template.getItemType())) {
-            throw new BusinessException("当前坊市只允许交易丹药和材料");
+        if (!ItemTypes.isMarketTradeable(template.getItemType())) {
+            throw new BusinessException("当前坊市只允许交易丹药、材料和功法书");
         }
         return template;
     }
@@ -466,6 +467,7 @@ public class MarketService {
         long typeBase = switch (template.getItemType()) {
             case "PILL" -> 35L;
             case "MATERIAL" -> 18L;
+            case "SKILL_MANUAL" -> 80L;
             default -> 20L;
         };
         long rarity = switch (template.getRarity()) {
@@ -715,7 +717,7 @@ public class MarketService {
     private String intentType(String value) {
         String normalized = value == null || value.isBlank() ? "GENERAL" : value.trim().toUpperCase();
         return switch (normalized) {
-            case "ALCHEMY", "SECT_BUILD", "BREAKTHROUGH", "SPECULATION", "GENERAL" -> normalized;
+            case "ALCHEMY", "SECT_BUILD", "BREAKTHROUGH", "SKILL", "SPECULATION", "GENERAL" -> normalized;
             default -> "GENERAL";
         };
     }

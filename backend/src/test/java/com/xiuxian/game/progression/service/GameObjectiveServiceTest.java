@@ -1865,7 +1865,10 @@ class GameObjectiveServiceTest {
                 false,
                 learned,
                 760L,
-                190L
+                190L,
+                "",
+                "",
+                List.of()
         );
     }
 
@@ -1889,7 +1892,10 @@ class GameObjectiveServiceTest {
                 false,
                 learned,
                 820L,
-                205L
+                205L,
+                "",
+                "",
+                List.of()
         );
     }
 

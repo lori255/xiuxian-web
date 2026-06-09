@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRealm, formatSkillPath, formatSkillType } from '../utils/format'
+import { formatElement, formatRealm, formatSkillPath, formatSkillType, formatSources } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
@@ -318,6 +318,11 @@ onUnmounted(() => {
                     <strong>{{ skill.nextLevelSummary }}</strong>
                   </div>
 
+                  <div v-if="!skill.learned" class="skill-card__source">
+                    <span>获取</span>
+                    <strong>{{ skill.acquisitionSummary || formatSources(skill.acquisitionSources) }}</strong>
+                  </div>
+
                   <footer class="skill-card__actions">
                     <template v-if="!skill.learned">
                       <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
@@ -472,9 +477,27 @@ onUnmounted(() => {
   gap: 6px;
 }
 
+.skill-card__source {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .skill-card__next strong {
   color: var(--color-text);
   font-weight: 600;
+}
+
+.skill-card__source strong {
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .skill-card__actions {

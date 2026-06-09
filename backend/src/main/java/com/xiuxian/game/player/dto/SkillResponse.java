@@ -1,5 +1,8 @@
 package com.xiuxian.game.player.dto;
 
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+import java.util.List;
+
 public record SkillResponse(
         Long id,
         String code,
@@ -19,6 +22,9 @@ public record SkillResponse(
         boolean equipped,
         boolean learned,
         Long upgradeExpCost,
-        Long upgradeSpiritStoneCost
+        Long upgradeSpiritStoneCost,
+        String manualCode,
+        String acquisitionSummary,
+        List<ItemCatalogSourceResponse> acquisitionSources
 ) {
 }

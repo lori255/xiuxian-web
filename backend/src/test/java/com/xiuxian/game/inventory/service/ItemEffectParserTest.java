@@ -37,6 +37,14 @@ class ItemEffectParserTest {
         assertThat(parser.parse("{\"effects\":[]}")).isEmpty();
     }
 
+    @Test
+    void parsesSkillManualEffectWithoutValue() {
+        assertThat(parser.parse("""
+                {"effects":[{"type":"UNLOCK_SKILL"}]}
+                """))
+                .containsExactly(new ItemEffectSpec(ItemEffectType.UNLOCK_SKILL, 0));
+    }
+
     @ParameterizedTest
     @MethodSource("invalidEffects")
     void rejectsInvalidEffectSpec(String effectJson, String message) {
@@ -57,7 +65,8 @@ class ItemEffectParserTest {
                 Arguments.of("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":\"45\"}]}", "物品效果 value 必须是整数"),
                 Arguments.of("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":1.5}]}", "物品效果 value 必须是整数"),
                 Arguments.of("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":0}]}", "物品效果 value 必须大于 0"),
-                Arguments.of("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":45,\"duration\":1}]}", "未知物品效果项字段：duration")
+                Arguments.of("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":45,\"duration\":1}]}", "未知物品效果项字段：duration"),
+                Arguments.of("{\"effects\":[{\"type\":\"UNLOCK_SKILL\",\"value\":1}]}", "未知物品效果项字段：value")
         );
     }
 }

@@ -9,8 +9,10 @@ import com.xiuxian.game.achievement.entity.TitleTemplate;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.player.dto.EquipmentResponse;
 import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
@@ -24,16 +26,19 @@ import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.entity.SkillEffect;
+import com.xiuxian.game.player.entity.SkillManual;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillEffectMapper;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,10 +56,12 @@ public class PlayerService {
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
     private final SkillEffectMapper skillEffectMapper;
+    private final SkillManualMapper skillManualMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final PlayerStatusEffectMapper statusEffectMapper;
     private final PlayerEquipmentMapper playerEquipmentMapper;
     private final ItemTemplateMapper itemTemplateMapper;
+    private final ItemCatalogSourceService itemCatalogSourceService;
     private final EquipmentEffectParser equipmentEffectParser;
     private final PlayerTitleMapper playerTitleMapper;
     private final TitleTemplateMapper titleTemplateMapper;
@@ -67,10 +74,12 @@ public class PlayerService {
             PlayerMapper playerMapper,
             SkillMapper skillMapper,
             SkillEffectMapper skillEffectMapper,
+            SkillManualMapper skillManualMapper,
             PlayerSkillMapper playerSkillMapper,
             PlayerStatusEffectMapper statusEffectMapper,
             PlayerEquipmentMapper playerEquipmentMapper,
             ItemTemplateMapper itemTemplateMapper,
+            ItemCatalogSourceService itemCatalogSourceService,
             EquipmentEffectParser equipmentEffectParser,
             PlayerTitleMapper playerTitleMapper,
             TitleTemplateMapper titleTemplateMapper,
@@ -82,10 +91,12 @@ public class PlayerService {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
         this.skillEffectMapper = skillEffectMapper;
+        this.skillManualMapper = skillManualMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.statusEffectMapper = statusEffectMapper;
         this.playerEquipmentMapper = playerEquipmentMapper;
         this.itemTemplateMapper = itemTemplateMapper;
+        this.itemCatalogSourceService = itemCatalogSourceService;
         this.equipmentEffectParser = equipmentEffectParser;
         this.playerTitleMapper = playerTitleMapper;
         this.titleTemplateMapper = titleTemplateMapper;
@@ -321,11 +332,24 @@ public class PlayerService {
                 .map(Skill::getId)
                 .filter(id -> id != null)
                 .collect(Collectors.toSet()));
+        Map<Long, SkillManual> manualBySkillId = skillManualsBySkillId(skills.stream()
+                .map(Skill::getId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet()));
+        Map<Long, ItemTemplate> manualTemplateById = manualTemplatesById(manualBySkillId.values());
+        Map<Long, String> manualCodeByTemplateId = manualTemplateById.values().stream()
+                .filter(item -> item.getId() != null && item.getCode() != null)
+                .collect(Collectors.toMap(ItemTemplate::getId, ItemTemplate::getCode, (left, ignored) -> left));
+        Map<String, List<ItemCatalogSourceResponse>> sourcesByManualCode = itemCatalogSourceService.sourcesByItemCode(manualCodeByTemplateId);
         return skills.stream()
                 .filter(this::isPlayerLearnable)
                 .map(skill -> {
                     PlayerSkill playerSkill = learnedBySkillId.get(skill.getId());
-                    return toSkillResponse(skill, playerSkill, effectsBySkillId.getOrDefault(skill.getId(), List.of()));
+                    ItemTemplate manual = manualTemplateFor(skill, manualBySkillId, manualTemplateById);
+                    List<ItemCatalogSourceResponse> manualSources = manual == null
+                            ? List.of()
+                            : sourcesByManualCode.getOrDefault(manual.getCode(), List.of());
+                    return toSkillResponse(skill, playerSkill, effectsBySkillId.getOrDefault(skill.getId(), List.of()), manual, manualSources);
                 })
                 .toList();
     }
@@ -349,16 +373,34 @@ public class PlayerService {
         if (spent != 1) {
             throw new BusinessException("修为或灵石不足，无法学习");
         }
-        PlayerSkill playerSkill = new PlayerSkill();
-        playerSkill.setId(IdWorker.getId());
-        playerSkill.setPlayerId(playerId);
-        playerSkill.setSkillId(skillId);
-        playerSkill.setLevel(1);
-        playerSkill.setExp(0L);
-        playerSkill.setEquipped(0);
-        playerSkillMapper.insert(playerSkill);
+        insertPlayerSkill(playerId, skillId);
         realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
+    }
+
+    @Transactional
+    public Skill learnSkillFromManual(Long playerId, Long manualItemTemplateId) {
+        Player player = requirePlayer(playerId);
+        SkillManual manual = skillManualMapper.selectOne(new LambdaQueryWrapper<SkillManual>()
+                .eq(SkillManual::getItemTemplateId, manualItemTemplateId)
+                .eq(SkillManual::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (manual == null) {
+            throw new BusinessException("该功法书未记录可领悟功法");
+        }
+        Skill skill = requireSkill(manual.getSkillId());
+        if (!isPlayerLearnable(skill)) {
+            throw new BusinessException("该功法不可学习");
+        }
+        if (realmIndex(player.getRealm()) < realmIndex(skill.getRealmRequired())) {
+            throw new BusinessException("境界不足，暂不能学习该功法");
+        }
+        if (findPlayerSkill(playerId, skill.getId()) != null) {
+            throw new BusinessException("已掌握该功法");
+        }
+        insertPlayerSkill(playerId, skill.getId());
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
+        return skill;
     }
 
     @Transactional
@@ -809,6 +851,17 @@ public class PlayerService {
                 .last("LIMIT 1"));
     }
 
+    private void insertPlayerSkill(Long playerId, Long skillId) {
+        PlayerSkill playerSkill = new PlayerSkill();
+        playerSkill.setId(IdWorker.getId());
+        playerSkill.setPlayerId(playerId);
+        playerSkill.setSkillId(skillId);
+        playerSkill.setLevel(1);
+        playerSkill.setExp(0L);
+        playerSkill.setEquipped(0);
+        playerSkillMapper.insert(playerSkill);
+    }
+
     private long learnExpCost(Skill skill) {
         return skill.getLearnExp() == null ? 0L : Math.max(0L, skill.getLearnExp());
     }
@@ -826,11 +879,55 @@ public class PlayerService {
         long base = skill.getUpgradeSpiritStoneBase() == null ? 20L : Math.max(0L, skill.getUpgradeSpiritStoneBase());
         return base * Math.max(1, currentLevel);
     }
+
+    private Map<Long, SkillManual> skillManualsBySkillId(Set<Long> skillIds) {
+        if (skillIds == null || skillIds.isEmpty()) {
+            return Map.of();
+        }
+        return skillManualMapper.selectList(new LambdaQueryWrapper<SkillManual>()
+                        .in(SkillManual::getSkillId, skillIds)
+                        .eq(SkillManual::getEnabled, 1))
+                .stream()
+                .filter(manual -> manual.getSkillId() != null && manual.getItemTemplateId() != null)
+                .collect(Collectors.toMap(SkillManual::getSkillId, Function.identity(), (left, right) -> left));
+    }
+
+    private Map<Long, ItemTemplate> manualTemplatesById(Collection<SkillManual> manuals) {
+        if (manuals == null || manuals.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> itemTemplateIds = manuals.stream()
+                .map(SkillManual::getItemTemplateId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        if (itemTemplateIds.isEmpty()) {
+            return Map.of();
+        }
+        return itemTemplateMapper.selectBatchIds(itemTemplateIds).stream()
+                .filter(item -> item.getId() != null && Integer.valueOf(1).equals(item.getEnabled()))
+                .collect(Collectors.toMap(ItemTemplate::getId, Function.identity(), (left, right) -> left));
+    }
+
+    private ItemTemplate manualTemplateFor(Skill skill, Map<Long, SkillManual> manualBySkillId, Map<Long, ItemTemplate> manualTemplateById) {
+        SkillManual manual = manualBySkillId.get(skill.getId());
+        return manual == null ? null : manualTemplateById.get(manual.getItemTemplateId());
+    }
+
     private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill) {
         return toSkillResponse(skill, playerSkill, List.of());
     }
 
     private SkillResponse toSkillResponse(Skill skill, PlayerSkill playerSkill, List<SkillEffect> effects) {
+        return toSkillResponse(skill, playerSkill, effects, null, List.of());
+    }
+
+    private SkillResponse toSkillResponse(
+            Skill skill,
+            PlayerSkill playerSkill,
+            List<SkillEffect> effects,
+            ItemTemplate manual,
+            List<ItemCatalogSourceResponse> acquisitionSources
+    ) {
         int level = playerSkill == null ? 0 : safeSkillLevel(playerSkill);
         boolean learned = playerSkill != null;
         int currentEffectLevel = learned ? level : 1;
@@ -854,7 +951,10 @@ public class PlayerService {
                 playerSkill != null && Integer.valueOf(1).equals(playerSkill.getEquipped()),
                 learned,
                 learned ? upgradeExpCost(skill, level) : learnExpCost(skill),
-                learned ? upgradeSpiritStoneCost(skill, level) : learnSpiritStoneCost(skill)
+                learned ? upgradeSpiritStoneCost(skill, level) : learnSpiritStoneCost(skill),
+                manual == null ? "" : manual.getCode(),
+                manual == null ? "可通过自悟或后续功法书获得" : itemCatalogSourceService.summaryFrom(acquisitionSources),
+                acquisitionSources
         );
     }
 

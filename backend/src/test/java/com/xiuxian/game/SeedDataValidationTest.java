@@ -18,7 +18,8 @@ class SeedDataValidationTest {
             "RESTORE_MP",
             "ADD_EXP",
             "CLEAR_PILL_TOXIN",
-            "REDUCE_PILL_TOXIN"
+            "REDUCE_PILL_TOXIN",
+            "UNLOCK_SKILL"
     );
 
     private static final Set<String> ALLOWED_EQUIPMENT_SLOTS = Set.of(

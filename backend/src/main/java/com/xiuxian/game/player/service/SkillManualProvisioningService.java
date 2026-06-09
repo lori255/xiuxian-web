@@ -1,0 +1,562 @@
+package com.xiuxian.game.player.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiuxian.game.inventory.constant.ItemTypes;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
+import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.merchant.entity.MerchantOfferTemplate;
+import com.xiuxian.game.merchant.entity.MerchantTemplate;
+import com.xiuxian.game.merchant.mapper.MerchantOfferTemplateMapper;
+import com.xiuxian.game.merchant.mapper.MerchantTemplateMapper;
+import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillManual;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
+import com.xiuxian.game.sect.entity.SectShopItem;
+import com.xiuxian.game.sect.mapper.SectShopItemMapper;
+import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.entity.MapNodeItemDrop;
+import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
+import com.xiuxian.game.world.mapper.MapNodeMapper;
+import java.util.List;
+import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.cache.CacheManager;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class SkillManualProvisioningService {
+
+    private static final Logger log = LoggerFactory.getLogger(SkillManualProvisioningService.class);
+    private static final String MERCHANT_CODE = "QINGYUN_MERCHANT";
+    private static final String MERCHANT_OFFER_TYPE = "DAILY_SPECIAL";
+    private static final String SKILL_MANUAL_POOL = "SKILL_MANUAL";
+    private static final String WORLD_DROP_TYPE = "SKILL_MANUAL";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final SkillMapper skillMapper;
+    private final ItemTemplateMapper itemTemplateMapper;
+    private final SkillManualMapper skillManualMapper;
+    private final SectShopItemMapper sectShopItemMapper;
+    private final MerchantTemplateMapper merchantTemplateMapper;
+    private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
+    private final MapNodeMapper mapNodeMapper;
+    private final MapNodeItemDropMapper mapNodeItemDropMapper;
+    private final CacheManager cacheManager;
+
+    public SkillManualProvisioningService(
+            SkillMapper skillMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            SkillManualMapper skillManualMapper,
+            SectShopItemMapper sectShopItemMapper,
+            MerchantTemplateMapper merchantTemplateMapper,
+            MerchantOfferTemplateMapper merchantOfferTemplateMapper,
+            MapNodeMapper mapNodeMapper,
+            MapNodeItemDropMapper mapNodeItemDropMapper,
+            CacheManager cacheManager
+    ) {
+        this.skillMapper = skillMapper;
+        this.itemTemplateMapper = itemTemplateMapper;
+        this.skillManualMapper = skillManualMapper;
+        this.sectShopItemMapper = sectShopItemMapper;
+        this.merchantTemplateMapper = merchantTemplateMapper;
+        this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
+        this.mapNodeMapper = mapNodeMapper;
+        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
+        this.cacheManager = cacheManager;
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void provisionOnStartup() {
+        ProvisionStats stats = provisionAll();
+        if (stats.changed()) {
+            log.info("Provisioned skill manuals: {}", stats);
+        }
+    }
+
+    @Transactional
+    public ProvisionStats provisionAll() {
+        List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
+                .eq(Skill::getEnabled, 1)
+                .ne(Skill::getElement, "BEAST"));
+        List<Skill> eligibleSkills = skills.stream()
+                .filter(this::autoProvisionSkill)
+                .toList();
+        ProvisionStats stats = new ProvisionStats(eligibleSkills.size());
+        if (eligibleSkills.isEmpty()) {
+            return stats;
+        }
+        MerchantTemplate merchant = merchantTemplate();
+        for (Skill skill : eligibleSkills) {
+            ItemTemplate manual = ensureManualItem(skill, stats);
+            ensureManualMapping(skill, manual, stats);
+            ensureSectShop(manual, skill, stats);
+            ensureMerchantOffer(merchant, manual, skill, stats);
+            ensureWorldNodeDrop(manual, skill, stats);
+        }
+        if (stats.changed()) {
+            evictItemSourceCache();
+        }
+        return stats;
+    }
+
+    private ItemTemplate ensureManualItem(Skill skill, ProvisionStats stats) {
+        String code = manualCode(skill);
+        ItemTemplate existing = itemTemplateMapper.selectOne(new LambdaQueryWrapper<ItemTemplate>()
+                .eq(ItemTemplate::getCode, code)
+                .last("LIMIT 1"));
+        if (existing == null) {
+            ItemTemplate item = manualItem(skill);
+            itemTemplateMapper.insert(item);
+            stats.itemsInserted++;
+            return item;
+        }
+        boolean changed = false;
+        String name = manualName(skill);
+        if (!Objects.equals(name, existing.getName())) {
+            existing.setName(name);
+            changed = true;
+        }
+        if (!ItemTypes.SKILL_MANUAL.equals(existing.getItemType())) {
+            existing.setItemType(ItemTypes.SKILL_MANUAL);
+            changed = true;
+        }
+        String rarity = manualRarity(skill);
+        if (!rarity.equals(existing.getRarity())) {
+            existing.setRarity(rarity);
+            changed = true;
+        }
+        if (!Objects.equals(skill.getRealmRequired(), existing.getRealmRequired())) {
+            existing.setRealmRequired(skill.getRealmRequired());
+            changed = true;
+        }
+        String effectJson = manualEffectJson();
+        if (!sameJson(effectJson, existing.getEffectJson())) {
+            existing.setEffectJson(effectJson);
+            changed = true;
+        }
+        String description = manualDescription(skill);
+        if (!Objects.equals(description, existing.getDescription())) {
+            existing.setDescription(description);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            changed = true;
+        }
+        if (changed) {
+            itemTemplateMapper.updateById(existing);
+            stats.itemsUpdated++;
+        }
+        return existing;
+    }
+
+    private void ensureManualMapping(Skill skill, ItemTemplate manual, ProvisionStats stats) {
+        SkillManual existing = skillManualMapper.selectOne(new LambdaQueryWrapper<SkillManual>()
+                .eq(SkillManual::getSkillId, skill.getId())
+                .last("LIMIT 1"));
+        if (existing == null) {
+            existing = skillManualMapper.selectOne(new LambdaQueryWrapper<SkillManual>()
+                    .eq(SkillManual::getItemTemplateId, manual.getId())
+                    .last("LIMIT 1"));
+        }
+        if (existing == null) {
+            SkillManual mapping = new SkillManual();
+            mapping.setId(IdWorker.getId());
+            mapping.setSkillId(skill.getId());
+            mapping.setItemTemplateId(manual.getId());
+            mapping.setEnabled(1);
+            skillManualMapper.insert(mapping);
+            stats.mappingsInserted++;
+            return;
+        }
+        boolean changed = false;
+        if (!skill.getId().equals(existing.getSkillId())) {
+            existing.setSkillId(skill.getId());
+            changed = true;
+        }
+        if (!manual.getId().equals(existing.getItemTemplateId())) {
+            existing.setItemTemplateId(manual.getId());
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            changed = true;
+        }
+        if (changed) {
+            skillManualMapper.updateById(existing);
+            stats.mappingsUpdated++;
+        }
+    }
+
+    private void ensureSectShop(ItemTemplate manual, Skill skill, ProvisionStats stats) {
+        SectShopItem existing = sectShopItemMapper.selectOne(new LambdaQueryWrapper<SectShopItem>()
+                .eq(SectShopItem::getItemTemplateId, manual.getId())
+                .last("LIMIT 1"));
+        if (existing == null) {
+            SectShopItem item = new SectShopItem();
+            item.setId(IdWorker.getId());
+            item.setItemTemplateId(manual.getId());
+            item.setSectLevelRequired(sectLevelRequired(skill));
+            item.setCostContribution(sectContributionCost(skill));
+            item.setWeeklyLimit(1);
+            item.setEnabled(1);
+            sectShopItemMapper.insert(item);
+            stats.sectShopInserted++;
+            return;
+        }
+        boolean changed = false;
+        Integer sectLevelRequired = sectLevelRequired(skill);
+        if (!Objects.equals(sectLevelRequired, existing.getSectLevelRequired())) {
+            existing.setSectLevelRequired(sectLevelRequired);
+            changed = true;
+        }
+        Long costContribution = sectContributionCost(skill);
+        if (!Objects.equals(costContribution, existing.getCostContribution())) {
+            existing.setCostContribution(costContribution);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getWeeklyLimit())) {
+            existing.setWeeklyLimit(1);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            changed = true;
+        }
+        if (changed) {
+            sectShopItemMapper.updateById(existing);
+            stats.sectShopUpdated++;
+        }
+    }
+
+    private void ensureMerchantOffer(MerchantTemplate merchant, ItemTemplate manual, Skill skill, ProvisionStats stats) {
+        if (merchant == null) {
+            return;
+        }
+        MerchantOfferTemplate existing = merchantOfferTemplateMapper.selectOne(new LambdaQueryWrapper<MerchantOfferTemplate>()
+                .eq(MerchantOfferTemplate::getMerchantId, merchant.getId())
+                .eq(MerchantOfferTemplate::getItemTemplateId, manual.getId())
+                .eq(MerchantOfferTemplate::getOfferType, MERCHANT_OFFER_TYPE)
+                .last("LIMIT 1"));
+        if (existing == null) {
+            MerchantOfferTemplate offer = new MerchantOfferTemplate();
+            offer.setId(IdWorker.getId());
+            offer.setMerchantId(merchant.getId());
+            offer.setItemTemplateId(manual.getId());
+            offer.setOfferType(MERCHANT_OFFER_TYPE);
+            offer.setPoolCode(SKILL_MANUAL_POOL);
+            offer.setPoolChancePercent(poolChancePercent(skill));
+            offer.setStockLimit(1);
+            offer.setRarityWeight(rarityWeight(skill));
+            offer.setSortOrder(manualSortOrder(skill));
+            offer.setEnabled(1);
+            merchantOfferTemplateMapper.insert(offer);
+            stats.merchantOffersInserted++;
+            return;
+        }
+        boolean changed = false;
+        if (!SKILL_MANUAL_POOL.equals(existing.getPoolCode())) {
+            existing.setPoolCode(SKILL_MANUAL_POOL);
+            changed = true;
+        }
+        Integer poolChancePercent = poolChancePercent(skill);
+        if (!Objects.equals(poolChancePercent, existing.getPoolChancePercent())) {
+            existing.setPoolChancePercent(poolChancePercent);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getStockLimit())) {
+            existing.setStockLimit(1);
+            changed = true;
+        }
+        Integer rarityWeight = rarityWeight(skill);
+        if (!Objects.equals(rarityWeight, existing.getRarityWeight())) {
+            existing.setRarityWeight(rarityWeight);
+            changed = true;
+        }
+        Integer sortOrder = manualSortOrder(skill);
+        if (!Objects.equals(sortOrder, existing.getSortOrder())) {
+            existing.setSortOrder(sortOrder);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            changed = true;
+        }
+        if (changed) {
+            merchantOfferTemplateMapper.updateById(existing);
+            stats.merchantOffersUpdated++;
+        }
+    }
+
+    private void ensureWorldNodeDrop(ItemTemplate manual, Skill skill, ProvisionStats stats) {
+        MapNode node = mapNode(skill);
+        if (node == null) {
+            return;
+        }
+        MapNodeItemDrop existing = mapNodeItemDropMapper.selectOne(new LambdaQueryWrapper<MapNodeItemDrop>()
+                .eq(MapNodeItemDrop::getMapNodeId, node.getId())
+                .eq(MapNodeItemDrop::getItemTemplateId, manual.getId())
+                .eq(MapNodeItemDrop::getDropType, WORLD_DROP_TYPE)
+                .last("LIMIT 1"));
+        if (existing == null) {
+            MapNodeItemDrop drop = new MapNodeItemDrop();
+            drop.setId(IdWorker.getId());
+            drop.setMapNodeId(node.getId());
+            drop.setItemTemplateId(manual.getId());
+            drop.setDropType(WORLD_DROP_TYPE);
+            drop.setQuantityMin(1);
+            drop.setQuantityMax(1);
+            drop.setWeight(worldDropWeight(skill));
+            drop.setEnabled(1);
+            mapNodeItemDropMapper.insert(drop);
+            stats.worldDropsInserted++;
+            return;
+        }
+        boolean changed = false;
+        if (!Integer.valueOf(1).equals(existing.getQuantityMin())) {
+            existing.setQuantityMin(1);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getQuantityMax())) {
+            existing.setQuantityMax(1);
+            changed = true;
+        }
+        Integer weight = worldDropWeight(skill);
+        if (!Objects.equals(weight, existing.getWeight())) {
+            existing.setWeight(weight);
+            changed = true;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            changed = true;
+        }
+        if (changed) {
+            mapNodeItemDropMapper.updateById(existing);
+            stats.worldDropsUpdated++;
+        }
+    }
+
+    private ItemTemplate manualItem(Skill skill) {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(IdWorker.getId());
+        item.setCode(manualCode(skill));
+        item.setName(manualName(skill));
+        item.setItemType(ItemTypes.SKILL_MANUAL);
+        item.setRarity(manualRarity(skill));
+        item.setRealmRequired(skill.getRealmRequired());
+        item.setEffectJson(manualEffectJson());
+        item.setDescription(manualDescription(skill));
+        item.setEnabled(1);
+        return item;
+    }
+
+    private String manualCode(Skill skill) {
+        return "SKILL_MANUAL_" + skill.getCode();
+    }
+
+    private String manualName(Skill skill) {
+        return skill.getName() + "玉简";
+    }
+
+    private String manualDescription(Skill skill) {
+        return "记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可直接领悟该功法。";
+    }
+
+    private String manualEffectJson() {
+        return "{\"effects\":[{\"type\":\"UNLOCK_SKILL\"}]}";
+    }
+
+    private boolean sameJson(String expected, String actual) {
+        if (Objects.equals(expected, actual)) {
+            return true;
+        }
+        if (expected == null || actual == null) {
+            return false;
+        }
+        try {
+            return JSON.readTree(expected).equals(JSON.readTree(actual));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String manualRarity(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> specialSkill(skill) ? "LEGENDARY" : "EPIC";
+            case "GOLDEN_CORE" -> specialSkill(skill) ? "EPIC" : "RARE";
+            case "FOUNDATION" -> specialSkill(skill) ? "RARE" : "UNCOMMON";
+            default -> specialSkill(skill) ? "UNCOMMON" : "COMMON";
+        };
+    }
+
+    private boolean specialSkill(Skill skill) {
+        return "PASSIVE".equals(skill.getType()) || "CONTROL".equals(skill.getType());
+    }
+
+    private int sectLevelRequired(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> 7;
+            case "GOLDEN_CORE" -> 5;
+            case "FOUNDATION" -> 3;
+            default -> 1;
+        };
+    }
+
+    private long sectContributionCost(Skill skill) {
+        long base = switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> 900L;
+            case "GOLDEN_CORE" -> 520L;
+            case "FOUNDATION" -> 260L;
+            default -> 120L;
+        };
+        return base * (specialSkill(skill) ? 2L : 1L);
+    }
+
+    private int poolChancePercent(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> 3;
+            case "GOLDEN_CORE" -> 8;
+            case "FOUNDATION" -> 18;
+            default -> 30;
+        };
+    }
+
+    private int rarityWeight(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL" -> 2;
+            case "GOLDEN_CORE" -> 6;
+            case "FOUNDATION" -> 18;
+            default -> 40;
+        };
+    }
+
+    private int manualSortOrder(Skill skill) {
+        return Math.toIntExact(Math.min(Integer.MAX_VALUE, 5000L + safeSkillId(skill)));
+    }
+
+    private String worldNodeCode(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL", "GOLDEN_CORE" -> "CORE_LIGHT_DAIS_NODE";
+            case "FOUNDATION" -> "ANCIENT_RUINS_NODE";
+            default -> "OUTER_SECT_HILL_NODE";
+        };
+    }
+
+    private int worldDropWeight(Skill skill) {
+        return switch (realmRequired(skill)) {
+            case "NASCHANT_SOUL", "GOLDEN_CORE" -> 1;
+            case "FOUNDATION" -> 2;
+            default -> 4;
+        };
+    }
+
+    private MerchantTemplate merchantTemplate() {
+        return merchantTemplateMapper.selectOne(new LambdaQueryWrapper<MerchantTemplate>()
+                .eq(MerchantTemplate::getCode, MERCHANT_CODE)
+                .eq(MerchantTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+    }
+
+    private MapNode mapNode(Skill skill) {
+        return mapNodeMapper.selectOne(new LambdaQueryWrapper<MapNode>()
+                .eq(MapNode::getCode, worldNodeCode(skill))
+                .eq(MapNode::getEnabled, 1)
+                .last("LIMIT 1"));
+    }
+
+    private long safeSkillId(Skill skill) {
+        return skill.getId() == null ? 0L : Math.max(0L, skill.getId());
+    }
+
+    private boolean autoProvisionSkill(Skill skill) {
+        return skill != null
+                && Integer.valueOf(1).equals(skill.getEnabled())
+                && !"BEAST".equals(skill.getElement());
+    }
+
+    private String realmRequired(Skill skill) {
+        return skill.getRealmRequired() == null ? "" : skill.getRealmRequired();
+    }
+
+    private void evictItemSourceCache() {
+        var cache = cacheManager.getCache("itemSources");
+        if (cache != null) {
+            cache.clear();
+        }
+    }
+
+    public static final class ProvisionStats {
+        private final int skillsSeen;
+        private int itemsInserted;
+        private int itemsUpdated;
+        private int mappingsInserted;
+        private int mappingsUpdated;
+        private int sectShopInserted;
+        private int sectShopUpdated;
+        private int merchantOffersInserted;
+        private int merchantOffersUpdated;
+        private int worldDropsInserted;
+        private int worldDropsUpdated;
+
+        private ProvisionStats(int skillsSeen) {
+            this.skillsSeen = skillsSeen;
+        }
+
+        public int skillsSeen() {
+            return skillsSeen;
+        }
+
+        public int itemsInserted() {
+            return itemsInserted;
+        }
+
+        public int mappingsInserted() {
+            return mappingsInserted;
+        }
+
+        public int sectShopInserted() {
+            return sectShopInserted;
+        }
+
+        public int merchantOffersInserted() {
+            return merchantOffersInserted;
+        }
+
+        public int worldDropsInserted() {
+            return worldDropsInserted;
+        }
+
+        public boolean changed() {
+            return itemsInserted + itemsUpdated
+                    + mappingsInserted + mappingsUpdated
+                    + sectShopInserted + sectShopUpdated
+                    + merchantOffersInserted + merchantOffersUpdated
+                    + worldDropsInserted + worldDropsUpdated > 0;
+        }
+
+        @Override
+        public String toString() {
+            return "ProvisionStats{"
+                    + "skillsSeen=" + skillsSeen
+                    + ", itemsInserted=" + itemsInserted
+                    + ", itemsUpdated=" + itemsUpdated
+                    + ", mappingsInserted=" + mappingsInserted
+                    + ", mappingsUpdated=" + mappingsUpdated
+                    + ", sectShopInserted=" + sectShopInserted
+                    + ", sectShopUpdated=" + sectShopUpdated
+                    + ", merchantOffersInserted=" + merchantOffersInserted
+                    + ", merchantOffersUpdated=" + merchantOffersUpdated
+                    + ", worldDropsInserted=" + worldDropsInserted
+                    + ", worldDropsUpdated=" + worldDropsUpdated
+                    + '}';
+        }
+    }
+}

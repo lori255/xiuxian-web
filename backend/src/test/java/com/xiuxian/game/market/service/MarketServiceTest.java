@@ -126,6 +126,22 @@ class MarketServiceTest {
     }
 
     @Test
+    void createListingAllowsSkillManuals() {
+        ItemTemplate manual = skillManual();
+        when(playerService.requirePlayer(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(itemTemplateMapper.selectById(manual.getId())).thenReturn(manual);
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, manual.getId()));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 1)).thenReturn(1);
+        when(inventoryService.list(SELLER_ID)).thenReturn(List.of());
+
+        var response = marketService.createListing(SELLER_ID, new CreateMarketListingRequest(manual.getId(), 1, 80L));
+
+        assertThat(response.listing().code()).isEqualTo("SKILL_MANUAL_BASIC_SWORD_QI");
+        assertThat(response.listing().estimateUnitPrice()).isEqualTo(80L);
+        verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 1);
+    }
+
+    @Test
     void buyListingPaysSellerAfterTaxAndRecordsTrade() {
         MarketListing listing = listing();
         MarketListing soldListing = listing();
@@ -258,12 +274,28 @@ class MarketServiceTest {
     }
 
     private PlayerItem playerItem(int quantity) {
+        return playerItem(quantity, ITEM_TEMPLATE_ID);
+    }
+
+    private PlayerItem playerItem(int quantity, Long itemTemplateId) {
         PlayerItem item = new PlayerItem();
         item.setId(PLAYER_ITEM_ID);
         item.setPlayerId(SELLER_ID);
-        item.setItemTemplateId(ITEM_TEMPLATE_ID);
+        item.setItemTemplateId(itemTemplateId);
         item.setQuantity(quantity);
         item.setBindStatus("BOUND");
+        return item;
+    }
+
+    private ItemTemplate skillManual() {
+        ItemTemplate item = new ItemTemplate();
+        item.setId(111001L);
+        item.setCode("SKILL_MANUAL_BASIC_SWORD_QI");
+        item.setName("基础剑气玉简");
+        item.setItemType("SKILL_MANUAL");
+        item.setRarity("COMMON");
+        item.setRealmRequired("QI_REFINING");
+        item.setEnabled(1);
         return item;
     }
 

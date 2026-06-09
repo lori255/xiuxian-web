@@ -13,6 +13,7 @@ import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.dto.UseItemResponse;
+import com.xiuxian.game.inventory.constant.ItemTypes;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.entity.PlayerItemUseLog;
@@ -28,6 +29,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.UpgradeEquipmentRequest;
+import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -54,9 +56,10 @@ public class InventoryService {
 
     private static final Map<String, Integer> ITEM_TYPE_ORDER = Map.of(
             "PILL", 1,
-            "MATERIAL", 2,
-            "EQUIPMENT", 3,
-            "TALISMAN", 4
+            "SKILL_MANUAL", 2,
+            "MATERIAL", 3,
+            "EQUIPMENT", 4,
+            "TALISMAN", 5
     );
     private static final Map<String, Integer> REALM_ORDER = Map.of(
             "QI_REFINING", 1,
@@ -171,22 +174,27 @@ public class InventoryService {
 
     @Transactional
     public UseItemResponse useItem(Long playerId, Long itemId, int quantity) {
-        int useQuantity = Math.max(1, quantity);        PlayerItem playerItem = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
+        int requestedQuantity = Math.max(1, quantity);
+        PlayerItem playerItem = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, playerId)
                 .eq(PlayerItem::getItemTemplateId, itemId)
                 .gt(PlayerItem::getQuantity, 0)
                 .last("LIMIT 1"));
-        if (playerItem == null || playerItem.getQuantity() < useQuantity) {
+        if (playerItem == null || playerItem.getQuantity() < 1) {
             throw new BusinessException("物品数量不足");
         }
         ItemTemplate template = itemTemplateMapper.selectById(playerItem.getItemTemplateId());
-        if (template == null || !"PILL".equals(template.getItemType())) {
+        if (template == null || !ItemTypes.isUsable(template.getItemType())) {
             throw new BusinessException("该物品暂不能使用");
+        }
+        int useQuantity = ItemTypes.SKILL_MANUAL.equals(template.getItemType()) ? 1 : requestedQuantity;
+        if (playerItem.getQuantity() < useQuantity) {
+            throw new BusinessException("物品数量不足");
         }
 
         Player player = playerService.requirePlayer(playerId);
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
-            throw new BusinessException("境界不足，暂不能服用该丹药");
+            throw new BusinessException("境界不足，暂不能使用该物品");
         }
         int decremented = playerItemMapper.decrementQuantity(playerItem.getId(), playerId, useQuantity);
         if (decremented != 1) {
@@ -195,7 +203,7 @@ public class InventoryService {
         List<ItemEffectSpec> effects = itemEffectParser.parse(template.getEffectJson());
         List<String> messages = applyEffects(player, template, effects, useQuantity);
 
-        if (shouldAddPillToxin(effects)) {
+        if (ItemTypes.PILL.equals(template.getItemType()) && shouldAddPillToxin(effects)) {
             int per = pillToxinPerPill(template.getRarity());
             if (per > 0) {
                 addPillToxin(playerId, useQuantity, template);
@@ -204,7 +212,7 @@ public class InventoryService {
             }
         }
         logItemUse(playerId, template, useQuantity, messages);
-        goalService.recordAction(playerId, "USE_PILL", useQuantity, JsonText.of("itemCode", template.getCode()));
+        recordItemUseGoal(playerId, template, useQuantity);
         rankingService.evictAll();
         notifyPlayerState(playerId);
 
@@ -610,6 +618,12 @@ public class InventoryService {
                 }
                 case CLEAR_PILL_TOXIN -> messages.add(clearPillToxin(player.getId()));
                 case REDUCE_PILL_TOXIN -> messages.add(reducePillToxin(player.getId(), value));
+                case UNLOCK_SKILL -> {
+                    Skill skill = playerService.learnSkillFromManual(player.getId(), template.getId());
+                    messages.add("领悟功法：" + skill.getName());
+                    goalService.recordAction(player.getId(), "LEARN_SKILL", 1,
+                            JsonText.of("itemCode", template.getCode(), "skillId", skill.getId(), "skillCode", skill.getCode(), "action", "manual"));
+                }
             }
         }
         if (healHp > 0 || restoreMp > 0 || exp > 0) {
@@ -622,6 +636,12 @@ public class InventoryService {
             messages.add(template.getName() + " 暂无可触发效果");
         }
         return messages;
+    }
+
+    private void recordItemUseGoal(Long playerId, ItemTemplate template, int quantity) {
+        if (ItemTypes.PILL.equals(template.getItemType())) {
+            goalService.recordAction(playerId, "USE_PILL", quantity, JsonText.of("itemCode", template.getCode()));
+        }
     }
 
     private boolean shouldAddPillToxin(List<ItemEffectSpec> effects) {

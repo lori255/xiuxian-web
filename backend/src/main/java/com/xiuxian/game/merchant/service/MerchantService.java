@@ -213,6 +213,7 @@ public class MerchantService {
             case "PILL" -> 35L;
             case "MATERIAL" -> 18L;
             case "EQUIPMENT" -> 55L;
+            case "SKILL_MANUAL" -> 80L;
             default -> 20L;
         };
         long rarity = switch (template.getRarity()) {

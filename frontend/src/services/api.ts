@@ -24,6 +24,9 @@ export interface Skill {
   learned: boolean
   upgradeExpCost: number
   upgradeSpiritStoneCost: number
+  manualCode: string
+  acquisitionSummary: string
+  acquisitionSources: ItemCatalogSource[]
 }
 
 export interface PlayerProfile {
