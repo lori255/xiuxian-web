@@ -543,6 +543,8 @@ public class WorldMapService {
         persistDelve(delve);
         if (battleCore) {
             messages.add("已探明" + nodeDisplayName(node) + "至核心，迎战守关即可征服（见「深入核心」）。");
+        } else if ("/secret-realm".equals(core.route())) {
+            messages.add("已探明" + nodeDisplayName(node) + "的秘境入口，进入秘境并击破最终守关后才会征服此地。");
         } else {
             messages.addAll(applyNodeSecretCleared(delve.getPlayerId(), node.getId()));
         }

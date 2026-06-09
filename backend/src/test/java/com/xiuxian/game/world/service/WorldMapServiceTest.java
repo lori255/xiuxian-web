@@ -270,16 +270,14 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void delveDeeperAtCoreConquersResourceNode() {
-        // herbNode 是秘境型，到底层走资源核心 -> 征服
+    void delveDeeperAtSecretRealmCoreOnlyRevealsEntrance() {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 4, 5));
-        PlayerNodeDiscovery fullyExplored = new PlayerNodeDiscovery();
-        fullyExplored.setExploreDepth(5);
-        when(playerNodeDiscoveryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(fullyExplored);
 
-        service.delveDeeper(PLAYER_ID, 4);
+        NodeWorldMapResponse response = service.delveDeeper(PLAYER_ID, 4);
 
-        verify(playerNodeDiscoveryMapper).markConquered(eq(PLAYER_ID), eq(15001L), eq(5));
+        verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(5), eq("DELVE"));
+        verify(playerNodeDiscoveryMapper, never()).markConquered(any(), any(), any());
+        assertThat(response.messages()).anyMatch(message -> message.contains("击破最终守关后才会征服"));
     }
 
     @Test
