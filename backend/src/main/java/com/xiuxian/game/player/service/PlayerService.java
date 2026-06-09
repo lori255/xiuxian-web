@@ -176,8 +176,10 @@ public class PlayerService {
         player.setCultivationStartedAt(null);
         player.setDeleted(0);
         playerMapper.insert(player);
-        equipInitialSkill(player.getId(), 1001L, true);
-        equipInitialSkill(player.getId(), 1002L, false);
+        Skill initialSkill = initialAttackSkillFor(player);
+        if (initialSkill != null) {
+            equipInitialSkill(player.getId(), initialSkill, true);
+        }
         return player;
     }
 
@@ -1345,15 +1347,45 @@ public class PlayerService {
         return value == null ? 0 : value;
     }
 
-    private void equipInitialSkill(Long playerId, Long skillId, boolean equipped) {
+    private Skill initialAttackSkillFor(Player player) {
+        String skillCode = initialAttackSkillCode(player == null ? null : player.getSpiritRoot());
+        Skill skill = skillMapper.selectOne(new LambdaQueryWrapper<Skill>()
+                .eq(Skill::getCode, skillCode)
+                .eq(Skill::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (skill != null && canUseSkillWithSpiritRoot(player, skill)) {
+            return skill;
+        }
+        Skill fallback = skillMapper.selectById(1001L);
+        if (fallback != null && canUseSkillWithSpiritRoot(player, fallback)) {
+            return fallback;
+        }
+        throw new BusinessException("初始功法配置错误，无法匹配当前灵根");
+    }
+
+    private String initialAttackSkillCode(String spiritRoot) {
+        return switch (SpiritRootProfile.of(spiritRoot).code()) {
+            case "WOOD" -> "QI_WOOD_THORN";
+            case "FIRE" -> "QI_FIRE_SPARK";
+            case "METAL" -> "QI_METAL_EDGE";
+            case "WATER" -> "QI_WATER_NEEDLE";
+            case "EARTH" -> "QI_EARTH_STRIKE";
+            case "WIND" -> "QI_WIND_BLADE";
+            case "ICE" -> "QI_ICE_SPIKE";
+            case "THUNDER" -> "QI_THUNDER_PALM";
+            case "FIVE_ELEMENTS", "MIXED", "HEAVENLY", "CHAOS" -> "QI_MIXED_RIPPLE";
+            default -> "BASIC_SWORD_QI";
+        };
+    }
+
+    private void equipInitialSkill(Long playerId, Skill skill, boolean equipped) {
         PlayerSkill playerSkill = new PlayerSkill();
         playerSkill.setId(IdWorker.getId());
         playerSkill.setPlayerId(playerId);
-        playerSkill.setSkillId(skillId);
+        playerSkill.setSkillId(skill.getId());
         playerSkill.setLevel(1);
         playerSkill.setExp(0L);
         playerSkill.setEquipped(equipped ? 1 : 0);
-        Skill skill = skillMapper.selectById(skillId);
         playerSkill.setSlotType(skillSlotType(skill));
         playerSkillMapper.insert(playerSkill);
     }

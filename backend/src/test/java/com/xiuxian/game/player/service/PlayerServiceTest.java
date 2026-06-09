@@ -37,6 +37,7 @@ import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.support.GameConfigStub;
 import java.util.List;
+import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -99,6 +100,32 @@ class PlayerServiceTest {
         when(skillManualMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerTitleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+    }
+
+    @Test
+    void createPlayerEquipsConfiguredInitialAttackSkillForSpiritRoot() {
+        Skill fireAttack = testSkill(11010L, "QI_FIRE_SPARK", "ATTACK", "FIRE");
+        when(skillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(fireAttack);
+
+        playerService.createPlayer("fire-user", "{bcrypt}hash", "火修", "FIRE");
+
+        ArgumentCaptor<PlayerSkill> skillCaptor = ArgumentCaptor.forClass(PlayerSkill.class);
+        verify(playerSkillMapper).insert(skillCaptor.capture());
+        assertThat(skillCaptor.getValue().getSkillId()).isEqualTo(11010L);
+        assertThat(skillCaptor.getValue().getEquipped()).isEqualTo(1);
+        assertThat(skillCaptor.getValue().getSlotType()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void createPlayerUsesIceSkillForIceRootInsteadOfWaterAffinitySkill() {
+        Skill iceAttack = testSkill(11022L, "QI_ICE_SPIKE", "ATTACK", "ICE");
+        when(skillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(iceAttack);
+
+        playerService.createPlayer("ice-user", "{bcrypt}hash", "冰修", "ICE");
+
+        ArgumentCaptor<PlayerSkill> skillCaptor = ArgumentCaptor.forClass(PlayerSkill.class);
+        verify(playerSkillMapper).insert(skillCaptor.capture());
+        assertThat(skillCaptor.getValue().getSkillId()).isEqualTo(11022L);
     }
 
     @Test

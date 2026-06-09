@@ -32,7 +32,7 @@ public record SpiritRootProfile(
             new SpiritRootProfile("WATER", "水灵根", 95, 14, 18, 0, 1, 6, 3, 1, 4, 0, 1, 8, 3, 3, List.of("WATER")),
             new SpiritRootProfile("EARTH", "土灵根", 95, 26, 4, 0, 4, 3, 2, 4, 0, 0, 4, 8, 2, 3, List.of("EARTH")),
             new SpiritRootProfile("WIND", "风灵根", 36, 10, 16, 3, 1, 7, 4, 1, 3, 3, 1, 9, 2, 5, List.of("WIND")),
-            new SpiritRootProfile("ICE", "冰灵根", 28, 18, 20, 2, 3, 8, 5, 2, 4, 2, 2, 9, 3, 4, List.of("ICE", "WATER")),
+            new SpiritRootProfile("ICE", "冰灵根", 28, 14, 15, 2, 2, 4, 2, 1, 2, 1, 2, 5, 2, 2, List.of("ICE", "WATER")),
             new SpiritRootProfile("THUNDER", "雷灵根", 24, 12, 18, 6, 1, 9, 5, 1, 3, 5, 1, 10, 2, 5, List.of("THUNDER")),
             new SpiritRootProfile("HEAVENLY", "天灵根", 10, 30, 30, 5, 5, 14, 8, 3, 3, 3, 3, 5, 4, 4, List.of("METAL", "WOOD", "WATER", "FIRE", "EARTH")),
             new SpiritRootProfile("CHAOS", "混沌灵根", 2, 40, 40, 7, 7, 18, 10, 4, 4, 4, 4, 4, 6, 6, List.of("METAL", "WOOD", "WATER", "FIRE", "EARTH", "WIND", "ICE", "THUNDER", "MIXED"))
