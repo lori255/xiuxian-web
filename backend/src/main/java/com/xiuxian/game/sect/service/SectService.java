@@ -250,13 +250,26 @@ public class SectService {
         SectMember member = requireMember(playerId);
         Sect sect = requireSect(member.getSectId());
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
-        return shopItemMapper.selectList(new LambdaQueryWrapper<SectShopItem>()
+        List<SectShopItem> items = shopItemMapper.selectList(new LambdaQueryWrapper<SectShopItem>()
                         .eq(SectShopItem::getEnabled, 1)
                         .orderByAsc(SectShopItem::getSectLevelRequired)
-                        .orderByAsc(SectShopItem::getCostContribution))
+                        .orderByAsc(SectShopItem::getCostContribution));
+        Map<Long, ItemTemplate> templateMap = shopItemTemplates(items);
+        return items
                 .stream()
-                .map(item -> toShopItemResponse(item, sect, member, purchasedQuantity(purchaseMap, item.getId())))
+                .map(item -> toShopItemListResponse(item, templateMap.get(item.getItemTemplateId()), sect, member, purchasedQuantity(purchaseMap, item.getId())))
                 .toList();
+    }
+
+    public SectShopItemResponse shopItem(Long playerId, Long shopItemId) {
+        SectMember member = requireMember(playerId);
+        Sect sect = requireSect(member.getSectId());
+        SectShopItem item = shopItemMapper.selectById(shopItemId);
+        if (item == null || !Integer.valueOf(1).equals(item.getEnabled())) {
+            throw new BusinessException("宗门商店物品不存在");
+        }
+        Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
+        return toShopItemDetailResponse(item, sect, member, purchasedQuantity(purchaseMap, item.getId()));
     }
 
     @Transactional
@@ -285,7 +298,7 @@ public class SectService {
         notifySectState(playerId);
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
         return new SectShopBuyResponse(
-                toShopItemResponse(item, sect, refreshed, purchasedQuantity(purchaseMap, item.getId())),
+                toShopItemDetailResponse(item, sect, refreshed, purchasedQuantity(purchaseMap, item.getId())),
                 toMemberResponse(refreshed),
                 toSectResponse(sect, true),
                 List.of("兑换 " + template.getName() + " x1，消耗贡献 " + item.getCostContribution())
@@ -367,8 +380,16 @@ public class SectService {
         return gameConfigService.requiredPositiveInt("sect.daily_task_limit");
     }
 
-    private SectShopItemResponse toShopItemResponse(SectShopItem item, Sect sect, SectMember member, int purchasedThisWeek) {
-        ItemTemplate template = requireItem(item.getItemTemplateId());
+    private SectShopItemResponse toShopItemListResponse(SectShopItem item, ItemTemplate template, Sect sect, SectMember member, int purchasedThisWeek) {
+        ItemTemplate availableTemplate = requireLoadedItem(template);
+        return toShopItemResponse(item, availableTemplate, sect, member, purchasedThisWeek, false);
+    }
+
+    private SectShopItemResponse toShopItemDetailResponse(SectShopItem item, Sect sect, SectMember member, int purchasedThisWeek) {
+        return toShopItemResponse(item, requireItem(item.getItemTemplateId()), sect, member, purchasedThisWeek, true);
+    }
+
+    private SectShopItemResponse toShopItemResponse(SectShopItem item, ItemTemplate template, Sect sect, SectMember member, int purchasedThisWeek, boolean includeDetail) {
         int weeklyLimit = normalizedWeeklyLimit(item);
         Integer remainingThisWeek = weeklyLimit <= 0 ? null : Math.max(0, weeklyLimit - purchasedThisWeek);
         boolean withinWeeklyLimit = remainingThisWeek == null || remainingThisWeek > 0;
@@ -384,10 +405,10 @@ public class SectService {
                 template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
-                itemCatalogSourceService.sourcesForCode(template.getCode()),
-                template.getDescription(),
-                template.getEffectJson(),
-                itemPresentationService.pillToxinPerUse(template),
+                includeDetail ? itemCatalogSourceService.sourcesForCode(template.getCode()) : List.of(),
+                includeDetail ? template.getDescription() : "",
+                includeDetail ? template.getEffectJson() : "",
+                includeDetail ? itemPresentationService.pillToxinPerUse(template) : 0,
                 item.getSectLevelRequired(),
                 item.getCostContribution(),
                 item.getWeeklyLimit(),
@@ -396,6 +417,24 @@ public class SectService {
                 available,
                 unavailableReason
         );
+    }
+
+    private Map<Long, ItemTemplate> shopItemTemplates(List<SectShopItem> items) {
+        if (CollectionUtils.isEmpty(items)) {
+            return Map.of();
+        }
+        Set<Long> templateIds = items.stream()
+                .map(SectShopItem::getItemTemplateId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        if (templateIds.isEmpty()) {
+            return Map.of();
+        }
+        return itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
+                        .in(ItemTemplate::getId, templateIds)
+                        .eq(ItemTemplate::getEnabled, 1))
+                .stream()
+                .collect(Collectors.toMap(ItemTemplate::getId, Function.identity(), (left, right) -> left));
     }
 
     private String shopUnavailableReason(SectShopItem item, Sect sect, SectMember member, Integer remainingThisWeek) {
@@ -518,6 +557,10 @@ public class SectService {
 
     private ItemTemplate requireItem(Long itemTemplateId) {
         ItemTemplate template = itemTemplateMapper.selectById(itemTemplateId);
+        return requireLoadedItem(template);
+    }
+
+    private ItemTemplate requireLoadedItem(ItemTemplate template) {
         if (template == null || !Integer.valueOf(1).equals(template.getEnabled())) {
             throw new BusinessException("宗门商店物品不存在");
         }

@@ -27,6 +27,7 @@ const newSectNotice = ref('同道互助，稳步修行。')
 const showCreateSect = ref(false)
 const showLeaveConfirm = ref(false)
 const selectedItemDetail = ref<ItemDetail | null>(null)
+const loadingShopItemId = ref<number | null>(null)
 const sectListRef = ref<HTMLElement | null>(null)
 type SectPanel = 'tasks' | 'resources' | 'shop'
 type PrimarySectAction = {
@@ -205,8 +206,17 @@ const shopUnavailableReason = (item: SectShopItem) => {
   return '当前条件未满足'
 }
 
-const showShopItemDetail = (item: SectShopItem) => {
-  selectedItemDetail.value = { ...item }
+const showShopItemDetail = async (item: SectShopItem) => {
+  if (loadingShopItemId.value === item.id) return
+  loadingShopItemId.value = item.id
+  error.value = ''
+  try {
+    selectedItemDetail.value = await api.sectShopItem(item.id)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '物品详情加载失败'
+  } finally {
+    loadingShopItemId.value = null
+  }
 }
 
 const load = async () => {
@@ -479,11 +489,13 @@ onUnmounted(() => {
               <div class="item-row" v-for="item in shopItems" :key="item.id">
                   <div class="item-row__main">
                     <div class="item-row__title">
-                      <button class="item-name-button" type="button" @click="showShopItemDetail(item)">{{ item.name }}</button>
+                      <button class="item-name-button" type="button" :disabled="loadingShopItemId === item.id" @click="showShopItemDetail(item)">
+                        {{ loadingShopItemId === item.id ? '读取中...' : item.name }}
+                      </button>
                       <span class="tag">{{ formatItemType(item.itemType) }}</span>
                       <span class="tag">{{ rarityLabel(item.rarity) }}</span>
                     </div>
-                    <span class="text-label">{{ item.description || shopLimitText(item) }} · {{ shopLimitText(item) }}</span>
+                    <span class="text-label">宗门 Lv.{{ item.sectLevelRequired }} · {{ shopLimitText(item) }}</span>
                   </div>
                   <div class="item-row__actions">
                     <strong class="text-warning text-sm">{{ item.costContribution }} 贡献</strong>

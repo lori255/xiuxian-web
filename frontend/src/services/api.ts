@@ -1536,6 +1536,7 @@ export const api = {
   chatConversations: (query = '') => request<ChatContact[]>(`/api/chat/conversations?query=${encodeURIComponent(query)}`),
   completeSectTask: (taskCode: string) => request<SectTaskComplete>(`/api/sects/tasks/${taskCode}/complete`, { method: 'POST' }),
   sectShop: () => request<SectShopItem[]>('/api/sects/shop'),
+  sectShopItem: (shopItemId: number) => request<SectShopItem>(`/api/sects/shop/${shopItemId}`),
   buySectShopItem: (shopItemId: number) => request<SectShopBuy>(`/api/sects/shop/${shopItemId}/buy`, { method: 'POST' }),
   timelineRecords: () => request<TimelineRecord[]>('/api/records/timeline'),
   battleHistory: () => request<BattleHistory[]>('/api/battle/history'),

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -38,6 +39,7 @@ import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -434,6 +436,46 @@ class SectServiceTest {
     }
 
     @Test
+    void shopReturnsLightweightListWithoutLoadingSourcesPerItem() {
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(shopItem(), coreLightFragmentShopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(itemTemplate(), coreLightFragment()));
+        when(shopPurchaseMapper.selectList(any())).thenReturn(List.of(purchase(700L, 1)));
+
+        var response = sectService.shop(1L);
+
+        assertThat(response).hasSize(2);
+        assertThat(response).extracting(item -> item.name()).containsExactly("凝露草", "丹光碎片");
+        assertThat(response.get(0).sources()).isEmpty();
+        assertThat(response.get(0).description()).isEmpty();
+        assertThat(response.get(0).effectJson()).isEmpty();
+        assertThat(response.get(0).pillToxinPerUse()).isZero();
+        assertThat(response.get(0).remainingThisWeek()).isZero();
+        verify(itemTemplateMapper).selectList(any());
+        verify(itemTemplateMapper, never()).selectById(any());
+        verify(itemCatalogSourceService, never()).sourcesForCode(any());
+        verify(itemPresentationService, never()).pillToxinPerUse(any());
+    }
+
+    @Test
+    void shopItemLoadsFullDetailOnDemand() {
+        when(itemCatalogSourceService.sourcesForCode("SPIRIT_HERB")).thenReturn(List.of(
+                new ItemCatalogSourceResponse("SECT_SHOP", "宗门商店", "宗门 1 级，贡献 60", "/sect")
+        ));
+        when(itemPresentationService.pillToxinPerUse(itemTemplate())).thenReturn(3);
+
+        var response = sectService.shopItem(1L, 700L);
+
+        assertThat(response.name()).isEqualTo("凝露草");
+        assertThat(response.sources()).hasSize(1);
+        assertThat(response.description()).isEqualTo("恢复少量灵力");
+        assertThat(response.effectJson()).isEqualTo("{\"mp\":12}");
+        assertThat(response.pillToxinPerUse()).isEqualTo(3);
+        verify(itemTemplateMapper).selectById(900L);
+        verify(itemCatalogSourceService).sourcesForCode("SPIRIT_HERB");
+        verify(itemPresentationService).pillToxinPerUse(itemTemplate());
+    }
+
+    @Test
     void createRejectsOverlongNoticeBeforeDatabaseWrite() {
         when(sectMemberMapper.selectOne(any())).thenReturn(null);
 
@@ -627,8 +669,11 @@ class SectServiceTest {
         template.setId(900L);
         template.setCode("SPIRIT_HERB");
         template.setName("凝露草");
+        template.setItemType("PILL");
         template.setRarity("COMMON");
         template.setRealmRequired("QI_REFINING");
+        template.setDescription("恢复少量灵力");
+        template.setEffectJson("{\"mp\":12}");
         template.setEnabled(1);
         return template;
     }
@@ -638,6 +683,7 @@ class SectServiceTest {
         template.setId(6029L);
         template.setCode("CORE_PRESSURE_PILL");
         template.setName("丹压丸");
+        template.setItemType("PILL");
         template.setRarity("EPIC");
         template.setRealmRequired("GOLDEN_CORE");
         template.setEnabled(1);
@@ -649,6 +695,7 @@ class SectServiceTest {
         template.setId(6028L);
         template.setCode("CORE_LIGHT_FRAGMENT");
         template.setName("丹光碎片");
+        template.setItemType("MATERIAL");
         template.setRarity("RARE");
         template.setRealmRequired("GOLDEN_CORE");
         template.setEnabled(1);
@@ -660,6 +707,7 @@ class SectServiceTest {
         template.setId(6116L);
         template.setCode("CORE_PATTERN_TALISMAN");
         template.setName("丹纹护符");
+        template.setItemType("EQUIPMENT");
         template.setRarity("EPIC");
         template.setRealmRequired("GOLDEN_CORE");
         template.setEnabled(1);
