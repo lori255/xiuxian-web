@@ -358,25 +358,7 @@ public class PlayerService {
 
     @Transactional
     public PlayerProfileResponse learnSkill(Long playerId, Long skillId) {
-        Player player = requirePlayer(playerId);
-        Skill skill = requireSkill(skillId);
-        validatePlayerCanLearnSkill(player, skill);
-        if (realmIndex(player.getRealm()) < realmIndex(skill.getRealmRequired())) {
-            throw new BusinessException("境界不足，暂不能学习该功法");
-        }
-        PlayerSkill existing = findPlayerSkill(playerId, skillId);
-        if (existing != null) {
-            throw new BusinessException("已掌握该功法");
-        }
-        long expCost = learnExpCost(skill);
-        long stoneCost = learnSpiritStoneCost(skill);
-        int spent = playerMapper.spendForSkill(playerId, expCost, stoneCost);
-        if (spent != 1) {
-            throw new BusinessException("修为或灵石不足，无法学习");
-        }
-        insertPlayerSkill(playerId, skill);
-        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
-        return toProfile(requirePlayer(playerId));
+        throw new BusinessException("功法只能通过功法书或特殊渠道获得");
     }
 
     @Transactional
@@ -387,7 +369,7 @@ public class PlayerService {
                 .eq(SkillManual::getEnabled, 1)
                 .last("LIMIT 1"));
         if (manual == null) {
-            throw new BusinessException("该功法书未记录可领悟功法");
+            throw new BusinessException("该功法书未记录可习得功法");
         }
         Skill skill = requireSkill(manual.getSkillId());
         validatePlayerCanLearnSkill(player, skill);
@@ -1011,7 +993,7 @@ public class PlayerService {
                 learned ? upgradeExpCost(skill, level) : learnExpCost(skill),
                 learned ? upgradeSpiritStoneCost(skill, level) : learnSpiritStoneCost(skill),
                 manual == null ? "" : manual.getCode(),
-                manual == null ? "可通过自悟或后续功法书获得" : itemCatalogSourceService.summaryFrom(acquisitionSources),
+                manual == null ? "可通过特殊渠道或后续功法书获得" : itemCatalogSourceService.summaryFrom(acquisitionSources),
                 acquisitionSources
         );
     }

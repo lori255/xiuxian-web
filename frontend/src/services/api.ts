@@ -1380,10 +1380,6 @@ export const api = {
   me: () => request<PlayerProfile>('/api/player/me'),
   inspectPlayer: (playerId: ApiId | number) => request<PlayerInspect>(`/api/player/${String(playerId)}/inspect`),
   skillCatalog: () => request<Skill[]>('/api/skills'),
-  learnSkill: (skillId: number) => request<PlayerProfile>('/api/skills/learn', {
-    method: 'POST',
-    body: JSON.stringify({ skillId })
-  }),
   equipSkill: (skillId: number) => request<PlayerProfile>('/api/skills/equip', {
     method: 'POST',
     body: JSON.stringify({ skillId })

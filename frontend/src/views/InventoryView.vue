@@ -119,7 +119,7 @@ const primaryPreparation = computed(() => {
     return {
       label: '功法补齐',
       title: `${manualCount.value} 本功法书可处理`,
-      description: '功法书可直接领悟，重复或暂时不用的玉简可以进入坊市流通。',
+      description: '功法书使用后可习得对应功法，重复或暂时不用的玉简可以进入坊市流通。',
       action: '筛选功法书',
       route: '/skills',
       mode: 'READY',

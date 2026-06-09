@@ -368,7 +368,7 @@ public class SkillManualProvisioningService {
     }
 
     private String manualDescription(Skill skill) {
-        return "记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可直接领悟该功法。";
+        return "记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可习得该功法。";
     }
 
     private String manualEffectJson() {

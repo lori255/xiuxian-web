@@ -222,7 +222,7 @@ class SkillManualProvisioningServiceTest {
         item.setRarity(rarity);
         item.setRealmRequired(skill.getRealmRequired());
         item.setEffectJson("{\"effects\": [{\"type\": \"UNLOCK_SKILL\"}]}");
-        item.setDescription("记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可直接领悟该功法。");
+        item.setDescription("记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可习得该功法。");
         item.setEnabled(1);
         return item;
     }

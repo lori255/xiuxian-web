@@ -124,7 +124,7 @@ class PlayerServiceTest {
     }
 
     @Test
-    void learnSkillRejectsMismatchedSpiritRootElement() {
+    void learnSkillRejectsDirectLearning() {
         Player player = goldenCorePlayer();
         player.setSpiritRoot("FIRE");
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
@@ -132,7 +132,7 @@ class PlayerServiceTest {
 
         assertThatThrownBy(() -> playerService.learnSkill(PLAYER_ID, 2001L))
                 .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("灵根不合");
+                .hasMessageContaining("特殊渠道");
 
         verify(playerSkillMapper, never()).insert(any(PlayerSkill.class));
     }

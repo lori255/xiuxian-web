@@ -1,10 +1,15 @@
 package com.xiuxian.game.player.controller;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillActionRequest;
 import com.xiuxian.game.player.dto.SkillResponse;
@@ -34,18 +39,16 @@ class SkillControllerTest {
     }
 
     @Test
-    void learnRecordsSkillCodeForAchievementDetailMatching() {
-        when(playerService.learnSkill(PLAYER_ID, SKILL_ID)).thenReturn(profileWithCorePatternGuard());
+    void learnRejectsDirectLearningWithoutSideEffects() {
+        when(playerService.learnSkill(PLAYER_ID, SKILL_ID))
+                .thenThrow(new BusinessException("功法只能通过功法书或特殊渠道获得"));
 
-        controller.learn(PLAYER_ID, new SkillActionRequest(SKILL_ID));
+        assertThatThrownBy(() -> controller.learn(PLAYER_ID, new SkillActionRequest(SKILL_ID)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("特殊渠道");
 
-        verify(goalService).recordAction(
-                eq(PLAYER_ID),
-                eq("LEARN_SKILL"),
-                eq(1),
-                eq("{\"skillId\":1018,\"skillCode\":\"CORE_PATTERN_GUARD\",\"action\":\"learn\"}")
-        );
-        verify(rankingService).evictAll();
+        verify(goalService, never()).recordAction(any(), any(), anyInt(), any());
+        verify(rankingService, never()).evictAll();
     }
 
     @Test

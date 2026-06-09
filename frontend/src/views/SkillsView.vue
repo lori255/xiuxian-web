@@ -35,7 +35,7 @@ const learnedSkills = computed(() => skills.value.filter((s) => s.learned))
 const equippedSkills = computed(() => skills.value.filter((s) => s.equipped))
 const activeSkills = computed(() => equippedSkills.value.filter((s) => s.type !== 'PASSIVE'))
 const passiveSkills = computed(() => equippedSkills.value.filter((s) => s.type === 'PASSIVE'))
-const learnableSkills = computed(() => skills.value.filter((skill) => !skill.learned && !disabledReason(skill, 'learn')))
+const obtainableSkills = computed(() => skills.value.filter((skill) => !skill.learned))
 const upgradeableSkills = computed(() => learnedSkills.value.filter((skill) => !disabledReason(skill, 'upgrade')))
 const emptyActiveSkillSlots = computed(() => Math.max(0, maxActiveSkillSlots - activeSkills.value.length))
 const emptyPassiveSkillSlots = computed(() => Math.max(0, maxPassiveSkillSlots - passiveSkills.value.length))
@@ -43,14 +43,14 @@ const emptySkillSlots = computed(() => emptyActiveSkillSlots.value + emptyPassiv
 const equipCandidate = computed(() => learnedSkills.value.find((skill) => !skill.equipped && !disabledReason(skill, 'equip')) || null)
 
 const skillViewModes = [
-  { key: 'ACTIONABLE', label: '待处理', description: '当前能学习、装配或参悟的功法。' },
+  { key: 'ACTIONABLE', label: '待处理', description: '当前能装配或参悟的已掌握功法。' },
   { key: 'EQUIPPED', label: '看构筑', description: '已经进入构筑的功法，用来检查战斗和被动配置。' },
   { key: 'LEARNED', label: '已掌握', description: '已掌握功法，可继续调整装配与参悟。' },
-  { key: 'LOCKED', label: '看缺口', description: '未掌握功法，优先看境界、修为和灵石缺口。' },
+  { key: 'LOCKED', label: '看缺口', description: '未掌握功法，优先看获取渠道、境界和灵根要求。' },
   { key: 'ALL', label: '完整目录', description: '完整功法目录，仅用于查阅。' }
 ]
 const actionableSkills = computed(() => skills.value.filter((skill) => {
-  if (!skill.learned) return !disabledReason(skill, 'learn')
+  if (!skill.learned) return false
   if (!skill.equipped && !disabledReason(skill, 'equip')) return true
   return !disabledReason(skill, 'upgrade')
 }))
@@ -77,7 +77,7 @@ const primarySkillAction = computed(() => {
     return {
       label: '行动锁定',
       title: '闭关中不能调整功法',
-      description: '功法学习、装配和参悟会改变构筑，先回洞府出关再处理。',
+      description: '功法习得、装配和参悟会改变构筑，先回洞府出关再处理。',
       action: '回洞府',
       command: 'route',
       route: '/'
@@ -94,16 +94,6 @@ const primarySkillAction = computed(() => {
       route: '/skills'
     }
   }
-  if (learnableSkills.value.length > 0) {
-    return {
-      label: '可领悟',
-      title: `领悟 ${learnableSkills.value[0].name}`,
-      description: `${learnableSkills.value.length} 门功法满足境界和资源，优先补齐构筑选择。`,
-      action: '领悟',
-      command: 'learn',
-      route: '/skills'
-    }
-  }
   if (upgradeableSkills.value.length > 0) {
     return {
       label: '可参悟',
@@ -116,12 +106,12 @@ const primarySkillAction = computed(() => {
   }
   if (emptySkillSlots.value > 0) {
     return {
-      label: '资源缺口',
+      label: '获取功法',
       title: `还空 ${emptySkillSlots.value} 个技能位`,
-      description: '当前没有可直接装配或领悟的功法，先回洞府积累修为和灵石。',
-      action: '回洞府',
+      description: '当前没有可直接装配的已掌握功法，去世界、商店或宗门获取功法书。',
+      action: '去世界',
       command: 'route',
-      route: '/'
+      route: '/world'
     }
   }
   return {
@@ -137,7 +127,7 @@ const skillFlowChips = computed(() => [
   primarySkillAction.value.label,
   `主动 ${activeSkills.value.length}/${maxActiveSkillSlots}`,
   `被动 ${passiveSkills.value.length}/${maxPassiveSkillSlots}`,
-  `可领悟 ${learnableSkills.value.length}`,
+  `待获取 ${obtainableSkills.value.length}`,
   `可参悟 ${upgradeableSkills.value.length}`
 ])
 
@@ -176,9 +166,11 @@ const disabledReason = (skill: Skill, action: 'learn' | 'equip' | 'upgrade') => 
   if (actingSkillId.value === skill.id) return '处理中'
   if (player.value.cultivationStatus === 'CULTIVATING') return '闭关中不可调整功法'
   if (action === 'learn') {
+    return '只能通过功法书或特殊渠道获得'
+  }
+  if (!skill.learned) {
     if (!spiritRootMatchesSkill(skill)) return `${formatSpiritRoot(player.value.spiritRoot)}不能学习${elementLabel(skill.element)}系功法`
     if (skillRealmIndex(skill) > playerRealmIndex()) return `需要${realmLabel(skill.realmRequired)}境界`
-    if (!canAfford(skill)) return '修为或灵石不足'
   }
   if ((action === 'equip' || action === 'upgrade') && !spiritRootMatchesSkill(skill)) return `${formatSpiritRoot(player.value.spiritRoot)}不能使用${elementLabel(skill.element)}系功法`
   if (action === 'equip' && !skill.equipped && skill.type === 'PASSIVE' && passiveSkills.value.length >= maxPassiveSkillSlots) return '被动功法栏已满'
@@ -193,13 +185,12 @@ const refreshSkills = async (nextPlayer: PlayerProfile) => {
   skills.value = await api.skillCatalog()
 }
 
-const runSkillAction = async (skill: Skill, action: 'learn' | 'equip' | 'unequip' | 'upgrade') => {
+const runSkillAction = async (skill: Skill, action: 'equip' | 'unequip' | 'upgrade') => {
   if (actingSkillId.value !== null) return
   actingSkillId.value = skill.id
   error.value = ''
   try {
-    if (action === 'learn') await refreshSkills(await api.learnSkill(skill.id))
-    else if (action === 'equip') await refreshSkills(await api.equipSkill(skill.id))
+    if (action === 'equip') await refreshSkills(await api.equipSkill(skill.id))
     else if (action === 'unequip') await refreshSkills(await api.unequipSkill(skill.id))
     else await refreshSkills(await api.upgradeSkill(skill.id))
   } catch (err) {
@@ -213,10 +204,6 @@ const applyPrimarySkillAction = async () => {
   const action = primarySkillAction.value
   if (action.command === 'equip' && equipCandidate.value) {
     await runSkillAction(equipCandidate.value, 'equip')
-    return
-  }
-  if (action.command === 'learn' && learnableSkills.value[0]) {
-    await runSkillAction(learnableSkills.value[0], 'learn')
     return
   }
   if (action.command === 'upgrade' && upgradeableSkills.value[0]) {
@@ -398,10 +385,7 @@ onUnmounted(() => {
 
                   <footer class="skill-card__actions">
                     <template v-if="!skill.learned">
-                      <button class="btn btn-small btn-primary" :disabled="Boolean(disabledReason(skill, 'learn'))" :title="disabledReason(skill, 'learn')" @click="runSkillAction(skill, 'learn')">
-                        领悟
-                      </button>
-                      <small>需 {{ skill.upgradeExpCost }}修为/{{ skill.upgradeSpiritStoneCost }}灵石</small>
+                      <small>{{ disabledReason(skill, 'learn') }}</small>
                     </template>
 
                     <template v-else>
