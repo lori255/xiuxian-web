@@ -15,6 +15,7 @@ public class PlayerSkill {
     private Integer level;
     private Long exp;
     private Integer equipped;
+    private String slotType;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

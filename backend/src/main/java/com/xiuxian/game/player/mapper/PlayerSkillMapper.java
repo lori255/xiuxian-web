@@ -12,11 +12,12 @@ public interface PlayerSkillMapper extends BaseMapper<PlayerSkill> {
     @Update("""
             UPDATE player_skill
             SET equipped = 1,
+                slot_type = #{slotType},
                 updated_at = CURRENT_TIMESTAMP
             WHERE player_id = #{playerId}
               AND skill_id = #{skillId}
             """)
-    int equip(@Param("playerId") Long playerId, @Param("skillId") Long skillId);
+    int equip(@Param("playerId") Long playerId, @Param("skillId") Long skillId, @Param("slotType") String slotType);
 
     @Update("""
             UPDATE player_skill

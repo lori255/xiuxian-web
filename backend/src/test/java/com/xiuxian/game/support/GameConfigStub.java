@@ -24,7 +24,8 @@ public final class GameConfigStub {
 
     private static Map<String, String> defaults() {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("player.max_equipped_skills", "4");
+        values.put("player.max_active_skills", "3");
+        values.put("player.max_passive_skills", "4");
         values.put("player.max_skill_level", "10");
         values.put("equipment.max_level", "10");
         values.put("player.natural_hp_recovery_ratio_per_hour", "0.20");

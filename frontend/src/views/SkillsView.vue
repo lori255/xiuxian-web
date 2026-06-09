@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRealm, formatSkillPath, formatSkillType, formatSources } from '../utils/format'
+import { formatElement, formatRealm, formatSkillPath, formatSkillType, formatSources, formatSpiritRoot } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
@@ -18,19 +18,28 @@ const playerStore = usePlayerStore()
 const player = playerStore.player
 const skills = ref<Skill[]>([])
 const selectedSkillView = ref('ACTIONABLE')
+const selectedElementFilter = ref('ALL')
+const selectedRealmFilter = ref('ALL')
+const selectedTypeFilter = ref('ALL')
 const loading = ref(true)
 const actingSkillId = ref<number | null>(null)
 const error = ref('')
 let refreshQueued = false
 
 const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
+const elementOrder: Record<string, number> = { METAL: 10, WOOD: 20, WATER: 30, FIRE: 40, EARTH: 50, THUNDER: 60, WIND: 70, ICE: 80, MIXED: 90 }
+const typeOrder: Record<string, number> = { ATTACK: 10, CONTROL: 20, DEFENSE: 30, SUPPORT: 40, PASSIVE: 50 }
+const maxActiveSkillSlots = 3
+const maxPassiveSkillSlots = 4
 const learnedSkills = computed(() => skills.value.filter((s) => s.learned))
 const equippedSkills = computed(() => skills.value.filter((s) => s.equipped))
 const activeSkills = computed(() => equippedSkills.value.filter((s) => s.type !== 'PASSIVE'))
 const passiveSkills = computed(() => equippedSkills.value.filter((s) => s.type === 'PASSIVE'))
 const learnableSkills = computed(() => skills.value.filter((skill) => !skill.learned && !disabledReason(skill, 'learn')))
 const upgradeableSkills = computed(() => learnedSkills.value.filter((skill) => !disabledReason(skill, 'upgrade')))
-const emptySkillSlots = computed(() => Math.max(0, 4 - equippedSkills.value.length))
+const emptyActiveSkillSlots = computed(() => Math.max(0, maxActiveSkillSlots - activeSkills.value.length))
+const emptyPassiveSkillSlots = computed(() => Math.max(0, maxPassiveSkillSlots - passiveSkills.value.length))
+const emptySkillSlots = computed(() => emptyActiveSkillSlots.value + emptyPassiveSkillSlots.value)
 const equipCandidate = computed(() => learnedSkills.value.find((skill) => !skill.equipped && !disabledReason(skill, 'equip')) || null)
 
 const skillViewModes = [
@@ -45,14 +54,23 @@ const actionableSkills = computed(() => skills.value.filter((skill) => {
   if (!skill.equipped && !disabledReason(skill, 'equip')) return true
   return !disabledReason(skill, 'upgrade')
 }))
-const filteredSkills = computed(() => {
+const viewFilteredSkills = computed(() => {
   if (selectedSkillView.value === 'ACTIONABLE') return actionableSkills.value
   if (selectedSkillView.value === 'EQUIPPED') return equippedSkills.value
   if (selectedSkillView.value === 'LEARNED') return learnedSkills.value
   if (selectedSkillView.value === 'LOCKED') return skills.value.filter((skill) => !skill.learned)
   return skills.value
 })
+const filteredSkills = computed(() => viewFilteredSkills.value.filter((skill) => {
+  if (selectedElementFilter.value !== 'ALL' && skill.element !== selectedElementFilter.value) return false
+  if (selectedRealmFilter.value !== 'ALL' && skill.realmRequired !== selectedRealmFilter.value) return false
+  if (selectedTypeFilter.value !== 'ALL' && skill.type !== selectedTypeFilter.value) return false
+  return true
+}))
 const activeSkillViewMode = computed(() => skillViewModes.find((mode) => mode.key === selectedSkillView.value) || skillViewModes[0])
+const availableElements = computed(() => uniqueSorted(skills.value.map((skill) => skill.element), elementOrder))
+const availableRealms = computed(() => uniqueSorted(skills.value.map((skill) => skill.realmRequired), realmOrder))
+const availableTypes = computed(() => uniqueSorted(skills.value.map((skill) => skill.type), typeOrder))
 
 const primarySkillAction = computed(() => {
   if (player.value?.cultivationStatus === 'CULTIVATING') {
@@ -65,11 +83,12 @@ const primarySkillAction = computed(() => {
       route: '/'
     }
   }
-  if (emptySkillSlots.value > 0 && equipCandidate.value) {
+  if (equipCandidate.value) {
+    const candidateEmptySlots = equipCandidate.value.type === 'PASSIVE' ? emptyPassiveSkillSlots.value : emptyActiveSkillSlots.value
     return {
       label: '装配优先',
       title: `装配 ${equipCandidate.value.name}`,
-      description: `还空 ${emptySkillSlots.value} 个技能位，先把已掌握功法放入构筑。`,
+      description: `${slotLabel(equipCandidate.value)}还空 ${candidateEmptySlots} 个栏位，先把已掌握功法放入构筑。`,
       action: '立即装配',
       command: 'equip',
       route: '/skills'
@@ -116,8 +135,8 @@ const primarySkillAction = computed(() => {
 })
 const skillFlowChips = computed(() => [
   primarySkillAction.value.label,
-  `装配 ${equippedSkills.value.length}/4`,
-  `空位 ${emptySkillSlots.value}`,
+  `主动 ${activeSkills.value.length}/${maxActiveSkillSlots}`,
+  `被动 ${passiveSkills.value.length}/${maxPassiveSkillSlots}`,
   `可领悟 ${learnableSkills.value.length}`,
   `可参悟 ${upgradeableSkills.value.length}`
 ])
@@ -126,9 +145,22 @@ const pathLabel = (path: string) => path === 'ALL' ? '全部' : formatSkillPath(
 const typeLabel = (type: string) => formatSkillType(type)
 const elementLabel = (element: string) => formatElement(element)
 const realmLabel = (realm: string) => formatRealm(realm)
+const slotLabel = (skill: Skill) => skill.type === 'PASSIVE' ? '被动功法栏' : '主动功法栏'
+const uniqueSorted = (values: string[], order: Record<string, number>) => Array.from(new Set(values.filter(Boolean)))
+  .sort((left, right) => (order[left] ?? 999) - (order[right] ?? 999) || left.localeCompare(right))
 
 const playerRealmIndex = () => realmOrder[player.value?.realm || 'QI_REFINING'] ?? 0
 const skillRealmIndex = (skill: Skill) => realmOrder[skill.realmRequired] ?? 0
+
+const spiritRootMatchesSkill = (skill: Skill) => {
+  if (!player.value || !skill.element || skill.element === 'BEAST') return false
+  const root = player.value.spiritRoot
+  const affinities = player.value.spiritRootEffect?.affinityElements || []
+  if (skill.element === 'MIXED') {
+    return ['FIVE_ELEMENTS', 'MIXED', 'HEAVENLY', 'CHAOS'].includes(root) || affinities.includes('MIXED')
+  }
+  return affinities.includes(skill.element)
+}
 
 const skillEffectText = (skill: Skill) => {
   if (skill.type === 'PASSIVE') return skill.passiveSummary || '被动加成'
@@ -144,10 +176,13 @@ const disabledReason = (skill: Skill, action: 'learn' | 'equip' | 'upgrade') => 
   if (actingSkillId.value === skill.id) return '处理中'
   if (player.value.cultivationStatus === 'CULTIVATING') return '闭关中不可调整功法'
   if (action === 'learn') {
+    if (!spiritRootMatchesSkill(skill)) return `${formatSpiritRoot(player.value.spiritRoot)}不能学习${elementLabel(skill.element)}系功法`
     if (skillRealmIndex(skill) > playerRealmIndex()) return `需要${realmLabel(skill.realmRequired)}境界`
     if (!canAfford(skill)) return '修为或灵石不足'
   }
-  if (action === 'equip' && !skill.equipped && equippedSkills.value.length >= 4) return '装配功法已达上限'
+  if ((action === 'equip' || action === 'upgrade') && !spiritRootMatchesSkill(skill)) return `${formatSpiritRoot(player.value.spiritRoot)}不能使用${elementLabel(skill.element)}系功法`
+  if (action === 'equip' && !skill.equipped && skill.type === 'PASSIVE' && passiveSkills.value.length >= maxPassiveSkillSlots) return '被动功法栏已满'
+  if (action === 'equip' && !skill.equipped && skill.type !== 'PASSIVE' && activeSkills.value.length >= maxActiveSkillSlots) return '主动功法栏已满'
   if (action === 'upgrade' && !canAfford(skill)) return '修为或灵石不足'
   return ''
 }
@@ -242,12 +277,12 @@ onUnmounted(() => {
           </div>
 
           <div class="skill-equipped-head">
-            <h3 class="text-label">已装配功法</h3>
-            <span class="tag">{{ equippedSkills.length }}/4</span>
+            <h3 class="text-label">主动功法</h3>
+            <span class="tag">{{ activeSkills.length }}/{{ maxActiveSkillSlots }}</span>
           </div>
 
           <div class="compact-row-list">
-            <div v-for="skill in equippedSkills" :key="skill.id" class="compact-row">
+            <div v-for="skill in activeSkills" :key="skill.id" class="compact-row">
               <div>
                 <strong>{{ skill.name }}</strong>
                 <span>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
@@ -255,7 +290,24 @@ onUnmounted(() => {
               <span class="tag tag-primary">Lv.{{ skill.level }}</span>
               <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">卸下</button>
             </div>
-            <div v-if="equippedSkills.length === 0" class="text-label">尚未装配功法，学习后可在右侧装配。</div>
+            <div v-if="activeSkills.length === 0" class="text-label">尚未装配主动功法。</div>
+          </div>
+
+          <div class="skill-equipped-head">
+            <h3 class="text-label">被动功法</h3>
+            <span class="tag">{{ passiveSkills.length }}/{{ maxPassiveSkillSlots }}</span>
+          </div>
+
+          <div class="compact-row-list">
+            <div v-for="skill in passiveSkills" :key="skill.id" class="compact-row">
+              <div>
+                <strong>{{ skill.name }}</strong>
+                <span>{{ typeLabel(skill.type) }} · {{ skillEffectText(skill) }}</span>
+              </div>
+              <span class="tag tag-primary">Lv.{{ skill.level }}</span>
+              <button class="btn btn-small btn-ghost" :disabled="actingSkillId === skill.id" @click="runSkillAction(skill, 'unequip')">卸下</button>
+            </div>
+            <div v-if="passiveSkills.length === 0" class="text-label">尚未装配被动功法。</div>
           </div>
 
           <p class="text-label skill-aside-note">主动功法进入战斗技能栏，被动功法装配后立即生效。</p>
@@ -285,6 +337,27 @@ onUnmounted(() => {
                   <span class="text-label">切换</span>
                   <select v-model="selectedSkillView" aria-label="切换功法视角">
                     <option v-for="mode in skillViewModes" :key="mode.key" :value="mode.key">{{ mode.label }}</option>
+                  </select>
+                </label>
+                <label class="skill-mode-select">
+                  <span class="text-label">元素</span>
+                  <select v-model="selectedElementFilter" aria-label="筛选功法元素">
+                    <option value="ALL">全部</option>
+                    <option v-for="element in availableElements" :key="element" :value="element">{{ elementLabel(element) }}</option>
+                  </select>
+                </label>
+                <label class="skill-mode-select">
+                  <span class="text-label">境界</span>
+                  <select v-model="selectedRealmFilter" aria-label="筛选功法境界">
+                    <option value="ALL">全部</option>
+                    <option v-for="realm in availableRealms" :key="realm" :value="realm">{{ realmLabel(realm) }}</option>
+                  </select>
+                </label>
+                <label class="skill-mode-select">
+                  <span class="text-label">类型</span>
+                  <select v-model="selectedTypeFilter" aria-label="筛选功法类型">
+                    <option value="ALL">全部</option>
+                    <option v-for="type in availableTypes" :key="type" :value="type">{{ typeLabel(type) }}</option>
                   </select>
                 </label>
               </div>

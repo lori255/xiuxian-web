@@ -1,6 +1,7 @@
 package com.xiuxian.game.player.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -16,12 +17,15 @@ import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.player.dto.PlayerInspectResponse;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.entity.SkillEffect;
+import com.xiuxian.game.player.entity.SkillManual;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
@@ -117,6 +121,82 @@ class PlayerServiceTest {
             assertThat(skill.upgradeExpCost()).isEqualTo(500L);  // learnExp
             assertThat(skill.upgradeSpiritStoneCost()).isEqualTo(125L);  // learnSpiritStone
         });
+    }
+
+    @Test
+    void learnSkillRejectsMismatchedSpiritRootElement() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("FIRE");
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        when(skillMapper.selectById(2001L)).thenReturn(testSkill(2001L, "WATER_BLADE", "ATTACK", "WATER"));
+
+        assertThatThrownBy(() -> playerService.learnSkill(PLAYER_ID, 2001L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("灵根不合");
+
+        verify(playerSkillMapper, never()).insert(any(PlayerSkill.class));
+    }
+
+    @Test
+    void learnSkillFromManualRejectsMismatchedSpiritRootElement() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("FIRE");
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        when(skillManualMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(skillManual(3001L, 2001L));
+        when(skillMapper.selectById(2001L)).thenReturn(testSkill(2001L, "WATER_BLADE", "ATTACK", "WATER"));
+
+        assertThatThrownBy(() -> playerService.learnSkillFromManual(PLAYER_ID, 3001L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("灵根不合");
+
+        verify(playerSkillMapper, never()).insert(any(PlayerSkill.class));
+    }
+
+    @Test
+    void equipSkillRejectsFourthActiveSkill() {
+        when(playerSkillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(playerSkill(2004L, 0, "ACTIVE"));
+        when(skillMapper.selectById(2004L)).thenReturn(testSkill(2004L, "METAL_BURST", "ATTACK", "METAL"));
+        List<PlayerSkill> equipped = List.of(
+                playerSkill(2001L, 1, "ACTIVE"),
+                playerSkill(2002L, 1, "ACTIVE"),
+                playerSkill(2003L, 1, "ACTIVE")
+        );
+        when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(equipped);
+        when(skillMapper.selectBatchIds(any())).thenReturn(List.of(
+                testSkill(2001L, "METAL_EDGE_1", "ATTACK", "METAL"),
+                testSkill(2002L, "METAL_EDGE_2", "CONTROL", "METAL"),
+                testSkill(2003L, "METAL_EDGE_3", "DEFENSE", "METAL")
+        ));
+
+        assertThatThrownBy(() -> playerService.equipSkill(PLAYER_ID, 2004L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("主动功法栏已满");
+
+        verify(playerSkillMapper, never()).equip(any(), any(), any());
+    }
+
+    @Test
+    void equipSkillAllowsPassiveWhenActiveSlotsAreFull() {
+        when(playerSkillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(playerSkill(2010L, 0, "PASSIVE"));
+        when(skillMapper.selectById(2010L)).thenReturn(testSkill(2010L, "METAL_HEART", "PASSIVE", "METAL"));
+        List<PlayerSkill> equipped = List.of(
+                playerSkill(2001L, 1, "ACTIVE"),
+                playerSkill(2002L, 1, "ACTIVE"),
+                playerSkill(2003L, 1, "ACTIVE")
+        );
+        when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(equipped)
+                .thenReturn(List.of());
+        when(skillMapper.selectBatchIds(any())).thenReturn(List.of(
+                testSkill(2001L, "METAL_EDGE_1", "ATTACK", "METAL"),
+                testSkill(2002L, "METAL_EDGE_2", "CONTROL", "METAL"),
+                testSkill(2003L, "METAL_EDGE_3", "DEFENSE", "METAL")
+        ));
+        when(playerSkillMapper.equip(PLAYER_ID, 2010L, "PASSIVE")).thenReturn(1);
+
+        playerService.equipSkill(PLAYER_ID, 2010L);
+
+        verify(playerSkillMapper).equip(PLAYER_ID, 2010L, "PASSIVE");
     }
 
     @Test
@@ -252,9 +332,22 @@ class PlayerServiceTest {
     private Player goldenCorePlayer() {
         Player player = new Player();
         player.setId(PLAYER_ID);
+        player.setUsername("daoist");
+        player.setRole("PLAYER");
         player.setNickname("金丹道友");
+        player.setSpiritRoot("METAL");
         player.setRealm("GOLDEN_CORE");
         player.setRealmLevel(1);
+        player.setExp(1000L);
+        player.setHp(120);
+        player.setMaxHp(120);
+        player.setMp(80);
+        player.setMaxMp(80);
+        player.setAttack(18);
+        player.setDefense(8);
+        player.setSpiritStone(1000L);
+        player.setCurrentRegionId(2001L);
+        player.setCultivationStatus("IDLE");
         player.setDeleted(0);
         return player;
     }
@@ -279,6 +372,48 @@ class PlayerServiceTest {
         skill.setUpgradeExpBase(820L);
         skill.setUpgradeSpiritStoneBase(205L);
         return skill;
+    }
+
+    private Skill testSkill(Long id, String code, String type, String element) {
+        Skill skill = new Skill();
+        skill.setId(id);
+        skill.setCode(code);
+        skill.setName(code);
+        skill.setType(type);
+        skill.setPathType("COMBAT");
+        skill.setElement(element);
+        skill.setDamage(20);
+        skill.setMpCost(5);
+        skill.setCooldown(1);
+        skill.setRealmRequired("QI_REFINING");
+        skill.setLearnExp(0L);
+        skill.setLearnSpiritStone(0L);
+        skill.setUpgradeExpBase(80L);
+        skill.setUpgradeSpiritStoneBase(20L);
+        skill.setEnabled(1);
+        skill.setDescription(code);
+        return skill;
+    }
+
+    private PlayerSkill playerSkill(Long skillId, int equipped, String slotType) {
+        PlayerSkill playerSkill = new PlayerSkill();
+        playerSkill.setId(skillId + 100000L);
+        playerSkill.setPlayerId(PLAYER_ID);
+        playerSkill.setSkillId(skillId);
+        playerSkill.setLevel(1);
+        playerSkill.setExp(0L);
+        playerSkill.setEquipped(equipped);
+        playerSkill.setSlotType(slotType);
+        return playerSkill;
+    }
+
+    private SkillManual skillManual(Long itemTemplateId, Long skillId) {
+        SkillManual manual = new SkillManual();
+        manual.setId(itemTemplateId + 100000L);
+        manual.setItemTemplateId(itemTemplateId);
+        manual.setSkillId(skillId);
+        manual.setEnabled(1);
+        return manual;
     }
 
     private SkillEffect passiveEffect(Long skillId, String statKey, int value, int priority) {

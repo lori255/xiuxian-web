@@ -52,6 +52,8 @@ public class PlayerService {
     // 角色等级/恢复速率等玩法调参统一存放在 game_config，可由 GM 后台调整。
     // 脱战自然（呼吸）恢复速率，明显低于闭关。任何读取面板的时刻按真实流逝时间惰性结算，
     // 离线/在线一致，无需前端轮询。
+    private static final String SLOT_ACTIVE = "ACTIVE";
+    private static final String SLOT_PASSIVE = "PASSIVE";
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -356,10 +358,9 @@ public class PlayerService {
 
     @Transactional
     public PlayerProfileResponse learnSkill(Long playerId, Long skillId) {
-        Player player = requirePlayer(playerId);        Skill skill = requireSkill(skillId);
-        if (!isPlayerLearnable(skill)) {
-            throw new BusinessException("该功法不可学习");
-        }
+        Player player = requirePlayer(playerId);
+        Skill skill = requireSkill(skillId);
+        validatePlayerCanLearnSkill(player, skill);
         if (realmIndex(player.getRealm()) < realmIndex(skill.getRealmRequired())) {
             throw new BusinessException("境界不足，暂不能学习该功法");
         }
@@ -373,7 +374,7 @@ public class PlayerService {
         if (spent != 1) {
             throw new BusinessException("修为或灵石不足，无法学习");
         }
-        insertPlayerSkill(playerId, skillId);
+        insertPlayerSkill(playerId, skill);
         realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
     }
@@ -389,36 +390,33 @@ public class PlayerService {
             throw new BusinessException("该功法书未记录可领悟功法");
         }
         Skill skill = requireSkill(manual.getSkillId());
-        if (!isPlayerLearnable(skill)) {
-            throw new BusinessException("该功法不可学习");
-        }
+        validatePlayerCanLearnSkill(player, skill);
         if (realmIndex(player.getRealm()) < realmIndex(skill.getRealmRequired())) {
             throw new BusinessException("境界不足，暂不能学习该功法");
         }
         if (findPlayerSkill(playerId, skill.getId()) != null) {
             throw new BusinessException("已掌握该功法");
         }
-        insertPlayerSkill(playerId, skill.getId());
+        insertPlayerSkill(playerId, skill);
         realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return skill;
     }
 
     @Transactional
     public PlayerProfileResponse equipSkill(Long playerId, Long skillId) {
+        Player player = requirePlayer(playerId);
         PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
         }
-        long equippedCount = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
-                        .eq(PlayerSkill::getPlayerId, playerId)
-                        .eq(PlayerSkill::getEquipped, 1))
-                .stream()
-                .filter(skill -> !skill.getSkillId().equals(skillId))
-                .count();
-        if (equippedCount >= gameConfigService.requiredPositiveInt("player.max_equipped_skills")) {
-            throw new BusinessException("装配功法已达上限");
+        Skill skill = requireSkill(skillId);
+        validatePlayerCanUseSkill(player, skill);
+        String slotType = skillSlotType(skill);
+        long equippedCount = equippedSkillSlotCount(playerId, skillId, slotType);
+        if (equippedCount >= maxSkillSlots(slotType)) {
+            throw new BusinessException(SLOT_PASSIVE.equals(slotType) ? "被动功法栏已满" : "主动功法栏已满");
         }
-        int updated = playerSkillMapper.equip(playerId, skillId);
+        int updated = playerSkillMapper.equip(playerId, skillId, slotType);
         if (updated != 1) {
             throw new BusinessException("功法装配失败");
         }
@@ -442,6 +440,7 @@ public class PlayerService {
 
     @Transactional
     public PlayerProfileResponse upgradeSkill(Long playerId, Long skillId) {
+        Player player = requirePlayer(playerId);
         PlayerSkill playerSkill = findPlayerSkill(playerId, skillId);
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
@@ -451,6 +450,7 @@ public class PlayerService {
             throw new BusinessException("功法已修至当前上限");
         }
         Skill skill = requireSkill(skillId);
+        validatePlayerCanUseSkill(player, skill);
         long expCost = upgradeExpCost(skill, level);
         long stoneCost = upgradeSpiritStoneCost(skill, level);
         int spent = playerMapper.spendForSkill(playerId, expCost, stoneCost);
@@ -836,8 +836,39 @@ public class PlayerService {
 
     private boolean isPlayerLearnable(Skill skill) {
         return skill != null
-                && !"BEAST".equals(skill.getElement())
+                && !"BEAST".equals(normalize(skill.getElement()))
                 && !Integer.valueOf(0).equals(skill.getEnabled());
+    }
+
+    private void validatePlayerCanLearnSkill(Player player, Skill skill) {
+        if (!isPlayerLearnable(skill)) {
+            throw new BusinessException("该功法不可学习");
+        }
+        if (!hasSkillElementAffinity(player, skill)) {
+            throw new BusinessException("灵根不合，无法学习该元素功法");
+        }
+    }
+
+    private void validatePlayerCanUseSkill(Player player, Skill skill) {
+        if (!isPlayerLearnable(skill)) {
+            throw new BusinessException("该功法不可使用");
+        }
+        if (!hasSkillElementAffinity(player, skill)) {
+            throw new BusinessException("灵根不合，无法使用该元素功法");
+        }
+    }
+
+    private boolean hasSkillElementAffinity(Player player, Skill skill) {
+        String element = normalize(skill == null ? null : skill.getElement());
+        if (element.isBlank()) {
+            return true;
+        }
+        SpiritRootProfile root = SpiritRootProfile.of(player == null ? null : player.getSpiritRoot());
+        if ("MIXED".equals(element)) {
+            return Set.of("FIVE_ELEMENTS", "MIXED", "HEAVENLY", "CHAOS").contains(root.code())
+                    || root.affinityElements().stream().anyMatch(element::equals);
+        }
+        return root.affinityElements().stream().anyMatch(element::equals);
     }
 
     private int safeSkillLevel(PlayerSkill playerSkill) {
@@ -851,15 +882,42 @@ public class PlayerService {
                 .last("LIMIT 1"));
     }
 
-    private void insertPlayerSkill(Long playerId, Long skillId) {
+    private void insertPlayerSkill(Long playerId, Skill skill) {
         PlayerSkill playerSkill = new PlayerSkill();
         playerSkill.setId(IdWorker.getId());
         playerSkill.setPlayerId(playerId);
-        playerSkill.setSkillId(skillId);
+        playerSkill.setSkillId(skill.getId());
         playerSkill.setLevel(1);
         playerSkill.setExp(0L);
         playerSkill.setEquipped(0);
+        playerSkill.setSlotType(skillSlotType(skill));
         playerSkillMapper.insert(playerSkill);
+    }
+
+    private long equippedSkillSlotCount(Long playerId, Long excludedSkillId, String slotType) {
+        List<PlayerSkill> equippedSkills = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
+                .eq(PlayerSkill::getPlayerId, playerId)
+                .eq(PlayerSkill::getEquipped, 1));
+        if (equippedSkills.isEmpty()) {
+            return 0;
+        }
+        Map<Long, Skill> skillById = skillsById(equippedSkills);
+        return equippedSkills.stream()
+                .filter(playerSkill -> !excludedSkillId.equals(playerSkill.getSkillId()))
+                .map(playerSkill -> skillById.get(playerSkill.getSkillId()))
+                .filter(skill -> slotType.equals(skillSlotType(skill)))
+                .count();
+    }
+
+    private int maxSkillSlots(String slotType) {
+        if (SLOT_PASSIVE.equals(slotType)) {
+            return gameConfigService.requiredPositiveInt("player.max_passive_skills");
+        }
+        return gameConfigService.requiredPositiveInt("player.max_active_skills");
+    }
+
+    private String skillSlotType(Skill skill) {
+        return isPassiveSkill(skill) ? SLOT_PASSIVE : SLOT_ACTIVE;
     }
 
     private long learnExpCost(Skill skill) {
@@ -1218,6 +1276,8 @@ public class PlayerService {
         playerSkill.setLevel(1);
         playerSkill.setExp(0L);
         playerSkill.setEquipped(equipped ? 1 : 0);
+        Skill skill = skillMapper.selectById(skillId);
+        playerSkill.setSlotType(skillSlotType(skill));
         playerSkillMapper.insert(playerSkill);
     }
 
