@@ -26,6 +26,7 @@ import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.support.GameConfigStub;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ class PlayerServiceTest {
     private PlayerEquipmentMapper playerEquipmentMapper;
     private PlayerTitleMapper playerTitleMapper;
     private RealmService realmService;
+    private RealtimeEventService realtimeEventService;
     private PlayerService playerService;
 
     @BeforeEach
@@ -52,6 +54,7 @@ class PlayerServiceTest {
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
         realmService = mock(RealmService.class);
+        realtimeEventService = mock(RealtimeEventService.class);
 
         // Mock RealmService 返回正确的境界序号
         when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
@@ -71,7 +74,8 @@ class PlayerServiceTest {
                 mock(TitleTemplateMapper.class),
                 new ObjectMapper(),
                 GameConfigStub.create(),
-                realmService
+                realmService,
+                realtimeEventService
         );
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());

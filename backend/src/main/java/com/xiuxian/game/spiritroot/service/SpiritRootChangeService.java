@@ -172,10 +172,8 @@ public class SpiritRootChangeService {
         goalService.recordAction(playerId, "SPIRIT_ROOT_CHANGE", 1,
                 JsonText.of("fromRoot", fromRoot.code(), "toRoot", toRoot.code()));
         rankingService.evictAll();
-        realtimeEventService.sendToPlayer(
+        realtimeEventService.sendPlayerInventoryChanged(
                 playerId,
-                RealtimeEventService.PLAYER_UPDATED,
-                RealtimeEventService.INVENTORY_UPDATED,
                 RealtimeEventService.RANKING_UPDATED
         );
 

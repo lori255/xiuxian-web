@@ -187,7 +187,7 @@ public class WorldBossService {
         } else {
             realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "剩余气血 " + remainingHp);
         }
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
+        realtimeEventService.sendPlayerChanged(playerId);
         return new BattleContributionResult(actualDamage, remainingHp, "");
     }
 
@@ -230,9 +230,7 @@ public class WorldBossService {
             throw new BusinessException("世界 Boss 奖励已领取", "WORLD_BOSS_REWARD_CLAIMED");
         }
         RewardSummary reward = rewardService.grant(playerId, tier.rewardJson(), "WORLD_BOSS", spawnId + ":" + tier.code());
-        realtimeEventService.sendToPlayer(playerId,
-                RealtimeEventService.PLAYER_UPDATED,
-                RealtimeEventService.INVENTORY_UPDATED,
+        realtimeEventService.sendPlayerInventoryChanged(playerId,
                 RealtimeEventService.WORLD_BOSS_UPDATED);
         WorldBossCurrentResponse boss = buildCurrent(playerId, requireSpawn(spawnId));
         return new WorldBossClaimResponse(tier.code(), tier.label(), reward, boss);

@@ -283,6 +283,9 @@ public class BattleService {
                 beforeCreate.accept(room);
             }
             createRoom(room);
+            if (!supplies.isEmpty()) {
+                realtimeEventService.sendPlayerInventoryChanged(playerId);
+            }
             publish(room);
             return room;
         } catch (RuntimeException exception) {
@@ -919,6 +922,7 @@ public class BattleService {
                 logs
         );
         persistRecord(enrichedRoom);
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return enrichedRoom;
     }
 

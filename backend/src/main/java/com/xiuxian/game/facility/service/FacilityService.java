@@ -123,8 +123,7 @@ public class FacilityService {
     }
 
     private void notifyFacilityState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId,
-                RealtimeEventService.PLAYER_UPDATED,
+        realtimeEventService.sendPlayerChanged(playerId,
                 RealtimeEventService.FACILITY_UPDATED,
                 RealtimeEventService.LONG_TASK_UPDATED,
                 RealtimeEventService.RANKING_UPDATED);

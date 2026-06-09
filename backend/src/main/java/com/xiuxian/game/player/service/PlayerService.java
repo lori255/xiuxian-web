@@ -29,6 +29,7 @@ import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +58,7 @@ public class PlayerService {
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
     private final RealmService realmService;
+    private final RealtimeEventService realtimeEventService;
 
     public PlayerService(
             PlayerMapper playerMapper,
@@ -70,7 +72,8 @@ public class PlayerService {
             TitleTemplateMapper titleTemplateMapper,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
-            RealmService realmService
+            RealmService realmService,
+            RealtimeEventService realtimeEventService
     ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
@@ -84,6 +87,7 @@ public class PlayerService {
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
         this.realmService = realmService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public int maxSkillLevel() {
@@ -343,6 +347,7 @@ public class PlayerService {
         playerSkill.setExp(0L);
         playerSkill.setEquipped(0);
         playerSkillMapper.insert(playerSkill);
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
     }
 
@@ -365,6 +370,7 @@ public class PlayerService {
         if (updated != 1) {
             throw new BusinessException("功法装配失败");
         }
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
     }
 
@@ -378,6 +384,7 @@ public class PlayerService {
         if (updated != 1) {
             throw new BusinessException("功法卸下失败");
         }
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
     }
 
@@ -402,6 +409,7 @@ public class PlayerService {
         if (upgraded != 1) {
             throw new BusinessException("功法状态已变化，请重试");
         }
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return toProfile(requirePlayer(playerId));
     }
 

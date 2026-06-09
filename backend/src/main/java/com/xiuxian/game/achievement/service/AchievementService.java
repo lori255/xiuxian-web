@@ -199,9 +199,7 @@ public class AchievementService {
     }
 
     private void notifyAchievementState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.ACHIEVEMENTS_UPDATED);
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(playerId, RealtimeEventService.ACHIEVEMENTS_UPDATED);
     }
 
     private AchievementResponse toAchievementResponse(Long playerId, AchievementTemplate template) {

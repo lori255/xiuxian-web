@@ -24,6 +24,7 @@ import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.MapNodeResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
@@ -101,6 +102,7 @@ public class WorldMapService {
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
     private final PlayerService playerService;
+    private final RealtimeEventService realtimeEventService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -127,7 +129,8 @@ public class WorldMapService {
             CultivationPathService cultivationPathService,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
-            PlayerService playerService
+            PlayerService playerService,
+            RealtimeEventService realtimeEventService
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
@@ -154,6 +157,7 @@ public class WorldMapService {
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
         this.playerService = playerService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     @Transactional
@@ -193,6 +197,7 @@ public class WorldMapService {
             if (spent != 1) {
                 throw new BusinessException("灵石不足，无法启程", "MAP_NODE_TRAVEL_STONE_NOT_ENOUGH");
             }
+            realtimeEventService.sendPlayerChanged(playerId);
         }
         LocalDateTime now = LocalDateTime.now();
         int travelSeconds = Math.max(0, route.getTravelSeconds() == null ? 0 : route.getTravelSeconds());
@@ -247,6 +252,7 @@ public class WorldMapService {
             if (spent != 1) {
                 throw new BusinessException("灵石不足（需 " + cost + "），无法传送", "TELEPORT_STONE_NOT_ENOUGH");
             }
+            realtimeEventService.sendPlayerChanged(playerId);
         }
         LocalDateTime now = LocalDateTime.now();
         completeTravel(playerId, position, targetNode, now);
@@ -480,6 +486,7 @@ public class WorldMapService {
             if (spent != 1) {
                 throw new BusinessException("灵石不足，无法选择该选项", "SPIRIT_STONE_INSUFFICIENT");
             }
+            realtimeEventService.sendPlayerChanged(playerId);
         }
 
         int nextDepth = delve.getCurrentDepth() + 1;
@@ -1113,6 +1120,7 @@ public class WorldMapService {
         if (player != null) {
             player.setCurrentRegionId(spawn.getRegionId());
             playerMapper.updateById(player);
+            realtimeEventService.sendPlayerChanged(playerId);
         }
         return position;
     }
@@ -1152,6 +1160,7 @@ public class WorldMapService {
         // 使用局部 SQL 更新避免乐观锁覆盖其他字段（如并发的 exp/spirit_stone 变更）
         playerMapper.updateCurrentRegion(playerId, destination.getRegionId());
         playerNodeDiscoveryMapper.upsertDiscovery(playerId, destination.getId(), "EXPLORED", 1, "TRAVEL");
+        realtimeEventService.sendPlayerChanged(playerId);
     }
 
     private void ensureNotTraveling(PlayerPosition position) {

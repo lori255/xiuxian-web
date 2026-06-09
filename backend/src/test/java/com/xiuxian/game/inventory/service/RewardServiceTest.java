@@ -21,6 +21,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.math.BigDecimal;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ class RewardServiceTest {
     private PlayerService playerService;
     private PlayerMapper playerMapper;
     private RewardRecordMapper rewardRecordMapper;
+    private RealtimeEventService realtimeEventService;
     private RewardService rewardService;
 
     @BeforeEach
@@ -45,7 +47,8 @@ class RewardServiceTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         rewardRecordMapper = mock(RewardRecordMapper.class);
-        rewardService = new RewardService(playerService, playerMapper, itemTemplateMapper, playerItemMapper, rewardRecordMapper, new ObjectMapper(), mock(RankingService.class));
+        realtimeEventService = mock(RealtimeEventService.class);
+        rewardService = new RewardService(playerService, playerMapper, itemTemplateMapper, playerItemMapper, rewardRecordMapper, new ObjectMapper(), mock(RankingService.class), realtimeEventService);
     }
 
     @Test
@@ -99,6 +102,7 @@ class RewardServiceTest {
 
         verify(playerMapper).addRewardStats(42L, 80L, 20L);
         verify(playerMapper, never()).updateById(any(Player.class));
+        verify(realtimeEventService).sendPlayerInventoryChanged(42L, RealtimeEventService.RANKING_UPDATED);
     }
 
     @Test

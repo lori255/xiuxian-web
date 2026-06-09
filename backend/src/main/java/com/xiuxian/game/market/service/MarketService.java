@@ -219,8 +219,7 @@ public class MarketService {
         listingMapper.insert(listing);
         MarketListingResponse listingResponse = toResponse(listing);
         publishMarketChanged("LISTED", listingResponse);
-        notifyPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(playerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(playerId);
 
         return new MarketActionResponse(
                 listingResponse,
@@ -268,8 +267,7 @@ public class MarketService {
         buyOrderMapper.insert(order);
         MarketBuyOrderResponse orderResponse = toBuyOrderResponse(order);
         publishMarketChanged("BUY_ORDER_OPENED", null);
-        notifyPlayer(playerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(playerId, RealtimeEventService.MARKET_UPDATED);
+        realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.MARKET_UPDATED);
 
         return new MarketBuyOrderActionResponse(
                 orderResponse,
@@ -321,11 +319,8 @@ public class MarketService {
         MarketBuyOrder filledOrder = buyOrderMapper.selectById(orderId);
         MarketBuyOrderResponse orderResponse = toBuyOrderResponse(filledOrder);
         publishMarketChanged("BUY_ORDER_FILLED", null);
-        notifyPlayer(sellerPlayerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(sellerPlayerId, RealtimeEventService.INVENTORY_UPDATED);
-        notifyPlayer(order.getBuyerPlayerId(), RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(order.getBuyerPlayerId(), RealtimeEventService.INVENTORY_UPDATED);
-        notifyPlayer(order.getBuyerPlayerId(), RealtimeEventService.MARKET_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(sellerPlayerId);
+        realtimeEventService.sendPlayerInventoryChanged(order.getBuyerPlayerId(), RealtimeEventService.MARKET_UPDATED);
 
         return new MarketBuyOrderActionResponse(
                 orderResponse,
@@ -353,8 +348,7 @@ public class MarketService {
         MarketBuyOrder canceledOrder = buyOrderMapper.selectById(orderId);
         MarketBuyOrderResponse orderResponse = toBuyOrderResponse(canceledOrder);
         publishMarketChanged("BUY_ORDER_CANCELED", null);
-        notifyPlayer(buyerPlayerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(buyerPlayerId, RealtimeEventService.MARKET_UPDATED);
+        realtimeEventService.sendPlayerChanged(buyerPlayerId, RealtimeEventService.MARKET_UPDATED);
         return new MarketBuyOrderActionResponse(
                 orderResponse,
                 playerService.toProfile(playerService.requirePlayer(buyerPlayerId)),
@@ -398,10 +392,8 @@ public class MarketService {
         MarketListing soldListing = listingMapper.selectById(listingId);
         MarketListingResponse listingResponse = toResponse(soldListing);
         publishMarketChanged("SOLD", listingResponse);
-        notifyPlayer(buyerPlayerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(buyerPlayerId, RealtimeEventService.INVENTORY_UPDATED);
-        notifyPlayer(listing.getSellerPlayerId(), RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(listing.getSellerPlayerId(), RealtimeEventService.MARKET_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(buyerPlayerId);
+        realtimeEventService.sendPlayerChanged(listing.getSellerPlayerId(), RealtimeEventService.MARKET_UPDATED);
         return new MarketActionResponse(
                 listingResponse,
                 playerService.toProfile(playerService.requirePlayer(buyerPlayerId)),
@@ -429,8 +421,7 @@ public class MarketService {
         MarketListing canceledListing = listingMapper.selectById(listingId);
         MarketListingResponse listingResponse = toResponse(canceledListing);
         publishMarketChanged("CANCELED", listingResponse);
-        notifyPlayer(sellerPlayerId, RealtimeEventService.PLAYER_UPDATED);
-        notifyPlayer(sellerPlayerId, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(sellerPlayerId);
         return new MarketActionResponse(
                 listingResponse,
                 playerService.toProfile(playerService.requirePlayer(sellerPlayerId)),
@@ -735,10 +726,6 @@ public class MarketService {
         }
         String trimmed = value.trim();
         return trimmed.length() > 128 ? trimmed.substring(0, 128) : trimmed;
-    }
-
-    private void notifyPlayer(Long playerId, String type) {
-        realtimeEventService.sendToPlayer(playerId, type, type, "");
     }
 
     private MarketListingResponse toResponse(MarketListing listing) {

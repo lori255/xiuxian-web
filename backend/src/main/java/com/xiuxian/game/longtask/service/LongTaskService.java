@@ -196,9 +196,7 @@ public class LongTaskService {
     }
 
     private void notifyPlayerState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId,
-                RealtimeEventService.PLAYER_UPDATED,
-                RealtimeEventService.INVENTORY_UPDATED,
+        realtimeEventService.sendPlayerInventoryChanged(playerId,
                 RealtimeEventService.GOALS_UPDATED);
     }
 

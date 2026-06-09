@@ -22,6 +22,7 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
@@ -52,6 +53,7 @@ public class SecretRealmService {
     private final BattleService battleService;
     private final ExplorationAttemptService explorationAttemptService;
     private final ObjectMapper objectMapper;
+    private final RealtimeEventService realtimeEventService;
 
     public SecretRealmService(
             SecretRealmTemplateMapper templateMapper,
@@ -66,7 +68,8 @@ public class SecretRealmService {
             WorldMapService worldMapService,
             BattleService battleService,
             ExplorationAttemptService explorationAttemptService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            RealtimeEventService realtimeEventService
     ) {
         this.templateMapper = templateMapper;
         this.runMapper = runMapper;
@@ -81,6 +84,7 @@ public class SecretRealmService {
         this.battleService = battleService;
         this.explorationAttemptService = explorationAttemptService;
         this.objectMapper = objectMapper;
+        this.realtimeEventService = realtimeEventService;
     }
 
     public SecretRealmResponse active(Long playerId) {
@@ -115,6 +119,9 @@ public class SecretRealmService {
         long spiritStoneCost = entrySpiritStoneCost(template);
         if (spiritStoneCost > 0 && playerMapper.spendSpiritStone(playerId, spiritStoneCost) != 1) {
             throw new BusinessException("灵石不足，无法进入秘境");
+        }
+        if (spiritStoneCost > 0) {
+            realtimeEventService.sendPlayerChanged(playerId);
         }
         explorationAttemptService.consumeAttempt(state);
         PlayerSecretRun run = new PlayerSecretRun();

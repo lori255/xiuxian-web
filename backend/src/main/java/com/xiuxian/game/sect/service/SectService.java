@@ -285,9 +285,7 @@ public class SectService {
     }
 
     private void notifySectState(Long playerId) {
-        realtimeEventService.sendToPlayer(playerId,
-                RealtimeEventService.PLAYER_UPDATED,
-                RealtimeEventService.INVENTORY_UPDATED,
+        realtimeEventService.sendPlayerInventoryChanged(playerId,
                 RealtimeEventService.GOALS_UPDATED,
                 RealtimeEventService.SECT_UPDATED,
                 RealtimeEventService.RANKING_UPDATED);

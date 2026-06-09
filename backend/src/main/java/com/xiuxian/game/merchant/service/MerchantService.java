@@ -154,7 +154,7 @@ public class MerchantService {
         playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), quantity, "BOUND");
         recordTrade(playerId, merchant.getId(), offer.getId(), template.getId(), "BUY", quantity, offer.getBuyPrice(), totalPrice, offer.getEstimateUnitPrice());
         rankingService.evict("wealth");
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(playerId);
 
         MerchantDailyOffer refreshedOffer = offerMapper.selectById(offer.getId());
         return new MerchantTradeActionResponse(
@@ -197,7 +197,7 @@ public class MerchantService {
         }
         recordTrade(playerId, merchant.getId(), null, template.getId(), "SELL", quantity, sellPrice, totalPrice, estimate);
         rankingService.evict("wealth");
-        realtimeEventService.sendToPlayer(playerId, RealtimeEventService.PLAYER_UPDATED, RealtimeEventService.INVENTORY_UPDATED);
+        realtimeEventService.sendPlayerInventoryChanged(playerId);
 
         return new MerchantTradeActionResponse(
                 playerService.toProfile(playerService.requirePlayer(playerId)),

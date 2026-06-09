@@ -14,6 +14,7 @@ import com.xiuxian.game.inventory.mapper.RewardRecordMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realtime.service.RealtimeEventService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
@@ -34,6 +35,7 @@ public class RewardService {
     private final RewardRecordMapper rewardRecordMapper;
     private final ObjectMapper objectMapper;
     private final RankingService rankingService;
+    private final RealtimeEventService realtimeEventService;
 
     public RewardService(
             PlayerService playerService,
@@ -42,7 +44,8 @@ public class RewardService {
             PlayerItemMapper playerItemMapper,
             RewardRecordMapper rewardRecordMapper,
             ObjectMapper objectMapper,
-            RankingService rankingService
+            RankingService rankingService,
+            RealtimeEventService realtimeEventService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -51,6 +54,7 @@ public class RewardService {
         this.rewardRecordMapper = rewardRecordMapper;
         this.objectMapper = objectMapper;
         this.rankingService = rankingService;
+        this.realtimeEventService = realtimeEventService;
     }
 
     @Transactional
@@ -95,6 +99,7 @@ public class RewardService {
         record.setCreatedAt(LocalDateTime.now());
         rewardRecordMapper.insert(record);
         rankingService.evictAll();
+        realtimeEventService.sendPlayerInventoryChanged(playerId, RealtimeEventService.RANKING_UPDATED);
 
         return new RewardSummary(reward.exp(), reward.spiritStone(), itemMessages, messages);
     }

@@ -1,6 +1,8 @@
 package com.xiuxian.game.realtime.service;
 
 import com.xiuxian.game.realtime.dto.RealtimeEventResponse;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -37,9 +39,28 @@ public class RealtimeEventService {
 
     /** 一次推送多个事件类型，供各模块的“刷新面板”聚合通知使用。 */
     public void sendToPlayer(Long playerId, String... types) {
+        if (types == null) {
+            return;
+        }
+        Set<String> distinctTypes = new LinkedHashSet<>();
         for (String type : types) {
+            if (type != null && !type.isBlank()) {
+                distinctTypes.add(type);
+            }
+        }
+        for (String type : distinctTypes) {
             sendToPlayer(playerId, type);
         }
+    }
+
+    /** 玩家档案已变更：左侧状态栏和角色面板应刷新。 */
+    public void sendPlayerChanged(Long playerId, String... relatedTypes) {
+        sendToPlayer(playerId, prepend(PLAYER_UPDATED, relatedTypes));
+    }
+
+    /** 玩家档案和背包均已变更：用于奖励、用药、装备、材料消耗等高频路径。 */
+    public void sendPlayerInventoryChanged(Long playerId, String... relatedTypes) {
+        sendPlayerChanged(playerId, prepend(INVENTORY_UPDATED, relatedTypes));
     }
 
     public void sendToPlayer(Long playerId, String type, String resource, String message) {
@@ -58,6 +79,16 @@ public class RealtimeEventService {
                 "/topic/events",
                 new RealtimeEventResponse(type, "PUBLIC", resource, message == null ? "" : message)
         ));
+    }
+
+    private String[] prepend(String firstType, String... relatedTypes) {
+        int relatedLength = relatedTypes == null ? 0 : relatedTypes.length;
+        String[] types = new String[relatedLength + 1];
+        types[0] = firstType;
+        if (relatedLength > 0) {
+            System.arraycopy(relatedTypes, 0, types, 1, relatedLength);
+        }
+        return types;
     }
 
     private void publishAfterCommit(Runnable publisher) {

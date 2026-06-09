@@ -112,7 +112,8 @@ class WorldMapServiceTest {
                 mock(CultivationPathService.class),
                 new ObjectMapper(),
                 GameConfigStub.create(),
-                mock(PlayerService.class)
+                mock(PlayerService.class),
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
