@@ -32,6 +32,7 @@ import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.EquipmentEffect;
 import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
@@ -590,19 +591,20 @@ public class InventoryService {
         int healHp = 0;
         int restoreMp = 0;
         long exp = 0L;
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
         for (ItemEffectSpec effect : effects) {
             int value = effect.value() * quantity;
             switch (effect.type()) {
                 case HEAL_HP -> {
                     // 数值按最大气血百分比生效，随境界提升保持有效。
-                    int heal = Math.round(Math.max(1, player.getMaxHp()) * value / 100.0f);
+                    int heal = Math.round(Math.max(1, stats.maxHp()) * value / 100.0f);
                     healHp += heal;
-                    messages.add("恢复气血 " + Math.min(heal, Math.max(0, player.getMaxHp() - player.getHp())) + "（" + value + "%）");
+                    messages.add("恢复气血 " + Math.min(heal, Math.max(0, stats.maxHp() - stats.hp())) + "（" + value + "%）");
                 }
                 case RESTORE_MP -> {
-                    int restore = Math.round(Math.max(1, player.getMaxMp()) * value / 100.0f);
+                    int restore = Math.round(Math.max(1, stats.maxMp()) * value / 100.0f);
                     restoreMp += restore;
-                    messages.add("恢复灵力 " + Math.min(restore, Math.max(0, player.getMaxMp() - player.getMp())) + "（" + value + "%）");
+                    messages.add("恢复灵力 " + Math.min(restore, Math.max(0, stats.maxMp() - stats.mp())) + "（" + value + "%）");
                 }
                 case ADD_EXP -> {
                     exp += value;
@@ -613,7 +615,7 @@ public class InventoryService {
             }
         }
         if (healHp > 0 || restoreMp > 0 || exp > 0) {
-            int updated = playerMapper.applyItemEffectStats(player.getId(), healHp, restoreMp, exp);
+            int updated = playerMapper.applyItemEffectStats(player.getId(), healHp, restoreMp, exp, stats.maxHp(), stats.maxMp());
             if (updated != 1) {
                 throw new BusinessException("丹药效果保存失败");
             }

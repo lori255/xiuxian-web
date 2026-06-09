@@ -112,7 +112,7 @@ class InventoryServiceTest {
                 .hasMessage("物品数量不足");
 
         verify(playerItemMapper).decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1);
-        verify(playerMapper, never()).applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong());
+        verify(playerMapper, never()).applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong(), anyInt(), anyInt());
         verify(playerMapper, never()).updateById(any(Player.class));
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("USE_PILL"), anyInt(), anyString());
     }
@@ -148,6 +148,7 @@ class InventoryServiceTest {
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6002L));
         when(itemTemplateMapper.selectById(6002L)).thenReturn(qiPill());
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
@@ -155,7 +156,7 @@ class InventoryServiceTest {
                 new ItemEffectSpec(ItemEffectType.RESTORE_MP, 35),
                 new ItemEffectSpec(ItemEffectType.ADD_EXP, 40)
         ));
-        when(playerMapper.applyItemEffectStats(PLAYER_ID, 0, 28, 40L)).thenReturn(1);
+        when(playerMapper.applyItemEffectStats(PLAYER_ID, 0, 28, 40L, 120, 80)).thenReturn(1);
         // LOW_QI_PILL 未设品阶 -> 按 COMMON fallback，每颗 +5 层丹毒
         when(gameConfigService.intValue(eq("pill.toxin.per_pill.common"), anyInt())).thenReturn(5);
         when(statusEffectMapper.upsertStatusEffect(
@@ -174,8 +175,44 @@ class InventoryServiceTest {
 
         inventoryService.useItem(PLAYER_ID, 6002L, 1);
 
-        verify(playerMapper).applyItemEffectStats(PLAYER_ID, 0, 28, 40L);
+        verify(playerMapper).applyItemEffectStats(PLAYER_ID, 0, 28, 40L, 120, 80);
         verify(playerMapper, never()).updateById(any(Player.class));
+    }
+
+    @Test
+    void useItemHealsAgainstEffectiveMaxHpWhenBaseHpIsFull() {
+        Player player = player();
+        player.setHp(120);
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
+        when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(120, 180, 10, 80, 18, 8, 320));
+        when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
+        when(itemEffectParser.parse(anyString())).thenReturn(List.of(
+                new ItemEffectSpec(ItemEffectType.HEAL_HP, 45)
+        ));
+        when(playerMapper.applyItemEffectStats(PLAYER_ID, 81, 0, 0L, 180, 80)).thenReturn(1);
+        when(gameConfigService.intValue(eq("pill.toxin.per_pill.common"), anyInt())).thenReturn(5);
+        when(statusEffectMapper.upsertStatusEffect(
+                anyLong(),
+                eq(PLAYER_ID),
+                eq("PILL_TOXIN"),
+                eq("丹毒"),
+                eq("DEBUFF"),
+                eq(5),
+                eq(5),
+                eq("ITEM"),
+                eq("LOW_HEAL_PILL"),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+
+        var response = inventoryService.useItem(PLAYER_ID, 6001L, 1);
+
+        Assertions.assertThat(response.messages()).contains("恢复气血 60（45%）");
+        verify(playerMapper).applyItemEffectStats(PLAYER_ID, 81, 0, 0L, 180, 80);
     }
 
     @Test
@@ -232,12 +269,13 @@ class InventoryServiceTest {
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6044L));
         when(itemTemplateMapper.selectById(6044L)).thenReturn(legendary);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
         when(itemEffectParser.parse(anyString())).thenReturn(List.of(
                 new ItemEffectSpec(ItemEffectType.HEAL_HP, 72)));
-        when(playerMapper.applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong())).thenReturn(1);
+        when(playerMapper.applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong(), anyInt(), anyInt())).thenReturn(1);
         // LEGENDARY 每颗 0 层丹毒
         when(gameConfigService.intValue(eq("pill.toxin.per_pill.legendary"), anyInt())).thenReturn(0);
         when(playerItemMapper.selectList(any())).thenReturn(List.of());

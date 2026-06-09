@@ -36,8 +36,8 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
-            SET hp = LEAST(max_hp, hp + #{healHp}),
-                mp = LEAST(max_mp, mp + #{restoreMp}),
+            SET hp = LEAST(#{maxHp}, hp + #{healHp}),
+                mp = LEAST(#{maxMp}, mp + #{restoreMp}),
                 exp = exp + #{exp},
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}
@@ -47,7 +47,9 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("playerId") Long playerId,
             @Param("healHp") int healHp,
             @Param("restoreMp") int restoreMp,
-            @Param("exp") long exp
+            @Param("exp") long exp,
+            @Param("maxHp") int maxHp,
+            @Param("maxMp") int maxMp
     );
 
     @Update("""
