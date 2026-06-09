@@ -15,6 +15,8 @@ public record MerchantOfferResponse(
         String realmRequired,
         List<ItemCatalogSourceResponse> sources,
         String description,
+        String effectJson,
+        Integer pillToxinPerUse,
         String offerType,
         long estimateUnitPrice,
         long buyPrice,

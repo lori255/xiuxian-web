@@ -97,6 +97,7 @@ public class InventoryService {
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final ItemPresentationService itemPresentationService;
     private final GameConfigService gameConfigService;
     private final RarityService rarityService;
 
@@ -117,6 +118,7 @@ public class InventoryService {
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
             ItemCatalogSourceService itemCatalogSourceService,
+            ItemPresentationService itemPresentationService,
             GameConfigService gameConfigService,
             RarityService rarityService
     ) {
@@ -136,6 +138,7 @@ public class InventoryService {
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.itemPresentationService = itemPresentationService;
         this.gameConfigService = gameConfigService;
         this.rarityService = rarityService;
     }
@@ -755,7 +758,7 @@ public class InventoryService {
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
                 template.getEffectJson(),
-                pillToxinPerUse(template),
+                itemPresentationService.pillToxinPerUse(template),
                 playerItem.getQuantity()
         );
     }
@@ -770,24 +773,9 @@ public class InventoryService {
                 template.getRealmRequired(),
                 template.getDescription(),
                 template.getEffectJson(),
-                pillToxinPerUse(template),
+                itemPresentationService.pillToxinPerUse(template),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of())
         );
-    }
-
-    /** 该物品服用一颗累积的丹毒层数：仅对会加毒的丹药有值，解毒丹/非丹药为 0。供前端展示。 */
-    private int pillToxinPerUse(ItemTemplate template) {
-        if (template == null || !"PILL".equals(template.getItemType())) {
-            return 0;
-        }
-        try {
-            if (!shouldAddPillToxin(itemEffectParser.parse(template.getEffectJson()))) {
-                return 0;
-            }
-        } catch (Exception ignored) {
-            return 0;
-        }
-        return pillToxinPerPill(template.getRarity());
     }
 
     private static int orderOf(Map<String, Integer> order, String code) {

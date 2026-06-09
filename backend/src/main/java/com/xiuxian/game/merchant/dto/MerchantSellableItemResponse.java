@@ -13,6 +13,8 @@ public record MerchantSellableItemResponse(
         String realmRequired,
         List<ItemCatalogSourceResponse> sources,
         String description,
+        String effectJson,
+        Integer pillToxinPerUse,
         int quantity,
         long estimateUnitPrice,
         long sellPrice

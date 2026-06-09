@@ -15,6 +15,8 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
@@ -49,6 +51,8 @@ class SectServiceTest {
     private PlayerSectShopPurchaseMapper shopPurchaseMapper;
     private SectShopItemMapper shopItemMapper;
     private ItemTemplateMapper itemTemplateMapper;
+    private ItemCatalogSourceService itemCatalogSourceService;
+    private ItemPresentationService itemPresentationService;
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerMapper playerMapper;
@@ -65,6 +69,8 @@ class SectServiceTest {
         shopPurchaseMapper = mock(PlayerSectShopPurchaseMapper.class);
         shopItemMapper = mock(SectShopItemMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
+        itemCatalogSourceService = mock(ItemCatalogSourceService.class);
+        itemPresentationService = mock(ItemPresentationService.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
         playerMapper = mock(PlayerMapper.class);
@@ -79,6 +85,8 @@ class SectServiceTest {
                 shopPurchaseMapper,
                 shopItemMapper,
                 itemTemplateMapper,
+                itemCatalogSourceService,
+                itemPresentationService,
                 playerMapper,
                 playerService,
                 rewardService,

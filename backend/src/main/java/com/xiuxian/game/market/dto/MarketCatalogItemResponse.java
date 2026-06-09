@@ -12,6 +12,8 @@ public record MarketCatalogItemResponse(
         String realmRequired,
         List<ItemCatalogSourceResponse> sources,
         String description,
+        String effectJson,
+        Integer pillToxinPerUse,
         Long estimateUnitPrice,
         Long maxUnitPrice
 ) {

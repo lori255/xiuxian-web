@@ -97,6 +97,27 @@
   text-decoration-color: var(--color-primary);
 }
 
+.item-name-button {
+  display: inline;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.item-name-button:hover {
+  color: var(--color-primary-strong);
+  text-decoration-color: var(--color-primary);
+}
+
 .btn-bordered {
   border-color: var(--color-primary-soft);
 }

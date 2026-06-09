@@ -8,6 +8,7 @@ import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
@@ -63,6 +64,7 @@ public class MerchantService {
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final ItemPresentationService itemPresentationService;
     private final Clock clock;
 
     public MerchantService(
@@ -79,6 +81,7 @@ public class MerchantService {
             RealtimeEventService realtimeEventService,
             GameConfigService gameConfigService,
             ItemCatalogSourceService itemCatalogSourceService,
+            ItemPresentationService itemPresentationService,
             Clock clock
     ) {
         this.merchantTemplateMapper = merchantTemplateMapper;
@@ -94,6 +97,7 @@ public class MerchantService {
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.itemPresentationService = itemPresentationService;
         this.clock = clock;
     }
 
@@ -473,6 +477,8 @@ public class MerchantService {
                 template.getRealmRequired(),
                 itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
+                template.getEffectJson(),
+                itemPresentationService.pillToxinPerUse(template),
                 offer.getOfferType(),
                 offer.getEstimateUnitPrice(),
                 offer.getBuyPrice(),
@@ -496,6 +502,8 @@ public class MerchantService {
                 template.getRealmRequired(),
                 itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
+                template.getEffectJson(),
+                itemPresentationService.pillToxinPerUse(template),
                 quantity,
                 estimate,
                 sellPrice(estimate, merchant)

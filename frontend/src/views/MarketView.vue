@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, type InventoryItem, type MarketBuyOrder, type MarketCatalogItem, type MarketListing, type MarketPriceSignal } from '../services/api'
+import type { ItemDetail } from '../types/item'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
 import { formatItemType, formatRarity } from '../utils/format'
@@ -25,6 +26,7 @@ import CompactLog from '../components/CompactLog.vue'
 import MaterialIntentStrip from '../components/MaterialIntentStrip.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import Tabs from '../components/Tabs.vue'
+import ItemDetailModal from '../components/ItemDetailModal.vue'
 
 const playerStore = usePlayerStore()
 const router = useRouter()
@@ -53,6 +55,7 @@ const showSellPanel = ref(false)
 const showBuyOrderPanel = ref(false)
 const pendingCancelListing = ref<MarketListing | null>(null)
 const pendingCancelBuyOrder = ref<MarketBuyOrder | null>(null)
+const selectedItemDetail = ref<ItemDetail | null>(null)
 const loading = ref(true)
 const actingListingId = ref<string | null>(null)
 const actingBuyOrderId = ref<string | null>(null)
@@ -88,6 +91,7 @@ const maxUnitPrice = computed(() => Math.max(50, estimatedUnitPrice.value * 5))
 const buyOrderMaxUnitPrice = computed(() => buyOrderItem.value?.maxUnitPrice || 50)
 const ownedByTemplateId = computed(() => new Map(inventory.value.map((item) => [item.templateId, item.quantity])))
 const signalByTemplateId = computed(() => new Map(priceSignals.value.map((signal) => [signal.itemTemplateId, signal])))
+const catalogByTemplateId = computed(() => new Map(catalog.value.map((item) => [item.itemTemplateId, item])))
 const selectedPriceSignal = computed(() => selectedItemTemplateId.value ? signalByTemplateId.value.get(selectedItemTemplateId.value) || null : null)
 const buyOrderPriceSignal = computed(() => buyOrderItemTemplateId.value ? signalByTemplateId.value.get(buyOrderItemTemplateId.value) || null : null)
 const fulfillableBuyOrders = computed(() => allOpenBuyOrders.value.filter((order) => {
@@ -296,6 +300,26 @@ const priceSignalLine = (itemTemplateId: number) => {
 }
 
 const signalBadge = (itemTemplateId: number) => signalFor(itemTemplateId)?.signalText || '参考估值'
+
+const marketItemDetail = (item: MarketListing | MarketBuyOrder): ItemDetail => {
+  const catalogItem = catalogByTemplateId.value.get(item.itemTemplateId)
+  return {
+    ...catalogItem,
+    ...item,
+    itemTemplateId: item.itemTemplateId,
+    realmRequired: item.realmRequired || catalogItem?.realmRequired,
+    sources: item.sources || catalogItem?.sources || [],
+    description: item.description || catalogItem?.description || '',
+    effectJson: item.effectJson || catalogItem?.effectJson || '{}',
+    pillToxinPerUse: item.pillToxinPerUse || 0,
+    estimateUnitPrice: item.estimateUnitPrice || catalogItem?.estimateUnitPrice,
+    maxUnitPrice: item.maxUnitPrice || catalogItem?.maxUnitPrice
+  }
+}
+
+const showItemDetail = (item: MarketListing | MarketBuyOrder) => {
+  selectedItemDetail.value = marketItemDetail(item)
+}
 
 const load = async () => {
   error.value = ''
@@ -603,7 +627,7 @@ onUnmounted(() => {
               <div class="item-row" v-for="listing in listedItems" :key="listing.id">
                 <div class="item-row__main">
                   <div class="item-row__title">
-                    <strong>{{ listing.name }} x{{ listing.quantity }}</strong>
+                    <button class="item-name-button" type="button" @click="showItemDetail(listing)">{{ listing.name }} x{{ listing.quantity }}</button>
                     <span class="tag tag-primary" v-if="signalBadge(listing.itemTemplateId)">{{ signalBadge(listing.itemTemplateId) }}</span>
                   </div>
                   <small class="text-label">{{ formatItemType(listing.itemType) }} · {{ rarityLabel(listing.rarity) }} · 卖家 {{ listing.sellerName }}</small>
@@ -639,7 +663,7 @@ onUnmounted(() => {
               <div class="item-row" v-for="order in openBuyOrders" :key="order.id">
                 <div class="item-row__main">
                   <div class="item-row__title">
-                    <strong>{{ order.name }} x{{ order.quantity }}</strong>
+                    <button class="item-name-button" type="button" @click="showItemDetail(order)">{{ order.name }} x{{ order.quantity }}</button>
                     <span class="tag tag-primary" v-if="intentLabel(order.intentType)">{{ intentLabel(order.intentType) }}</span>
                   </div>
                   <small class="text-label">{{ formatItemType(order.itemType) }} · 买家 {{ order.buyerName }} · {{ order.intentText }}</small>
@@ -893,6 +917,8 @@ onUnmounted(() => {
       </button>
     </template>
   </Modal>
+
+  <ItemDetailModal :show="Boolean(selectedItemDetail)" :item="selectedItemDetail" @update:show="selectedItemDetail = null" />
 </template>
 
 <style scoped>

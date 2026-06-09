@@ -638,6 +638,11 @@ export interface MarketListing {
   name: string
   itemType: string
   rarity: string
+  realmRequired?: string
+  sources?: ItemCatalogSource[]
+  description?: string
+  effectJson?: string
+  pillToxinPerUse?: number
   quantity: number
   unitPrice: number
   totalPrice: number
@@ -669,6 +674,11 @@ export interface MarketBuyOrder {
   name: string
   itemType: string
   rarity: string
+  realmRequired?: string
+  sources?: ItemCatalogSource[]
+  description?: string
+  effectJson?: string
+  pillToxinPerUse?: number
   quantity: number
   unitPrice: number
   totalPrice: number
@@ -714,6 +724,8 @@ export interface MerchantOffer {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
+  effectJson: string
+  pillToxinPerUse: number
   offerType: string
   estimateUnitPrice: number
   buyPrice: number
@@ -734,6 +746,8 @@ export interface MerchantSellableItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
+  effectJson: string
+  pillToxinPerUse: number
   quantity: number
   estimateUnitPrice: number
   sellPrice: number
@@ -778,6 +792,8 @@ export interface MarketCatalogItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
+  effectJson: string
+  pillToxinPerUse: number
   estimateUnitPrice: number
   maxUnitPrice: number
 }
@@ -995,8 +1011,13 @@ export interface SectShopItem {
   itemTemplateId: number
   code: string
   name: string
+  itemType: string
   rarity: string
   realmRequired: string
+  sources: ItemCatalogSource[]
+  description: string
+  effectJson: string
+  pillToxinPerUse: number
   sectLevelRequired: number
   costContribution: number
   weeklyLimit: number

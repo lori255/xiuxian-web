@@ -12,6 +12,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.market.dto.CreateMarketBuyOrderRequest;
@@ -62,6 +63,7 @@ public class MarketService {
     private final PlayerService playerService;
     private final InventoryService inventoryService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final ItemPresentationService itemPresentationService;
     private final RankingService rankingService;
     private final SimpMessagingTemplate messagingTemplate;
     private final RealtimeEventService realtimeEventService;
@@ -78,6 +80,7 @@ public class MarketService {
             PlayerService playerService,
             InventoryService inventoryService,
             ItemCatalogSourceService itemCatalogSourceService,
+            ItemPresentationService itemPresentationService,
             RankingService rankingService,
             SimpMessagingTemplate messagingTemplate,
             RealtimeEventService realtimeEventService,
@@ -93,6 +96,7 @@ public class MarketService {
         this.playerService = playerService;
         this.inventoryService = inventoryService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.itemPresentationService = itemPresentationService;
         this.rankingService = rankingService;
         this.messagingTemplate = messagingTemplate;
         this.realtimeEventService = realtimeEventService;
@@ -586,6 +590,8 @@ public class MarketService {
                 template.getRealmRequired(),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
+                template.getEffectJson(),
+                itemPresentationService.pillToxinPerUse(template),
                 estimate,
                 maxUnitPrice(estimate)
         );

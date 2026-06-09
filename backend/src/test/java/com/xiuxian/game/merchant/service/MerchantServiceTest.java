@@ -17,6 +17,7 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.InventoryService;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.merchant.dto.MerchantBuyRequest;
 import com.xiuxian.game.merchant.dto.MerchantSellRequest;
 import com.xiuxian.game.merchant.entity.MerchantDailyOffer;
@@ -68,6 +69,7 @@ class MerchantServiceTest {
     private PlayerService playerService;
     private InventoryService inventoryService;
     private ItemCatalogSourceService itemCatalogSourceService;
+    private ItemPresentationService itemPresentationService;
     private RankingService rankingService;
     private RealtimeEventService realtimeEventService;
     private MerchantService merchantService;
@@ -84,6 +86,7 @@ class MerchantServiceTest {
         playerService = mock(PlayerService.class);
         inventoryService = mock(InventoryService.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
+        itemPresentationService = mock(ItemPresentationService.class);
         rankingService = mock(RankingService.class);
         realtimeEventService = mock(RealtimeEventService.class);
         Clock clock = Clock.fixed(Instant.parse("2026-06-05T08:00:00Z"), ZoneOffset.UTC);
@@ -101,6 +104,7 @@ class MerchantServiceTest {
                 realtimeEventService,
                 GameConfigStub.create(),
                 itemCatalogSourceService,
+                itemPresentationService,
                 clock
         );
     }
@@ -206,6 +210,7 @@ class MerchantServiceTest {
                 realtimeEventService,
                 GameConfigStub.create(),
                 itemCatalogSourceService,
+                itemPresentationService,
                 Clock.fixed(Instant.parse("2026-06-06T08:00:00Z"), ZoneOffset.UTC)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());

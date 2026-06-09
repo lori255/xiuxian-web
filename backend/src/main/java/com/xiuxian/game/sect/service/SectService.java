@@ -10,6 +10,8 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
+import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
@@ -62,6 +64,8 @@ public class SectService {
     private final PlayerSectShopPurchaseMapper playerSectShopPurchaseMapper;
     private final SectShopItemMapper shopItemMapper;
     private final ItemTemplateMapper itemTemplateMapper;
+    private final ItemCatalogSourceService itemCatalogSourceService;
+    private final ItemPresentationService itemPresentationService;
     private final PlayerMapper playerMapper;
     private final PlayerService playerService;
     private final RewardService rewardService;
@@ -79,6 +83,8 @@ public class SectService {
             PlayerSectShopPurchaseMapper playerSectShopPurchaseMapper,
             SectShopItemMapper shopItemMapper,
             ItemTemplateMapper itemTemplateMapper,
+            ItemCatalogSourceService itemCatalogSourceService,
+            ItemPresentationService itemPresentationService,
             PlayerMapper playerMapper,
             PlayerService playerService,
             RewardService rewardService,
@@ -95,6 +101,8 @@ public class SectService {
         this.playerSectShopPurchaseMapper = playerSectShopPurchaseMapper;
         this.shopItemMapper = shopItemMapper;
         this.itemTemplateMapper = itemTemplateMapper;
+        this.itemCatalogSourceService = itemCatalogSourceService;
+        this.itemPresentationService = itemPresentationService;
         this.playerMapper = playerMapper;
         this.playerService = playerService;
         this.rewardService = rewardService;
@@ -373,8 +381,13 @@ public class SectService {
                 template.getId(),
                 template.getCode(),
                 template.getName(),
+                template.getItemType(),
                 template.getRarity(),
                 template.getRealmRequired(),
+                itemCatalogSourceService.sourcesForCode(template.getCode()),
+                template.getDescription(),
+                template.getEffectJson(),
+                itemPresentationService.pillToxinPerUse(template),
                 item.getSectLevelRequired(),
                 item.getCostContribution(),
                 item.getWeeklyLimit(),

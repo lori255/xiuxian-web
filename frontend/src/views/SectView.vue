@@ -2,14 +2,16 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type Sect, type SectOverview, type SectResourcePoint, type SectShopItem, type SectTask } from '../services/api'
+import type { ItemDetail } from '../types/item'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
+import { formatItemType, formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
 import CompactLog from '../components/CompactLog.vue'
 import PlayerActionName from '../components/PlayerActionName.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
+import ItemDetailModal from '../components/ItemDetailModal.vue'
 
 const sects = ref<Sect[]>([])
 const router = useRouter()
@@ -24,6 +26,7 @@ const newSectName = ref('')
 const newSectNotice = ref('同道互助，稳步修行。')
 const showCreateSect = ref(false)
 const showLeaveConfirm = ref(false)
+const selectedItemDetail = ref<ItemDetail | null>(null)
 const sectListRef = ref<HTMLElement | null>(null)
 type SectPanel = 'tasks' | 'resources' | 'shop'
 type PrimarySectAction = {
@@ -200,6 +203,10 @@ const shopUnavailableReason = (item: SectShopItem) => {
   if ((overview.value.sect?.level || 0) < item.sectLevelRequired) return `宗门等级不足，需要 Lv.${item.sectLevelRequired}`
   if (contribution.value < item.costContribution) return `贡献不足，还差 ${item.costContribution - contribution.value} 贡献`
   return '当前条件未满足'
+}
+
+const showShopItemDetail = (item: SectShopItem) => {
+  selectedItemDetail.value = { ...item }
 }
 
 const load = async () => {
@@ -472,10 +479,11 @@ onUnmounted(() => {
               <div class="item-row" v-for="item in shopItems" :key="item.id">
                   <div class="item-row__main">
                     <div class="item-row__title">
-                      <strong>{{ item.name }}</strong>
+                      <button class="item-name-button" type="button" @click="showShopItemDetail(item)">{{ item.name }}</button>
+                      <span class="tag">{{ formatItemType(item.itemType) }}</span>
                       <span class="tag">{{ rarityLabel(item.rarity) }}</span>
                     </div>
-                    <span class="text-label">{{ shopLimitText(item) }}</span>
+                    <span class="text-label">{{ item.description || shopLimitText(item) }} · {{ shopLimitText(item) }}</span>
                   </div>
                   <div class="item-row__actions">
                     <strong class="text-warning text-sm">{{ item.costContribution }} 贡献</strong>
@@ -574,6 +582,8 @@ onUnmounted(() => {
         <button class="btn btn-danger" :disabled="loading" @click="leaveSect">{{ loading ? '处理中' : '确认退出' }}</button>
       </template>
     </Modal>
+
+    <ItemDetailModal :show="Boolean(selectedItemDetail)" :item="selectedItemDetail" @update:show="selectedItemDetail = null" />
   </div>
 </template>
 

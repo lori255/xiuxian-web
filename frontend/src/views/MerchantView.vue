@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, type MerchantOffer, type MerchantOverview, type MerchantSellableItem, type MerchantTradeRecord } from '../services/api'
+import type { ItemDetail } from '../types/item'
 import { usePlayerStore } from '../stores/player'
 import { formatItemType, formatRarity, formatSources } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
@@ -8,6 +9,7 @@ import InfoRow from '../components/InfoRow.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import Tabs from '../components/Tabs.vue'
 import CompactLog from '../components/CompactLog.vue'
+import ItemDetailModal from '../components/ItemDetailModal.vue'
 
 const playerStore = usePlayerStore()
 const player = playerStore.player
@@ -19,6 +21,7 @@ const loading = ref(true)
 const activeTab = ref('normal')
 const actingOfferId = ref<string | null>(null)
 const sellingItemId = ref<number | null>(null)
+const selectedItemDetail = ref<ItemDetail | null>(null)
 const buyQuantities = ref<Record<string, number>>({})
 const sellQuantities = ref<Record<number, number>>({})
 
@@ -86,6 +89,13 @@ const priceRatioText = (price: number, estimate: number) => {
 
 const tradeTypeLabel = (value: string) => value === 'SELL' ? '卖出' : '买入'
 const tradeMessages = computed(() => trades.value.map((trade) => `${tradeTypeLabel(trade.tradeType)} ${trade.name} x${trade.quantity}，${trade.totalPrice} 灵石`))
+
+const showItemDetail = (item: MerchantOffer | MerchantSellableItem) => {
+  selectedItemDetail.value = {
+    ...item,
+    quantity: 'quantity' in item ? item.quantity : undefined
+  }
+}
 
 const load = async () => {
   error.value = ''
@@ -217,7 +227,7 @@ onMounted(load)
             <div class="merchant-row" v-for="offer in normalOffers" :key="offer.offerId">
               <div class="merchant-row__main">
                 <div class="item-row__title">
-                  <strong>{{ offer.name }}</strong>
+                  <button class="item-name-button" type="button" @click="showItemDetail(offer)">{{ offer.name }}</button>
                   <span class="tag">{{ formatItemType(offer.itemType) }}</span>
                   <span class="tag tag-primary">{{ formatRarity(offer.rarity) }}</span>
                 </div>
@@ -252,7 +262,7 @@ onMounted(load)
             <div class="merchant-row merchant-row--special" v-for="offer in specialOffers" :key="offer.offerId">
               <div class="merchant-row__main">
                 <div class="item-row__title">
-                  <strong>{{ offer.name }}</strong>
+                  <button class="item-name-button" type="button" @click="showItemDetail(offer)">{{ offer.name }}</button>
                   <span class="tag tag-primary">{{ formatRarity(offer.rarity) }}</span>
                   <span class="tag">权重 {{ offer.rarityWeight }}</span>
                 </div>
@@ -291,7 +301,7 @@ onMounted(load)
             <div class="merchant-row" v-for="item in sellableItems" :key="item.itemTemplateId">
               <div class="merchant-row__main">
                 <div class="item-row__title">
-                  <strong>{{ item.name }}</strong>
+                  <button class="item-name-button" type="button" @click="showItemDetail(item)">{{ item.name }}</button>
                   <span class="tag">{{ formatItemType(item.itemType) }}</span>
                   <span class="tag tag-primary">{{ formatRarity(item.rarity) }}</span>
                 </div>
@@ -331,6 +341,8 @@ onMounted(load)
       </template>
     </template>
   </SplitLayout>
+
+  <ItemDetailModal :show="Boolean(selectedItemDetail)" :item="selectedItemDetail" @update:show="selectedItemDetail = null" />
 </template>
 
 <style scoped>
