@@ -152,11 +152,11 @@ const effectChips = (item: ItemCatalogItem): EffectChip[] => {
     const effect = rawEffect as Record<string, unknown>
     const type = stringValue(effect.type)
     const value = numberValue(effect.value)
-    if (type === 'HEAL_HP' && value != null) chips.push({ label: `恢复气血 ${value}%`, tone: 'good' })
-    if (type === 'RESTORE_MP' && value != null) chips.push({ label: `恢复灵力 ${value}%`, tone: 'good' })
+    if (type === 'HEAL_HP' && value != null) chips.push({ label: `气血 +${value}%`, tone: 'good' })
+    if (type === 'RESTORE_MP' && value != null) chips.push({ label: `灵力 +${value}%`, tone: 'good' })
     if (type === 'ADD_EXP' && value != null) chips.push({ label: `修为 +${value}`, tone: 'power' })
-    if (type === 'CLEAR_PILL_TOXIN') chips.push({ label: '清除丹毒', tone: 'warning' })
-    if (type === 'REDUCE_PILL_TOXIN' && value != null) chips.push({ label: `化解丹毒 ${value} 层`, tone: 'warning' })
+    if (type === 'CLEAR_PILL_TOXIN') chips.push({ label: '清丹毒', tone: 'warning' })
+    if (type === 'REDUCE_PILL_TOXIN' && value != null) chips.push({ label: `化丹毒 ${value} 层`, tone: 'warning' })
   }
 
   const slot = stringValue(parsed.slot)
@@ -182,7 +182,7 @@ const effectChips = (item: ItemCatalogItem): EffectChip[] => {
   }
 
   if (chips.length === 0) {
-    return [{ label: item.itemType === 'MATERIAL' ? '无直接使用效果' : '资料未显化', tone: 'plain' }]
+    return [{ label: item.itemType === 'MATERIAL' ? '无直接效果' : '效果未明', tone: 'plain' }]
   }
   return chips
 }
@@ -260,7 +260,7 @@ onMounted(() => {
         <div>
           <span class="text-label">物品图鉴</span>
           <h1>物品图鉴</h1>
-          <p>{{ activeTypeLabel }} · {{ activeRarityLabel }} · {{ activeRealmLabel }}，当前显示 {{ filteredItems.length }} 件。</p>
+          <p>{{ activeTypeLabel }} · {{ activeRarityLabel }} · {{ activeRealmLabel }} · {{ filteredItems.length }} 件</p>
         </div>
         <label class="codex-search">
           <Search :size="16" />
@@ -297,7 +297,7 @@ onMounted(() => {
             </div>
 
             <footer class="codex-item__source">
-              <span class="text-label">真实来源</span>
+              <span class="text-label">来源</span>
               <div v-if="visibleSources(item).length" class="codex-source-list">
                 <RouterLink
                   v-for="source in visibleSources(item)"
@@ -312,7 +312,7 @@ onMounted(() => {
                   </span>
                   <ChevronRight :size="13" />
                 </RouterLink>
-                <span v-if="extraSourceCount(item) > 0" class="codex-source-more">另有 {{ extraSourceCount(item) }} 条来源，可搜索筛选查看。</span>
+                <span v-if="extraSourceCount(item) > 0" class="codex-source-more">另有 {{ extraSourceCount(item) }} 条来源</span>
               </div>
               <span v-else>来源未明</span>
             </footer>

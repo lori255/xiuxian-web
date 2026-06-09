@@ -225,7 +225,7 @@ const commandTitle = computed(() => {
 
 const commandDescription = computed(() => {
   if (inCultivation.value) return `丹田仍在周天流转，当前可结算 ${cultivation.value?.gainedExp || 0} 修为。`
-  if (inRest.value) return '气血与灵力正快速回升（打坐：气血 200%/时辰、灵力 150%/时辰），可随时收功结算。'
+  if (inRest.value) return '打坐中：气血 200%/时辰 · 灵力 150%/时辰，可随时收功结算。'
   if (breakthroughReady.value) return '所需材料已齐，当前状态适合尝试冲关破境。'
   return primaryObjective.value?.description || goals.value?.recommendation?.description || '按修炼、世界、行动、整备、内务顺序推进，收益会自然进入角色成长。'
 })
@@ -492,7 +492,7 @@ onUnmounted(() => {
     </div>
     <template #footer>
       <button class="btn btn-ghost" @click="showOfflinePreview = false">暂且搁置</button>
-      <button class="btn btn-primary" @click="exitCultivation">纳入丹田（结算）</button>
+      <button class="btn btn-primary" @click="exitCultivation">收功结算</button>
     </template>
   </Modal>
 
