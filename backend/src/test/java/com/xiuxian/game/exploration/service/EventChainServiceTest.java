@@ -41,6 +41,7 @@ class EventChainServiceTest {
     private EventChainTemplateMapper chainTemplateMapper;
     private EventStepTemplateMapper stepTemplateMapper;
     private PlayerEventChainMapper playerEventChainMapper;
+    private com.xiuxian.game.world.mapper.MapNodeResourceTagMapper mapNodeResourceTagMapper;
     private RewardService rewardService;
     private GoalService goalService;
     private PlayerIntelService playerIntelService;
@@ -53,6 +54,7 @@ class EventChainServiceTest {
         playerEventChainMapper = mock(PlayerEventChainMapper.class);
         PlayerPositionMapper playerPositionMapper = mock(PlayerPositionMapper.class);
         MapNodeMapper mapNodeMapper = mock(MapNodeMapper.class);
+        mapNodeResourceTagMapper = mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class);
         PlayerService playerService = mock(PlayerService.class);
         rewardService = mock(RewardService.class);
         goalService = mock(GoalService.class);
@@ -63,7 +65,7 @@ class EventChainServiceTest {
                 playerEventChainMapper,
                 playerPositionMapper,
                 mapNodeMapper,
-                mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class),
+                mapNodeResourceTagMapper,
                 mock(com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper.class),
                 playerService,
                 rewardService,
@@ -76,6 +78,10 @@ class EventChainServiceTest {
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position());
         when(mapNodeMapper.selectById(15003L)).thenReturn(node());
+
+        // Mock 节点资源标签（事件链匹配需要）- 修改为 selectTagsByMapNode
+        when(mapNodeResourceTagMapper.selectTagsByMapNode(15003L)).thenReturn(List.of("灵草"));
+
         when(chainTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template()));
         when(chainTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(step(1));

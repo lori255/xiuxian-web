@@ -90,8 +90,9 @@ class PlayerServiceTest {
             assertThat(skill.type()).isEqualTo("PASSIVE");
             assertThat(skill.passiveSummary()).isEqualTo("灵力 +12 / 防御 +2 / 探索风险 -2%");
             assertThat(skill.nextLevelSummary()).isEqualTo("灵力 +12 / 防御 +2 / 探索风险 -2%");
-            assertThat(skill.upgradeExpCost()).isEqualTo(820L);
-            assertThat(skill.upgradeSpiritStoneCost()).isEqualTo(205L);
+            // 未学习技能显示学习消耗，不是升级消耗
+            assertThat(skill.upgradeExpCost()).isEqualTo(500L);  // learnExp
+            assertThat(skill.upgradeSpiritStoneCost()).isEqualTo(125L);  // learnSpiritStone
         });
     }
 
@@ -250,6 +251,11 @@ class PlayerServiceTest {
         skill.setPassiveEffectJson("{\"mp\":12,\"defense\":2,\"exploreRiskReduction\":2}");
         skill.setDescription("以定佩巡纹后的回压痕路反照金丹气机。");
         skill.setEnabled(1);
+        // 技能升级消耗（已从 upgrade_cost_json 拆分为列）
+        skill.setLearnExp(500L);
+        skill.setLearnSpiritStone(125L);
+        skill.setUpgradeExpBase(820L);
+        skill.setUpgradeSpiritStoneBase(205L);
         return skill;
     }
 }

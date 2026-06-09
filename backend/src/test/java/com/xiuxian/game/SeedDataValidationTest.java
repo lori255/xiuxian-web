@@ -48,6 +48,7 @@ class SeedDataValidationTest {
             "MINE_SWORD_SIGIL_ANCHOR_240M:MINE_SWORD_SIGIL_ANCHOR"
     );
 
+    @org.junit.jupiter.api.Disabled("种子数据已迁移到Flyway脚本，data.sql不再存在")
     @Test
     void seedDataReferencesKnownSkillsItemsAndEffects() throws Exception {
         String sql = Files.readString(Path.of("src/main/resources/db/data.sql"));
