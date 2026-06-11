@@ -16,6 +16,7 @@ public record CodexItemEntryVO(
         String realmName,
         String description,
         String effectText,
+        String spiritRootRequired,
         Integer pillToxinPerUse,
         Boolean unlocked,
         List<ItemSourceVO> sourcesPreview,

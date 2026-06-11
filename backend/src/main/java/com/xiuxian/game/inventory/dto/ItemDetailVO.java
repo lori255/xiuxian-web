@@ -14,6 +14,7 @@ public record ItemDetailVO(
         String realmName,
         String description,
         String effectText,
+        String spiritRootRequired,
         List<ItemSourceVO> sources,
         List<ItemUsageVO> usages
 ) {

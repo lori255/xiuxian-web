@@ -238,9 +238,6 @@ public class SecretRealmService {
     @EventListener
     @Transactional
     public void onSecretRealmBattleFinished(SecretRealmBattleFinishedEvent event) {
-        if (!event.victory()) {
-            return;
-        }
         BattleSource source = parseBattleSource(event.sourceId());
         if (source == null) {
             return;
@@ -255,7 +252,24 @@ public class SecretRealmService {
         }
         SecretRealmTemplate template = requireTemplate(run.getRealmCode());
         JsonNode step = stepSpec(template, source.step());
-        completeStep(run, template, step, source.step(), List.of("守关战胜利：" + step.path("title").asText("未知层")));
+
+        if (event.victory()) {
+            completeStep(run, template, step, source.step(), List.of("守关战胜利：" + step.path("title").asText("未知层")));
+        } else {
+            // 战败：重置为ACTIVE状态，保持当前进度不前进，允许重试或退出
+            int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
+                    .eq("id", run.getId())
+                    .eq("player_id", run.getPlayerId())
+                    .eq("status", "WAITING_BATTLE")
+                    .set("status", "ACTIVE")
+                    .set("pending_step", null)
+                    .set("battle_room_id", null));
+            if (updated == 1) {
+                run.setStatus("ACTIVE");
+                run.setPendingStep(null);
+                run.setBattleRoomId(null);
+            }
+        }
     }
 
     @Transactional
@@ -508,10 +522,12 @@ public class SecretRealmService {
     }
 
     private boolean hasCompletedBefore(Long playerId, String realmCode, Long currentRunId) {
+        SecretRealmTemplate template = requireTemplate(realmCode);
         Long count = runMapper.selectCount(new LambdaQueryWrapper<PlayerSecretRun>()
                 .eq(PlayerSecretRun::getPlayerId, playerId)
                 .eq(PlayerSecretRun::getRealmCode, realmCode)
                 .in(PlayerSecretRun::getStatus, List.of("CLAIMED", "READY_TO_CLAIM"))
+                .ge(PlayerSecretRun::getCurrentStep, template.getStepCount())
                 .ne(currentRunId != null, PlayerSecretRun::getId, currentRunId));
         return count != null && count > 0;
     }

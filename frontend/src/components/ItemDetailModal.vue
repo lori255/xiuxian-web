@@ -79,6 +79,7 @@ watch(
       <div class="item-detail-head">
         <span class="tag">{{ detail?.typeName || formatItemType(activeType) }}</span>
         <span class="tag">{{ activeRealmName }}</span>
+        <span v-if="detail?.spiritRootRequired" class="tag">需{{ detail.spiritRootRequired }}灵根</span>
         <span v-if="props.item?.quantity != null" class="tag">数量 {{ props.item.quantity }}</span>
         <span v-if="activeItem.code" class="tag">{{ formatItemCode(activeItem.code) }}</span>
       </div>

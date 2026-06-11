@@ -12,6 +12,10 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.source.ItemSourceAggregationService;
 import com.xiuxian.game.inventory.source.SourcePresentationAssembler;
+import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillManual;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realm.service.RealmService;
 import java.util.Comparator;
@@ -37,6 +41,8 @@ public class CodexItemService {
     private final ItemEffectRuleProvider effectRuleProvider;
     private final ItemSourceAggregationService sourceAggregationService;
     private final ItemPresentationService itemPresentationService;
+    private final SkillManualMapper skillManualMapper;
+    private final SkillMapper skillMapper;
 
     public CodexItemService(
             CodexEntryMapper codexEntryMapper,
@@ -47,7 +53,9 @@ public class CodexItemService {
             RealmService realmService,
             ItemEffectRuleProvider effectRuleProvider,
             ItemSourceAggregationService sourceAggregationService,
-            ItemPresentationService itemPresentationService
+            ItemPresentationService itemPresentationService,
+            SkillManualMapper skillManualMapper,
+            SkillMapper skillMapper
     ) {
         this.codexEntryMapper = codexEntryMapper;
         this.playerCodexUnlockMapper = playerCodexUnlockMapper;
@@ -58,6 +66,8 @@ public class CodexItemService {
         this.effectRuleProvider = effectRuleProvider;
         this.sourceAggregationService = sourceAggregationService;
         this.itemPresentationService = itemPresentationService;
+        this.skillManualMapper = skillManualMapper;
+        this.skillMapper = skillMapper;
     }
 
     public List<CodexItemEntryVO> items(Long playerId) {
@@ -126,6 +136,7 @@ public class CodexItemService {
                 realmService.getRealmName(item.getRealmRequired()),
                 item.getDescription(),
                 effectText(item),
+                spiritRootRequired(item),
                 itemPresentationService.pillToxinPerUse(item),
                 unlockedEntryIds.contains(entry.getId()),
                 sources,
@@ -135,5 +146,20 @@ public class CodexItemService {
 
     private String effectText(ItemTemplate item) {
         return effectRuleProvider.effectText(item);
+    }
+
+    private String spiritRootRequired(ItemTemplate item) {
+        if (item == null || !"SKILL_MANUAL".equals(item.getItemType())) {
+            return null;
+        }
+        SkillManual manual = skillManualMapper.selectOne(new LambdaQueryWrapper<SkillManual>()
+                .eq(SkillManual::getItemTemplateId, item.getId())
+                .eq(SkillManual::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (manual == null || manual.getSkillId() == null) {
+            return null;
+        }
+        Skill skill = skillMapper.selectById(manual.getSkillId());
+        return skill == null ? null : skill.getElement();
     }
 }

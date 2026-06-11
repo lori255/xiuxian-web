@@ -9,6 +9,10 @@ import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.source.ItemSourceAggregationService;
 import com.xiuxian.game.inventory.source.ItemUsageAggregationService;
 import com.xiuxian.game.inventory.source.SourcePresentationAssembler;
+import com.xiuxian.game.player.entity.Skill;
+import com.xiuxian.game.player.entity.SkillManual;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realm.service.RealmService;
 import org.springframework.stereotype.Service;
@@ -23,6 +27,8 @@ public class ItemDetailService {
     private final SourcePresentationAssembler presentationAssembler;
     private final RarityService rarityService;
     private final RealmService realmService;
+    private final SkillManualMapper skillManualMapper;
+    private final SkillMapper skillMapper;
 
     public ItemDetailService(
             ItemTemplateMapper itemTemplateMapper,
@@ -31,7 +37,9 @@ public class ItemDetailService {
             ItemEffectRuleProvider effectRuleProvider,
             SourcePresentationAssembler presentationAssembler,
             RarityService rarityService,
-            RealmService realmService
+            RealmService realmService,
+            SkillManualMapper skillManualMapper,
+            SkillMapper skillMapper
     ) {
         this.itemTemplateMapper = itemTemplateMapper;
         this.sourceAggregationService = sourceAggregationService;
@@ -40,6 +48,8 @@ public class ItemDetailService {
         this.presentationAssembler = presentationAssembler;
         this.rarityService = rarityService;
         this.realmService = realmService;
+        this.skillManualMapper = skillManualMapper;
+        this.skillMapper = skillMapper;
     }
 
     public ItemDetailVO detail(String code) {
@@ -65,6 +75,7 @@ public class ItemDetailService {
                 realmService.getRealmName(item.getRealmRequired()),
                 item.getDescription(),
                 effectText(item),
+                spiritRootRequired(item),
                 sourceAggregationService.sourcesFor(item),
                 usageAggregationService.usagesFor(item)
         );
@@ -72,5 +83,20 @@ public class ItemDetailService {
 
     private String effectText(ItemTemplate item) {
         return effectRuleProvider.effectText(item);
+    }
+
+    private String spiritRootRequired(ItemTemplate item) {
+        if (item == null || !"SKILL_MANUAL".equals(item.getItemType())) {
+            return null;
+        }
+        SkillManual manual = skillManualMapper.selectOne(new LambdaQueryWrapper<SkillManual>()
+                .eq(SkillManual::getItemTemplateId, item.getId())
+                .eq(SkillManual::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (manual == null || manual.getSkillId() == null) {
+            return null;
+        }
+        Skill skill = skillMapper.selectById(manual.getSkillId());
+        return skill == null ? null : skill.getElement();
     }
 }

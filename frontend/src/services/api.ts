@@ -591,6 +591,7 @@ export interface ItemDetailResponse {
   realmName: string
   description: string
   effectText: string
+  spiritRootRequired: string | null
   sources: ItemSource[]
   usages: ItemUsage[]
 }
@@ -608,6 +609,7 @@ export interface CodexItemEntry {
   realmName: string
   description: string
   effectText: string
+  spiritRootRequired: string | null
   pillToxinPerUse: number | null
   unlocked: boolean
   sourcesPreview: ItemSource[]
