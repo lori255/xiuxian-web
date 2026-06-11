@@ -19,6 +19,8 @@ const emit = defineEmits<{
 const detail = ref<ItemDetailResponse | null>(null)
 const detailLoading = ref(false)
 const detailError = ref('')
+const showSourcesModal = ref(false)
+const showUsagesModal = ref(false)
 
 const activeItem = computed(() => detail.value || props.item)
 const activeType = computed(() => detail.value?.type || props.item?.itemType || '')
@@ -31,10 +33,7 @@ const chips = computed(() => props.item && !activeEffectText.value
   : [])
 
 const detailSources = computed<ItemSource[]>(() => detail.value?.sources || props.item?.detailSources || [])
-const visibleSources = computed(() => detailSources.value.slice(0, 5))
-const extraSourceCount = computed(() => Math.max(0, detailSources.value.length - visibleSources.value.length))
-const visibleUsages = computed<ItemUsage[]>(() => (detail.value?.usages || props.item?.usages || []).slice(0, 5))
-const extraUsageCount = computed(() => Math.max(0, (detail.value?.usages || props.item?.usages || []).length - visibleUsages.value.length))
+const detailUsages = computed<ItemUsage[]>(() => detail.value?.usages || props.item?.usages || [])
 
 const priceRows = computed(() => {
   const item = props.item
@@ -108,20 +107,9 @@ watch(
 
       <section class="item-detail-section">
         <span class="text-label">来源</span>
-        <div v-if="visibleSources.length" class="item-detail-sources">
-          <RouterLink
-            v-for="source in visibleSources"
-            :key="`${source.sourceType}-${source.sourceId}-${source.label}-${source.detail}`"
-            class="item-detail-source"
-            :to="source.route || '/codex'"
-            @click="emit('update:show', false)"
-          >
-            <strong>{{ source.sourceTypeName }} · {{ source.label }}</strong>
-            <span>{{ source.detail }}</span>
-            <small v-if="source.actionText">{{ source.actionText }}</small>
-          </RouterLink>
-          <span v-if="extraSourceCount > 0" class="text-label">另有 {{ extraSourceCount }} 条来源</span>
-        </div>
+        <button v-if="detailSources.length" class="item-detail-expand-btn" @click="showSourcesModal = true">
+          查看全部来源（{{ detailSources.length }} 条）
+        </button>
         <div v-else-if="legacySources.length" class="item-detail-sources">
           <RouterLink
             v-for="source in legacySources"
@@ -139,23 +127,46 @@ watch(
 
       <section class="item-detail-section">
         <span class="text-label">用途</span>
-        <div v-if="visibleUsages.length" class="item-detail-sources">
-          <RouterLink
-            v-for="usage in visibleUsages"
-            :key="`${usage.usageType}-${usage.targetId}-${usage.label}-${usage.detail}`"
-            class="item-detail-source"
-            :to="usage.route || '/inventory'"
-            @click="emit('update:show', false)"
-          >
-            <strong>{{ usage.usageTypeName }} · {{ usage.label }}</strong>
-            <span>{{ usage.quantityText ? `${usage.detail} ${usage.quantityText}` : usage.detail }}</span>
-            <small v-if="usage.actionText">{{ usage.actionText }}</small>
-          </RouterLink>
-          <span v-if="extraUsageCount > 0" class="text-label">另有 {{ extraUsageCount }} 条用途</span>
-        </div>
+        <button v-if="detailUsages.length" class="item-detail-expand-btn" @click="showUsagesModal = true">
+          查看全部用途（{{ detailUsages.length }} 条）
+        </button>
         <span v-else class="text-label">暂无固定用途</span>
       </section>
     </template>
+  </Modal>
+
+  <!-- 来源列表弹窗 -->
+  <Modal :show="showSourcesModal" @update:show="showSourcesModal = $event" title="物品来源" tag="完整列表">
+    <div class="item-detail-list">
+      <RouterLink
+        v-for="(source, idx) in detailSources"
+        :key="`${source.sourceType}-${source.sourceId}-${idx}`"
+        class="item-detail-source"
+        :to="source.route || '/codex'"
+        @click="showSourcesModal = false; emit('update:show', false)"
+      >
+        <strong>{{ source.sourceTypeName }} · {{ source.label }}</strong>
+        <span>{{ source.detail }}</span>
+        <small v-if="source.actionText">{{ source.actionText }}</small>
+      </RouterLink>
+    </div>
+  </Modal>
+
+  <!-- 用途列表弹窗 -->
+  <Modal :show="showUsagesModal" @update:show="showUsagesModal = $event" title="物品用途" tag="完整列表">
+    <div class="item-detail-list">
+      <RouterLink
+        v-for="(usage, idx) in detailUsages"
+        :key="`${usage.usageType}-${usage.targetId}-${idx}`"
+        class="item-detail-source"
+        :to="usage.route || '/inventory'"
+        @click="showUsagesModal = false; emit('update:show', false)"
+      >
+        <strong>{{ usage.usageTypeName }} · {{ usage.label }}</strong>
+        <span>{{ usage.quantityText ? `${usage.detail} ${usage.quantityText}` : usage.detail }}</span>
+        <small v-if="usage.actionText">{{ usage.actionText }}</small>
+      </RouterLink>
+    </div>
   </Modal>
 </template>
 
@@ -261,5 +272,31 @@ watch(
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.item-detail-expand-btn {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.item-detail-expand-btn:hover {
+  border-color: var(--color-primary);
+  background: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface-muted));
+}
+
+.item-detail-list {
+  display: grid;
+  gap: 7px;
+  max-height: 60vh;
+  overflow-y: auto;
 }
 </style>
