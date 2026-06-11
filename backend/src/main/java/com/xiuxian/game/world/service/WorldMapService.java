@@ -13,7 +13,7 @@ import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
-import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.Player;
@@ -31,7 +31,6 @@ import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
@@ -41,7 +40,6 @@ import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.PlayerTeleportLog;
 import com.xiuxian.game.world.dto.DelveEventChoiceResponse;
 import com.xiuxian.game.world.dto.DelvePendingEventResponse;
-import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapNodeResourceTagMapper;
 import com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper;
@@ -80,7 +78,7 @@ public class WorldMapService {
     private final MapNodeMapper mapNodeMapper;
     private final MapNodeResourceTagMapper mapNodeResourceTagMapper;
     private final MapNodeEncounterTagMapper mapNodeEncounterTagMapper;
-    private final MapNodeItemDropMapper mapNodeItemDropMapper;
+    private final MapNodeGatherDropProvider mapNodeGatherDropProvider;
     private final MapRouteMapper mapRouteMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final PlayerNodeDelveMapper playerNodeDelveMapper;
@@ -93,7 +91,7 @@ public class WorldMapService {
     private final MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
     private final WorldService worldService;
     private final GoalService goalService;
-    private final RewardService rewardService;
+    private final DirectRewardGrantService directRewardGrantService;
     private final PlayerActionLogMapper playerActionLogMapper;
     private final ExplorationAttemptService explorationAttemptService;
     private final PlayerIntelService playerIntelService;
@@ -103,12 +101,13 @@ public class WorldMapService {
     private final GameConfigService gameConfigService;
     private final PlayerService playerService;
     private final RealtimeEventService realtimeEventService;
+    private final MapNodeDropRewardService mapNodeDropRewardService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
             MapNodeResourceTagMapper mapNodeResourceTagMapper,
             MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
-            MapNodeItemDropMapper mapNodeItemDropMapper,
+            MapNodeGatherDropProvider mapNodeGatherDropProvider,
             MapRouteMapper mapRouteMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             PlayerNodeDelveMapper playerNodeDelveMapper,
@@ -121,7 +120,7 @@ public class WorldMapService {
             MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
             WorldService worldService,
             GoalService goalService,
-            RewardService rewardService,
+            DirectRewardGrantService directRewardGrantService,
             PlayerActionLogMapper playerActionLogMapper,
             ExplorationAttemptService explorationAttemptService,
             PlayerIntelService playerIntelService,
@@ -130,12 +129,13 @@ public class WorldMapService {
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             PlayerService playerService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            MapNodeDropRewardService mapNodeDropRewardService
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
         this.mapNodeEncounterTagMapper = mapNodeEncounterTagMapper;
-        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
+        this.mapNodeGatherDropProvider = mapNodeGatherDropProvider;
         this.mapRouteMapper = mapRouteMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.playerNodeDelveMapper = playerNodeDelveMapper;
@@ -148,7 +148,7 @@ public class WorldMapService {
         this.mapNodeNpcEncounterMapper = mapNodeNpcEncounterMapper;
         this.worldService = worldService;
         this.goalService = goalService;
-        this.rewardService = rewardService;
+        this.directRewardGrantService = directRewardGrantService;
         this.playerActionLogMapper = playerActionLogMapper;
         this.explorationAttemptService = explorationAttemptService;
         this.playerIntelService = playerIntelService;
@@ -158,6 +158,7 @@ public class WorldMapService {
         this.gameConfigService = gameConfigService;
         this.playerService = playerService;
         this.realtimeEventService = realtimeEventService;
+        this.mapNodeDropRewardService = mapNodeDropRewardService;
     }
 
     @Transactional
@@ -581,7 +582,16 @@ public class WorldMapService {
         List<String> messages = new ArrayList<>();
         DelveHaul haul = readHaul(delve);
         if (!haul.isEmpty()) {
-            RewardSummary reward = rewardService.grant(delve.getPlayerId(), toRewardJson(haul), "WORLD_NODE_DELVE", node.getId() + ":" + delve.getId());
+            RewardSummary reward = directRewardGrantService.grant(
+                    delve.getPlayerId(),
+                    "WORLD_NODE_DELVE",
+                    node.getId() + ":" + delve.getId(),
+                    "World node delve haul",
+                    haul.exp(),
+                    haul.spiritStone(),
+                    haul.items().stream()
+                            .map(item -> new DirectRewardGrantService.DirectItemGrant(item.code(), item.quantity()))
+                            .toList());
             messages.addAll(reward.messages());
         } else {
             messages.add("此次探幽空手而归。");
@@ -920,14 +930,6 @@ public class WorldMapService {
         }
     }
 
-    private String toRewardJson(DelveHaul haul) {
-        List<Map<String, Object>> items = new ArrayList<>();
-        for (DelveItem item : haul.items()) {
-            items.add(itemReward(item.code(), item.quantity()));
-        }
-        return JsonText.of("exp", haul.exp(), "spiritStone", haul.spiritStone(), "items", items);
-    }
-
     private List<String> haulDisplay(DelveHaul haul) {
         List<String> display = new ArrayList<>();
         for (DelveItem item : haul.items()) {
@@ -988,9 +990,11 @@ public class WorldMapService {
             return buildNodeMap(playerId, position, node, List.of(repeatedActionMessage(normalizedAction)), null);
         }
 
-        ActionOutcome outcome = nodeActionOutcome(node, normalizedAction);
-        if (outcome.rewardJson() != null && !outcome.rewardJson().isBlank()) {
-            RewardSummary reward = rewardService.grant(playerId, outcome.rewardJson(), "WORLD_NODE_ACTION", node.getId() + ":" + normalizedAction);
+        NodeActionExecution execution = nodeActionExecution(playerId, node, normalizedAction);
+        ActionOutcome outcome = execution.outcome();
+        if (!execution.rewardAlreadyGranted() && outcome.rewardJson() != null && !outcome.rewardJson().isBlank()) {
+            RewardSummary reward = directRewardGrantService.grantRewardJson(playerId, "WORLD_NODE_ACTION",
+                    node.getId() + ":" + normalizedAction, "World node action reward", outcome.rewardJson());
             if (!reward.messages().isEmpty()) {
                 outcome = outcome.withMessages(appendMessages(outcome.messages(), reward.messages()));
             }
@@ -1014,6 +1018,31 @@ public class WorldMapService {
             worldService.recordChronicle(playerId, "WORLD_NODE_ACTION", outcome.chronicleTitle(), outcome.chronicleSummary(), detailJson);
         }
         return buildNodeMap(playerId, position, node, outcome.messages(), nodeResultCard(node, normalizedAction, outcome));
+    }
+
+    private NodeActionExecution nodeActionExecution(Long playerId, MapNode node, String normalizedAction) {
+        if ("GATHER".equals(normalizedAction)) {
+            RewardSummary summary = mapNodeDropRewardService.grantWithDropRules(
+                    playerId,
+                    node,
+                    normalizedAction,
+                    "GATHER",
+                    gatherBaseExp(node)
+            ).summary();
+            return new NodeActionExecution(new ActionOutcome(
+                    summary.messages(),
+                    "",
+                    "EXPLORE",
+                    "",
+                    "",
+                    ""
+            ), true);
+        }
+        return new NodeActionExecution(nodeActionOutcome(node, normalizedAction), false);
+    }
+
+    private int gatherBaseExp(MapNode node) {
+        return 8 + nodeSpirit(node) / 10;
     }
 
     private NodeWorldMapResponse buildNodeMap(Long playerId, PlayerPosition position, MapNode currentNode, List<String> messages, GameResultCardResponse resultCard) {
@@ -1446,7 +1475,6 @@ public class WorldMapService {
     private ActionOutcome nodeActionOutcome(MapNode node, String actionCode) {
         return switch (actionCode) {
             case "SCOUT" -> nodeScoutOutcome(node);
-            case "GATHER" -> nodeGatherOutcome(node);
             case "SEARCH" -> nodeSearchOutcome(node);
             case "TRACK" -> nodeTrackOutcome(node);
             case "BREAK_ARRAY" -> nodeBreakArrayOutcome(node);
@@ -1471,13 +1499,6 @@ public class WorldMapService {
         return new ActionOutcome(messages, JsonText.of("exp", Math.max(4, nodeSpirit(node) / 12)), "EXPLORE", "", "", routeTarget);
     }
 
-    private ActionOutcome nodeGatherOutcome(MapNode node) {
-        ResourceDrop reward = nodeGatherReward(node);
-        long exp = 8L + nodeSpirit(node) / 10L;
-        List<String> messages = List.of("你在" + nodeDisplayName(node) + "采得" + reward.itemName() + " x" + reward.quantity() + "，已收入背包，可用于炼制、交易或宗门登记。");
-        return new ActionOutcome(messages, JsonText.of("exp", exp, "items", List.of(itemReward(reward.itemCode(), reward.quantity()))), "EXPLORE", "", "", "");
-    }
-
     private ResourceDrop nodeGatherReward(MapNode node) {
         List<ResourceDrop> drops = nodeResourceDrops(node);
         if (drops.isEmpty()) {
@@ -1486,21 +1507,14 @@ public class WorldMapService {
         return selectWeightedDrop(drops);
     }
 
+    /** 节点采集/探幽物产定义：drop_rule(MAP_NODE, GATHER) 唯一数据源。 */
     private List<ResourceDrop> nodeResourceDrops(MapNode node) {
         if (node == null || node.getId() == null) {
             return List.of();
         }
-        return mapNodeItemDropMapper.selectEnabledDropsByNodeId(node.getId()).stream()
-                .map(this::toResourceDrop)
+        return mapNodeGatherDropProvider.enabledGatherDrops(node.getId()).stream()
+                .map(drop -> new ResourceDrop(drop.itemCode(), drop.itemName(), drop.quantity(), drop.weight()))
                 .toList();
-    }
-
-    private ResourceDrop toResourceDrop(MapNodeItemDrop drop) {
-        int min = Math.max(1, drop.getQuantityMin() == null ? 1 : drop.getQuantityMin());
-        int max = Math.max(min, drop.getQuantityMax() == null ? min : drop.getQuantityMax());
-        int quantity = min == max ? min : ThreadLocalRandom.current().nextInt(min, max + 1);
-        String itemName = drop.getItemName() == null || drop.getItemName().isBlank() ? drop.getItemCode() : drop.getItemName();
-        return new ResourceDrop(drop.getItemCode(), itemName, quantity, Math.max(0, drop.getWeight() == null ? 0 : drop.getWeight()));
     }
 
     private ResourceDrop selectWeightedDrop(List<ResourceDrop> drops) {
@@ -2056,6 +2070,9 @@ public class WorldMapService {
         private ActionOutcome withMessages(List<String> nextMessages) {
             return new ActionOutcome(nextMessages, rewardJson, goalActionType, chronicleTitle, chronicleSummary, routeTarget);
         }
+    }
+
+    private record NodeActionExecution(ActionOutcome outcome, boolean rewardAlreadyGranted) {
     }
 
     private record TravelStatus(

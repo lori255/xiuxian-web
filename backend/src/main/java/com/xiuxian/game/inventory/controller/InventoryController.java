@@ -4,7 +4,6 @@ import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.inventory.dto.EquipItemRequest;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
-import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
 import com.xiuxian.game.inventory.dto.SellItemRequest;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
@@ -34,11 +33,6 @@ public class InventoryController {
     @GetMapping("/inventory")
     public ApiResponse<List<InventoryItemResponse>> inventory(@CurrentPlayerId Long playerId) {
         return ApiResponse.ok(inventoryService.list(playerId));
-    }
-
-    @GetMapping("/items/catalog")
-    public ApiResponse<List<ItemCatalogResponse>> itemCatalog(@CurrentPlayerId Long playerId) {
-        return ApiResponse.ok(inventoryService.itemCatalog(playerId));
     }
 
     @PostMapping("/inventory/use")

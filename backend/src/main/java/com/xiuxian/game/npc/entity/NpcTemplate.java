@@ -20,7 +20,6 @@ public class NpcTemplate {
     private Integer attack;
     private Integer defense;
     private String decisionTreeJson;
-    private String dropTableJson;
     private String profileText;
     private String openingLine;
     private String defeatLine;

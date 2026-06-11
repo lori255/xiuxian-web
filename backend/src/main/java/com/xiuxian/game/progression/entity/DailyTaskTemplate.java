@@ -16,7 +16,6 @@ public class DailyTaskTemplate {
     private Integer targetCount;
     private String realmRequired;
     private String conditionJson;
-    private String rewardJson;
     private String recommendationTitle;
     private String routeTarget;
     private String shortDesc;

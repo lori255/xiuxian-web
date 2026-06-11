@@ -2,15 +2,11 @@ package com.xiuxian.game.longtask.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.longtask.dto.LongTaskActionResponse;
 import com.xiuxian.game.longtask.dto.LongTaskDurationOptionResponse;
 import com.xiuxian.game.longtask.dto.LongTaskListResponse;
@@ -25,6 +21,9 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.model.RulePreviewItem;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -42,9 +41,9 @@ public class LongTaskService {
     private final PlayerMapper playerMapper;
     private final LongTaskTemplateMapper templateMapper;
     private final PlayerLongTaskMapper playerLongTaskMapper;
-    private final RewardService rewardService;
-    private final LongTaskCostParser costParser;
-    private final ObjectMapper objectMapper;
+    private final CostRuleConsumeService costRuleConsumeService;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final RewardCostRulePreviewService rulePreviewService;
     private final FacilityService facilityService;
     private final GoalService goalService;
     private final RealtimeEventService realtimeEventService;
@@ -54,9 +53,9 @@ public class LongTaskService {
             PlayerMapper playerMapper,
             LongTaskTemplateMapper templateMapper,
             PlayerLongTaskMapper playerLongTaskMapper,
-            RewardService rewardService,
-            LongTaskCostParser costParser,
-            ObjectMapper objectMapper,
+            CostRuleConsumeService costRuleConsumeService,
+            RewardRuleGrantService rewardRuleGrantService,
+            RewardCostRulePreviewService rulePreviewService,
             FacilityService facilityService,
             GoalService goalService,
             RealtimeEventService realtimeEventService
@@ -65,9 +64,9 @@ public class LongTaskService {
         this.playerMapper = playerMapper;
         this.templateMapper = templateMapper;
         this.playerLongTaskMapper = playerLongTaskMapper;
-        this.rewardService = rewardService;
-        this.costParser = costParser;
-        this.objectMapper = objectMapper;
+        this.costRuleConsumeService = costRuleConsumeService;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.rulePreviewService = rulePreviewService;
         this.facilityService = facilityService;
         this.goalService = goalService;
         this.realtimeEventService = realtimeEventService;
@@ -78,16 +77,17 @@ public class LongTaskService {
         List<LongTaskTemplate> templates = enabledTemplates();
         Map<String, LongTaskTemplate> templateByCode = templateMapper.selectList(new LambdaQueryWrapper<LongTaskTemplate>()).stream()
                 .collect(Collectors.toMap(LongTaskTemplate::getCode, Function.identity()));
+        BasePreviews previews = basePreviews(templateByCode.keySet());
         LocalDateTime now = LocalDateTime.now();
         List<PlayerLongTaskResponse> tasks = playerLongTaskMapper.selectList(new LambdaQueryWrapper<PlayerLongTask>()
                         .eq(PlayerLongTask::getPlayerId, playerId)
                         .orderByDesc(PlayerLongTask::getStartedAt)
                         .last("LIMIT 50"))
                 .stream()
-                .map(task -> toTaskResponse(task, templateByCode.get(task.getTemplateCode()), now))
+                .map(task -> toTaskResponse(task, templateByCode.get(task.getTemplateCode()), now, previews))
                 .toList();
         return new LongTaskListResponse(
-                templates.stream().map(template -> toTemplateResponse(playerId, template)).toList(),
+                templates.stream().map(template -> toTemplateResponse(playerId, template, previews)).toList(),
                 tasks
         );
     }
@@ -116,14 +116,8 @@ public class LongTaskService {
         }
         ensureSlotAvailable(playerId, template.getSlotType());
         LongTaskDurationTier tier = LongTaskDurationTier.from(durationTier);
-        LongTaskPlan plan = taskPlan(template, tier);
-        LongTaskCost cost = costParser.parse(plan.costJson());
-        if (cost.spiritStone() > 0) {
-            int updated = playerMapper.spendSpiritStone(playerId, cost.spiritStone());
-            if (updated != 1) {
-                throw new BusinessException("灵石不足，无法开始长期任务");
-            }
-        }
+        int durationMinutes = scalePositiveInt(template.getDurationMinutes(), tier.durationNumerator(), tier.durationDenominator());
+        consumeTaskCost(playerId, template, tier);
 
         LocalDateTime now = LocalDateTime.now();
         PlayerLongTask task = new PlayerLongTask();
@@ -133,14 +127,12 @@ public class LongTaskService {
         task.setStatus("RUNNING");
         task.setSlotType(template.getSlotType());
         task.setDurationTier(tier.code());
-        task.setCostJson(plan.costJson());
-        task.setRewardJson(plan.rewardJson());
         task.setStartedAt(now);
-        task.setFinishAt(now.plusMinutes(plan.durationMinutes()));
+        task.setFinishAt(now.plusMinutes(durationMinutes));
         playerLongTaskMapper.insert(task);
 
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
-        PlayerLongTaskResponse taskResponse = toTaskResponse(task, template, now);
+        PlayerLongTaskResponse taskResponse = toTaskResponse(task, template, now, basePreviews(List.of(template.getCode())));
         notifyPlayerState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
         return new LongTaskActionResponse(taskResponse, null, player, List.of("已开始" + template.getName() + "（" + tier.label() + "）"));
@@ -161,7 +153,7 @@ public class LongTaskService {
         if (marked != 1) {
             throw new BusinessException("长期任务奖励已领取或状态变化");
         }
-        RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "LONG_TASK", String.valueOf(taskId));
+        RewardSummary reward = grantTaskReward(playerId, template, task);
         goalService.recordAction(playerId, "LONG_TASK", 1, JsonText.of("taskCode", template.getCode()));
         PlayerLongTask claimedTask = requireTask(playerId, taskId);
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
@@ -170,7 +162,7 @@ public class LongTaskService {
                 : reward.messages();
         notifyPlayerState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
-        return new LongTaskActionResponse(toTaskResponse(claimedTask, template, now), reward, player, messages);
+        return new LongTaskActionResponse(toTaskResponse(claimedTask, template, now, basePreviews(List.of(template.getCode()))), reward, player, messages);
     }
 
     @Transactional
@@ -192,7 +184,7 @@ public class LongTaskService {
         PlayerProfileResponse player = playerService.toProfile(playerService.requirePlayer(playerId));
         notifyPlayerState(playerId);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.LONG_TASK_UPDATED);
-        return new LongTaskActionResponse(toTaskResponse(canceledTask, template, now), null, player, List.of("已取消" + template.getName()));
+        return new LongTaskActionResponse(toTaskResponse(canceledTask, template, now, basePreviews(List.of(template.getCode()))), null, player, List.of("已取消" + template.getName()));
     }
 
     private void notifyPlayerState(Long playerId) {
@@ -239,51 +231,64 @@ public class LongTaskService {
         return template;
     }
 
-    private LongTaskTemplateResponse toTemplateResponse(Long playerId, LongTaskTemplate template) {
+    private void consumeTaskCost(Long playerId, LongTaskTemplate template, LongTaskDurationTier tier) {
+        costRuleConsumeService.consumeLongTask(playerId, template, tier.costNumerator(), tier.costDenominator());
+    }
+
+    private RewardSummary grantTaskReward(Long playerId, LongTaskTemplate template, PlayerLongTask task) {
+        LongTaskDurationTier tier = LongTaskDurationTier.from(task.getDurationTier());
+        return rewardRuleGrantService.grantLongTask(playerId, template, task, tier.rewardNumerator(), tier.rewardDenominator());
+    }
+
+    private LongTaskTemplateResponse toTemplateResponse(Long playerId, LongTaskTemplate template, BasePreviews previews) {
         boolean available = facilityService.hasTaskAccess(playerId, template.getCode());
+        List<RulePreviewItem> baseCost = previews.costFor(template.getCode());
+        List<RulePreviewItem> baseReward = previews.rewardFor(template.getCode());
         return new LongTaskTemplateResponse(
                 template.getCode(),
                 template.getName(),
                 template.getTaskType(),
                 template.getDurationMinutes(),
-                template.getCostJson(),
-                template.getRewardJson(),
+                baseCost,
+                baseReward,
                 template.getSlotType(),
                 Arrays.stream(LongTaskDurationTier.values())
-                        .map(tier -> toDurationOption(template, tier))
+                        .map(tier -> toDurationOption(template, tier, baseCost, baseReward))
                         .toList(),
                 available,
                 available ? "" : "请先解锁对应设施"
         );
     }
 
-    private LongTaskDurationOptionResponse toDurationOption(LongTaskTemplate template, LongTaskDurationTier tier) {
-        LongTaskPlan plan = taskPlan(template, tier);
+    private LongTaskDurationOptionResponse toDurationOption(LongTaskTemplate template, LongTaskDurationTier tier, List<RulePreviewItem> baseCost, List<RulePreviewItem> baseReward) {
         return new LongTaskDurationOptionResponse(
                 tier.code(),
                 tier.label(),
                 tier.description(),
-                plan.durationMinutes(),
-                plan.costJson(),
-                plan.rewardJson()
+                scalePositiveInt(template.getDurationMinutes(), tier.durationNumerator(), tier.durationDenominator()),
+                rulePreviewService.scaled(baseCost, tier.costNumerator(), tier.costDenominator(), true),
+                rulePreviewService.scaled(baseReward, tier.rewardNumerator(), tier.rewardDenominator(), false)
         );
     }
 
-    private PlayerLongTaskResponse toTaskResponse(PlayerLongTask task, LongTaskTemplate template, LocalDateTime now) {
+    private PlayerLongTaskResponse toTaskResponse(PlayerLongTask task, LongTaskTemplate template, LocalDateTime now, BasePreviews previews) {
         String status = displayStatus(task, now);
         long remainingSeconds = "RUNNING".equals(status)
                 ? Math.max(0, Duration.between(now, task.getFinishAt()).toSeconds())
                 : 0;
+        LongTaskDurationTier tier = LongTaskDurationTier.from(
+                task.getDurationTier() == null || task.getDurationTier().isBlank() ? null : task.getDurationTier());
+        String templateCode = task.getTemplateCode();
         return new PlayerLongTaskResponse(
                 String.valueOf(task.getId()),
-                task.getTemplateCode(),
-                template == null ? task.getTemplateCode() : template.getName(),
+                templateCode,
+                template == null ? templateCode : template.getName(),
                 template == null ? "UNKNOWN" : template.getTaskType(),
                 status,
                 task.getSlotType(),
-                task.getDurationTier() == null || task.getDurationTier().isBlank() ? LongTaskDurationTier.BASIC.code() : task.getDurationTier(),
-                task.getCostJson(),
-                task.getRewardJson(),
+                tier.code(),
+                rulePreviewService.scaled(previews.costFor(templateCode), tier.costNumerator(), tier.costDenominator(), true),
+                rulePreviewService.scaled(previews.rewardFor(templateCode), tier.rewardNumerator(), tier.rewardDenominator(), false),
                 task.getStartedAt(),
                 task.getFinishAt(),
                 task.getClaimedAt(),
@@ -292,105 +297,31 @@ public class LongTaskService {
         );
     }
 
+    private BasePreviews basePreviews(java.util.Collection<String> templateCodes) {
+        return new BasePreviews(
+                rulePreviewService.costPreviewByOwnerCodes("LONG_TASK", templateCodes),
+                rulePreviewService.rewardPreviewByOwnerCodes("LONG_TASK", templateCodes)
+        );
+    }
+
+    private record BasePreviews(
+            Map<String, List<RulePreviewItem>> costByCode,
+            Map<String, List<RulePreviewItem>> rewardByCode
+    ) {
+        List<RulePreviewItem> costFor(String code) {
+            return costByCode.getOrDefault(code, List.of());
+        }
+
+        List<RulePreviewItem> rewardFor(String code) {
+            return rewardByCode.getOrDefault(code, List.of());
+        }
+    }
+
     private String displayStatus(PlayerLongTask task, LocalDateTime now) {
         if ("RUNNING".equals(task.getStatus()) && !task.getFinishAt().isAfter(now)) {
             return "READY";
         }
         return task.getStatus();
-    }
-
-    private LongTaskPlan taskPlan(LongTaskTemplate template, LongTaskDurationTier tier) {
-        return new LongTaskPlan(
-                scalePositiveInt(template.getDurationMinutes(), tier.durationNumerator(), tier.durationDenominator()),
-                scaleCostJson(template.getCostJson(), tier),
-                scaleRewardJson(template.getRewardJson(), tier)
-        );
-    }
-
-    private String scaleCostJson(String costJson, LongTaskDurationTier tier) {
-        LongTaskCost cost = costParser.parse(costJson);
-        ObjectNode node = objectMapper.createObjectNode();
-        long spiritStone = scaleLong(cost.spiritStone(), tier.costNumerator(), tier.costDenominator());
-        if (spiritStone > 0) {
-            node.put("spiritStone", spiritStone);
-        }
-        return writeJson(node);
-    }
-
-    private String scaleRewardJson(String rewardJson, LongTaskDurationTier tier) {
-        try {
-            JsonNode source = rewardJson == null || rewardJson.isBlank()
-                    ? objectMapper.createObjectNode()
-                    : objectMapper.readTree(rewardJson);
-            if (!source.isObject()) {
-                throw new BusinessException("长期任务奖励配置必须是对象");
-            }
-            ObjectNode target = objectMapper.createObjectNode();
-            long exp = scaleLong(readNonNegativeLong(source, "exp", "长期任务奖励"), tier.rewardNumerator(), tier.rewardDenominator());
-            long spiritStone = scaleLong(readNonNegativeLong(source, "spiritStone", "长期任务奖励"), tier.rewardNumerator(), tier.rewardDenominator());
-            if (exp > 0) {
-                target.put("exp", exp);
-            }
-            if (spiritStone > 0) {
-                target.put("spiritStone", spiritStone);
-            }
-            JsonNode items = source.path("items");
-            if (!items.isMissingNode()) {
-                if (!items.isArray()) {
-                    throw new BusinessException("长期任务奖励物品配置必须是数组");
-                }
-                ArrayNode scaledItems = objectMapper.createArrayNode();
-                for (JsonNode item : items) {
-                    if (!item.isObject() || !item.path("code").isTextual()) {
-                        throw new BusinessException("长期任务奖励物品配置错误");
-                    }
-                    String code = item.path("code").asText("");
-                    if (code.isBlank()) {
-                        throw new BusinessException("长期任务奖励物品缺少 code");
-                    }
-                    int quantity = scalePositiveInt(readPositiveInt(item, "quantity", "长期任务奖励物品"), tier.rewardNumerator(), tier.rewardDenominator());
-                    ObjectNode scaledItem = objectMapper.createObjectNode();
-                    scaledItem.put("code", code);
-                    scaledItem.put("quantity", quantity);
-                    scaledItems.add(scaledItem);
-                }
-                if (!scaledItems.isEmpty()) {
-                    target.set("items", scaledItems);
-                }
-            }
-            return writeJson(target);
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException("长期任务奖励配置格式错误");
-        }
-    }
-
-    private long readNonNegativeLong(JsonNode node, String field, String label) {
-        JsonNode value = node.path(field);
-        if (value.isMissingNode()) {
-            return 0L;
-        }
-        if (!value.isIntegralNumber() || !value.canConvertToLong()) {
-            throw new BusinessException(label + " " + field + " 必须是整数");
-        }
-        long number = value.longValue();
-        if (number < 0) {
-            throw new BusinessException(label + " " + field + " 不能为负数");
-        }
-        return number;
-    }
-
-    private int readPositiveInt(JsonNode node, String field, String label) {
-        JsonNode value = node.path(field);
-        if (!value.isIntegralNumber() || !value.canConvertToInt()) {
-            throw new BusinessException(label + "数量必须是整数");
-        }
-        int number = value.intValue();
-        if (number <= 0) {
-            throw new BusinessException(label + "数量必须大于 0");
-        }
-        return number;
     }
 
     private int scalePositiveInt(int value, int numerator, int denominator) {
@@ -402,14 +333,6 @@ public class LongTaskService {
             return 0L;
         }
         return Math.round(value * (double) numerator / denominator);
-    }
-
-    private String writeJson(JsonNode node) {
-        try {
-            return objectMapper.writeValueAsString(node);
-        } catch (Exception exception) {
-            throw new BusinessException("长期任务配置保存失败");
-        }
     }
 
     private enum LongTaskDurationTier {
@@ -460,8 +383,5 @@ public class LongTaskService {
         int costDenominator() { return costDenominator; }
         int rewardNumerator() { return rewardNumerator; }
         int rewardDenominator() { return rewardDenominator; }
-    }
-
-    private record LongTaskPlan(int durationMinutes, String costJson, String rewardJson) {
     }
 }

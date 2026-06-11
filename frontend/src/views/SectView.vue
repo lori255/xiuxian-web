@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { api, type Sect, type SectOverview, type SectResourcePoint, type SectShopItem, type SectTask } from '../services/api'
+import { api, type RulePreviewItem, type Sect, type SectOverview, type SectResourcePoint, type SectShopItem, type SectTask } from '../services/api'
 import type { ItemDetail } from '../types/item'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatItemType, formatRarity, formatRewardJson, formatTaskType } from '../utils/format'
+import { formatItemType, formatPreviewItems, formatRarity, formatTaskType } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -190,16 +190,8 @@ const roleLabel = (role: string) => {
 
 const rarityLabel = (rarity: string) => formatRarity(rarity)
 
-const parseCost = (costJson: string) => {
-  try {
-    const cost = JSON.parse(costJson || '{}') as { spiritStone?: number }
-    return cost.spiritStone ? `消耗灵石 ${cost.spiritStone}` : '无消耗'
-  } catch { return '消耗配置异常' }
-}
-
-const parseReward = (rewardJson: string) => {
-  return formatRewardJson(rewardJson, '无固定收益')
-}
+const parseCost = (items: RulePreviewItem[]) => formatPreviewItems(items, '无消耗')
+const parseReward = (items: RulePreviewItem[]) => formatPreviewItems(items, '无固定收益')
 
 const shopLimitText = (item: SectShopItem) => {
   if (!item.weeklyLimit) return '不限购'
@@ -507,11 +499,11 @@ onUnmounted(() => {
                       <span v-if="task.completedToday" class="tag tag-success">今日已完成</span>
                       <span v-else-if="sectTaskLimitReached" class="tag tag-warning">今日上限</span>
                     </div>
-                    <span class="text-label">{{ parseReward(task.rewardJson) }}</span>
+                    <span class="text-label">{{ parseReward(task.rewardPreview) }}</span>
                 </div>
                   <div class="price-column">
                     <strong class="text-warning text-sm">贡献 +{{ task.contribution }}</strong>
-                    <span class="text-label">{{ parseCost(task.costJson) }}</span>
+                    <span class="text-label">{{ parseCost(task.costPreview) }}</span>
                   </div>
                   <button class="btn-link" :disabled="loading || task.completedToday || sectTaskLimitReached" @click="completeTask(task)">
                     {{ task.completedToday ? '[已完成]' : sectTaskLimitReached ? '[明日再领]' : '[领赏]' }}

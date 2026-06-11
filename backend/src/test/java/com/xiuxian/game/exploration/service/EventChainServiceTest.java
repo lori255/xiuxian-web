@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.exploration.dto.EventChainResponse;
 import com.xiuxian.game.exploration.entity.EventChainTemplate;
@@ -19,10 +20,10 @@ import com.xiuxian.game.exploration.mapper.EventChainTemplateMapper;
 import com.xiuxian.game.exploration.mapper.EventStepTemplateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerEventChainMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
@@ -42,7 +43,7 @@ class EventChainServiceTest {
     private EventStepTemplateMapper stepTemplateMapper;
     private PlayerEventChainMapper playerEventChainMapper;
     private com.xiuxian.game.world.mapper.MapNodeResourceTagMapper mapNodeResourceTagMapper;
-    private RewardService rewardService;
+    private DirectRewardGrantService directRewardGrantService;
     private GoalService goalService;
     private PlayerIntelService playerIntelService;
     private EventChainService service;
@@ -56,7 +57,7 @@ class EventChainServiceTest {
         MapNodeMapper mapNodeMapper = mock(MapNodeMapper.class);
         mapNodeResourceTagMapper = mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class);
         PlayerService playerService = mock(PlayerService.class);
-        rewardService = mock(RewardService.class);
+        directRewardGrantService = mock(DirectRewardGrantService.class);
         goalService = mock(GoalService.class);
         playerIntelService = mock(PlayerIntelService.class);
         service = new EventChainService(
@@ -68,7 +69,7 @@ class EventChainServiceTest {
                 mapNodeResourceTagMapper,
                 mock(com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper.class),
                 playerService,
-                rewardService,
+                directRewardGrantService,
                 goalService,
                 mock(WorldService.class),
                 playerIntelService,
@@ -89,7 +90,8 @@ class EventChainServiceTest {
         when(playerEventChainMapper.insert(any(PlayerEventChain.class))).thenReturn(1);
         when(playerEventChainMapper.selectById(CHAIN_ID)).thenReturn(activeChain(1));
         when(playerEventChainMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
-        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(40, 0, List.of("凝露草 x1"), List.of("获得修为 40")));
+        when(directRewardGrantService.grantRewardNode(any(), any(), any(), any(), any(JsonNode.class)))
+                .thenReturn(new RewardSummary(40, 0, List.of("凝露草 x1"), List.of("获得修为 40")));
     }
 
     @Test
@@ -105,13 +107,21 @@ class EventChainServiceTest {
     }
 
     @Test
-    void chooseRecordsNodeDetail() {
+    void chooseGrantsChoiceRewardAndRecordsNodeDetail() {
         when(playerEventChainMapper.selectById(CHAIN_ID)).thenReturn(activeChain(2));
         when(stepTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(step(2));
 
         EventChainResponse response = service.choose(PLAYER_ID, CHAIN_ID, "GATHER_BATCH");
 
         assertThat(response.nodeId()).isEqualTo(15003L);
+        assertThat(response.messages()).contains("获得修为 40");
+        verify(directRewardGrantService).grantRewardNode(
+                eq(PLAYER_ID),
+                eq("EVENT_CHAIN"),
+                eq("HERB_FIELD_CLUE:2:GATHER_BATCH"),
+                eq("Event chain choice reward"),
+                any(JsonNode.class)
+        );
         verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), org.mockito.ArgumentMatchers.contains("\"nodeId\":15003"));
     }
 

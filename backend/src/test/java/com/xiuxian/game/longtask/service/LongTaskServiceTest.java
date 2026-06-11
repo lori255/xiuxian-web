@@ -3,6 +3,8 @@ package com.xiuxian.game.longtask.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -12,9 +14,10 @@ import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.model.CostConsumeSummary;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.facility.service.FacilityService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.longtask.dto.LongTaskActionResponse;
 import com.xiuxian.game.longtask.dto.LongTaskListResponse;
 import com.xiuxian.game.longtask.entity.LongTaskTemplate;
@@ -25,8 +28,11 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,11 +48,12 @@ class LongTaskServiceTest {
     private PlayerMapper playerMapper;
     private LongTaskTemplateMapper templateMapper;
     private PlayerLongTaskMapper playerLongTaskMapper;
-    private RewardService rewardService;
+    private CostRuleConsumeService costRuleConsumeService;
+    private RewardRuleGrantService rewardRuleGrantService;
+    private RewardCostRulePreviewService rulePreviewService;
     private FacilityService facilityService;
     private GoalService goalService;
     private LongTaskService longTaskService;
-    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @BeforeEach
     void setUp() {
@@ -54,18 +61,19 @@ class LongTaskServiceTest {
         playerMapper = mock(PlayerMapper.class);
         templateMapper = mock(LongTaskTemplateMapper.class);
         playerLongTaskMapper = mock(PlayerLongTaskMapper.class);
-        rewardService = mock(RewardService.class);
+        costRuleConsumeService = mock(CostRuleConsumeService.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
+        rulePreviewService = mock(RewardCostRulePreviewService.class);
         facilityService = mock(FacilityService.class);
         goalService = mock(GoalService.class);
-        objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
         longTaskService = new LongTaskService(
                 playerService,
                 playerMapper,
                 templateMapper,
                 playerLongTaskMapper,
-                rewardService,
-                new LongTaskCostParser(objectMapper),
-                objectMapper,
+                costRuleConsumeService,
+                rewardRuleGrantService,
+                rulePreviewService,
                 facilityService,
                 goalService,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
@@ -74,41 +82,61 @@ class LongTaskServiceTest {
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
         when(playerService.toProfile(player)).thenReturn(null);
         when(facilityService.hasTaskAccess(PLAYER_ID, TEMPLATE_CODE)).thenReturn(true);
+        when(costRuleConsumeService.consumeLongTask(anyLong(), any(LongTaskTemplate.class), anyInt(), anyInt()))
+                .thenReturn(new CostConsumeSummary(List.of()));
+        when(rewardRuleGrantService.grantLongTask(anyLong(), any(LongTaskTemplate.class), any(PlayerLongTask.class), anyInt(), anyInt()))
+                .thenReturn(new RewardSummary(0, 0, List.of(), List.of()));
+        when(rulePreviewService.costPreviewByOwnerCodes(eq("LONG_TASK"), any())).thenReturn(Map.of());
+        when(rulePreviewService.rewardPreviewByOwnerCodes(eq("LONG_TASK"), any())).thenReturn(Map.of());
+        when(rulePreviewService.scaled(any(), anyInt(), anyInt(), anyBoolean())).thenReturn(List.of());
     }
 
     @Test
-    void startConsumesCostAndCreatesRunningTaskWhenSlotAvailable() {
+    void startConsumesCostRuleAndCreatesRunningTaskWhenSlotAvailable() {
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
         when(playerLongTaskMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 20L)).thenReturn(1);
 
         LongTaskActionResponse response = longTaskService.start(PLAYER_ID, TEMPLATE_CODE);
 
         assertThat(response.task().status()).isEqualTo("RUNNING");
         assertThat(response.task().templateCode()).isEqualTo(TEMPLATE_CODE);
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 20L);
+        verify(costRuleConsumeService).consumeLongTask(eq(PLAYER_ID), any(LongTaskTemplate.class), eq(1), eq(1));
         verify(playerLongTaskMapper).insert(any(PlayerLongTask.class));
     }
 
     @Test
-    void startExpeditionUsesExistingTemplateAsLowestTierAndScalesInstanceReward() {
-        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineSwordBlankTemperingTemplate());
+    void startExpeditionScalesDurationAndCostTier() {
+        LongTaskTemplate template = mineSwordBlankTemperingTemplate();
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template);
         when(playerLongTaskMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 192L)).thenReturn(1);
         when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M")).thenReturn(true);
 
         LongTaskActionResponse response = longTaskService.start(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M", "EXPEDITION");
 
         ArgumentCaptor<PlayerLongTask> captor = ArgumentCaptor.forClass(PlayerLongTask.class);
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 192L);
+        verify(costRuleConsumeService).consumeLongTask(PLAYER_ID, template, 4, 1);
         verify(playerLongTaskMapper).insert(captor.capture());
         PlayerLongTask inserted = captor.getValue();
         assertThat(inserted.getDurationTier()).isEqualTo("EXPEDITION");
-        assertThat(inserted.getCostJson()).isEqualTo("{\"spiritStone\":192}");
-        assertThat(inserted.getRewardJson()).isEqualTo("{\"exp\":1035,\"spiritStone\":110,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":5}]}");
         assertThat(inserted.getFinishAt()).isEqualTo(inserted.getStartedAt().plusMinutes(600));
         assertThat(response.task().durationTier()).isEqualTo("EXPEDITION");
         assertThat(response.messages()).containsExactly("已开始剑坯温养（远行）");
+    }
+
+    @Test
+    void startPropagatesBusinessExceptionFromCostRuleWithoutInsertingTask() {
+        LongTaskTemplate template = mineSwordBlankTemperingTemplate();
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template);
+        when(playerLongTaskMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(facilityService.hasTaskAccess(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M")).thenReturn(true);
+        when(costRuleConsumeService.consumeLongTask(PLAYER_ID, template, 1, 1))
+                .thenThrow(new BusinessException("灵石不足，无法开始长期任务"));
+
+        assertThatThrownBy(() -> longTaskService.start(PLAYER_ID, "MINE_SWORD_BLANK_TEMPERING_150M"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("灵石不足，无法开始长期任务");
+
+        verify(playerLongTaskMapper, never()).insert(any(PlayerLongTask.class));
     }
 
     @Test
@@ -120,7 +148,7 @@ class LongTaskServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("该槽位已有长期任务进行中");
 
-        verify(playerMapper, never()).spendSpiritStone(eq(PLAYER_ID), anyLong());
+        verify(costRuleConsumeService, never()).consumeLongTask(anyLong(), any(LongTaskTemplate.class), anyInt(), anyInt());
         verify(playerLongTaskMapper, never()).insert(any(PlayerLongTask.class));
     }
 
@@ -132,14 +160,38 @@ class LongTaskServiceTest {
         when(playerLongTaskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(task, claimed);
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
         when(playerLongTaskMapper.markClaimed(eq(TASK_ID), eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(1);
-        when(rewardService.grant(PLAYER_ID, task.getRewardJson(), "LONG_TASK", String.valueOf(TASK_ID)))
+        when(rewardRuleGrantService.grantLongTask(eq(PLAYER_ID), any(LongTaskTemplate.class), eq(task), eq(1), eq(1)))
                 .thenReturn(new RewardSummary(260, 20, List.of(), List.of("获得修为 260")));
 
         LongTaskActionResponse response = longTaskService.claim(PLAYER_ID, TASK_ID);
 
         assertThat(response.task().status()).isEqualTo("CLAIMED");
-        verify(rewardService).grant(PLAYER_ID, task.getRewardJson(), "LONG_TASK", String.valueOf(TASK_ID));
+        assertThat(response.messages()).containsExactly("获得修为 260");
+        verify(rewardRuleGrantService).grantLongTask(eq(PLAYER_ID), any(LongTaskTemplate.class), eq(task), eq(1), eq(1));
         verify(goalService).recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"DEEP_CULTIVATION_2H\"}");
+    }
+
+    @Test
+    void claimScalesRewardRuleByDurationTier() {
+        PlayerLongTask task = task(LocalDateTime.now().minusMinutes(1), "RUNNING");
+        task.setTemplateCode("MINE_SWORD_BLANK_TEMPERING_150M");
+        task.setDurationTier("EXPEDITION");
+        PlayerLongTask claimed = task(LocalDateTime.now().minusMinutes(1), "CLAIMED");
+        claimed.setTemplateCode("MINE_SWORD_BLANK_TEMPERING_150M");
+        claimed.setDurationTier("EXPEDITION");
+        claimed.setClaimedAt(LocalDateTime.now());
+        LongTaskTemplate template = mineSwordBlankTemperingTemplate();
+        RewardSummary expected = new RewardSummary(1035, 110, List.of("试剑残片 x5"), List.of("获得修为 1035"));
+        when(playerLongTaskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(task, claimed);
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template);
+        when(playerLongTaskMapper.markClaimed(eq(TASK_ID), eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(rewardRuleGrantService.grantLongTask(PLAYER_ID, template, task, 460, 100)).thenReturn(expected);
+
+        LongTaskActionResponse response = longTaskService.claim(PLAYER_ID, TASK_ID);
+
+        assertThat(response.reward()).isEqualTo(expected);
+        verify(rewardRuleGrantService).grantLongTask(PLAYER_ID, template, task, 460, 100);
+        verify(goalService).recordAction(PLAYER_ID, "LONG_TASK", 1, "{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}");
     }
 
     @Test
@@ -152,7 +204,7 @@ class LongTaskServiceTest {
                 .hasMessage("长期任务尚未完成");
 
         verify(playerLongTaskMapper, never()).markClaimed(eq(TASK_ID), eq(PLAYER_ID), any(LocalDateTime.class));
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("LONG_TASK"), eq(String.valueOf(TASK_ID)));
+        verify(rewardRuleGrantService, never()).grantLongTask(anyLong(), any(LongTaskTemplate.class), any(PlayerLongTask.class), anyInt(), anyInt());
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("LONG_TASK"), eq(1), any());
     }
 
@@ -167,7 +219,7 @@ class LongTaskServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("长期任务奖励已领取或状态变化");
 
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("LONG_TASK"), eq(String.valueOf(TASK_ID)));
+        verify(rewardRuleGrantService, never()).grantLongTask(anyLong(), any(LongTaskTemplate.class), any(PlayerLongTask.class), anyInt(), anyInt());
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("LONG_TASK"), eq(1), any());
     }
 
@@ -240,8 +292,6 @@ class LongTaskServiceTest {
         template.setName("深度闭关");
         template.setTaskType("CULTIVATION");
         template.setDurationMinutes(120);
-        template.setCostJson("{\"spiritStone\":20}");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":20}");
         template.setSlotType("CULTIVATION");
         template.setEnabled(1);
         return template;
@@ -254,8 +304,6 @@ class LongTaskServiceTest {
         template.setName("熔窟定息");
         template.setTaskType("CULTIVATION");
         template.setDurationMinutes(180);
-        template.setCostJson("{\"spiritStone\":58}");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":36,\"items\":[{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]}");
         template.setSlotType("CULTIVATION");
         template.setEnabled(1);
         return template;
@@ -268,8 +316,6 @@ class LongTaskServiceTest {
         template.setName("灰响调炉");
         template.setTaskType("ARTIFACT");
         template.setDurationMinutes(180);
-        template.setCostJson("{\"spiritStone\":64}");
-        template.setRewardJson("{\"exp\":250,\"items\":[{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]}");
         template.setSlotType("ARTIFACT");
         template.setEnabled(1);
         return template;
@@ -282,8 +328,6 @@ class LongTaskServiceTest {
         template.setName("金丹照影温养");
         template.setTaskType("CULTIVATION");
         template.setDurationMinutes(240);
-        template.setCostJson("{\"spiritStone\":86}");
-        template.setRewardJson("{\"exp\":360,\"spiritStone\":48,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("CULTIVATION");
         template.setEnabled(1);
         return template;
@@ -296,8 +340,6 @@ class LongTaskServiceTest {
         template.setName("剑坯温养");
         template.setTaskType("ARTIFACT");
         template.setDurationMinutes(150);
-        template.setCostJson("{\"spiritStone\":48}");
-        template.setRewardJson("{\"exp\":225,\"spiritStone\":24,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("ARTIFACT");
         template.setEnabled(1);
         return template;
@@ -310,8 +352,6 @@ class LongTaskServiceTest {
         template.setName("试剑卷宗校样");
         template.setTaskType("ARTIFACT");
         template.setDurationMinutes(180);
-        template.setCostJson("{\"spiritStone\":52}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":28,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("ARTIFACT");
         template.setEnabled(1);
         return template;
@@ -324,8 +364,6 @@ class LongTaskServiceTest {
         template.setName("试剑剑印复校");
         template.setTaskType("TALISMAN");
         template.setDurationMinutes(210);
-        template.setCostJson("{\"spiritStone\":56}");
-        template.setRewardJson("{\"exp\":245,\"spiritStone\":30,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setSlotType("TALISMAN");
         template.setEnabled(1);
         return template;
@@ -338,8 +376,6 @@ class LongTaskServiceTest {
         template.setName("丹光试锋");
         template.setTaskType("ARTIFACT");
         template.setDurationMinutes(240);
-        template.setCostJson("{\"spiritStone\":92}");
-        template.setRewardJson("{\"exp\":345,\"spiritStone\":42,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("ARTIFACT");
         template.setEnabled(1);
         return template;
@@ -352,8 +388,6 @@ class LongTaskServiceTest {
         template.setName("丹纹复描");
         template.setTaskType("TALISMAN");
         template.setDurationMinutes(210);
-        template.setCostJson("{\"spiritStone\":78}");
-        template.setRewardJson("{\"exp\":320,\"spiritStone\":38,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("TALISMAN");
         template.setEnabled(1);
         return template;
@@ -366,8 +400,6 @@ class LongTaskServiceTest {
         template.setName("定佩温养");
         template.setTaskType("TALISMAN");
         template.setDurationMinutes(300);
-        template.setCostJson("{\"spiritStone\":116}");
-        template.setRewardJson("{\"exp\":405,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":2}]}");
         template.setSlotType("TALISMAN");
         template.setEnabled(1);
         return template;
@@ -380,8 +412,6 @@ class LongTaskServiceTest {
         template.setName("定佩巡纹");
         template.setTaskType("TALISMAN");
         template.setDurationMinutes(360);
-        template.setCostJson("{\"spiritStone\":128}");
-        template.setRewardJson("{\"exp\":430,\"spiritStone\":58,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setSlotType("TALISMAN");
         template.setEnabled(1);
         return template;
@@ -394,8 +424,6 @@ class LongTaskServiceTest {
         task.setTemplateCode(TEMPLATE_CODE);
         task.setStatus(status);
         task.setSlotType("CULTIVATION");
-        task.setCostJson("{\"spiritStone\":20}");
-        task.setRewardJson("{\"exp\":260,\"spiritStone\":20}");
         task.setStartedAt(finishAt.minusMinutes(120));
         task.setFinishAt(finishAt);
         return task;

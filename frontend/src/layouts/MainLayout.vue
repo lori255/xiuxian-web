@@ -9,7 +9,7 @@ import {
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import type { PlayerLongTask, PlayerProfile } from '../services/api'
 import { usePlayerStore } from '../stores/player'
-import { formatRealmWithLevel, formatRewardJson, formatSlotType, formatSpiritRoot, formatTaskType } from '../utils/format'
+import { formatPreviewItems, formatRealmWithLevel, formatSlotType, formatSpiritRoot, formatTaskType } from '../utils/format'
 
 type ThemeName = 'work' | 'game' | 'office'
 
@@ -240,7 +240,7 @@ const formatTime = (value: string | null) => {
   if (!value) return ''
   return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
-const rewardText = (task: PlayerLongTask) => formatRewardJson(task.rewardJson, '待领取')
+const rewardText = (task: PlayerLongTask) => formatPreviewItems(task.rewardPreview, '待领取')
 const taskMeta = (task: PlayerLongTask) => [formatTaskType(task.taskType), formatSlotType(task.slotType)].filter(Boolean).join(' · ')
 
 watch(() => route.path, () => {

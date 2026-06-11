@@ -10,27 +10,30 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.chat.service.ChatService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.service.WorldService;
 import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossCurrentResponse;
 import com.xiuxian.game.worldboss.entity.WorldBossAttackLog;
 import com.xiuxian.game.worldboss.entity.WorldBossContribution;
+import com.xiuxian.game.worldboss.entity.WorldBossRewardTier;
 import com.xiuxian.game.worldboss.entity.WorldBossSpawn;
 import com.xiuxian.game.worldboss.entity.WorldBossTemplate;
 import com.xiuxian.game.worldboss.mapper.WorldBossAttackLogMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossContributionMapper;
+import com.xiuxian.game.worldboss.mapper.WorldBossRewardTierMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossSpawnMapper;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.worldboss.mapper.WorldBossTemplateMapper;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.mockito.ArgumentCaptor;
@@ -42,13 +45,16 @@ class WorldBossServiceTest {
 
     private static final long PLAYER_ID = 1L;
     private static final long SPAWN_ID = 99L;
+    private static final long BOSS_TEMPLATE_ID = 5001L;
 
     private WorldBossTemplateMapper templateMapper;
     private WorldBossSpawnMapper spawnMapper;
     private WorldBossContributionMapper contributionMapper;
     private WorldBossAttackLogMapper attackLogMapper;
+    private WorldBossRewardTierMapper rewardTierMapper;
     private PlayerService playerService;
-    private RewardService rewardService;
+    private RewardRuleGrantService rewardRuleGrantService;
+    private RewardCostRulePreviewService rulePreviewService;
     private WorldBossService worldBossService;
 
     @BeforeEach
@@ -57,7 +63,9 @@ class WorldBossServiceTest {
         spawnMapper = mock(WorldBossSpawnMapper.class);
         contributionMapper = mock(WorldBossContributionMapper.class);
         attackLogMapper = mock(WorldBossAttackLogMapper.class);
-        rewardService = mock(RewardService.class);
+        rewardTierMapper = mock(WorldBossRewardTierMapper.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
+        rulePreviewService = mock(RewardCostRulePreviewService.class);
         playerService = mock(PlayerService.class);
 
         Player player = new Player();
@@ -72,31 +80,52 @@ class WorldBossServiceTest {
                 attackLogMapper,
                 mock(PlayerMapper.class),
                 playerService,
-                rewardService,
+                rewardRuleGrantService,
+                rulePreviewService,
+                rewardTierMapper,
                 mock(WorldService.class),
                 mock(RealtimeEventService.class),
                 mock(ChatService.class),
-                new ObjectMapper(),
                 GameConfigStub.create()
         );
+        when(rewardRuleGrantService.grantWorldBossTier(any(), any(), any(), any()))
+                .thenReturn(new RewardSummary(0, 0, List.of(), List.of()));
+        when(rewardTierMapper.selectList(any())).thenReturn(rewardTierRows());
+        when(rulePreviewService.rewardPreviewByRuleId(any())).thenReturn(List.of());
     }
 
     @Test
     void claimGrantsHighestEligibleContributionTierByDamage() {
+        RewardSummary ruleSummary = new RewardSummary(300, 88, List.of("玄铁矿 x2"), List.of("获得修为 300"));
         when(spawnMapper.selectById(SPAWN_ID)).thenReturn(spawn());
         when(templateMapper.selectOne(any())).thenReturn(template());
         when(contributionMapper.selectBySpawnAndPlayerForUpdate(SPAWN_ID, PLAYER_ID)).thenReturn(contribution(2500, 0));
         when(contributionMapper.markRewardClaimed(eq(SPAWN_ID), eq(PLAYER_ID), eq("MAIN_FORCE"), any(LocalDateTime.class))).thenReturn(1);
         when(contributionMapper.selectBySpawnAndPlayer(SPAWN_ID, PLAYER_ID)).thenReturn(claimedContribution(2500, "MAIN_FORCE"));
         when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of());
-        when(rewardService.grant(PLAYER_ID, "{\"exp\":300}", "WORLD_BOSS", SPAWN_ID + ":MAIN_FORCE"))
-                .thenReturn(new RewardSummary(300, 0, List.of(), List.of("获得修为 300")));
+        when(rewardRuleGrantService.grantWorldBossTier(PLAYER_ID, template(), "MAIN_FORCE", SPAWN_ID)).thenReturn(ruleSummary);
 
         WorldBossClaimResponse response = worldBossService.claim(PLAYER_ID, SPAWN_ID);
 
         assertThat(response.tierCode()).isEqualTo("MAIN_FORCE");
-        assertThat(response.reward().exp()).isEqualTo(300);
-        verify(rewardService).grant(PLAYER_ID, "{\"exp\":300}", "WORLD_BOSS", SPAWN_ID + ":MAIN_FORCE");
+        assertThat(response.tierLabel()).isEqualTo("主力");
+        assertThat(response.reward()).isSameAs(ruleSummary);
+        verify(rewardRuleGrantService).grantWorldBossTier(PLAYER_ID, template(), "MAIN_FORCE", SPAWN_ID);
+    }
+
+    @Test
+    void claimRejectsWhenRewardTiersNotConfigured() {
+        when(spawnMapper.selectById(SPAWN_ID)).thenReturn(spawn());
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(contributionMapper.selectBySpawnAndPlayerForUpdate(SPAWN_ID, PLAYER_ID)).thenReturn(contribution(2500, 0));
+        when(rewardTierMapper.selectList(any())).thenReturn(List.of());
+
+        assertThatThrownBy(() -> worldBossService.claim(PLAYER_ID, SPAWN_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("世界 Boss 贡献奖励未配置");
+
+        verify(contributionMapper, never()).markRewardClaimed(anyLong(), anyLong(), any(), any());
+        verify(rewardRuleGrantService, never()).grantWorldBossTier(any(), any(), any(), any());
     }
 
     @Test
@@ -110,7 +139,7 @@ class WorldBossServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("世界 Boss 奖励已领取");
 
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("WORLD_BOSS"), any());
+        verify(rewardRuleGrantService, never()).grantWorldBossTier(any(), any(), any(), any());
     }
 
     @Test
@@ -124,7 +153,7 @@ class WorldBossServiceTest {
                 .hasMessage("世界 Boss 奖励已领取");
 
         verify(contributionMapper, never()).markRewardClaimed(anyLong(), anyLong(), any(), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("WORLD_BOSS"), any());
+        verify(rewardRuleGrantService, never()).grantWorldBossTier(any(), any(), any(), any());
     }
 
     @Test
@@ -206,19 +235,36 @@ class WorldBossServiceTest {
 
     private WorldBossTemplate template() {
         WorldBossTemplate template = new WorldBossTemplate();
+        template.setId(BOSS_TEMPLATE_ID);
         template.setCode("TEST_BOSS");
         template.setName("试炼Boss");
         template.setRealm("QI_REFINING");
         template.setAttackCooldownSeconds(60);
         template.setNpcTemplateId(12001L);
-        template.setContributionRewardJson("""
-                [
-                  {"code":"PARTICIPATE","label":"参与","minDamage":1,"reward":{"exp":100}},
-                  {"code":"ASSIST","label":"协战","minPercent":1,"reward":{"exp":200}},
-                  {"code":"MAIN_FORCE","label":"主力","minPercent":2,"reward":{"exp":300}}
-                ]
-                """);
         return template;
+    }
+
+    private List<WorldBossRewardTier> rewardTierRows() {
+        return List.of(
+                tierRow(1L, "PARTICIPATE", "参与", 1L, null, 901L, 1),
+                tierRow(2L, "ASSIST", "协战", null, new BigDecimal("1"), 902L, 2),
+                tierRow(3L, "MAIN_FORCE", "主力", null, new BigDecimal("2"), 903L, 3)
+        );
+    }
+
+    private WorldBossRewardTier tierRow(Long id, String tierCode, String label, Long minDamage, BigDecimal minPercent, Long rewardRuleId, int priority) {
+        WorldBossRewardTier tier = new WorldBossRewardTier();
+        tier.setId(id);
+        tier.setBossTemplateId(BOSS_TEMPLATE_ID);
+        tier.setBossCode("TEST_BOSS");
+        tier.setTierCode(tierCode);
+        tier.setLabel(label);
+        tier.setMinDamage(minDamage);
+        tier.setMinPercent(minPercent);
+        tier.setRewardRuleId(rewardRuleId);
+        tier.setPriority(priority);
+        tier.setEnabled(1);
+        return tier;
     }
 
     private WorldBossService.BattleStartSpec startSpec() {

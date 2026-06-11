@@ -12,7 +12,7 @@ public record InventoryItemResponse(
         String realmRequired,
         List<ItemCatalogSourceResponse> sources,
         String description,
-        String effectJson,
+        java.util.List<com.xiuxian.game.effect.model.EffectPreviewItem> effectPreview,
         Integer pillToxinPerUse,
         Integer quantity
 ) {

@@ -14,8 +14,6 @@ public class LongTaskTemplate {
     private String name;
     private String taskType;
     private Integer durationMinutes;
-    private String costJson;
-    private String rewardJson;
     private String slotType;
     private Integer enabled;
     private LocalDateTime createdAt;

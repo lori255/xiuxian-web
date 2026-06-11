@@ -4,7 +4,7 @@ import { Activity, Award, HelpCircle, RefreshCcw, Shield, Skull, Swords } from '
 import { RouterLink, useRouter } from 'vue-router'
 import { api, type WorldBossCurrent } from '../services/api'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatRealm, formatRewardJson } from '../utils/format'
+import { formatPreviewItems, formatRealm } from '../utils/format'
 
 const boss = ref<WorldBossCurrent | null>(null)
 const router = useRouter()
@@ -179,7 +179,7 @@ onBeforeUnmount(() => {
                 <strong>{{ tier.label }}</strong>
                 <span>{{ tier.minPercent > 0 ? `${tier.minPercent}%` : formatNumber(tier.minDamage) }}</span>
               </div>
-              <small>{{ formatRewardJson(tier.rewardJson, '无奖励') }}</small>
+              <small>{{ formatPreviewItems(tier.rewardPreview, '无奖励') }}</small>
             </div>
           </div>
         </div>

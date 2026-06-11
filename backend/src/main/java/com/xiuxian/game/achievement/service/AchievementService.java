@@ -17,11 +17,12 @@ import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.dto.PlayerProfileResponse;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -42,7 +43,8 @@ public class AchievementService {
     private final TitleTemplateMapper titleTemplateMapper;
     private final PlayerTitleMapper playerTitleMapper;
     private final PlayerService playerService;
-    private final RewardService rewardService;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final RewardCostRulePreviewService rulePreviewService;
     private final WorldService worldService;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
@@ -53,7 +55,8 @@ public class AchievementService {
             TitleTemplateMapper titleTemplateMapper,
             PlayerTitleMapper playerTitleMapper,
             PlayerService playerService,
-            RewardService rewardService,
+            RewardRuleGrantService rewardRuleGrantService,
+            RewardCostRulePreviewService rulePreviewService,
             WorldService worldService,
             ObjectMapper objectMapper,
             RealtimeEventService realtimeEventService
@@ -63,7 +66,8 @@ public class AchievementService {
         this.titleTemplateMapper = titleTemplateMapper;
         this.playerTitleMapper = playerTitleMapper;
         this.playerService = playerService;
-        this.rewardService = rewardService;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.rulePreviewService = rulePreviewService;
         this.worldService = worldService;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
@@ -185,9 +189,7 @@ public class AchievementService {
         if (template.getTitleCode() != null && !template.getTitleCode().isBlank()) {
             playerTitleMapper.grantTitle(IdWorker.getId(), player.getId(), template.getTitleCode(), 0, LocalDateTime.now());
         }
-        if (template.getRewardJson() != null && !template.getRewardJson().isBlank() && !"{}".equals(template.getRewardJson())) {
-            rewardService.grant(player.getId(), template.getRewardJson(), "ACHIEVEMENT", template.getCode());
-        }
+        rewardRuleGrantService.grantAchievement(player.getId(), template);
         worldService.recordChronicle(
                 player.getId(),
                 "ACHIEVEMENT",
@@ -219,7 +221,7 @@ public class AchievementService {
                 Math.min(progress, condition.targetCount()),
                 condition.targetCount(),
                 achievement != null && Integer.valueOf(1).equals(achievement.getCompleted()),
-                template.getRewardJson(),
+                rulePreviewService.rewardPreview("ACHIEVEMENT", template.getCode()),
                 title,
                 achievement == null ? null : achievement.getCompletedAt()
         );

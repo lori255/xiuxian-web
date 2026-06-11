@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Activity, Gift, History, PackageCheck, ScrollText, Swords } from '@lucide/vue'
-import { api, type BattleHistory, type RewardRecord, type TimelineRecord } from '../services/api'
+import { api, type BattleHistory, type RewardRecord, type RulePreviewItem, type TimelineRecord } from '../services/api'
 import { useAsyncAction } from '../composables/useAsyncAction'
-import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatRewardLines, formatSourceType, formatStatus, formatTaskType } from '../utils/format'
+import { formatBattleType, formatDetailKey, formatDetailValue, formatItemCode, formatPreviewLines, formatStatus, formatTaskType } from '../utils/format'
 
 const records = ref<TimelineRecord[]>([])
 const battles = ref<BattleHistory[]>([])
@@ -26,7 +26,7 @@ const activeRecordCount = computed(() => {
 
 const typeLabel = (type: string) => {
   const labels: Record<string, string> = { REWARD: '奖励', BATTLE: '战斗', EXPLORE: '探索', ITEM_USE: '服丹', ACTION: '行为' }
-  return labels[type] || formatSourceType(type)
+  return labels[type] || type
 }
 
 const typeIcon = (type: string) => {
@@ -42,7 +42,7 @@ const formatTime = (value: string | null) => {
 const recordSummary = (record: TimelineRecord) => {
   if (record.type === 'REWARD') {
     const [sourceType, sourceId] = record.summary.split(' · ')
-    const parts = [sourceType || formatSourceType(sourceType)]
+    const parts = [sourceType || '奖励']
     if (sourceId && sourceId !== 'null') parts.push(formatDetailValue('sourceId', sourceId))
     return parts.join(' · ')
   }
@@ -75,13 +75,10 @@ const jsonLines = (json: string | null, limit = 6) => {
         if (typeof value !== 'object') lines.push(`${formatDetailKey(key)}：${formatDetailValue(key, value)}`)
       })
     return lines.length > 0 ? lines.slice(0, limit) : ['明细已记录']
-  } catch { return ['明细待辨'] }
+  } catch { return json.split('、').filter(Boolean).slice(0, limit) }
 }
 
-const rewardText = (rewardJson: string) => {
-  const lines = formatRewardLines(rewardJson, '无奖励明细')
-  return lines.length ? lines : ['无奖励明细']
-}
+const rewardText = (targets: RulePreviewItem[]) => formatPreviewLines(targets, '无奖励明细')
 
 const { loading, error, run: load } = useAsyncAction(async () => {
   const [timeline, battleHistory, rewardRecords] = await Promise.all([
@@ -174,13 +171,13 @@ onMounted(load)
               <span class="record-row__icon record-row__icon--warning"><Gift :size="16" /></span>
               <div class="record-row__body">
                 <div class="record-row__main">
-                  <strong>{{ reward.sourceTypeName || formatSourceType(reward.sourceType) }}</strong>
+                  <strong>{{ reward.sourceTypeName || reward.sourceType }}</strong>
                   <span class="tag">奖励</span>
                   <small>{{ formatTime(reward.createdAt) }}</small>
                 </div>
                 <p>来源：{{ reward.sourceName || formatDetailValue('sourceId', reward.sourceId) }}</p>
                 <div class="record-row__details">
-                  <span v-for="line in rewardText(reward.rewardJson)" :key="line">{{ line }}</span>
+                  <span v-for="line in rewardText(reward.targets)" :key="line">{{ line }}</span>
                 </div>
               </div>
             </div>

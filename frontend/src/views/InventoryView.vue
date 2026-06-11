@@ -185,48 +185,43 @@ const autoEquipDisabledReason = computed(() => {
 
 const itemEffects = (item: InventoryItem): ParsedItemEffect[] => {
   const effects: ParsedItemEffect[] = []
-  try {
-    const parsed = JSON.parse(item.effectJson) as any
-    if (item.itemType === 'EQUIPMENT') {
-      if (parsed.attack) effects.push({ type: 'EQUIP_ATTACK', label: `攻 +${parsed.attack}` })
-      if (parsed.defense) effects.push({ type: 'EQUIP_DEFENSE', label: `防 +${parsed.defense}` })
-      if (parsed.hp) effects.push({ type: 'EQUIP_HP', label: `血 +${parsed.hp}` })
-      if (parsed.mp) effects.push({ type: 'EQUIP_MP', label: `灵 +${parsed.mp}` })
-      return effects.length > 0 ? effects : [{ type: 'NONE', label: '未鉴定' }]
+  if (item.effectPreview && item.effectPreview.length > 0) {
+    for (const preview of item.effectPreview) {
+      effects.push({ type: preview.effectType, label: preview.label })
     }
-    for (const effect of parsed.effects || []) {
-      const value = effect.value || 0
-      switch (effect.type) {
-        case 'HEAL_HP': effects.push({ type: 'HEAL_HP', label: `气血 +${value}%` }); break
-        case 'RESTORE_MP': effects.push({ type: 'RESTORE_MP', label: `灵力 +${value}%` }); break
-        case 'ADD_EXP': effects.push({ type: 'ADD_EXP', label: `修为 +${value}` }); break
-        case 'CLEAR_PILL_TOXIN': effects.push({ type: 'CLEAR_PILL_TOXIN', label: '清丹毒' }); break
-        case 'REDUCE_PILL_TOXIN': effects.push({ type: 'REDUCE_PILL_TOXIN', label: `化丹毒 ${value} 层` }); break
-        case 'UNLOCK_SKILL': effects.push({ type: 'UNLOCK_SKILL', label: '领悟功法' }); break
-        default: if (effect.type) effects.push({ type: effect.type, label: formatEffectType(effect.type) })
-      }
-    }
-  } catch { effects.push({ type: 'INVALID', label: '异常' }) }
+  }
   if (item.itemType === 'PILL' && !effects.some((e) => e.type.includes('PILL_TOXIN'))) {
     const toxin = item.pillToxinPerUse ?? 0
     effects.push(toxin > 0
       ? { type: 'SIDE_EFFECT', label: `丹毒 +${toxin}` }
       : { type: 'SIDE_EFFECT', label: '无丹毒' })
   }
-  return effects.length > 0 ? effects : [{ type: 'NONE', label: '无效果' }]
+  if (effects.length === 0) {
+    return item.itemType === 'EQUIPMENT'
+      ? [{ type: 'NONE', label: '未鉴定' }]
+      : [{ type: 'NONE', label: '无效果' }]
+  }
+  return effects
 }
 
-const equipmentStats = (effectJson: string): EquipmentStats | null => {
-  try {
-    const parsed = JSON.parse(effectJson) as any
-    const hp = parsed.hp || 0, mp = parsed.mp || 0, attack = parsed.attack || 0, defense = parsed.defense || 0
-    return { slot: parsed.slot || '', hp, mp, attack, defense, score: attack * 8 + defense * 6 + hp * 2 + mp * 2 }
-  } catch { return null }
+const equipmentStats = (item: InventoryItem): EquipmentStats | null => {
+  if (item.itemType !== 'EQUIPMENT' || !item.effectPreview) return null
+  let slot = '', hp = 0, mp = 0, attack = 0, defense = 0
+  for (const preview of item.effectPreview) {
+    if (preview.effectType === 'EQUIPMENT_SLOT') slot = preview.targetCode || ''
+    if (preview.effectType === 'STAT_BONUS') {
+      if (preview.statKey === 'HP') hp += preview.value
+      if (preview.statKey === 'MP') mp += preview.value
+      if (preview.statKey === 'ATTACK') attack += preview.value
+      if (preview.statKey === 'DEFENSE') defense += preview.value
+    }
+  }
+  return { slot, hp, mp, attack, defense, score: attack * 8 + defense * 6 + hp * 2 + mp * 2 }
 }
 
 const equipmentComparison = (item: InventoryItem) => {
   if (item.itemType !== 'EQUIPMENT' || !player.value) return null
-  const next = equipmentStats(item.effectJson)
+  const next = equipmentStats(item)
   if (!next) return null
   const current = player.value.equipment.find((eq) => eq.slot === next.slot)
   const currentStats = current

@@ -3,6 +3,7 @@ package com.xiuxian.game.sect.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -12,13 +13,15 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.model.CostConsumeSummary;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.inventory.service.ItemPresentationService;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.Skill;
@@ -29,6 +32,8 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.sect.entity.PlayerSectShopPurchase;
 import com.xiuxian.game.sect.entity.PlayerSectTask;
 import com.xiuxian.game.sect.entity.Sect;
@@ -59,7 +64,11 @@ class SectServiceTest {
     private ItemTemplateMapper itemTemplateMapper;
     private ItemCatalogSourceService itemCatalogSourceService;
     private ItemPresentationService itemPresentationService;
-    private RewardService rewardService;
+    private com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService;
+    private PlayerItemMapper playerItemMapper;
+    private RewardRuleGrantService rewardRuleGrantService;
+    private RewardCostRulePreviewService rulePreviewService;
+    private CostRuleConsumeService costRuleConsumeService;
     private GoalService goalService;
     private RarityService rarityService;
     private PlayerMapper playerMapper;
@@ -79,7 +88,11 @@ class SectServiceTest {
         itemTemplateMapper = mock(ItemTemplateMapper.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         itemPresentationService = mock(ItemPresentationService.class);
-        rewardService = mock(RewardService.class);
+        itemEffectExecutionService = mock(com.xiuxian.game.effect.service.ItemEffectExecutionService.class);
+        playerItemMapper = mock(PlayerItemMapper.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
+        rulePreviewService = mock(RewardCostRulePreviewService.class);
+        costRuleConsumeService = mock(CostRuleConsumeService.class);
         goalService = mock(GoalService.class);
         rarityService = mock(RarityService.class);
         playerMapper = mock(PlayerMapper.class);
@@ -96,17 +109,21 @@ class SectServiceTest {
                 shopItemMapper,
                 itemTemplateMapper,
                 itemCatalogSourceService,
+                itemEffectExecutionService,
                 itemPresentationService,
                 playerMapper,
                 skillMapper,
                 playerService,
-                rewardService,
+                playerItemMapper,
+                rewardRuleGrantService,
+                rulePreviewService,
                 goalService,
                 mock(RankingService.class),
                 rarityService,
                 new ObjectMapper(),
                 mock(RealtimeEventService.class),
-                gameConfigService
+                gameConfigService,
+                costRuleConsumeService
         );
 
         when(sectMemberMapper.selectOne(any())).thenReturn(member(500L));
@@ -120,189 +137,36 @@ class SectServiceTest {
         when(gameConfigService.requiredPositiveInt("sect.max_notice_length")).thenReturn(80);
         when(gameConfigService.requiredPositiveInt("sect.max_level")).thenReturn(10);
         when(gameConfigService.requiredIntList("sect.upgrade_costs")).thenReturn(Arrays.asList(2400, 7200, 15000, 30000, 54000, 90000, 140000, 210000, 300000));
+        when(costRuleConsumeService.consumeSectTask(any(), any())).thenReturn(new CostConsumeSummary(List.of()));
+        when(rewardRuleGrantService.grantSectTask(any(), any())).thenReturn(new RewardSummary(0, 0, List.of(), List.of()));
+        when(rulePreviewService.costPreview(any(), any())).thenReturn(List.of());
+        when(rulePreviewService.rewardPreview(any(), any())).thenReturn(List.of());
+        when(playerItemMapper.upsertQuantity(anyLong(), anyLong(), anyLong(), anyInt(), any())).thenReturn(1);
     }
 
     @Test
-    void completeGoldenCoreSectTaskGrantsRewardAndContribution() {
+    void completeSectTaskConsumesCostRuleAndGrantsRuleRewardWithContribution() {
         SectMember refreshed = member(500L);
         refreshed.setContribution(162L);
         when(taskTemplateMapper.selectOne(any())).thenReturn(coreLightNotesTask());
         when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 36L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_CORE_LIGHT_NOTES")))
-                .thenReturn(new RewardSummary(220, 44, java.util.List.of("丹光碎片 x1"), java.util.List.of("获得丹光碎片 x1")));
+        when(costRuleConsumeService.consumeSectTask(eq(1L), any(SectTaskTemplate.class)))
+                .thenReturn(new CostConsumeSummary(List.of("消耗灵石 36")));
+        when(rewardRuleGrantService.grantSectTask(eq(1L), any(SectTaskTemplate.class)))
+                .thenReturn(new RewardSummary(220, 44, List.of("丹光碎片 x1"), List.of("获得丹光碎片 x1")));
         when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
 
         var response = sectService.completeTask(1L, "SECT_CORE_LIGHT_NOTES");
 
         assertThat(response.task().code()).isEqualTo("SECT_CORE_LIGHT_NOTES");
         assertThat(response.task().completedToday()).isTrue();
+        assertThat(response.reward().items()).containsExactly("丹光碎片 x1");
         assertThat(response.member().contribution()).isEqualTo(162L);
-        verify(playerMapper).spendSpiritStone(1L, 36L);
-        verify(rewardService).grant(eq(1L), eq(coreLightNotesTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_CORE_LIGHT_NOTES"));
+        verify(costRuleConsumeService).consumeSectTask(eq(1L), any(SectTaskTemplate.class));
+        verify(rewardRuleGrantService).grantSectTask(eq(1L), any(SectTaskTemplate.class));
         verify(sectMemberMapper).addContribution(100L, 62);
         verify(sectMapper).addFund(500L, 62);
         verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(62), eq("{\"taskCode\":\"SECT_CORE_LIGHT_NOTES\"}"));
-    }
-
-    @Test
-    void completeCorePatternCopyTaskFeedsTalismanMaterials() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(166L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(corePatternCopyTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 42L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_CORE_PATTERN_COPY")))
-                .thenReturn(new RewardSummary(235, 48, java.util.List.of("咸灵墨 x1", "丹光碎片 x1"), java.util.List.of("获得咸灵墨 x1", "获得丹光碎片 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_CORE_PATTERN_COPY");
-
-        assertThat(response.task().code()).isEqualTo("SECT_CORE_PATTERN_COPY");
-        assertThat(response.reward().items()).containsExactly("咸灵墨 x1", "丹光碎片 x1");
-        assertThat(response.member().contribution()).isEqualTo(166L);
-        verify(playerMapper).spendSpiritStone(1L, 42L);
-        verify(rewardService).grant(eq(1L), eq(corePatternCopyTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_CORE_PATTERN_COPY"));
-        verify(sectMemberMapper).addContribution(100L, 66);
-        verify(sectMapper).addFund(500L, 66);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(66), eq("{\"taskCode\":\"SECT_CORE_PATTERN_COPY\"}"));
-    }
-
-    @Test
-    void completeCorePatternTideLogTaskFeedsInkForReflowLoop() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(168L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(corePatternTideLogTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 38L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_CORE_PATTERN_TIDE_LOG")))
-                .thenReturn(new RewardSummary(245, 46, java.util.List.of("咸灵墨 x2"), java.util.List.of("获得咸灵墨 x2")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_CORE_PATTERN_TIDE_LOG");
-
-        assertThat(response.task().code()).isEqualTo("SECT_CORE_PATTERN_TIDE_LOG");
-        assertThat(response.reward().items()).containsExactly("咸灵墨 x2");
-        assertThat(response.member().contribution()).isEqualTo(168L);
-        verify(playerMapper).spendSpiritStone(1L, 38L);
-        verify(rewardService).grant(eq(1L), eq(corePatternTideLogTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_CORE_PATTERN_TIDE_LOG"));
-        verify(sectMemberMapper).addContribution(100L, 68);
-        verify(sectMapper).addFund(500L, 68);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(68), eq("{\"taskCode\":\"SECT_CORE_PATTERN_TIDE_LOG\"}"));
-    }
-
-    @Test
-    void completeCoreDaisPatrolTaskFeedsInkWithoutCoreLightFragment() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(170L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(coreDaisPatrolTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 40L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_CORE_DAIS_PATROL")))
-                .thenReturn(new RewardSummary(250, 48, java.util.List.of("咸灵墨 x1"), java.util.List.of("获得咸灵墨 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_CORE_DAIS_PATROL");
-
-        assertThat(response.task().code()).isEqualTo("SECT_CORE_DAIS_PATROL");
-        assertThat(response.reward().items()).containsExactly("咸灵墨 x1");
-        assertThat(response.member().contribution()).isEqualTo(170L);
-        verify(playerMapper).spendSpiritStone(1L, 40L);
-        verify(rewardService).grant(eq(1L), eq(coreDaisPatrolTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_CORE_DAIS_PATROL"));
-        verify(sectMemberMapper).addContribution(100L, 70);
-        verify(sectMapper).addFund(500L, 70);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(70), eq("{\"taskCode\":\"SECT_CORE_DAIS_PATROL\"}"));
-    }
-
-    @Test
-    void completeMineSwordBlankTaskFeedsSwordFragmentBridge() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(154L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(mineSwordBlankTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 28L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_MINE_SWORD_BLANK")))
-                .thenReturn(new RewardSummary(175, 34, java.util.List.of("遗迹剑片 x1"), java.util.List.of("获得遗迹剑片 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_MINE_SWORD_BLANK");
-
-        assertThat(response.task().code()).isEqualTo("SECT_MINE_SWORD_BLANK");
-        assertThat(response.reward().items()).containsExactly("遗迹剑片 x1");
-        assertThat(response.member().contribution()).isEqualTo(154L);
-        verify(playerMapper).spendSpiritStone(1L, 28L);
-        verify(rewardService).grant(eq(1L), eq(mineSwordBlankTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_MINE_SWORD_BLANK"));
-        verify(sectMemberMapper).addContribution(100L, 54);
-        verify(sectMapper).addFund(500L, 54);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(54), eq("{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}"));
-    }
-
-    @Test
-    void completeMineSwordTrialReviewTaskFeedsReforgeReviewRoute() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(158L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(mineSwordTrialReviewTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 30L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_MINE_SWORD_TRIAL_REVIEW")))
-                .thenReturn(new RewardSummary(185, 36, java.util.List.of("黑铁矿 x1"), java.util.List.of("获得黑铁矿 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_MINE_SWORD_TRIAL_REVIEW");
-
-        assertThat(response.task().code()).isEqualTo("SECT_MINE_SWORD_TRIAL_REVIEW");
-        assertThat(response.reward().items()).containsExactly("黑铁矿 x1");
-        assertThat(response.member().contribution()).isEqualTo(158L);
-        verify(playerMapper).spendSpiritStone(1L, 30L);
-        verify(rewardService).grant(eq(1L), eq(mineSwordTrialReviewTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_MINE_SWORD_TRIAL_REVIEW"));
-        verify(sectMemberMapper).addContribution(100L, 58);
-        verify(sectMapper).addFund(500L, 58);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(58), eq("{\"taskCode\":\"SECT_MINE_SWORD_TRIAL_REVIEW\"}"));
-    }
-
-    @Test
-    void completeMineSwordDossierCopyTaskFeedsSectLedgerRoute() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(160L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(mineSwordDossierCopyTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(1L, 24L)).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_MINE_SWORD_DOSSIER_COPY")))
-                .thenReturn(new RewardSummary(190, 38, java.util.List.of("黑铁矿 x1", "遗迹剑片 x1"), java.util.List.of("获得黑铁矿 x1", "获得遗迹剑片 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_MINE_SWORD_DOSSIER_COPY");
-
-        assertThat(response.task().code()).isEqualTo("SECT_MINE_SWORD_DOSSIER_COPY");
-        assertThat(response.reward().items()).containsExactly("黑铁矿 x1", "遗迹剑片 x1");
-        assertThat(response.member().contribution()).isEqualTo(160L);
-        verify(playerMapper).spendSpiritStone(1L, 24L);
-        verify(rewardService).grant(eq(1L), eq(mineSwordDossierCopyTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_MINE_SWORD_DOSSIER_COPY"));
-        verify(sectMemberMapper).addContribution(100L, 60);
-        verify(sectMapper).addFund(500L, 60);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(60), eq("{\"taskCode\":\"SECT_MINE_SWORD_DOSSIER_COPY\"}"));
-    }
-
-    @Test
-    void completeFieldDewPouchTaskFeedsClearToxinSupply() {
-        SectMember refreshed = member(500L);
-        refreshed.setContribution(126L);
-        when(taskTemplateMapper.selectOne(any())).thenReturn(fieldDewPouchTask());
-        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
-        when(rewardService.grant(eq(1L), any(), eq("SECT_TASK"), eq("SECT_FIELD_DEW_POUCH")))
-                .thenReturn(new RewardSummary(95, 18, java.util.List.of("清灵丹 x1"), java.util.List.of("获得清灵丹 x1")));
-        when(sectMemberMapper.selectById(100L)).thenReturn(refreshed);
-
-        var response = sectService.completeTask(1L, "SECT_FIELD_DEW_POUCH");
-
-        assertThat(response.task().code()).isEqualTo("SECT_FIELD_DEW_POUCH");
-        assertThat(response.reward().items()).containsExactly("清灵丹 x1");
-        assertThat(response.member().contribution()).isEqualTo(126L);
-        verify(playerMapper, never()).spendSpiritStone(any(), any(Long.class));
-        verify(rewardService).grant(eq(1L), eq(fieldDewPouchTask().getRewardJson()), eq("SECT_TASK"), eq("SECT_FIELD_DEW_POUCH"));
-        verify(sectMemberMapper).addContribution(100L, 26);
-        verify(sectMapper).addFund(500L, 26);
-        verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(26), eq("{\"taskCode\":\"SECT_FIELD_DEW_POUCH\"}"));
     }
 
     @Test
@@ -375,22 +239,22 @@ class SectServiceTest {
 
     @Test
     void completeSectTaskRejectsWhenDailyFiveTaskLimitReached() {
-        when(taskTemplateMapper.selectOne(any())).thenReturn(fieldDewPouchTask());
+        when(taskTemplateMapper.selectOne(any())).thenReturn(coreLightNotesTask());
         when(playerSectTaskMapper.selectList(any())).thenReturn(java.util.List.of(
-                sectTaskRecord("SECT_CORE_LIGHT_NOTES"),
                 sectTaskRecord("SECT_CORE_PATTERN_COPY"),
                 sectTaskRecord("SECT_CORE_PATTERN_TIDE_LOG"),
                 sectTaskRecord("SECT_CORE_DAIS_PATROL"),
-                sectTaskRecord("SECT_MINE_SWORD_BLANK")
+                sectTaskRecord("SECT_MINE_SWORD_BLANK"),
+                sectTaskRecord("SECT_FIELD_DEW_POUCH")
         ));
 
-        assertThatThrownBy(() -> sectService.completeTask(1L, "SECT_FIELD_DEW_POUCH"))
+        assertThatThrownBy(() -> sectService.completeTask(1L, "SECT_CORE_LIGHT_NOTES"))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("今日宗门任务已完成 5 项");
 
         verify(playerSectTaskMapper, never()).insert(any(PlayerSectTask.class));
-        verify(playerMapper, never()).spendSpiritStone(any(), any(Long.class));
-        verify(rewardService, never()).grant(any(), any(), any(), any());
+        verify(costRuleConsumeService, never()).consumeSectTask(any(), any());
+        verify(rewardRuleGrantService, never()).grantSectTask(any(), any());
         verify(sectMemberMapper, never()).addContribution(any(), anyLong());
     }
 
@@ -405,7 +269,7 @@ class SectServiceTest {
                 .hasMessage("本周兑换次数已用完");
 
         verify(sectMemberMapper, never()).spendContribution(any(), any(Long.class));
-        verify(rewardService, never()).addItem(any(), any(), any(Integer.class));
+        verify(playerItemMapper, never()).upsertQuantity(anyLong(), anyLong(), anyLong(), anyInt(), any());
     }
 
     @Test
@@ -423,7 +287,7 @@ class SectServiceTest {
         assertThat(response.item().purchasedThisWeek()).isEqualTo(1);
         assertThat(response.item().remainingThisWeek()).isZero();
         assertThat(response.item().available()).isFalse();
-        verify(rewardService).addItem(eq(1L), eq(itemTemplate()), eq(1));
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(1L), eq(900L), eq(1), eq("BOUND"));
     }
 
     @Test
@@ -452,7 +316,7 @@ class SectServiceTest {
         assertThat(response.item().remainingThisWeek()).isZero();
         assertThat(response.member().contribution()).isEqualTo(60L);
         verify(sectMemberMapper).spendContribution(100L, 260L);
-        verify(rewardService).addItem(eq(1L), eq(corePressurePill()), eq(1));
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(1L), eq(6029L), eq(1), eq("BOUND"));
     }
 
     @Test
@@ -482,7 +346,7 @@ class SectServiceTest {
         assertThat(response.item().available()).isTrue();
         assertThat(response.member().contribution()).isEqualTo(240L);
         verify(sectMemberMapper).spendContribution(100L, 220L);
-        verify(rewardService).addItem(eq(1L), eq(coreLightFragment()), eq(1));
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(1L), eq(6028L), eq(1), eq("BOUND"));
     }
 
     @Test
@@ -512,7 +376,7 @@ class SectServiceTest {
         assertThat(response.item().available()).isFalse();
         assertThat(response.member().contribution()).isEqualTo(60L);
         verify(sectMemberMapper).spendContribution(100L, 240L);
-        verify(rewardService).addItem(eq(1L), eq(corePatternTalisman()), eq(1));
+        verify(playerItemMapper).upsertQuantity(anyLong(), eq(1L), eq(6116L), eq(1), eq("BOUND"));
         verify(goalService).recordAction(eq(1L), eq("SECT_SHOP_PURCHASE"), eq(1), eq("{\"shopItemId\":\"703\",\"itemCode\":\"CORE_PATTERN_TALISMAN\",\"costContribution\":\"240\"}"));
     }
 
@@ -531,7 +395,6 @@ class SectServiceTest {
         assertThat(response).extracting(item -> item.name()).containsExactly("凝露草", "丹光碎片");
         assertThat(response.get(0).sources()).isEmpty();
         assertThat(response.get(0).description()).isEmpty();
-        assertThat(response.get(0).effectJson()).isEmpty();
         assertThat(response.get(0).pillToxinPerUse()).isZero();
         assertThat(response.get(0).remainingThisWeek()).isZero();
         verify(itemTemplateMapper).selectList(any());
@@ -552,7 +415,6 @@ class SectServiceTest {
         assertThat(response.name()).isEqualTo("凝露草");
         assertThat(response.sources()).hasSize(1);
         assertThat(response.description()).isEqualTo("恢复少量灵力");
-        assertThat(response.effectJson()).isEqualTo("{\"mp\":12}");
         assertThat(response.pillToxinPerUse()).isEqualTo(3);
         verify(itemTemplateMapper).selectById(900L);
         verify(itemCatalogSourceService).sourcesForCode("SPIRIT_HERB");
@@ -734,100 +596,7 @@ class SectServiceTest {
         task.setCode("SECT_CORE_LIGHT_NOTES");
         task.setName("护送丹光札记");
         task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":36}");
-        task.setRewardJson("{\"exp\":220,\"spiritStone\":44,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         task.setContribution(62);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate corePatternCopyTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9014L);
-        task.setCode("SECT_CORE_PATTERN_COPY");
-        task.setName("校录照影丹纹");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":42}");
-        task.setRewardJson("{\"exp\":235,\"spiritStone\":48,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
-        task.setContribution(66);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate corePatternTideLogTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9015L);
-        task.setCode("SECT_CORE_PATTERN_TIDE_LOG");
-        task.setName("巡记丹纹回潮");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":38}");
-        task.setRewardJson("{\"exp\":245,\"spiritStone\":46,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":2}]}");
-        task.setContribution(68);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate coreDaisPatrolTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9017L);
-        task.setCode("SECT_CORE_DAIS_PATROL");
-        task.setName("巡照台边痕路");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":40}");
-        task.setRewardJson("{\"exp\":250,\"spiritStone\":48,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
-        task.setContribution(70);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate mineSwordBlankTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9018L);
-        task.setCode("SECT_MINE_SWORD_BLANK");
-        task.setName("校验矿槽剑坯");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":28}");
-        task.setRewardJson("{\"exp\":175,\"spiritStone\":34,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
-        task.setContribution(54);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate mineSwordTrialReviewTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9019L);
-        task.setCode("SECT_MINE_SWORD_TRIAL_REVIEW");
-        task.setName("复核矿槽试剑");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":30}");
-        task.setRewardJson("{\"exp\":185,\"spiritStone\":36,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
-        task.setContribution(58);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate mineSwordDossierCopyTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9020L);
-        task.setCode("SECT_MINE_SWORD_DOSSIER_COPY");
-        task.setName("抄录试剑卷宗");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{\"spiritStone\":24}");
-        task.setRewardJson("{\"exp\":190,\"spiritStone\":38,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1},{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
-        task.setContribution(60);
-        task.setEnabled(1);
-        return task;
-    }
-
-    private SectTaskTemplate fieldDewPouchTask() {
-        var task = new SectTaskTemplate();
-        task.setId(9016L);
-        task.setCode("SECT_FIELD_DEW_POUCH");
-        task.setName("整理清露药囊");
-        task.setTaskType("SUPPORT");
-        task.setCostJson("{}");
-        task.setRewardJson("{\"exp\":95,\"spiritStone\":18,\"items\":[{\"code\":\"CLEAR_TOXIN_PILL\",\"quantity\":1}]}");
-        task.setContribution(26);
         task.setEnabled(1);
         return task;
     }
@@ -851,7 +620,6 @@ class SectServiceTest {
         template.setRarity("COMMON");
         template.setRealmRequired("QI_REFINING");
         template.setDescription("恢复少量灵力");
-        template.setEffectJson("{\"mp\":12}");
         template.setEnabled(1);
         return template;
     }

@@ -8,7 +8,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
-import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
 import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import com.xiuxian.game.inventory.dto.RewardRecordResponse;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
@@ -36,12 +35,16 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.EquipmentEffect;
-import com.xiuxian.game.player.service.EquipmentEffectParser;
+import com.xiuxian.game.effect.model.ItemEffectSpec;
+import com.xiuxian.game.effect.model.ItemEffectType;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.model.RulePreviewItem;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -90,13 +93,13 @@ public class InventoryService {
     private final PlayerStatusEffectMapper statusEffectMapper;
     private final PlayerEquipmentMapper playerEquipmentMapper;
     private final ObjectMapper objectMapper;
-    private final ItemEffectParser itemEffectParser;
-    private final EquipmentEffectParser equipmentEffectParser;
+    private final ItemEffectExecutionService itemEffectExecutionService;
     private final GoalService goalService;
     private final DisplayNameService displayNameService;
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final RewardCostRulePreviewService rulePreviewService;
     private final ItemPresentationService itemPresentationService;
     private final GameConfigService gameConfigService;
     private final RarityService rarityService;
@@ -111,13 +114,13 @@ public class InventoryService {
             PlayerStatusEffectMapper statusEffectMapper,
             PlayerEquipmentMapper playerEquipmentMapper,
             ObjectMapper objectMapper,
-            ItemEffectParser itemEffectParser,
-            EquipmentEffectParser equipmentEffectParser,
+            ItemEffectExecutionService itemEffectExecutionService,
             GoalService goalService,
             DisplayNameService displayNameService,
             RankingService rankingService,
             RealtimeEventService realtimeEventService,
             ItemCatalogSourceService itemCatalogSourceService,
+            RewardCostRulePreviewService rulePreviewService,
             ItemPresentationService itemPresentationService,
             GameConfigService gameConfigService,
             RarityService rarityService
@@ -131,13 +134,13 @@ public class InventoryService {
         this.statusEffectMapper = statusEffectMapper;
         this.playerEquipmentMapper = playerEquipmentMapper;
         this.objectMapper = objectMapper;
-        this.itemEffectParser = itemEffectParser;
-        this.equipmentEffectParser = equipmentEffectParser;
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.goalService = goalService;
         this.displayNameService = displayNameService;
         this.rankingService = rankingService;
         this.realtimeEventService = realtimeEventService;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.rulePreviewService = rulePreviewService;
         this.itemPresentationService = itemPresentationService;
         this.gameConfigService = gameConfigService;
         this.rarityService = rarityService;
@@ -152,26 +155,6 @@ public class InventoryService {
                 .stream()
                 .map(item -> toResponse(item, sourcesByItemCode))
                 .sorted(Comparator.comparing(InventoryItemResponse::itemType).thenComparing(InventoryItemResponse::name))
-                .toList();
-    }
-
-    public List<ItemCatalogResponse> itemCatalog(Long playerId) {
-        playerService.requirePlayer(playerId);
-        List<ItemTemplate> templates = itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
-                .eq(ItemTemplate::getEnabled, 1));
-        Map<Long, String> itemCodeByTemplateId = templates.stream()
-                .filter(item -> item.getId() != null && item.getCode() != null)
-                .collect(Collectors.toMap(ItemTemplate::getId, ItemTemplate::getCode, (left, ignored) -> left));
-        Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode = itemCatalogSourceService.sourcesByItemCode(itemCodeByTemplateId);
-        return templates
-                .stream()
-                .filter(item -> Integer.valueOf(1).equals(item.getEnabled()))
-                .sorted(Comparator
-                        .comparing((ItemTemplate item) -> orderOf(ITEM_TYPE_ORDER, item.getItemType()))
-                        .thenComparing((ItemTemplate item) -> orderOf(REALM_ORDER, item.getRealmRequired()))
-                        .thenComparing((ItemTemplate item) -> rarityService.getDisplayOrder(item.getRarity()))
-                        .thenComparing(item -> nullSafe(item.getName())))
-                .map(item -> toCatalogResponse(item, sourcesByItemCode))
                 .toList();
     }
 
@@ -203,7 +186,7 @@ public class InventoryService {
         if (decremented != 1) {
             throw new BusinessException("物品数量不足");
         }
-        List<ItemEffectSpec> effects = itemEffectParser.parse(template.getEffectJson());
+        List<ItemEffectSpec> effects = itemEffectExecutionService.usableEffects(template);
         List<String> messages = applyEffects(player, template, effects, useQuantity);
 
         if (ItemTypes.PILL.equals(template.getItemType()) && shouldAddPillToxin(effects)) {
@@ -230,9 +213,7 @@ public class InventoryService {
                         .eq(RewardRecord::getPlayerId, playerId)
                         .orderByDesc(RewardRecord::getCreatedAt)
         );
-        return page.getRecords().stream()
-                .map(this::toRewardRecordResponse)
-                .toList();
+        return toRewardRecordResponses(page.getRecords());
     }
 
     public List<RewardRecordResponse> rewardHistory(Long playerId) {
@@ -243,19 +224,25 @@ public class InventoryService {
                         .eq(RewardRecord::getPlayerId, playerId)
                         .orderByDesc(RewardRecord::getCreatedAt)
         );
-        return page.getRecords().stream()
-                .map(this::toRewardRecordResponse)
+        return toRewardRecordResponses(page.getRecords());
+    }
+
+    private List<RewardRecordResponse> toRewardRecordResponses(List<RewardRecord> records) {
+        Map<Long, List<RulePreviewItem>> targetsByRecordId = rulePreviewService.rewardRecordTargetPreviews(
+                records.stream().map(RewardRecord::getId).toList());
+        return records.stream()
+                .map(record -> toRewardRecordResponse(record, targetsByRecordId.getOrDefault(record.getId(), List.of())))
                 .toList();
     }
 
-    private RewardRecordResponse toRewardRecordResponse(RewardRecord record) {
+    private RewardRecordResponse toRewardRecordResponse(RewardRecord record, List<RulePreviewItem> targets) {
         return new RewardRecordResponse(
                 record.getId(),
                 record.getSourceType(),
                 displayNameService.sourceTypeLabel(record.getSourceType()),
                 record.getSourceId(),
                 displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
-                record.getRewardJson(),
+                targets,
                 record.getCreatedAt()
         );
     }
@@ -270,7 +257,7 @@ public class InventoryService {
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
             throw new BusinessException("境界不足，暂不能穿戴该装备");
         }
-        EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+        EquipmentEffect effect = itemEffectExecutionService.equipmentEffect(template);
         PlayerItem owned = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, playerId)
                 .eq(PlayerItem::getItemTemplateId, template.getId())
@@ -496,14 +483,14 @@ public class InventoryService {
             if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
                 continue;
             }
-            EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+            EquipmentEffect effect = itemEffectExecutionService.equipmentEffect(template);
             PlayerEquipment current = playerEquipmentMapper.selectOne(new LambdaQueryWrapper<PlayerEquipment>()
                     .eq(PlayerEquipment::getPlayerId, playerId)
                     .eq(PlayerEquipment::getSlot, effect.slot())
                     .last("LIMIT 1"));
             if (current != null) {
                 ItemTemplate currentTemplate = itemTemplateMapper.selectById(current.getItemTemplateId());
-                if (currentTemplate != null && equipmentScore(equipmentEffectParser.parse(currentTemplate.getEffectJson())) >= equipmentScore(effect)) {
+                if (currentTemplate != null && equipmentScore(itemEffectExecutionService.equipmentEffect(currentTemplate)) >= equipmentScore(effect)) {
                     continue;
                 }
             }
@@ -583,7 +570,7 @@ public class InventoryService {
     }
 
     private long equipmentSellPrice(ItemTemplate template) {
-        EquipmentEffect effect = equipmentEffectParser.parse(template.getEffectJson());
+        EquipmentEffect effect = itemEffectExecutionService.equipmentEffect(template);
         long base = Math.max(10, equipmentScore(effect) * 2L);
         String rarity = template.getRarity() == null ? "COMMON" : template.getRarity();
         long rarityMultiplier = switch (rarity) {
@@ -745,7 +732,7 @@ public class InventoryService {
     private InventoryItemResponse toResponse(PlayerItem playerItem, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
         ItemTemplate template = itemTemplateMapper.selectById(playerItem.getItemTemplateId());
         if (template == null) {
-            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", List.of(), "", "{}", 0, playerItem.getQuantity());
+            return new InventoryItemResponse(playerItem.getId(), playerItem.getItemTemplateId(), "UNKNOWN", "未知物品", "UNKNOWN", "COMMON", "QI_REFINING", List.of(), "", List.of(), 0, playerItem.getQuantity());
         }
         return new InventoryItemResponse(
                 playerItem.getId(),
@@ -757,24 +744,9 @@ public class InventoryService {
                 template.getRealmRequired(),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
-                template.getEffectJson(),
+                itemEffectExecutionService.previewFor(template),
                 itemPresentationService.pillToxinPerUse(template),
                 playerItem.getQuantity()
-        );
-    }
-
-    private ItemCatalogResponse toCatalogResponse(ItemTemplate template, Map<String, List<ItemCatalogSourceResponse>> sourcesByItemCode) {
-        return new ItemCatalogResponse(
-                template.getId(),
-                template.getCode(),
-                template.getName(),
-                template.getItemType(),
-                template.getRarity(),
-                template.getRealmRequired(),
-                template.getDescription(),
-                template.getEffectJson(),
-                itemPresentationService.pillToxinPerUse(template),
-                sourcesByItemCode.getOrDefault(template.getCode(), List.of())
         );
     }
 

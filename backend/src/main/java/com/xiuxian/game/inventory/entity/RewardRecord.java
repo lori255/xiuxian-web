@@ -13,6 +13,5 @@ public class RewardRecord {
     private Long playerId;
     private String sourceType;
     private String sourceId;
-    private String rewardJson;
     private LocalDateTime createdAt;
 }

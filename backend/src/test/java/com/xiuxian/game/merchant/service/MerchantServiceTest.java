@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -70,6 +71,7 @@ class MerchantServiceTest {
     private InventoryService inventoryService;
     private ItemCatalogSourceService itemCatalogSourceService;
     private ItemPresentationService itemPresentationService;
+    private com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService;
     private RankingService rankingService;
     private RealtimeEventService realtimeEventService;
     private MerchantService merchantService;
@@ -87,6 +89,7 @@ class MerchantServiceTest {
         inventoryService = mock(InventoryService.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         itemPresentationService = mock(ItemPresentationService.class);
+        itemEffectExecutionService = mock(com.xiuxian.game.effect.service.ItemEffectExecutionService.class);
         rankingService = mock(RankingService.class);
         realtimeEventService = mock(RealtimeEventService.class);
         Clock clock = Clock.fixed(Instant.parse("2026-06-05T08:00:00Z"), ZoneOffset.UTC);
@@ -105,6 +108,7 @@ class MerchantServiceTest {
                 GameConfigStub.create(),
                 itemCatalogSourceService,
                 itemPresentationService,
+                itemEffectExecutionService,
                 clock
         );
     }
@@ -211,6 +215,7 @@ class MerchantServiceTest {
                 GameConfigStub.create(),
                 itemCatalogSourceService,
                 itemPresentationService,
+                itemEffectExecutionService,
                 Clock.fixed(Instant.parse("2026-06-06T08:00:00Z"), ZoneOffset.UTC)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());

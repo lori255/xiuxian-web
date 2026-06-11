@@ -58,6 +58,7 @@ class MarketServiceTest {
     private InventoryService inventoryService;
     private ItemCatalogSourceService itemCatalogSourceService;
     private ItemPresentationService itemPresentationService;
+    private com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService;
     private RankingService rankingService;
     private SimpMessagingTemplate messagingTemplate;
     private MarketService marketService;
@@ -75,6 +76,7 @@ class MarketServiceTest {
         inventoryService = mock(InventoryService.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         itemPresentationService = mock(ItemPresentationService.class);
+        itemEffectExecutionService = mock(com.xiuxian.game.effect.service.ItemEffectExecutionService.class);
         rankingService = mock(RankingService.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
         marketService = new MarketService(
@@ -89,6 +91,7 @@ class MarketServiceTest {
                 inventoryService,
                 itemCatalogSourceService,
                 itemPresentationService,
+                itemEffectExecutionService,
                 rankingService,
                 messagingTemplate,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),

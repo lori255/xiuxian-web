@@ -14,10 +14,12 @@ import com.xiuxian.game.achievement.mapper.AchievementTemplateMapper;
 import com.xiuxian.game.achievement.mapper.PlayerAchievementMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
-import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.service.WorldService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +32,7 @@ class AchievementServiceTest {
     private AchievementTemplateMapper achievementTemplateMapper;
     private PlayerAchievementMapper playerAchievementMapper;
     private PlayerTitleMapper playerTitleMapper;
-    private RewardService rewardService;
+    private RewardRuleGrantService rewardRuleGrantService;
     private WorldService worldService;
     private AchievementService achievementService;
 
@@ -39,20 +41,23 @@ class AchievementServiceTest {
         achievementTemplateMapper = mock(AchievementTemplateMapper.class);
         playerAchievementMapper = mock(PlayerAchievementMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
-        rewardService = mock(RewardService.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
         worldService = mock(WorldService.class);
         PlayerService playerService = mock(PlayerService.class);
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setNickname("青云");
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(rewardRuleGrantService.grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class)))
+                .thenReturn(new RewardSummary(0L, 0L, List.of(), List.of()));
         achievementService = new AchievementService(
                 achievementTemplateMapper,
                 playerAchievementMapper,
                 mock(TitleTemplateMapper.class),
                 playerTitleMapper,
                 playerService,
-                rewardService,
+                rewardRuleGrantService,
+                mock(RewardCostRulePreviewService.class),
                 worldService,
                 new ObjectMapper(),
                 mock(RealtimeEventService.class)
@@ -68,7 +73,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_DUELIST"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_SHADE_WIN");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：照影定丹"), any(), any());
     }
 
@@ -80,7 +85,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -92,7 +97,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_EDGE_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_EDGE_TUNED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：试锋守光"), any(), any());
     }
 
@@ -104,7 +109,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -117,7 +122,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("ASH_BELL_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "ASH_BELL_TUNED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：灰响入炉"), any(), any());
     }
 
@@ -129,7 +134,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -142,7 +147,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_BLANK_TEMPERER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_BLANK_TEMPERED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：剑坯温炉"), any(), any());
     }
 
@@ -154,7 +159,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -167,7 +172,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("ASH_HEARTH_STEWARD"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "ASH_HEARTH_STILLED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：熔息入定"), any(), any());
     }
 
@@ -179,7 +184,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -192,7 +197,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_PATHFINDER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_RUINS_ROUTE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：照影寻纹"), any(), any());
     }
 
@@ -204,7 +209,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -217,7 +222,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_CLUE_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_CLUE_CHAIN");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹纹引路"), any(), any());
     }
 
@@ -229,7 +234,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -242,7 +247,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_CORRIDOR_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_CORRIDOR_CHAIN");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：回廊定纹"), any(), any());
     }
 
@@ -254,7 +259,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -267,7 +272,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("PATTERN_INK_QUOTE_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MARKET_PATTERN_INK_TRADED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：墨价入册"), any(), any());
     }
 
@@ -279,7 +284,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -292,7 +297,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("PATTERN_LEDGER_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MARKET_PATTERN_LEDGER_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：青云墨账"), any(), any());
     }
 
@@ -304,7 +309,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -317,7 +322,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("LEDGER_REVIEWER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MARKET_PATTERN_LEDGER_REVIEWED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：墨账复核"), any(), any());
     }
 
@@ -331,7 +336,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("TIDEWARD_STOCKER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "FERRY_TIDEWARD_STOCKED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：避潮备药"), any(), any());
     }
 
@@ -345,7 +350,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_DAIS_PATROL_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "SECT_CORE_DAIS_PATROL_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：台痕归宗"), any(), any());
     }
 
@@ -357,7 +362,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -370,7 +375,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_MINE_SWORD_BLANK_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "SECT_MINE_SWORD_BLANK_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：矿槽归宗"), any(), any());
     }
 
@@ -382,7 +387,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -395,7 +400,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_MINE_SWORD_TRIAL_REVIEWER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "SECT_MINE_SWORD_TRIAL_REVIEW_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：试剑归宗"), any(), any());
     }
 
@@ -407,7 +412,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -420,7 +425,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_MINE_SWORD_DOSSIER_SCRIBE"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "SECT_MINE_SWORD_DOSSIER_COPIED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：卷宗抄录"), any(), any());
     }
 
@@ -432,7 +437,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -445,7 +450,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_DOSSIER_PROOFREADER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_DOSSIER_PROOFED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：卷宗校样"), any(), any());
     }
 
@@ -457,7 +462,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -470,7 +475,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_DOSSIER_SIGIL_REVIEWER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_DOSSIER_SIGIL_REVIEWED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：剑印复校"), any(), any());
     }
 
@@ -482,7 +487,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -495,7 +500,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_TRIAL_DOSSIER_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_TRIAL_DOSSIER_FILED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：试剑成卷"), any(), any());
     }
 
@@ -507,7 +512,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -520,7 +525,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_TRIAL_DOSSIER_ARCHIVIST"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_TRIAL_DOSSIER_ARCHIVED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：试剑留档"), any(), any());
     }
 
@@ -532,7 +537,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -545,7 +550,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_PATTERN_TALISMAN_BUYER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "SECT_CORE_PATTERN_TALISMAN_BOUGHT");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：宗坊入符"), any(), any());
     }
 
@@ -557,7 +562,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -570,7 +575,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_SHOP_BUYER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "FIRST_SECT_SHOP_PURCHASE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：宗坊初兑"), any(), any());
     }
 
@@ -586,8 +591,8 @@ class AchievementServiceTest {
         verify(playerAchievementMapper, org.mockito.Mockito.times(2)).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_SHOP_BUYER"), eq(0), any());
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("SECT_PATTERN_TALISMAN_BUYER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, first.getRewardJson(), "ACHIEVEMENT", "FIRST_SECT_SHOP_PURCHASE");
-        verify(rewardService).grant(PLAYER_ID, corePattern.getRewardJson(), "ACHIEVEMENT", "SECT_CORE_PATTERN_TALISMAN_BOUGHT");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, first);
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, corePattern);
     }
 
     @Test
@@ -600,7 +605,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_TALISMAN_WEARER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_TALISMAN_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：佩纹稳息"), any(), any());
     }
 
@@ -612,7 +617,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -625,7 +630,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_SETTLED_CHARM_WEARER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_SETTLED_CHARM_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：定佩合息"), any(), any());
     }
 
@@ -637,7 +642,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -650,7 +655,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_CHARM_WEARER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_CHARM_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹光护坠"), any(), any());
     }
 
@@ -662,7 +667,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -675,7 +680,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_SWORD_WIELDER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_SWORD_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹光执锋"), any(), any());
     }
 
@@ -689,7 +694,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_BLANK_EDGE_WIELDER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_BLANK_EDGE_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：温锋执剑"), any(), any());
     }
 
@@ -701,7 +706,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -714,7 +719,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_DOSSIER_SIGIL_WEARER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_DOSSIER_SIGIL_EQUIPPED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：佩印稳卷"), any(), any());
     }
 
@@ -726,7 +731,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -737,7 +742,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -750,7 +755,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_LIGHT_SWORD_FORGED_HAND"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_LIGHT_SWORD_UPGRADED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹光淬锋"), any(), any());
     }
 
@@ -764,7 +769,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_BLANK_EDGE_FORGED_HAND"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_BLANK_EDGE_UPGRADED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：温锋初淬"), any(), any());
     }
 
@@ -776,7 +781,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -787,7 +792,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -800,7 +805,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("FIELD_DEW_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "FIELD_DEW_POUCH_STABILIZED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：清露成丹"), any(), any());
     }
 
@@ -812,7 +817,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -825,7 +830,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("BRACER_CACHE_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_BRACER_CACHE_OPENED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：铁心入匣"), any(), any());
     }
 
@@ -837,7 +842,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -850,7 +855,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_BLANK_TRACER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_BLANK_FRAGMENT_PRIED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：矿槽引锋"), any(), any());
     }
 
@@ -862,7 +867,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -875,7 +880,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("BONE_CACHE_BREAKER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "WASTE_BONE_CACHE_OPENED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：焦板入匣"), any(), any());
     }
 
@@ -887,7 +892,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -898,7 +903,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -911,7 +916,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_TUNER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_CORRIDOR_TUNED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：回廊调纹"), any(), any());
     }
 
@@ -923,7 +928,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -936,7 +941,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_CHARM_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_CHARM_TEMPERED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：定佩温养"), any(), any());
     }
 
@@ -948,7 +953,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -961,7 +966,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_INSCRIBER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_TALISMAN_CRAFT");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹纹入符"), any(), any());
     }
 
@@ -975,7 +980,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("TIDEWARD_BREWER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "TIDEWARD_PILL_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：潮丹入炉"), any(), any());
     }
 
@@ -989,7 +994,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("STREAM_JADE_CHARMER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "STREAM_JADE_CHARM_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：溪玉成坠"), any(), any());
     }
 
@@ -1003,7 +1008,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("VEIN_GUARD_BRACER_SMITH"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "VEIN_GUARD_BRACER_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：护脉成甲"), any(), any());
     }
 
@@ -1017,7 +1022,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("ASH_GUARD_APOTHECARY"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "ASH_GUARD_POWDER_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：灰散护脉"), any(), any());
     }
 
@@ -1031,7 +1036,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("ASH_BELL_FORGER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "ASH_RESONANCE_BELL_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：灰铃定响"), any(), any());
     }
 
@@ -1043,7 +1048,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1054,7 +1059,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1065,7 +1070,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1076,7 +1081,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1087,7 +1092,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1100,7 +1105,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_SETTLER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_SETTLED_CHARM_CRAFT");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹纹定佩"), any(), any());
     }
 
@@ -1114,7 +1119,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_BLANK_EDGE_SMITH"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_BLANK_EDGE_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：矿槽温锋"), any(), any());
     }
 
@@ -1126,7 +1131,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1139,7 +1144,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_DOSSIER_SIGIL_SMITH"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_DOSSIER_SIGIL_CRAFTED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：校样成印"), any(), any());
     }
 
@@ -1151,7 +1156,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1162,7 +1167,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1173,7 +1178,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1186,7 +1191,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_TRACER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_TRACING_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹纹复描"), any(), any());
     }
 
@@ -1198,7 +1203,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1211,7 +1216,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_WARDER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_WARDING_DONE");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：守影定纹"), any(), any());
     }
 
@@ -1223,7 +1228,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1236,7 +1241,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_BREAKER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_WARDEN_WIN");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：破纹定影"), any(), any());
     }
 
@@ -1248,7 +1253,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1261,7 +1266,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_TRIAL_BREAKER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_TRIAL_SHADE_WIN");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：矿槽试剑"), any(), any());
     }
 
@@ -1273,7 +1278,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1286,7 +1291,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("MINE_SWORD_TRIAL_REFORGER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "MINE_SWORD_TRIAL_REFORGED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：试剑回炉"), any(), any());
     }
 
@@ -1298,7 +1303,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     @Test
@@ -1311,7 +1316,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("CORE_PATTERN_REFLOW_KEEPER"), eq(0), any());
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "ACHIEVEMENT", "CORE_PATTERN_REFLOW_LEARNED");
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：丹纹回息"), any(), any());
     }
 
@@ -1323,7 +1328,7 @@ class AchievementServiceTest {
 
         verify(playerAchievementMapper, never()).insert(any(PlayerAchievement.class));
         verify(playerTitleMapper, never()).grantTitle(any(), eq(PLAYER_ID), any(), eq(0), any());
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("ACHIEVEMENT"), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
     }
 
     private AchievementTemplate coreLightShadeAchievement() {
@@ -1333,7 +1338,6 @@ class AchievementServiceTest {
         template.setName("照影定丹");
         template.setAchievementType("BATTLE");
         template.setConditionJson("{\"actionType\":\"BATTLE\",\"targetCount\":1,\"detail\":{\"npc\":\"CORE_LIGHT_SHADE\"}}");
-        template.setRewardJson("{\"exp\":390,\"spiritStone\":108,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_LIGHT_DUELIST");
         template.setEnabled(1);
         return template;
@@ -1346,7 +1350,6 @@ class AchievementServiceTest {
         template.setName("试锋守光");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}}");
-        template.setRewardJson("{\"exp\":360,\"spiritStone\":96,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_LIGHT_EDGE_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1359,7 +1362,6 @@ class AchievementServiceTest {
         template.setName("灰响入炉");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"ASH_BELL_TUNING_180M\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"ASH_HEART_CINDER\",\"quantity\":1}]}");
         template.setTitleCode("ASH_BELL_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1372,7 +1374,6 @@ class AchievementServiceTest {
         template.setName("剑坯温炉");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}}");
-        template.setRewardJson("{\"exp\":220,\"spiritStone\":58,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_BLANK_TEMPERER");
         template.setEnabled(1);
         return template;
@@ -1385,7 +1386,6 @@ class AchievementServiceTest {
         template.setName("熔息入定");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}}");
-        template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"ASH_GUARD_POWDER\",\"quantity\":1}]}");
         template.setTitleCode("ASH_HEARTH_STEWARD");
         template.setEnabled(1);
         return template;
@@ -1398,7 +1398,6 @@ class AchievementServiceTest {
         template.setName("照影寻纹");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":2,\"detail\":{\"regionId\":\"2005\",\"success\":\"true\",\"rewardItem\":\"CORE_LIGHT_FRAGMENT\"}}");
-        template.setRewardJson("{\"exp\":340,\"spiritStone\":92,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_LIGHT_PATHFINDER");
         template.setEnabled(1);
         return template;
@@ -1411,7 +1410,6 @@ class AchievementServiceTest {
         template.setName("丹纹引路");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":3,\"detail\":{\"chainCode\":\"CORE_LIGHT_CLUE\"}}");
-        template.setRewardJson("{\"exp\":380,\"spiritStone\":102,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_LIGHT_CLUE_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1424,7 +1422,6 @@ class AchievementServiceTest {
         template.setName("回廊定纹");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":3,\"detail\":{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}}");
-        template.setRewardJson("{\"exp\":410,\"spiritStone\":116,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_CORRIDOR_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1437,7 +1434,6 @@ class AchievementServiceTest {
         template.setName("台痕归宗");
         template.setAchievementType("SECT_CONTRIBUTION");
         template.setConditionJson("{\"actionType\":\"SECT_CONTRIBUTION\",\"targetCount\":70,\"detail\":{\"taskCode\":\"SECT_CORE_DAIS_PATROL\"}}");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":70,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_DAIS_PATROL_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1450,7 +1446,6 @@ class AchievementServiceTest {
         template.setName("矿槽归宗");
         template.setAchievementType("SECT_CONTRIBUTION");
         template.setConditionJson("{\"actionType\":\"SECT_CONTRIBUTION\",\"targetCount\":54,\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}}");
-        template.setRewardJson("{\"exp\":205,\"spiritStone\":54,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("SECT_MINE_SWORD_BLANK_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1463,7 +1458,6 @@ class AchievementServiceTest {
         template.setName("试剑归宗");
         template.setAchievementType("SECT_CONTRIBUTION");
         template.setConditionJson("{\"actionType\":\"SECT_CONTRIBUTION\",\"targetCount\":58,\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_TRIAL_REVIEW\"}}");
-        template.setRewardJson("{\"exp\":220,\"spiritStone\":58,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setTitleCode("SECT_MINE_SWORD_TRIAL_REVIEWER");
         template.setEnabled(1);
         return template;
@@ -1476,7 +1470,6 @@ class AchievementServiceTest {
         template.setName("卷宗抄录");
         template.setAchievementType("SECT_CONTRIBUTION");
         template.setConditionJson("{\"actionType\":\"SECT_CONTRIBUTION\",\"targetCount\":60,\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_DOSSIER_COPY\"}}");
-        template.setRewardJson("{\"exp\":205,\"spiritStone\":52,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("SECT_MINE_SWORD_DOSSIER_SCRIBE");
         template.setEnabled(1);
         return template;
@@ -1489,7 +1482,6 @@ class AchievementServiceTest {
         template.setName("卷宗校样");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_PROOFING_180M\"}}");
-        template.setRewardJson("{\"exp\":225,\"spiritStone\":58,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_DOSSIER_PROOFREADER");
         template.setEnabled(1);
         return template;
@@ -1502,7 +1494,6 @@ class AchievementServiceTest {
         template.setName("剑印复校");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_DOSSIER_SIGIL_REVIEWER");
         template.setEnabled(1);
         return template;
@@ -1515,7 +1506,6 @@ class AchievementServiceTest {
         template.setName("试剑成卷");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"chainCode\":\"MINE_SWORD_TRIAL_DOSSIER\",\"choice\":\"FILE_TRIAL_DOSSIER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}}");
-        template.setRewardJson("{\"exp\":210,\"spiritStone\":54,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_TRIAL_DOSSIER_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1528,7 +1518,6 @@ class AchievementServiceTest {
         template.setName("试剑留档");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"chainCode\":\"MINE_SWORD_TRIAL_DOSSIER\",\"choice\":\"SEND_COPY_TO_SECT\",\"effect\":\"SECT\",\"status\":\"COMPLETED\"}}");
-        template.setRewardJson("{\"exp\":185,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_TRIAL_DOSSIER_ARCHIVIST");
         template.setEnabled(1);
         return template;
@@ -1541,7 +1530,6 @@ class AchievementServiceTest {
         template.setName("宗坊入符");
         template.setAchievementType("SECT_SHOP_PURCHASE");
         template.setConditionJson("{\"actionType\":\"SECT_SHOP_PURCHASE\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_PATTERN_TALISMAN\"}}");
-        template.setRewardJson("{\"exp\":240,\"spiritStone\":64,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("SECT_PATTERN_TALISMAN_BUYER");
         template.setEnabled(1);
         return template;
@@ -1554,7 +1542,6 @@ class AchievementServiceTest {
         template.setName("宗坊初兑");
         template.setAchievementType("SECT_SHOP_PURCHASE");
         template.setConditionJson("{\"actionType\":\"SECT_SHOP_PURCHASE\",\"targetCount\":1}");
-        template.setRewardJson("{\"exp\":85,\"spiritStone\":18,\"items\":[{\"code\":\"SPIRIT_HERB\",\"quantity\":1}]}");
         template.setTitleCode("SECT_SHOP_BUYER");
         template.setEnabled(1);
         return template;
@@ -1567,7 +1554,6 @@ class AchievementServiceTest {
         template.setName("佩纹稳息");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_PATTERN_TALISMAN\"}}");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":68}");
         template.setTitleCode("CORE_PATTERN_TALISMAN_WEARER");
         template.setEnabled(1);
         return template;
@@ -1580,7 +1566,6 @@ class AchievementServiceTest {
         template.setName("丹光护坠");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_LIGHT_CHARM\"}}");
-        template.setRewardJson("{\"exp\":160,\"spiritStone\":38}");
         template.setTitleCode("CORE_LIGHT_CHARM_WEARER");
         template.setEnabled(1);
         return template;
@@ -1593,7 +1578,6 @@ class AchievementServiceTest {
         template.setName("丹光执锋");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_LIGHT_SWORD\"}}");
-        template.setRewardJson("{\"exp\":210,\"spiritStone\":52}");
         template.setTitleCode("CORE_LIGHT_SWORD_WIELDER");
         template.setEnabled(1);
         return template;
@@ -1606,7 +1590,6 @@ class AchievementServiceTest {
         template.setName("温锋执剑");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"MINE_SWORD_BLANK_EDGE\"}}");
-        template.setRewardJson("{\"exp\":180,\"spiritStone\":46}");
         template.setTitleCode("MINE_SWORD_BLANK_EDGE_WIELDER");
         template.setEnabled(1);
         return template;
@@ -1619,7 +1602,6 @@ class AchievementServiceTest {
         template.setName("佩印稳卷");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"MINE_SWORD_DOSSIER_SIGIL\"}}");
-        template.setRewardJson("{\"exp\":190,\"spiritStone\":48}");
         template.setTitleCode("MINE_SWORD_DOSSIER_SIGIL_WEARER");
         template.setEnabled(1);
         return template;
@@ -1632,7 +1614,6 @@ class AchievementServiceTest {
         template.setName("丹光淬锋");
         template.setAchievementType("UPGRADE_EQUIPMENT");
         template.setConditionJson("{\"actionType\":\"UPGRADE_EQUIPMENT\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_LIGHT_SWORD\"}}");
-        template.setRewardJson("{\"exp\":250,\"spiritStone\":64}");
         template.setTitleCode("CORE_LIGHT_SWORD_FORGED_HAND");
         template.setEnabled(1);
         return template;
@@ -1645,7 +1626,6 @@ class AchievementServiceTest {
         template.setName("温锋初淬");
         template.setAchievementType("UPGRADE_EQUIPMENT");
         template.setConditionJson("{\"actionType\":\"UPGRADE_EQUIPMENT\",\"targetCount\":1,\"detail\":{\"itemCode\":\"MINE_SWORD_BLANK_EDGE\"}}");
-        template.setRewardJson("{\"exp\":205,\"spiritStone\":52}");
         template.setTitleCode("MINE_SWORD_BLANK_EDGE_FORGED_HAND");
         template.setEnabled(1);
         return template;
@@ -1658,7 +1638,6 @@ class AchievementServiceTest {
         template.setName("定佩合息");
         template.setAchievementType("EQUIP_ITEM");
         template.setConditionJson("{\"actionType\":\"EQUIP_ITEM\",\"targetCount\":1,\"detail\":{\"itemCode\":\"CORE_PATTERN_SETTLED_CHARM\"}}");
-        template.setRewardJson("{\"exp\":320,\"spiritStone\":86}");
         template.setTitleCode("CORE_PATTERN_SETTLED_CHARM_WEARER");
         template.setEnabled(1);
         return template;
@@ -1671,7 +1650,6 @@ class AchievementServiceTest {
         template.setName("墨价入册");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"MARKET_PATTERN_INK_QUOTE\",\"choice\":\"TRADE_FOR_PATTERN_INK\",\"rewardItem\":\"BRINE_SPIRIT_INK\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":210,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("PATTERN_INK_QUOTE_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1684,7 +1662,6 @@ class AchievementServiceTest {
         template.setName("青云墨账");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"effect\":\"MARKET\",\"status\":\"COMPLETED\"}}");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":72,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("PATTERN_LEDGER_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1697,7 +1674,6 @@ class AchievementServiceTest {
         template.setName("墨账复核");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"rewardItem\":\"BRINE_SPIRIT_INK\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("LEDGER_REVIEWER");
         template.setEnabled(1);
         return template;
@@ -1710,7 +1686,6 @@ class AchievementServiceTest {
         template.setName("避潮备药");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"BUY_TIDEWARD_PILL\",\"rewardItem\":\"TIDEWARD_PILL\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":170,\"spiritStone\":42,\"items\":[{\"code\":\"WATER_SPIRIT_SHELL\",\"quantity\":1}]}");
         template.setTitleCode("TIDEWARD_STOCKER");
         template.setEnabled(1);
         return template;
@@ -1723,7 +1698,6 @@ class AchievementServiceTest {
         template.setName("清露成丹");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"FIELD_DEW_POUCH\",\"choice\":\"STABILIZE_CLEAR_PILL\",\"rewardItem\":\"CLEAR_TOXIN_PILL\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":150,\"spiritStone\":36,\"items\":[{\"code\":\"WARM_JADE_DEW\",\"quantity\":1}]}");
         template.setTitleCode("FIELD_DEW_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1736,7 +1710,6 @@ class AchievementServiceTest {
         template.setName("铁心入匣");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"PRY_VEIN_CORE\",\"rewardItem\":\"IRON_VEIN_CORE\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":180,\"spiritStone\":48,\"items\":[{\"code\":\"STONE_VEIN_SAND\",\"quantity\":1}]}");
         template.setTitleCode("BRACER_CACHE_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1749,7 +1722,6 @@ class AchievementServiceTest {
         template.setName("矿槽引锋");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"PRY_SHARP_FRAGMENT\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":205,\"spiritStone\":54,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_BLANK_TRACER");
         template.setEnabled(1);
         return template;
@@ -1762,7 +1734,6 @@ class AchievementServiceTest {
         template.setName("焦板入匣");
         template.setAchievementType("EXPLORE");
         template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":1,\"detail\":{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"OPEN_CACHE\",\"rewardItem\":\"SCORCHED_BONE_PLATE\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":200,\"spiritStone\":52,\"items\":[{\"code\":\"ASH_BONE_DUST\",\"quantity\":1}]}");
         template.setTitleCode("BONE_CACHE_BREAKER");
         template.setEnabled(1);
         return template;
@@ -1775,7 +1746,6 @@ class AchievementServiceTest {
         template.setName("回廊调纹");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"CORE_PATTERN_CORRIDOR_TUNING_240M\"}}");
-        template.setRewardJson("{\"exp\":400,\"spiritStone\":112,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_TUNER");
         template.setEnabled(1);
         return template;
@@ -1788,7 +1758,6 @@ class AchievementServiceTest {
         template.setName("丹纹入符");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":395,\"spiritStone\":106,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_INSCRIBER");
         template.setEnabled(1);
         return template;
@@ -1801,7 +1770,6 @@ class AchievementServiceTest {
         template.setName("潮丹入炉");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"TIDEWARD_PILL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":145,\"spiritStone\":34,\"items\":[{\"code\":\"WATER_SPIRIT_SHELL\",\"quantity\":1}]}");
         template.setTitleCode("TIDEWARD_BREWER");
         template.setEnabled(1);
         return template;
@@ -1814,7 +1782,6 @@ class AchievementServiceTest {
         template.setName("溪玉成坠");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"STREAM_JADE_CHARM_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":148,\"spiritStone\":35,\"items\":[{\"code\":\"STONE_VEIN_SAND\",\"quantity\":1}]}");
         template.setTitleCode("STREAM_JADE_CHARMER");
         template.setEnabled(1);
         return template;
@@ -1827,7 +1794,6 @@ class AchievementServiceTest {
         template.setName("护脉成甲");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"VEIN_GUARD_BRACER_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":160,\"spiritStone\":38,\"items\":[{\"code\":\"IRON_VEIN_CORE\",\"quantity\":1}]}");
         template.setTitleCode("VEIN_GUARD_BRACER_SMITH");
         template.setEnabled(1);
         return template;
@@ -1840,7 +1806,6 @@ class AchievementServiceTest {
         template.setName("灰散护脉");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"ASH_GUARD_POWDER_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":185,\"spiritStone\":44,\"items\":[{\"code\":\"ASH_BONE_DUST\",\"quantity\":1}]}");
         template.setTitleCode("ASH_GUARD_APOTHECARY");
         template.setEnabled(1);
         return template;
@@ -1853,7 +1818,6 @@ class AchievementServiceTest {
         template.setName("灰铃定响");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"ASH_RESONANCE_BELL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":225,\"spiritStone\":58,\"items\":[{\"code\":\"SCORCHED_BONE_PLATE\",\"quantity\":1}]}");
         template.setTitleCode("ASH_BELL_FORGER");
         template.setEnabled(1);
         return template;
@@ -1866,7 +1830,6 @@ class AchievementServiceTest {
         template.setName("丹纹定佩");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":430,\"spiritStone\":118,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_SETTLER");
         template.setEnabled(1);
         return template;
@@ -1879,7 +1842,6 @@ class AchievementServiceTest {
         template.setName("矿槽温锋");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"IRON_VEIN_CORE\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_BLANK_EDGE_SMITH");
         template.setEnabled(1);
         return template;
@@ -1892,7 +1854,6 @@ class AchievementServiceTest {
         template.setName("校样成印");
         template.setAchievementType("PROFESSION");
         template.setConditionJson("{\"actionType\":\"PROFESSION_CRAFT\",\"targetCount\":1,\"detail\":{\"recipeCode\":\"MINE_SWORD_DOSSIER_SIGIL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_DOSSIER_SIGIL_SMITH");
         template.setEnabled(1);
         return template;
@@ -1905,7 +1866,6 @@ class AchievementServiceTest {
         template.setName("定佩温养");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M\"}}");
-        template.setRewardJson("{\"exp\":450,\"spiritStone\":126,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_CHARM_KEEPER");
         template.setEnabled(1);
         return template;
@@ -1918,7 +1878,6 @@ class AchievementServiceTest {
         template.setName("丹纹复描");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}}");
-        template.setRewardJson("{\"exp\":335,\"spiritStone\":88,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_TRACER");
         template.setEnabled(1);
         return template;
@@ -1931,7 +1890,6 @@ class AchievementServiceTest {
         template.setName("守影定纹");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}}");
-        template.setRewardJson("{\"exp\":380,\"spiritStone\":104,\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_WARDER");
         template.setEnabled(1);
         return template;
@@ -1944,7 +1902,6 @@ class AchievementServiceTest {
         template.setName("破纹定影");
         template.setAchievementType("BATTLE");
         template.setConditionJson("{\"actionType\":\"BATTLE\",\"targetCount\":1,\"detail\":{\"npc\":\"CORE_PATTERN_WARDEN\"}}");
-        template.setRewardJson("{\"exp\":420,\"spiritStone\":112,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1},{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_BREAKER");
         template.setEnabled(1);
         return template;
@@ -1957,7 +1914,6 @@ class AchievementServiceTest {
         template.setName("矿槽试剑");
         template.setAchievementType("BATTLE");
         template.setConditionJson("{\"actionType\":\"BATTLE\",\"targetCount\":1,\"detail\":{\"npc\":\"MINE_SWORD_TRIAL_SHADE\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":64,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_TRIAL_BREAKER");
         template.setEnabled(1);
         return template;
@@ -1970,7 +1926,6 @@ class AchievementServiceTest {
         template.setName("试剑回炉");
         template.setAchievementType("LONG_TASK");
         template.setConditionJson("{\"actionType\":\"LONG_TASK\",\"targetCount\":1,\"detail\":{\"taskCode\":\"MINE_SWORD_TRIAL_REFORGE_120M\"}}");
-        template.setRewardJson("{\"exp\":215,\"spiritStone\":56,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setTitleCode("MINE_SWORD_TRIAL_REFORGER");
         template.setEnabled(1);
         return template;
@@ -1983,7 +1938,6 @@ class AchievementServiceTest {
         template.setName("丹纹回息");
         template.setAchievementType("LEARN_SKILL");
         template.setConditionJson("{\"actionType\":\"LEARN_SKILL\",\"targetCount\":1,\"detail\":{\"skillCode\":\"CORE_PATTERN_REFLOW\"}}");
-        template.setRewardJson("{\"exp\":390,\"spiritStone\":104,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setTitleCode("CORE_PATTERN_REFLOW_KEEPER");
         template.setEnabled(1);
         return template;

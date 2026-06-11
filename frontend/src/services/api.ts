@@ -4,6 +4,8 @@ export type { ApiResponse } from './http'
 
 export type ApiId = string
 
+import type { EffectPreviewItem } from '../types/item'
+
 export interface Skill {
   id: number
   code: string
@@ -127,6 +129,14 @@ export interface SpiritRootChangeResult {
   profile: PlayerProfile
 }
 
+export interface RulePreviewItem {
+  targetType: string
+  targetCode: string
+  name: string
+  quantity: number
+  label: string
+}
+
 export interface SpiritRootHistory {
   id: ApiId
   fromRoot: string
@@ -156,7 +166,7 @@ export interface Equipment {
   upgradeSpiritStoneCost: number
   description: string
   affixJson: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
 }
 
 export interface PlayerInspect {
@@ -218,7 +228,7 @@ export interface Achievement {
   progress: number
   targetCount: number
   completed: boolean
-  rewardJson: string
+  rewardPreview: RulePreviewItem[]
   title: Title | null
   completedAt: string | null
 }
@@ -480,7 +490,7 @@ export interface DailyTask {
   targetCount: number
   completed: boolean
   claimed: boolean
-  rewardJson: string
+  rewardPreview: RulePreviewItem[]
 }
 
 export interface Recommendation {
@@ -527,29 +537,81 @@ export interface InventoryItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse: number
   quantity: number
 }
 
-export interface ItemCatalogItem {
-  templateId: number
-  code: string
-  name: string
-  itemType: string
-  rarity: string
-  realmRequired: string
-  sources: ItemCatalogSource[]
-  description: string
-  effectJson: string
-  pillToxinPerUse: number
-}
 
 export interface ItemCatalogSource {
   sourceType: string
   label: string
   detail: string
   routeTarget: string
+}
+
+export interface ItemSource {
+  sourceType: string
+  sourceTypeName: string
+  sourceId: number | null
+  sourceCode: string | null
+  label: string
+  detail: string
+  route: string
+  actionText: string
+  tags: string[]
+  priority: number | null
+  derivedFrom: string | null
+}
+
+export interface ItemUsage {
+  usageType: string
+  usageTypeName: string
+  targetId: number | null
+  targetCode: string | null
+  label: string
+  detail: string
+  route: string
+  actionText: string
+  quantityText: string
+  tags: string[]
+  priority: number | null
+  derivedFrom: string | null
+}
+
+export interface ItemDetailResponse {
+  id: number
+  code: string
+  name: string
+  type: string
+  typeName: string
+  rarity: string
+  rarityName: string
+  realmRequired: string
+  realmName: string
+  description: string
+  effectText: string
+  sources: ItemSource[]
+  usages: ItemUsage[]
+}
+
+export interface CodexItemEntry {
+  codexEntryId: number
+  itemId: number
+  code: string
+  name: string
+  type: string
+  typeName: string
+  rarity: string
+  rarityName: string
+  realmRequired: string
+  realmName: string
+  description: string
+  effectText: string
+  pillToxinPerUse: number | null
+  unlocked: boolean
+  sourcesPreview: ItemSource[]
+  sortOrder: number
 }
 
 export interface ChatMessage {
@@ -654,7 +716,7 @@ export interface MarketListing {
   realmRequired?: string
   sources?: ItemCatalogSource[]
   description?: string
-  effectJson?: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse?: number
   quantity: number
   unitPrice: number
@@ -690,7 +752,7 @@ export interface MarketBuyOrder {
   realmRequired?: string
   sources?: ItemCatalogSource[]
   description?: string
-  effectJson?: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse?: number
   quantity: number
   unitPrice: number
@@ -737,7 +799,7 @@ export interface MerchantOffer {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse: number
   offerType: string
   estimateUnitPrice: number
@@ -759,7 +821,7 @@ export interface MerchantSellableItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse: number
   quantity: number
   estimateUnitPrice: number
@@ -805,7 +867,7 @@ export interface MarketCatalogItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse: number
   estimateUnitPrice: number
   maxUnitPrice: number
@@ -1010,8 +1072,8 @@ export interface SectTask {
   code: string
   name: string
   taskType: string
-  costJson: string
-  rewardJson: string
+  costPreview: RulePreviewItem[]
+  rewardPreview: RulePreviewItem[]
   contribution: number
   completedToday: boolean
 }
@@ -1033,7 +1095,7 @@ export interface SectShopItem {
   realmRequired: string
   sources: ItemCatalogSource[]
   description: string
-  effectJson: string
+  effectPreview?: EffectPreviewItem[]
   pillToxinPerUse: number
   sectLevelRequired: number
   costContribution: number
@@ -1088,7 +1150,7 @@ export interface RewardRecord {
   sourceTypeName: string
   sourceId: string
   sourceName: string
-  rewardJson: string
+  targets: RulePreviewItem[]
   createdAt: string
 }
 
@@ -1175,7 +1237,7 @@ export interface WorldBossRewardTier {
   label: string
   minDamage: number
   minPercent: number
-  rewardJson: string
+  rewardPreview: RulePreviewItem[]
   eligible: boolean
 }
 
@@ -1320,8 +1382,8 @@ export interface LongTaskTemplate {
   name: string
   taskType: string
   durationMinutes: number
-  costJson: string
-  rewardJson: string
+  costPreview: RulePreviewItem[]
+  rewardPreview: RulePreviewItem[]
   slotType: string
   durationOptions: LongTaskDurationOption[]
   available: boolean
@@ -1333,8 +1395,8 @@ export interface LongTaskDurationOption {
   label: string
   description: string
   durationMinutes: number
-  costJson: string
-  rewardJson: string
+  costPreview: RulePreviewItem[]
+  rewardPreview: RulePreviewItem[]
 }
 
 export interface PlayerLongTask {
@@ -1345,8 +1407,8 @@ export interface PlayerLongTask {
   status: 'RUNNING' | 'READY' | 'CLAIMED' | 'CANCELED' | string
   slotType: string
   durationTier: string
-  costJson: string
-  rewardJson: string
+  costPreview: RulePreviewItem[]
+  rewardPreview: RulePreviewItem[]
   startedAt: string
   finishAt: string
   claimedAt: string | null
@@ -1450,7 +1512,8 @@ export const api = {
   gameObjectives: () => request<GameObjective[]>('/api/goals/objectives'),
   claimGoal: (taskCode: string) => request<{ task: DailyTask; reward: RewardSummary; player: PlayerProfile }>(`/api/goals/${taskCode}/claim`, { method: 'POST' }),
   inventory: () => request<InventoryItem[]>('/api/inventory'),
-  itemCatalog: () => request<ItemCatalogItem[]>('/api/items/catalog'),
+  itemDetail: (code: string) => request<ItemDetailResponse>(`/api/items/${encodeURIComponent(code)}/detail`),
+  codexItems: () => request<CodexItemEntry[]>('/api/codex/items'),
   useItem: (itemId: number, quantity = 1) => request<{ player: PlayerProfile; items: InventoryItem[]; messages: string[] }>('/api/inventory/use', {
     method: 'POST',
     body: JSON.stringify({ itemId, quantity })

@@ -17,6 +17,8 @@ import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.records.dto.TimelineRecordResponse;
+import com.xiuxian.game.reward.model.RulePreviewItem;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,6 +38,7 @@ public class RecordsService {
     private final ItemTemplateMapper itemTemplateMapper;
     private final DisplayNameService displayNameService;
     private final GameConfigService gameConfigService;
+    private final RewardCostRulePreviewService rulePreviewService;
 
     public RecordsService(
             PlayerService playerService,
@@ -45,7 +48,8 @@ public class RecordsService {
             PlayerActionLogMapper actionLogMapper,
             ItemTemplateMapper itemTemplateMapper,
             DisplayNameService displayNameService,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            RewardCostRulePreviewService rulePreviewService
     ) {
         this.playerService = playerService;
         this.rewardRecordMapper = rewardRecordMapper;
@@ -55,6 +59,7 @@ public class RecordsService {
         this.itemTemplateMapper = itemTemplateMapper;
         this.displayNameService = displayNameService;
         this.gameConfigService = gameConfigService;
+        this.rulePreviewService = rulePreviewService;
     }
 
     private long perSourceLimit() {
@@ -79,19 +84,31 @@ public class RecordsService {
     }
 
     private void appendRewards(Long playerId, List<TimelineRecordResponse> records) {
-        rewardRecordMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<RewardRecord>()
+        List<RewardRecord> rewardRecords = rewardRecordMapper.selectPage(Page.of(1, perSourceLimit()), new LambdaQueryWrapper<RewardRecord>()
                         .eq(RewardRecord::getPlayerId, playerId)
                         .orderByDesc(RewardRecord::getCreatedAt))
-                .getRecords()
-                .forEach(record -> records.add(new TimelineRecordResponse(
-                        "reward:" + record.getId(),
-                        "REWARD",
-                        "获得奖励",
-                        displayNameService.sourceTypeLabel(record.getSourceType()) + " · " + displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
-                        record.getRewardJson(),
-                        record.getCreatedAt(),
-                        resultCard("REWARD", "奖励记录", "获得奖励", displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()), record.getSourceType(), record.getSourceId(), record.getRewardJson(), List.of(displayNameService.sourceTypeLabel(record.getSourceType())), List.of("/inventory", "/market"))
-                )));
+                .getRecords();
+        Map<Long, List<RulePreviewItem>> targetsByRecordId = rulePreviewService.rewardRecordTargetPreviews(
+                rewardRecords.stream().map(RewardRecord::getId).toList());
+        for (RewardRecord record : rewardRecords) {
+            String rewardText = rewardText(targetsByRecordId.get(record.getId()));
+            records.add(new TimelineRecordResponse(
+                    "reward:" + record.getId(),
+                    "REWARD",
+                    "获得奖励",
+                    displayNameService.sourceTypeLabel(record.getSourceType()) + " · " + displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()),
+                    rewardText,
+                    record.getCreatedAt(),
+                    resultCard("REWARD", "奖励记录", "获得奖励", displayNameService.sourceLabel(record.getSourceType(), record.getSourceId()), record.getSourceType(), record.getSourceId(), rewardText, List.of(displayNameService.sourceTypeLabel(record.getSourceType())), List.of("/inventory", "/market"))
+            ));
+        }
+    }
+
+    private String rewardText(List<RulePreviewItem> targets) {
+        if (targets == null || targets.isEmpty()) {
+            return "无奖励明细";
+        }
+        return String.join("、", targets.stream().map(RulePreviewItem::label).toList());
     }
 
     private void appendBattles(Long playerId, List<TimelineRecordResponse> records) {

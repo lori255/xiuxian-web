@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.constant.ItemTypes;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
@@ -64,6 +65,7 @@ public class MarketService {
     private final InventoryService inventoryService;
     private final ItemCatalogSourceService itemCatalogSourceService;
     private final ItemPresentationService itemPresentationService;
+    private final ItemEffectExecutionService itemEffectExecutionService;
     private final RankingService rankingService;
     private final SimpMessagingTemplate messagingTemplate;
     private final RealtimeEventService realtimeEventService;
@@ -81,6 +83,7 @@ public class MarketService {
             InventoryService inventoryService,
             ItemCatalogSourceService itemCatalogSourceService,
             ItemPresentationService itemPresentationService,
+            ItemEffectExecutionService itemEffectExecutionService,
             RankingService rankingService,
             SimpMessagingTemplate messagingTemplate,
             RealtimeEventService realtimeEventService,
@@ -97,6 +100,7 @@ public class MarketService {
         this.inventoryService = inventoryService;
         this.itemCatalogSourceService = itemCatalogSourceService;
         this.itemPresentationService = itemPresentationService;
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.rankingService = rankingService;
         this.messagingTemplate = messagingTemplate;
         this.realtimeEventService = realtimeEventService;
@@ -590,7 +594,7 @@ public class MarketService {
                 template.getRealmRequired(),
                 sourcesByItemCode.getOrDefault(template.getCode(), List.of()),
                 template.getDescription(),
-                template.getEffectJson(),
+                itemEffectExecutionService.previewFor(template),
                 itemPresentationService.pillToxinPerUse(template),
                 estimate,
                 maxUnitPrice(estimate)

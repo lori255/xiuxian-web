@@ -13,8 +13,10 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
-import com.xiuxian.game.inventory.dto.ItemCatalogResponse;
-import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
+import com.xiuxian.game.effect.model.EffectPreviewItem;
+import com.xiuxian.game.effect.model.ItemEffectSpec;
+import com.xiuxian.game.effect.model.ItemEffectType;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.dto.SellItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -33,10 +35,10 @@ import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.EquipmentEffect;
-import com.xiuxian.game.player.service.EquipmentEffectParser;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.assertj.core.api.Assertions;
@@ -56,8 +58,7 @@ class InventoryServiceTest {
     private PlayerItemUseLogMapper playerItemUseLogMapper;
     private PlayerStatusEffectMapper statusEffectMapper;
     private PlayerEquipmentMapper playerEquipmentMapper;
-    private ItemEffectParser itemEffectParser;
-    private EquipmentEffectParser equipmentEffectParser;
+    private ItemEffectExecutionService itemEffectExecutionService;
     private GoalService goalService;
     private ItemCatalogSourceService itemCatalogSourceService;
     private GameConfigService gameConfigService;
@@ -72,11 +73,15 @@ class InventoryServiceTest {
         playerItemUseLogMapper = mock(PlayerItemUseLogMapper.class);
         statusEffectMapper = mock(PlayerStatusEffectMapper.class);
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
-        itemEffectParser = mock(ItemEffectParser.class);
-        equipmentEffectParser = mock(EquipmentEffectParser.class);
+        itemEffectExecutionService = mock(ItemEffectExecutionService.class);
         goalService = mock(GoalService.class);
         itemCatalogSourceService = mock(ItemCatalogSourceService.class);
         gameConfigService = mock(GameConfigService.class);
+
+        when(itemEffectExecutionService.usableEffects(any())).thenReturn(List.of());
+        when(itemEffectExecutionService.equipmentEffect(any())).thenReturn(new EquipmentEffect("WEAPON", 10, 5, 20, 15));
+        when(itemEffectExecutionService.previewFor(any())).thenReturn(List.of());
+
         inventoryService = new InventoryService(
                 playerService,
                 playerMapper,
@@ -87,14 +92,14 @@ class InventoryServiceTest {
                 statusEffectMapper,
                 playerEquipmentMapper,
                 new ObjectMapper(),
-                itemEffectParser,
-                equipmentEffectParser,
+                itemEffectExecutionService,
                 goalService,
                 mock(DisplayNameService.class),
                 mock(RankingService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 itemCatalogSourceService,
-                new ItemPresentationService(itemEffectParser, gameConfigService),
+                mock(RewardCostRulePreviewService.class),
+                mock(ItemPresentationService.class),
                 gameConfigService,
                 mock(com.xiuxian.game.rarity.service.RarityService.class)
         );
@@ -120,41 +125,16 @@ class InventoryServiceTest {
     }
 
     @Test
-    void itemCatalogReturnsEnabledTemplatesInGameOrder() {
-        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
-        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(
-                catalogItem(7001L, "DISABLED_RELIC", "旧残卷", "MATERIAL", "COMMON", "QI_REFINING", 0),
-                catalogItem(6105L, "RUIN_EDGE_SWORD", "残碑剑", "EQUIPMENT", "RARE", "FOUNDATION", 1),
-                catalogItem(6003L, "SPIRIT_HERB", "凝露草", "MATERIAL", "COMMON", "QI_REFINING", 1),
-                catalogItem(6001L, "LOW_HEAL_PILL", "小还丹", "PILL", "COMMON", "QI_REFINING", 1),
-                catalogItem(6011L, "SHADOW_RETREAT_TALISMAN", "遁影符", "TALISMAN", "UNCOMMON", "QI_REFINING", 1)
-        ));
-        when(itemCatalogSourceService.sourcesByItemCode(any())).thenReturn(java.util.Map.of(
-                "LOW_HEAL_PILL", List.of(new ItemCatalogSourceResponse("RECIPE", "炼制小还丹", "副业产出 x1", "/professions"))
-        ));
-
-        List<ItemCatalogResponse> responses = inventoryService.itemCatalog(PLAYER_ID);
-
-        Assertions.assertThat(responses)
-                .extracting(ItemCatalogResponse::code)
-                .containsExactly("LOW_HEAL_PILL", "SPIRIT_HERB", "RUIN_EDGE_SWORD", "SHADOW_RETREAT_TALISMAN");
-        Assertions.assertThat(responses.get(0).templateId()).isEqualTo(6001L);
-        Assertions.assertThat(responses.get(0).sources())
-                .extracting(ItemCatalogSourceResponse::label)
-                .containsExactly("炼制小还丹");
-        verify(playerService).requirePlayer(PLAYER_ID);
-    }
-
-    @Test
     void useItemAppliesPlayerStatsWithAtomicUpdate() {
+        ItemTemplate pill = qiPill();
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6002L));
-        when(itemTemplateMapper.selectById(6002L)).thenReturn(qiPill());
+        when(itemTemplateMapper.selectById(6002L)).thenReturn(pill);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(50, 120, 10, 80, 18, 8, 236));
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
-        when(itemEffectParser.parse(anyString())).thenReturn(List.of(
+        when(itemEffectExecutionService.usableEffects(pill)).thenReturn(List.of(
                 new ItemEffectSpec(ItemEffectType.RESTORE_MP, 35),
                 new ItemEffectSpec(ItemEffectType.ADD_EXP, 40)
         ));
@@ -185,14 +165,15 @@ class InventoryServiceTest {
     void useItemHealsAgainstEffectiveMaxHpWhenBaseHpIsFull() {
         Player player = player();
         player.setHp(120);
+        ItemTemplate pill = healPill();
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
-        when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
+        when(itemTemplateMapper.selectById(6001L)).thenReturn(pill);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(120, 180, 10, 80, 18, 8, 320));
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
-        when(itemEffectParser.parse(anyString())).thenReturn(List.of(
+        when(itemEffectExecutionService.usableEffects(pill)).thenReturn(List.of(
                 new ItemEffectSpec(ItemEffectType.HEAL_HP, 45)
         ));
         when(playerMapper.applyItemEffectStats(PLAYER_ID, 81, 0, 0L, 180, 80)).thenReturn(1);
@@ -219,13 +200,14 @@ class InventoryServiceTest {
 
     @Test
     void useItemAddsPillToxinWithAtomicUpsert() {
+        ItemTemplate pill = healPill();
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
-        when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
+        when(itemTemplateMapper.selectById(6001L)).thenReturn(pill);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
-        when(itemEffectParser.parse(anyString())).thenReturn(List.of());
+        when(itemEffectExecutionService.usableEffects(pill)).thenReturn(List.of());
         // COMMON 品丹药每颗 +5 层丹毒
         when(gameConfigService.intValue(eq("pill.toxin.per_pill.common"), anyInt())).thenReturn(5);
         when(statusEffectMapper.upsertStatusEffect(
@@ -260,12 +242,13 @@ class InventoryServiceTest {
 
     @Test
     void useSkillManualUnlocksSkillWithoutPillToxin() {
+        ItemTemplate manual = skillManual();
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 111001L));
-        when(itemTemplateMapper.selectById(111001L)).thenReturn(skillManual());
+        when(itemTemplateMapper.selectById(111001L)).thenReturn(manual);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
-        when(itemEffectParser.parse(anyString())).thenReturn(List.of(new ItemEffectSpec(ItemEffectType.UNLOCK_SKILL, 0)));
+        when(itemEffectExecutionService.usableEffects(manual)).thenReturn(List.of(new ItemEffectSpec(ItemEffectType.UNLOCK_SKILL, 0)));
         when(playerService.learnSkillFromManual(PLAYER_ID, 111001L)).thenReturn(skill("BASIC_SWORD_QI", "基础剑气"));
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
@@ -288,7 +271,6 @@ class InventoryServiceTest {
         legendary.setItemType("PILL");
         legendary.setRarity("LEGENDARY");
         legendary.setRealmRequired("QI_REFINING");
-        legendary.setEffectJson("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":72}]}");
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6044L));
         when(itemTemplateMapper.selectById(6044L)).thenReturn(legendary);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
@@ -296,7 +278,7 @@ class InventoryServiceTest {
         when(playerService.isInCultivation(any(Player.class))).thenReturn(false);
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
-        when(itemEffectParser.parse(anyString())).thenReturn(List.of(
+        when(itemEffectExecutionService.usableEffects(legendary)).thenReturn(List.of(
                 new ItemEffectSpec(ItemEffectType.HEAL_HP, 72)));
         when(playerMapper.applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong(), anyInt(), anyInt())).thenReturn(1);
         // LEGENDARY 每颗 0 层丹毒
@@ -313,10 +295,11 @@ class InventoryServiceTest {
 
     @Test
     void equipItemConsumesOneEquipmentAndCreatesSlotRecord() {
+        ItemTemplate weapon = weapon();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex(anyString())).thenReturn(0);
-        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
-        when(equipmentEffectParser.parse(anyString())).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon);
+        when(itemEffectExecutionService.equipmentEffect(weapon)).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6101L));
         when(playerEquipmentMapper.selectOne(any())).thenReturn(null);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
@@ -335,10 +318,11 @@ class InventoryServiceTest {
 
     @Test
     void equipItemDoesNotCreateRecordWhenConditionalDecrementFails() {
+        ItemTemplate weapon = weapon();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex(anyString())).thenReturn(0);
-        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
-        when(equipmentEffectParser.parse(anyString())).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon);
+        when(itemEffectExecutionService.equipmentEffect(weapon)).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6101L));
         when(playerEquipmentMapper.selectOne(any())).thenReturn(null);
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(0);
@@ -375,13 +359,15 @@ class InventoryServiceTest {
         current.setPlayerId(PLAYER_ID);
         current.setSlot("WEAPON");
         current.setItemTemplateId(6101L);
+        ItemTemplate oldWeapon = weapon();
+        ItemTemplate newWeapon = strongerWeapon();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex(anyString())).thenReturn(0);
         when(playerItemMapper.selectList(any())).thenReturn(List.of(playerItem(1, 6102L)));
-        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
-        when(itemTemplateMapper.selectById(6102L)).thenReturn(strongerWeapon());
-        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":6}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
-        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":10}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 10, 0));
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(oldWeapon);
+        when(itemTemplateMapper.selectById(6102L)).thenReturn(newWeapon);
+        when(itemEffectExecutionService.equipmentEffect(oldWeapon)).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(itemEffectExecutionService.equipmentEffect(newWeapon)).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 10, 0));
         when(playerEquipmentMapper.selectOne(any())).thenReturn(current, current);
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6102L));
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 1)).thenReturn(1);
@@ -396,11 +382,12 @@ class InventoryServiceTest {
 
     @Test
     void sellItemOnlyConsumesInventoryEquipmentAndAddsSpiritStone() {
+        ItemTemplate weapon = weapon();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
-        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon());
+        when(itemTemplateMapper.selectById(6101L)).thenReturn(weapon);
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(2, 6101L));
         when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
-        when(equipmentEffectParser.parse("{\"slot\":\"WEAPON\",\"attack\":6}")).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
+        when(itemEffectExecutionService.equipmentEffect(weapon)).thenReturn(new EquipmentEffect("WEAPON", 0, 0, 6, 0));
         when(playerMapper.addRewardStats(PLAYER_ID, 0, 192L)).thenReturn(1);
         when(playerItemMapper.selectList(any())).thenReturn(List.of());
 
@@ -575,7 +562,6 @@ class InventoryServiceTest {
         item.setName("小还丹");
         item.setItemType("PILL");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"effects\":[{\"type\":\"HEAL_HP\",\"value\":45}]}");
         return item;
     }
 
@@ -586,7 +572,6 @@ class InventoryServiceTest {
         item.setName("凝气丹");
         item.setItemType("PILL");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"effects\":[{\"type\":\"RESTORE_MP\",\"value\":35},{\"type\":\"ADD_EXP\",\"value\":40}]}");
         return item;
     }
 
@@ -598,7 +583,6 @@ class InventoryServiceTest {
         item.setItemType("SKILL_MANUAL");
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"effects\":[{\"type\":\"UNLOCK_SKILL\"}]}");
         item.setDescription("记载基础剑气的玉简。");
         item.setEnabled(1);
         return item;
@@ -620,7 +604,6 @@ class InventoryServiceTest {
         item.setItemType("MATERIAL");
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"effects\":[]}");
         item.setDescription("常见灵草，可作为后续炼丹材料。");
         item.setEnabled(1);
         return item;
@@ -634,23 +617,8 @@ class InventoryServiceTest {
         item.setItemType("MATERIAL");
         item.setRarity("COMMON");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"effects\":[]}");
         item.setDescription("低阶妖兽材料，可用于后续装备打造。");
         item.setEnabled(1);
-        return item;
-    }
-
-    private ItemTemplate catalogItem(Long id, String code, String name, String itemType, String rarity, String realmRequired, int enabled) {
-        ItemTemplate item = new ItemTemplate();
-        item.setId(id);
-        item.setCode(code);
-        item.setName(name);
-        item.setItemType(itemType);
-        item.setRarity(rarity);
-        item.setRealmRequired(realmRequired);
-        item.setEffectJson("{\"effects\":[]}");
-        item.setDescription("测试描述");
-        item.setEnabled(enabled);
         return item;
     }
 
@@ -661,7 +629,6 @@ class InventoryServiceTest {
         item.setName("铁木剑");
         item.setItemType("EQUIPMENT");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"slot\":\"WEAPON\",\"attack\":6}");
         item.setEnabled(1);
         return item;
     }
@@ -673,7 +640,6 @@ class InventoryServiceTest {
         item.setName("精炼铁木剑");
         item.setItemType("EQUIPMENT");
         item.setRealmRequired("QI_REFINING");
-        item.setEffectJson("{\"slot\":\"WEAPON\",\"attack\":10}");
         item.setEnabled(1);
         return item;
     }

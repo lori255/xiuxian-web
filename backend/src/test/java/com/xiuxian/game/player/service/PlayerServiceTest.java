@@ -15,6 +15,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.common.web.BusinessException;
@@ -55,6 +56,7 @@ class PlayerServiceTest {
     private PlayerTitleMapper playerTitleMapper;
     private RealmService realmService;
     private RealtimeEventService realtimeEventService;
+    private ItemEffectExecutionService itemEffectExecutionService;
     private PlayerService playerService;
 
     @BeforeEach
@@ -68,13 +70,15 @@ class PlayerServiceTest {
         playerTitleMapper = mock(PlayerTitleMapper.class);
         realmService = mock(RealmService.class);
         realtimeEventService = mock(RealtimeEventService.class);
+        itemEffectExecutionService = mock(ItemEffectExecutionService.class);
 
-        // Mock RealmService 返回正确的境界序号
         when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
         when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
         when(realmService.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
         when(realmService.getRealmOrder("NASCHANT_SOUL")).thenReturn(3);
         when(realmService.getRealmOrder("NASCENT_SOUL")).thenReturn(3);
+
+        when(itemEffectExecutionService.equipmentEffect(any())).thenReturn(new EquipmentEffect("WEAPON", 10, 5, 20, 15));
 
         playerService = new PlayerService(
                 playerMapper,
@@ -86,7 +90,7 @@ class PlayerServiceTest {
                 playerEquipmentMapper,
                 mock(ItemTemplateMapper.class),
                 mock(ItemCatalogSourceService.class),
-                new EquipmentEffectParser(new ObjectMapper()),
+                itemEffectExecutionService,
                 playerTitleMapper,
                 mock(TitleTemplateMapper.class),
                 new ObjectMapper(),

@@ -310,7 +310,7 @@ const marketItemDetail = (item: MarketListing | MarketBuyOrder): ItemDetail => {
     realmRequired: item.realmRequired || catalogItem?.realmRequired,
     sources: item.sources || catalogItem?.sources || [],
     description: item.description || catalogItem?.description || '',
-    effectJson: item.effectJson || catalogItem?.effectJson || '{}',
+    effectPreview: item.effectPreview || catalogItem?.effectPreview || [],
     pillToxinPerUse: item.pillToxinPerUse || 0,
     estimateUnitPrice: item.estimateUnitPrice || catalogItem?.estimateUnitPrice,
     maxUnitPrice: item.maxUnitPrice || catalogItem?.maxUnitPrice

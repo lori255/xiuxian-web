@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ItemDetail } from '../types/item'
+import { api, type ItemDetailResponse, type ItemSource, type ItemUsage } from '../services/api'
 import { formatItemCode, formatItemType, formatRarity, formatRealm, formatSources } from '../utils/format'
 import { itemEffectChips } from '../utils/itemEffects'
 import Modal from './Modal.vue'
@@ -15,12 +16,25 @@ const emit = defineEmits<{
   (e: 'update:show', value: boolean): void
 }>()
 
-const chips = computed(() => props.item
-  ? itemEffectChips(props.item.effectJson, props.item.itemType, props.item.pillToxinPerUse || 0, props.item.code)
+const detail = ref<ItemDetailResponse | null>(null)
+const detailLoading = ref(false)
+const detailError = ref('')
+
+const activeItem = computed(() => detail.value || props.item)
+const activeType = computed(() => detail.value?.type || props.item?.itemType || '')
+const activeRarityName = computed(() => detail.value?.rarityName || (props.item ? formatRarity(props.item.rarity) : ''))
+const activeRealmName = computed(() => detail.value?.realmName || (props.item ? formatRealm(props.item.realmRequired) : ''))
+const activeEffectText = computed(() => detail.value?.effectText || '')
+
+const chips = computed(() => props.item && !activeEffectText.value
+  ? itemEffectChips(props.item.effectPreview, props.item.itemType, props.item.pillToxinPerUse || 0, props.item.code)
   : [])
 
-const visibleSources = computed(() => (props.item?.sources || []).slice(0, 5))
-const extraSourceCount = computed(() => Math.max(0, (props.item?.sources?.length || 0) - visibleSources.value.length))
+const detailSources = computed<ItemSource[]>(() => detail.value?.sources || props.item?.detailSources || [])
+const visibleSources = computed(() => detailSources.value.slice(0, 5))
+const extraSourceCount = computed(() => Math.max(0, detailSources.value.length - visibleSources.value.length))
+const visibleUsages = computed<ItemUsage[]>(() => (detail.value?.usages || props.item?.usages || []).slice(0, 5))
+const extraUsageCount = computed(() => Math.max(0, (detail.value?.usages || props.item?.usages || []).length - visibleUsages.value.length))
 
 const priceRows = computed(() => {
   const item = props.item
@@ -37,23 +51,46 @@ const priceRows = computed(() => {
 })
 
 const sourceText = computed(() => formatSources(props.item?.sources, '来源未明'))
+
+const legacySources = computed(() => detailSources.value.length ? [] : (props.item?.sources || []).slice(0, 5))
+
+watch(
+  () => [props.show, props.item?.code] as const,
+  async ([show, code]) => {
+    detail.value = null
+    detailError.value = ''
+    if (!show || !code) return
+    detailLoading.value = true
+    try {
+      detail.value = await api.itemDetail(code)
+    } catch (exception) {
+      detailError.value = exception instanceof Error ? exception.message : '物品详情加载失败'
+    } finally {
+      detailLoading.value = false
+    }
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
-  <Modal :show="show && Boolean(item)" @update:show="emit('update:show', $event)" :title="item?.name || '物品详情'" :tag="item ? formatRarity(item.rarity) : undefined">
-    <template v-if="item">
+  <Modal :show="show && Boolean(activeItem)" @update:show="emit('update:show', $event)" :title="activeItem?.name || '物品详情'" :tag="activeRarityName">
+    <template v-if="activeItem">
       <div class="item-detail-head">
-        <span class="tag">{{ formatItemType(item.itemType) }}</span>
-        <span class="tag">{{ formatRealm(item.realmRequired) }}</span>
-        <span v-if="item.quantity != null" class="tag">数量 {{ item.quantity }}</span>
-        <span v-if="item.code" class="tag">{{ formatItemCode(item.code) }}</span>
+        <span class="tag">{{ detail?.typeName || formatItemType(activeType) }}</span>
+        <span class="tag">{{ activeRealmName }}</span>
+        <span v-if="props.item?.quantity != null" class="tag">数量 {{ props.item.quantity }}</span>
+        <span v-if="activeItem.code" class="tag">{{ formatItemCode(activeItem.code) }}</span>
       </div>
 
-      <p class="item-detail-description">{{ item.description || '暂无描述' }}</p>
+      <p class="item-detail-description">{{ activeItem.description || '暂无描述' }}</p>
+      <p v-if="detailLoading" class="text-label">详情加载中...</p>
+      <p v-else-if="detailError" class="text-label">{{ detailError }}</p>
 
-      <section class="item-detail-section">
+      <section v-if="activeEffectText || chips.length" class="item-detail-section">
         <span class="text-label">属性</span>
-        <div class="item-detail-effects">
+        <p v-if="activeEffectText" class="item-detail-description">{{ activeEffectText }}</p>
+        <div v-else class="item-detail-effects">
           <span v-for="chip in chips" :key="chip.label" class="item-detail-effect" :class="`item-detail-effect--${chip.tone}`">{{ chip.label }}</span>
         </div>
       </section>
@@ -73,6 +110,20 @@ const sourceText = computed(() => formatSources(props.item?.sources, '来源未�
         <div v-if="visibleSources.length" class="item-detail-sources">
           <RouterLink
             v-for="source in visibleSources"
+            :key="`${source.sourceType}-${source.sourceId}-${source.label}-${source.detail}`"
+            class="item-detail-source"
+            :to="source.route || '/codex'"
+            @click="emit('update:show', false)"
+          >
+            <strong>{{ source.sourceTypeName }} · {{ source.label }}</strong>
+            <span>{{ source.detail }}</span>
+            <small v-if="source.actionText">{{ source.actionText }}</small>
+          </RouterLink>
+          <span v-if="extraSourceCount > 0" class="text-label">另有 {{ extraSourceCount }} 条来源</span>
+        </div>
+        <div v-else-if="legacySources.length" class="item-detail-sources">
+          <RouterLink
+            v-for="source in legacySources"
             :key="`${source.sourceType}-${source.label}-${source.detail}`"
             class="item-detail-source"
             :to="source.routeTarget || '/codex'"
@@ -81,9 +132,27 @@ const sourceText = computed(() => formatSources(props.item?.sources, '来源未�
             <strong>{{ source.label }}</strong>
             <span>{{ source.detail }}</span>
           </RouterLink>
-          <span v-if="extraSourceCount > 0" class="text-label">另有 {{ extraSourceCount }} 条来源</span>
         </div>
         <span v-else class="text-label">{{ sourceText }}</span>
+      </section>
+
+      <section class="item-detail-section">
+        <span class="text-label">用途</span>
+        <div v-if="visibleUsages.length" class="item-detail-sources">
+          <RouterLink
+            v-for="usage in visibleUsages"
+            :key="`${usage.usageType}-${usage.targetId}-${usage.label}-${usage.detail}`"
+            class="item-detail-source"
+            :to="usage.route || '/inventory'"
+            @click="emit('update:show', false)"
+          >
+            <strong>{{ usage.usageTypeName }} · {{ usage.label }}</strong>
+            <span>{{ usage.quantityText ? `${usage.detail} ${usage.quantityText}` : usage.detail }}</span>
+            <small v-if="usage.actionText">{{ usage.actionText }}</small>
+          </RouterLink>
+          <span v-if="extraUsageCount > 0" class="text-label">另有 {{ extraUsageCount }} 条用途</span>
+        </div>
+        <span v-else class="text-label">暂无固定用途</span>
       </section>
     </template>
   </Modal>

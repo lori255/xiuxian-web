@@ -1,5 +1,9 @@
 package com.xiuxian.game.inventory.service;
 
+import com.xiuxian.game.effect.model.ItemEffectSpec;
+import com.xiuxian.game.effect.model.ItemEffectType;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
+
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.meta.service.GameConfigService;
 import org.springframework.stereotype.Service;
@@ -7,11 +11,11 @@ import org.springframework.stereotype.Service;
 @Service
 public class ItemPresentationService {
 
-    private final ItemEffectParser itemEffectParser;
+    private final ItemEffectExecutionService itemEffectExecutionService;
     private final GameConfigService gameConfigService;
 
-    public ItemPresentationService(ItemEffectParser itemEffectParser, GameConfigService gameConfigService) {
-        this.itemEffectParser = itemEffectParser;
+    public ItemPresentationService(ItemEffectExecutionService itemEffectExecutionService, GameConfigService gameConfigService) {
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.gameConfigService = gameConfigService;
     }
 
@@ -20,7 +24,7 @@ public class ItemPresentationService {
             return 0;
         }
         try {
-            if (!shouldAddPillToxin(itemEffectParser.parse(template.getEffectJson()))) {
+            if (!shouldAddPillToxin(itemEffectExecutionService.usableEffects(template))) {
                 return 0;
             }
         } catch (Exception ignored) {

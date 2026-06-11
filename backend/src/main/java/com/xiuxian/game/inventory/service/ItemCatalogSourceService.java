@@ -26,10 +26,16 @@ import com.xiuxian.game.sect.entity.SectTaskTemplate;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
 import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
-import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
+import com.xiuxian.game.drop.entity.DropRule;
+import com.xiuxian.game.drop.entity.DropRuleItem;
+import com.xiuxian.game.drop.mapper.DropRuleItemMapper;
+import com.xiuxian.game.drop.mapper.DropRuleMapper;
+import com.xiuxian.game.reward.entity.RewardRule;
+import com.xiuxian.game.reward.entity.RewardRuleItem;
+import com.xiuxian.game.reward.mapper.RewardRuleItemMapper;
+import com.xiuxian.game.reward.mapper.RewardRuleMapper;
 import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import org.springframework.cache.annotation.Cacheable;
 import java.util.ArrayList;
@@ -56,8 +62,11 @@ public class ItemCatalogSourceService {
     private final SectTaskTemplateMapper sectTaskTemplateMapper;
     private final SectShopItemMapper sectShopItemMapper;
     private final LongTaskTemplateMapper longTaskTemplateMapper;
-    private final MapNodeItemDropMapper mapNodeItemDropMapper;
     private final MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
+    private final RewardRuleMapper rewardRuleMapper;
+    private final RewardRuleItemMapper rewardRuleItemMapper;
+    private final DropRuleMapper dropRuleMapper;
+    private final DropRuleItemMapper dropRuleItemMapper;
     private final MapNodeMapper mapNodeMapper;
     private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
 
@@ -73,8 +82,11 @@ public class ItemCatalogSourceService {
             SectTaskTemplateMapper sectTaskTemplateMapper,
             SectShopItemMapper sectShopItemMapper,
             LongTaskTemplateMapper longTaskTemplateMapper,
-            MapNodeItemDropMapper mapNodeItemDropMapper,
             MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
+            RewardRuleMapper rewardRuleMapper,
+            RewardRuleItemMapper rewardRuleItemMapper,
+            DropRuleMapper dropRuleMapper,
+            DropRuleItemMapper dropRuleItemMapper,
             MapNodeMapper mapNodeMapper,
             MerchantOfferTemplateMapper merchantOfferTemplateMapper
     ) {
@@ -89,8 +101,11 @@ public class ItemCatalogSourceService {
         this.sectTaskTemplateMapper = sectTaskTemplateMapper;
         this.sectShopItemMapper = sectShopItemMapper;
         this.longTaskTemplateMapper = longTaskTemplateMapper;
-        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
         this.mapNodeNpcEncounterMapper = mapNodeNpcEncounterMapper;
+        this.rewardRuleMapper = rewardRuleMapper;
+        this.rewardRuleItemMapper = rewardRuleItemMapper;
+        this.dropRuleMapper = dropRuleMapper;
+        this.dropRuleItemMapper = dropRuleItemMapper;
         this.mapNodeMapper = mapNodeMapper;
         this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
     }
@@ -198,29 +213,47 @@ public class ItemCatalogSourceService {
     }
 
     private void collectNpcDrops(SourceCollector collector) {
-        List<NpcDropSource> dropSources = new ArrayList<>();
         Set<String> enabledItemCodes = enabledItemCodes();
+        Map<Long, List<NpcDropItem>> dropsByNpcId = npcDropItemsByNpcId();
         for (ReachableNpcSource npcSource : reachableNpcSources()) {
-            JsonNode drops = readTree(npcSource.npc().getDropTableJson());
-            if (!drops.isArray()) {
+            for (NpcDropItem drop : dropsByNpcId.getOrDefault(npcSource.npc().getId(), List.of())) {
+                if (!enabledItemCodes.contains(drop.code()) || "SPIRIT_STONE".equals(drop.code())) {
+                    continue;
+                }
+                collector.add(drop.code(), "NPC_DROP", npcSource.npc().getName(),
+                        npcSource.detailPrefix() + "，战胜后掉落，概率 " + drop.chance(), npcSource.routeTarget());
+            }
+        }
+    }
+
+    private Map<Long, List<NpcDropItem>> npcDropItemsByNpcId() {
+        List<DropRule> rules = dropRuleMapper.selectList(new QueryWrapper<DropRule>()
+                .eq("owner_type", "NPC")
+                .eq("enabled", 1));
+        if (rules.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> npcIdByRuleId = new LinkedHashMap<>();
+        for (DropRule rule : rules) {
+            npcIdByRuleId.put(rule.getId(), rule.getOwnerId());
+        }
+        Map<Long, List<NpcDropItem>> result = new LinkedHashMap<>();
+        for (DropRuleItem item : dropRuleItemMapper.selectList(new QueryWrapper<DropRuleItem>()
+                .in("drop_rule_id", npcIdByRuleId.keySet())
+                .eq("target_type", "ITEM")
+                .eq("enabled", 1))) {
+            Long npcId = npcIdByRuleId.get(item.getDropRuleId());
+            String code = item.getTargetCode();
+            if (npcId == null || code == null || code.isBlank()) {
                 continue;
             }
-            for (JsonNode drop : drops) {
-                String rawCode = drop.path("item").asText("").trim();
-                if (rawCode.isBlank()) {
-                    continue;
-                }
-                String code = rawCode.toUpperCase();
-                if (!enabledItemCodes.contains(code) || "SPIRIT_STONE".equals(code)) {
-                    continue;
-                }
-                String chance = drop.has("chance") ? Math.round(drop.path("chance").asDouble() * 100) + "%" : "必定";
-                dropSources.add(new NpcDropSource(code, npcSource.npc().getName(), npcSource.detailPrefix(), chance, npcSource.routeTarget()));
-            }
+            String chance = item.getProbability() == null
+                    ? "必定"
+                    : Math.round(item.getProbability().doubleValue() * 100) + "%";
+            result.computeIfAbsent(npcId, ignored -> new ArrayList<>())
+                    .add(new NpcDropItem(code.toUpperCase(), chance));
         }
-        for (NpcDropSource dropSource : dropSources) {
-            collector.add(dropSource.code(), "NPC_DROP", dropSource.npcName(), dropSource.detailPrefix() + "，战胜后掉落，概率 " + dropSource.chance(), dropSource.routeTarget());
-        }
+        return result;
     }
 
     private void collectRecipeOutputs(SourceCollector collector) {
@@ -253,35 +286,66 @@ public class ItemCatalogSourceService {
 
     private void collectSecretRealms(SourceCollector collector) {
         Collection<MapNode> nodes = enabledNodesById().values();
+        Map<String, List<RewardItem>> stepItemsByOwnerCode = rewardItemsByOwnerCode("SECRET_REALM_STEP");
+        Map<String, List<RewardItem>> firstClearItemsByCode = rewardItemsByOwnerCode("SECRET_REALM_FIRST_CLEAR");
         for (SecretRealmTemplate realm : secretRealmTemplateMapper.selectList(enabledQuery(SecretRealmTemplate.class))) {
             String route = routeForSecretRealm(realm, nodes);
-            JsonNode steps = readTree(realm.getDropTableJson());
-            if (steps.isArray()) {
-                for (JsonNode step : steps) {
-                    String title = step.path("title").asText("秘境步骤");
-                    for (RewardItem item : rewardItems(step.path("reward"))) {
-                        collector.add(item.code(), "SECRET_REALM", realm.getName(), title + " x" + item.quantity(), route);
-                    }
+            Map<Integer, String> stepTitles = secretRealmStepTitles(realm);
+            String prefix = realm.getCode() + ":";
+            for (Map.Entry<String, List<RewardItem>> entry : stepItemsByOwnerCode.entrySet()) {
+                if (!entry.getKey().startsWith(prefix)) {
+                    continue;
+                }
+                int step = parseStepNumber(entry.getKey().substring(prefix.length()));
+                String title = stepTitles.getOrDefault(step, step > 0 ? "第 " + step + " 层" : "秘境步骤");
+                for (RewardItem item : entry.getValue()) {
+                    collector.add(item.code(), "SECRET_REALM", realm.getName(), title + " x" + item.quantity(), route);
                 }
             }
-            for (RewardItem item : rewardItems(realm.getFirstClearRewardJson())) {
+            for (RewardItem item : firstClearItemsByCode.getOrDefault(realm.getCode(), List.of())) {
                 collector.add(item.code(), "SECRET_REALM_FIRST_CLEAR", realm.getName(), "首通奖励 x" + item.quantity(), route);
             }
         }
     }
 
+    /** 步骤标题仍来自 drop_table_json 的步骤结构（秘境步骤结构化为独立大项）。 */
+    private Map<Integer, String> secretRealmStepTitles(SecretRealmTemplate realm) {
+        JsonNode steps = readTree(realm.getDropTableJson());
+        if (!steps.isArray()) {
+            return Map.of();
+        }
+        Map<Integer, String> titles = new LinkedHashMap<>();
+        int index = 1;
+        for (JsonNode step : steps) {
+            int stepNumber = step.path("step").asInt(index);
+            titles.put(stepNumber, step.path("title").asText("第 " + stepNumber + " 层"));
+            index++;
+        }
+        return titles;
+    }
+
+    private int parseStepNumber(String value) {
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (Exception exception) {
+            return 0;
+        }
+    }
+
     private void collectDailyTasks(SourceCollector collector) {
+        Map<String, List<RewardItem>> itemsByTaskCode = rewardItemsByOwnerCode("DAILY_TASK");
         for (DailyTaskTemplate task : dailyTaskTemplateMapper.selectList(enabledQuery(DailyTaskTemplate.class))) {
             String route = task.getRouteTarget() == null || task.getRouteTarget().isBlank() ? "/" : task.getRouteTarget();
-            for (RewardItem item : rewardItems(task.getRewardJson())) {
+            for (RewardItem item : itemsByTaskCode.getOrDefault(task.getCode(), List.of())) {
                 collector.add(item.code(), "DAILY_TASK", task.getName(), "每日目标奖励 x" + item.quantity(), route);
             }
         }
     }
 
     private void collectSectTasks(SourceCollector collector) {
+        Map<String, List<RewardItem>> itemsByTaskCode = rewardItemsByOwnerCode("SECT_TASK");
         for (SectTaskTemplate task : sectTaskTemplateMapper.selectList(enabledQuery(SectTaskTemplate.class))) {
-            for (RewardItem item : rewardItems(task.getRewardJson())) {
+            for (RewardItem item : itemsByTaskCode.getOrDefault(task.getCode(), List.of())) {
                 collector.add(item.code(), "SECT_TASK", task.getName(), "宗门任务奖励 x" + item.quantity(), "/sect");
             }
         }
@@ -295,11 +359,49 @@ public class ItemCatalogSourceService {
     }
 
     private void collectLongTasks(SourceCollector collector) {
+        Map<String, List<RewardItem>> itemsByTaskCode = rewardItemsByOwnerCode("LONG_TASK");
         for (LongTaskTemplate task : longTaskTemplateMapper.selectList(enabledQuery(LongTaskTemplate.class))) {
-            for (RewardItem item : rewardItems(task.getRewardJson())) {
+            for (RewardItem item : itemsByTaskCode.getOrDefault(task.getCode(), List.of())) {
                 collector.add(item.code(), "LONG_TASK", task.getName(), "派遣奖励 x" + item.quantity(), "/long-tasks");
             }
         }
+    }
+
+    /** 各 owner 的 ITEM 奖励项（与发放口径一致：每个 owner 取最高优先级规则，数量取 quantity_max）。 */
+    private Map<String, List<RewardItem>> rewardItemsByOwnerCode(String ownerType) {
+        List<RewardRule> rules = rewardRuleMapper.selectList(new QueryWrapper<RewardRule>()
+                .eq("owner_type", ownerType)
+                .eq("enabled", 1)
+                .orderByAsc("priority")
+                .orderByAsc("id"));
+        if (rules.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> ownerCodeByRuleId = new LinkedHashMap<>();
+        Set<String> seenOwnerCodes = new LinkedHashSet<>();
+        for (RewardRule rule : rules) {
+            if (rule.getOwnerCode() != null && seenOwnerCodes.add(rule.getOwnerCode())) {
+                ownerCodeByRuleId.put(rule.getId(), rule.getOwnerCode());
+            }
+        }
+        Map<String, List<RewardItem>> result = new LinkedHashMap<>();
+        for (RewardRuleItem item : rewardRuleItemMapper.selectList(new QueryWrapper<RewardRuleItem>()
+                .in("reward_rule_id", ownerCodeByRuleId.keySet())
+                .eq("target_type", "ITEM")
+                .eq("enabled", 1)
+                .orderByAsc("priority")
+                .orderByAsc("id"))) {
+            String ownerCode = ownerCodeByRuleId.get(item.getRewardRuleId());
+            String code = item.getTargetCode();
+            if (ownerCode == null || code == null || code.isBlank()) {
+                continue;
+            }
+            int min = item.getQuantityMin() == null ? 1 : item.getQuantityMin();
+            int max = item.getQuantityMax() == null ? min : item.getQuantityMax();
+            result.computeIfAbsent(ownerCode, ignored -> new ArrayList<>())
+                    .add(new RewardItem(code, Math.max(min, max)));
+        }
+        return result;
     }
 
     private void collectMerchantOffers(SourceCollector collector) {
@@ -310,9 +412,42 @@ public class ItemCatalogSourceService {
     }
 
     private void collectWorldGatherNodes(SourceCollector collector) {
-        for (MapNodeItemDrop drop : mapNodeItemDropMapper.selectEnabledDropsWithNode()) {
-            collector.add(drop.getItemCode(), "WORLD_NODE", drop.getNodeName(), "采集/探幽可获得 " + drop.getItemName(), routeForWorldNode(drop.getMapNodeId(), "RESOURCE"));
+        Map<Long, MapNode> nodeById = enabledNodesById();
+        Map<String, String> itemNamesByCode = enabledItemNamesByCode();
+        List<DropRule> rules = dropRuleMapper.selectList(new QueryWrapper<DropRule>()
+                .eq("owner_type", "MAP_NODE")
+                .in("drop_channel", List.of("GATHER", "SKILL_MANUAL"))
+                .eq("enabled", 1));
+        if (rules.isEmpty()) {
+            return;
         }
+        Map<Long, Long> nodeIdByRuleId = new LinkedHashMap<>();
+        for (DropRule rule : rules) {
+            nodeIdByRuleId.put(rule.getId(), rule.getOwnerId());
+        }
+        for (DropRuleItem item : dropRuleItemMapper.selectList(new QueryWrapper<DropRuleItem>()
+                .in("drop_rule_id", nodeIdByRuleId.keySet())
+                .eq("target_type", "ITEM")
+                .eq("enabled", 1))) {
+            Long nodeId = nodeIdByRuleId.get(item.getDropRuleId());
+            MapNode node = nodeId == null ? null : nodeById.get(nodeId);
+            String code = item.getTargetCode();
+            if (node == null || code == null || code.isBlank()) {
+                continue;
+            }
+            String itemName = itemNamesByCode.getOrDefault(code, code);
+            collector.add(code, "WORLD_NODE", node.getName(), "采集/探幽可获得 " + itemName, routeForWorldNode(nodeId, "RESOURCE"));
+        }
+    }
+
+    private Map<String, String> enabledItemNamesByCode() {
+        Map<String, String> result = new LinkedHashMap<>();
+        for (ItemTemplate item : itemTemplateMapper.selectList(enabledQuery(ItemTemplate.class))) {
+            if (item.getCode() != null && item.getName() != null) {
+                result.put(item.getCode(), item.getName());
+            }
+        }
+        return result;
     }
 
     private List<ReachableNpcSource> reachableNpcSources() {
@@ -440,10 +575,6 @@ public class ItemCatalogSourceService {
         };
     }
 
-    private List<RewardItem> rewardItems(String json) {
-        return rewardItems(readTree(json));
-    }
-
     private List<RewardItem> rewardItems(JsonNode reward) {
         if (!reward.isObject()) {
             return List.of();
@@ -481,7 +612,7 @@ public class ItemCatalogSourceService {
     private record ReachableNpcSource(NpcTemplate npc, String detailPrefix, String routeTarget) {
     }
 
-    private record NpcDropSource(String code, String npcName, String detailPrefix, String chance, String routeTarget) {
+    private record NpcDropItem(String code, String chance) {
     }
 
     private static class SourceCollector {

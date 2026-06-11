@@ -16,7 +16,7 @@ import com.xiuxian.game.exploration.mapper.EventChainTemplateMapper;
 import com.xiuxian.game.exploration.mapper.EventStepTemplateMapper;
 import com.xiuxian.game.exploration.mapper.PlayerEventChainMapper;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
+import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
@@ -49,7 +49,7 @@ public class EventChainService {
     private final MapNodeResourceTagMapper mapNodeResourceTagMapper;
     private final MapNodeEncounterTagMapper mapNodeEncounterTagMapper;
     private final PlayerService playerService;
-    private final RewardService rewardService;
+    private final DirectRewardGrantService directRewardGrantService;
     private final GoalService goalService;
     private final WorldService worldService;
     private final PlayerIntelService playerIntelService;
@@ -64,7 +64,7 @@ public class EventChainService {
             MapNodeResourceTagMapper mapNodeResourceTagMapper,
             MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
             PlayerService playerService,
-            RewardService rewardService,
+            DirectRewardGrantService directRewardGrantService,
             GoalService goalService,
             WorldService worldService,
             PlayerIntelService playerIntelService,
@@ -78,7 +78,7 @@ public class EventChainService {
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
         this.mapNodeEncounterTagMapper = mapNodeEncounterTagMapper;
         this.playerService = playerService;
-        this.rewardService = rewardService;
+        this.directRewardGrantService = directRewardGrantService;
         this.goalService = goalService;
         this.worldService = worldService;
         this.playerIntelService = playerIntelService;
@@ -193,7 +193,8 @@ public class EventChainService {
         }
         JsonNode rewardNode = choice.path("reward");
         if (!rewardNode.isMissingNode() && rewardNode.isObject()) {
-            RewardSummary reward = rewardService.grant(playerId, rewardNode.toString(), "EVENT_CHAIN", chain.getChainCode() + ":" + chain.getCurrentStep() + ":" + choiceCode);
+            RewardSummary reward = directRewardGrantService.grantRewardNode(playerId, "EVENT_CHAIN",
+                    chain.getChainCode() + ":" + chain.getCurrentStep() + ":" + choiceCode, "Event chain choice reward", rewardNode);
             messages.addAll(reward.messages());
         }
         boolean finish = chain.getCurrentStep() >= template.getMaxSteps() || "BATTLE".equals(effect) || "MARKET".equals(effect);

@@ -2,17 +2,16 @@ package com.xiuxian.game.worldboss.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.chat.service.ChatService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.service.WorldService;
 import com.xiuxian.game.worldboss.dto.WorldBossClaimResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossContributionResponse;
@@ -20,10 +19,12 @@ import com.xiuxian.game.worldboss.dto.WorldBossCurrentResponse;
 import com.xiuxian.game.worldboss.dto.WorldBossRewardTierResponse;
 import com.xiuxian.game.worldboss.entity.WorldBossAttackLog;
 import com.xiuxian.game.worldboss.entity.WorldBossContribution;
+import com.xiuxian.game.worldboss.entity.WorldBossRewardTier;
 import com.xiuxian.game.worldboss.entity.WorldBossSpawn;
 import com.xiuxian.game.worldboss.entity.WorldBossTemplate;
 import com.xiuxian.game.worldboss.mapper.WorldBossAttackLogMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossContributionMapper;
+import com.xiuxian.game.worldboss.mapper.WorldBossRewardTierMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossSpawnMapper;
 import com.xiuxian.game.worldboss.mapper.WorldBossTemplateMapper;
 import java.time.LocalDateTime;
@@ -45,11 +46,12 @@ public class WorldBossService {
     private final WorldBossAttackLogMapper attackLogMapper;
     private final PlayerMapper playerMapper;
     private final PlayerService playerService;
-    private final RewardService rewardService;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final RewardCostRulePreviewService rulePreviewService;
+    private final WorldBossRewardTierMapper rewardTierMapper;
     private final WorldService worldService;
     private final RealtimeEventService realtimeEventService;
     private final ChatService chatService;
-    private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
 
     public WorldBossService(
@@ -59,11 +61,12 @@ public class WorldBossService {
             WorldBossAttackLogMapper attackLogMapper,
             PlayerMapper playerMapper,
             PlayerService playerService,
-            RewardService rewardService,
+            RewardRuleGrantService rewardRuleGrantService,
+            RewardCostRulePreviewService rulePreviewService,
+            WorldBossRewardTierMapper rewardTierMapper,
             WorldService worldService,
             RealtimeEventService realtimeEventService,
             ChatService chatService,
-            ObjectMapper objectMapper,
             GameConfigService gameConfigService
     ) {
         this.templateMapper = templateMapper;
@@ -72,11 +75,12 @@ public class WorldBossService {
         this.attackLogMapper = attackLogMapper;
         this.playerMapper = playerMapper;
         this.playerService = playerService;
-        this.rewardService = rewardService;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.rulePreviewService = rulePreviewService;
+        this.rewardTierMapper = rewardTierMapper;
         this.worldService = worldService;
         this.realtimeEventService = realtimeEventService;
         this.chatService = chatService;
-        this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
     }
 
@@ -229,7 +233,7 @@ public class WorldBossService {
         if (marked != 1) {
             throw new BusinessException("世界 Boss 奖励已领取", "WORLD_BOSS_REWARD_CLAIMED");
         }
-        RewardSummary reward = rewardService.grant(playerId, tier.rewardJson(), "WORLD_BOSS", spawnId + ":" + tier.code());
+        RewardSummary reward = rewardRuleGrantService.grantWorldBossTier(playerId, template, tier.code(), spawnId);
         realtimeEventService.sendPlayerInventoryChanged(playerId,
                 RealtimeEventService.WORLD_BOSS_UPDATED);
         WorldBossCurrentResponse boss = buildCurrent(playerId, requireSpawn(spawnId));
@@ -334,7 +338,7 @@ public class WorldBossService {
                 tier.label(),
                 tier.thresholdDamage(maxHp),
                 tier.minPercent(),
-                tier.rewardJson(),
+                rulePreviewService.rewardPreviewByRuleId(tier.rewardRuleId()),
                 tier.eligible(maxHp, myDamage)
         );
     }
@@ -346,40 +350,25 @@ public class WorldBossService {
     }
 
     private List<RewardTier> rewardTiers(WorldBossTemplate template) {
-        try {
-            JsonNode root = objectMapper.readTree(template.getContributionRewardJson());
-            if (!root.isArray()) {
-                throw new BusinessException("世界 Boss 贡献奖励配置必须是数组", "WORLD_BOSS_REWARD_INVALID");
-            }
-            List<RewardTier> tiers = new ArrayList<>();
-            for (JsonNode node : root) {
-                String code = text(node, "code");
-                String label = text(node, "label");
-                long minDamage = Math.max(0, node.path("minDamage").asLong(0));
-                double minPercent = Math.max(0, node.path("minPercent").asDouble(0));
-                JsonNode rewardNode = node.path("reward");
-                if (!rewardNode.isObject()) {
-                    throw new BusinessException("世界 Boss 奖励档缺少 reward", "WORLD_BOSS_REWARD_INVALID");
-                }
-                if (code.isBlank() || label.isBlank()) {
-                    throw new BusinessException("世界 Boss 奖励档缺少 code 或 label", "WORLD_BOSS_REWARD_INVALID");
-                }
-                tiers.add(new RewardTier(code, label, minDamage, minPercent, rewardNode.toString()));
-            }
-            if (tiers.isEmpty()) {
-                throw new BusinessException("世界 Boss 贡献奖励未配置", "WORLD_BOSS_REWARD_INVALID");
-            }
-            return tiers;
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException("世界 Boss 贡献奖励配置解析失败", "WORLD_BOSS_REWARD_INVALID");
+        List<WorldBossRewardTier> rows = rewardTierMapper.selectList(new LambdaQueryWrapper<WorldBossRewardTier>()
+                .eq(WorldBossRewardTier::getBossTemplateId, template.getId())
+                .eq(WorldBossRewardTier::getEnabled, 1)
+                .orderByAsc(WorldBossRewardTier::getPriority)
+                .orderByAsc(WorldBossRewardTier::getId));
+        if (rows.isEmpty()) {
+            throw new BusinessException("世界 Boss 贡献奖励未配置", "WORLD_BOSS_REWARD_INVALID");
         }
-    }
-
-    private String text(JsonNode node, String field) {
-        JsonNode value = node.path(field);
-        return value.isTextual() ? value.asText("") : "";
+        List<RewardTier> tiers = new ArrayList<>();
+        for (WorldBossRewardTier row : rows) {
+            tiers.add(new RewardTier(
+                    row.getTierCode(),
+                    row.getLabel(),
+                    Math.max(0, row.getMinDamage() == null ? 0 : row.getMinDamage()),
+                    row.getMinPercent() == null ? 0 : Math.max(0, row.getMinPercent().doubleValue()),
+                    row.getRewardRuleId()
+            ));
+        }
+        return tiers;
     }
 
     // 轮换刷新：每次新刷出的 Boss 取「上一只之后的下一个启用模板」，循环遍历各境界 Boss。
@@ -469,7 +458,7 @@ public class WorldBossService {
         return value == null ? "" : value;
     }
 
-    record RewardTier(String code, String label, long minDamage, double minPercent, String rewardJson) {
+    record RewardTier(String code, String label, long minDamage, double minPercent, Long rewardRuleId) {
         long thresholdDamage(long maxHp) {
             long percentDamage = minPercent <= 0 ? 0 : (long) Math.ceil(maxHp * minPercent / 100.0);
             return Math.max(minDamage, percentDamage);

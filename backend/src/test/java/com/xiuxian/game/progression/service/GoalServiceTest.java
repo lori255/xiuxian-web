@@ -18,7 +18,6 @@ import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.ClaimTaskResponse;
@@ -29,6 +28,8 @@ import com.xiuxian.game.progression.entity.PlayerDailyTask;
 import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
@@ -48,7 +49,7 @@ class GoalServiceTest {
     private DailyTaskTemplateMapper taskTemplateMapper;
     private PlayerDailyTaskMapper playerDailyTaskMapper;
     private PlayerActionLogMapper actionLogMapper;
-    private RewardService rewardService;
+    private RewardRuleGrantService rewardRuleGrantService;
     private WorldService worldService;
     private PlayerService playerService;
     private GoalService goalService;
@@ -58,7 +59,7 @@ class GoalServiceTest {
         taskTemplateMapper = mock(DailyTaskTemplateMapper.class);
         playerDailyTaskMapper = mock(PlayerDailyTaskMapper.class);
         actionLogMapper = mock(PlayerActionLogMapper.class);
-        rewardService = mock(RewardService.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
         worldService = mock(WorldService.class);
         playerService = mock(PlayerService.class);
         goalService = new GoalService(
@@ -66,7 +67,8 @@ class GoalServiceTest {
                 taskTemplateMapper,
                 playerDailyTaskMapper,
                 actionLogMapper,
-                rewardService,
+                rewardRuleGrantService,
+                mock(RewardCostRulePreviewService.class),
                 mock(PlayerItemMapper.class),
                 mock(ItemTemplateMapper.class),
                 worldService,
@@ -100,14 +102,14 @@ class GoalServiceTest {
         when(playerDailyTaskMapper.selectOne(any())).thenReturn(task, task);
         when(taskTemplateMapper.selectOne(any())).thenReturn(template);
         when(playerDailyTaskMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
-        when(rewardService.grant(PLAYER_ID, template.getRewardJson(), "DAILY_TASK", TASK_CODE))
+        when(rewardRuleGrantService.grantDailyTask(PLAYER_ID, template))
                 .thenReturn(new RewardSummary(80, 20, List.of(), List.of("获得修为 80")));
 
         ClaimTaskResponse response = goalService.claim(PLAYER_ID, TASK_CODE);
 
         assertThat(response.task().claimed()).isTrue();
         verify(playerDailyTaskMapper).update(isNull(), any(UpdateWrapper.class));
-        verify(rewardService).grant(PLAYER_ID, template.getRewardJson(), "DAILY_TASK", TASK_CODE);
+        verify(rewardRuleGrantService).grantDailyTask(PLAYER_ID, template);
     }
 
     @Test
@@ -123,7 +125,7 @@ class GoalServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("奖励已领取");
 
-        verify(rewardService, never()).grant(eq(PLAYER_ID), any(), eq("DAILY_TASK"), eq(TASK_CODE));
+        verify(rewardRuleGrantService, never()).grantDailyTask(eq(PLAYER_ID), any());
     }
 
     @Test
@@ -1602,7 +1604,6 @@ class GoalServiceTest {
         template.setTaskType("EXPLORE");
         template.setTargetCount(1);
         template.setRealmRequired("QI_REFINING");
-        template.setRewardJson("{\"exp\":80,\"spiritStone\":20}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1616,7 +1617,6 @@ class GoalServiceTest {
         template.setTaskType("EXPLORE");
         template.setTargetCount(2);
         template.setRealmRequired("GOLDEN_CORE");
-        template.setRewardJson("{\"exp\":260,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1631,7 +1631,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_TRACING_210M\"}}");
-        template.setRewardJson("{\"exp\":220,\"spiritStone\":54,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1646,7 +1645,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_WARDING_240M\"}}");
-        template.setRewardJson("{\"exp\":240,\"spiritStone\":62,\"items\":[{\"code\":\"CORE_PATTERN_TALISMAN\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1661,7 +1659,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_PATTERN_CORRIDOR\"}}");
-        template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1676,7 +1673,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"chainCode\":\"CORE_LIGHT_CLUE\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1691,7 +1687,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"event\":\"RUINS_CORE_LIGHT_FILAMENT\",\"choice\":\"COLLECT_FILAMENT\",\"rewardItem\":\"CORE_LIGHT_FRAGMENT\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":230,\"spiritStone\":60,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1706,7 +1701,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"event\":\"RUINS_DAIS_SWORD_MARK\",\"choice\":\"TRACE_SWORD_MARK\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":225,\"spiritStone\":58,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1721,7 +1715,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("QI_REFINING");
         template.setConditionJson("{\"detail\":{\"chainCode\":\"MARKET_PATTERN_LEDGER\",\"status\":\"COMPLETED\"}}");
-        template.setRewardJson("{\"exp\":130,\"spiritStone\":34,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1736,7 +1729,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("QI_REFINING");
         template.setConditionJson("{\"detail\":{\"event\":\"MARKET_PATTERN_LEDGER_REVIEW\",\"choice\":\"BUY_LEDGER_INK_SAMPLE\",\"rewardItem\":\"BRINE_SPIRIT_INK\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":120,\"spiritStone\":32,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1751,7 +1743,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("QI_REFINING");
         template.setConditionJson("{\"detail\":{\"event\":\"FERRY_TIDEWARD_STOCK\",\"choice\":\"BUY_TIDEWARD_PILL\",\"rewardItem\":\"TIDEWARD_PILL\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":115,\"spiritStone\":30,\"items\":[{\"code\":\"WATER_SPIRIT_SHELL\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1766,7 +1757,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("QI_REFINING");
         template.setConditionJson("{\"detail\":{\"event\":\"MINE_BRACER_CACHE\",\"choice\":\"PRY_VEIN_CORE\",\"rewardItem\":\"IRON_VEIN_CORE\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":125,\"spiritStone\":34,\"items\":[{\"code\":\"STONE_VEIN_SAND\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1781,7 +1771,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"event\":\"MINE_SWORD_BLANK_SLOT\",\"choice\":\"PRY_SHARP_FRAGMENT\",\"rewardItem\":\"RUIN_SWORD_FRAGMENT\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":140,\"spiritStone\":36,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1796,7 +1785,6 @@ class GoalServiceTest {
         template.setTargetCount(54);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_BLANK\"}}");
-        template.setRewardJson("{\"exp\":160,\"spiritStone\":42,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1811,7 +1799,6 @@ class GoalServiceTest {
         template.setTargetCount(58);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_TRIAL_REVIEW\"}}");
-        template.setRewardJson("{\"exp\":170,\"spiritStone\":44,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1826,7 +1813,6 @@ class GoalServiceTest {
         template.setTargetCount(60);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"SECT_MINE_SWORD_DOSSIER_COPY\"}}");
-        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1841,7 +1827,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"event\":\"WASTE_BONE_CACHE\",\"choice\":\"OPEN_CACHE\",\"rewardItem\":\"SCORCHED_BONE_PLATE\",\"success\":\"true\"}}");
-        template.setRewardJson("{\"exp\":145,\"spiritStone\":38,\"items\":[{\"code\":\"ASH_BONE_DUST\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1856,7 +1841,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_CORRIDOR_TUNING_240M\"}}");
-        template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1871,7 +1855,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_EDGE_TUNING_240M\"}}");
-        template.setRewardJson("{\"exp\":250,\"spiritStone\":66,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1886,7 +1869,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_LIGHT_TEMPERING_240M\"}}");
-        template.setRewardJson("{\"exp\":245,\"spiritStone\":64,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1901,7 +1883,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_BELL_TUNING_180M\"}}");
-        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"SCORCHED_BONE_PLATE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1916,7 +1897,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_BLANK_TEMPERING_150M\"}}");
-        template.setRewardJson("{\"exp\":165,\"spiritStone\":44,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1931,7 +1911,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_PROOFING_180M\"}}");
-        template.setRewardJson("{\"exp\":180,\"spiritStone\":48,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1946,7 +1925,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_DOSSIER_SIGIL_REVIEW_210M\"}}");
-        template.setRewardJson("{\"exp\":190,\"spiritStone\":52,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1961,7 +1939,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"ASH_HEARTH_STILLNESS_180M\"}}");
-        template.setRewardJson("{\"exp\":185,\"spiritStone\":48,\"items\":[{\"code\":\"ASH_GUARD_POWDER\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1976,7 +1953,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_SEED_PILL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":205,\"spiritStone\":54,\"items\":[{\"code\":\"VAULT_STILLNESS_PILL\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -1991,7 +1967,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PRESSURE_PILL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":235,\"spiritStone\":62,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2006,7 +1981,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_LIGHT_SWORD_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":255,\"spiritStone\":68,\"items\":[{\"code\":\"RUIN_SWORD_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2021,7 +1995,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_BLANK_EDGE_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":175,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2036,7 +2009,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"MINE_SWORD_DOSSIER_SIGIL_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2051,7 +2023,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"npc\":\"MINE_SWORD_TRIAL_SHADE\"}}");
-        template.setRewardJson("{\"exp\":185,\"spiritStone\":50,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2066,7 +2037,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("FOUNDATION");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"MINE_SWORD_TRIAL_REFORGE_120M\"}}");
-        template.setRewardJson("{\"exp\":170,\"spiritStone\":46,\"items\":[{\"code\":\"BLACK_IRON_ORE\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2081,7 +2051,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_TALISMAN_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":245,\"spiritStone\":66,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2096,7 +2065,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"recipeCode\":\"CORE_PATTERN_SETTLED_CHARM_RECIPE\"}}");
-        template.setRewardJson("{\"exp\":265,\"spiritStone\":72,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2111,7 +2079,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_TEMPERING_300M\"}}");
-        template.setRewardJson("{\"exp\":280,\"spiritStone\":76,\"items\":[{\"code\":\"CORE_LIGHT_FRAGMENT\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;
@@ -2126,7 +2093,6 @@ class GoalServiceTest {
         template.setTargetCount(1);
         template.setRealmRequired("GOLDEN_CORE");
         template.setConditionJson("{\"detail\":{\"taskCode\":\"CORE_PATTERN_SETTLED_CHARM_PATROL_360M\"}}");
-        template.setRewardJson("{\"exp\":295,\"spiritStone\":82,\"items\":[{\"code\":\"BRINE_SPIRIT_INK\",\"quantity\":1}]}");
         template.setEnabled(1);
         applyRecommendationFields(template);
         return template;

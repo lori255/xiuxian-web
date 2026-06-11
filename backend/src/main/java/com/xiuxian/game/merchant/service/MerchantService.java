@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.dto.InventoryItemResponse;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
@@ -65,6 +66,7 @@ public class MerchantService {
     private final GameConfigService gameConfigService;
     private final ItemCatalogSourceService itemCatalogSourceService;
     private final ItemPresentationService itemPresentationService;
+    private final ItemEffectExecutionService itemEffectExecutionService;
     private final Clock clock;
 
     public MerchantService(
@@ -82,6 +84,7 @@ public class MerchantService {
             GameConfigService gameConfigService,
             ItemCatalogSourceService itemCatalogSourceService,
             ItemPresentationService itemPresentationService,
+            ItemEffectExecutionService itemEffectExecutionService,
             Clock clock
     ) {
         this.merchantTemplateMapper = merchantTemplateMapper;
@@ -98,6 +101,7 @@ public class MerchantService {
         this.gameConfigService = gameConfigService;
         this.itemCatalogSourceService = itemCatalogSourceService;
         this.itemPresentationService = itemPresentationService;
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.clock = clock;
     }
 
@@ -477,7 +481,7 @@ public class MerchantService {
                 template.getRealmRequired(),
                 itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
-                template.getEffectJson(),
+                itemEffectExecutionService.previewFor(template),
                 itemPresentationService.pillToxinPerUse(template),
                 offer.getOfferType(),
                 offer.getEstimateUnitPrice(),
@@ -502,7 +506,7 @@ public class MerchantService {
                 template.getRealmRequired(),
                 itemCatalogSourceService.sourcesForCode(template.getCode()),
                 template.getDescription(),
-                template.getEffectJson(),
+                itemEffectExecutionService.previewFor(template),
                 itemPresentationService.pillToxinPerUse(template),
                 quantity,
                 estimate,

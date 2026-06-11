@@ -18,6 +18,6 @@ public record EquipmentResponse(
         Long upgradeSpiritStoneCost,
         String description,
         String affixJson,
-        String effectJson
+        java.util.List<com.xiuxian.game.effect.model.EffectPreviewItem> effectPreview
 ) {
 }

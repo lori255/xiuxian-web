@@ -14,7 +14,6 @@ public class AchievementTemplate {
     private String name;
     private String achievementType;
     private String conditionJson;
-    private String rewardJson;
     private String titleCode;
     private Integer enabled;
     private LocalDateTime createdAt;

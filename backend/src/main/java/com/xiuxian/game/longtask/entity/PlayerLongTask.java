@@ -15,8 +15,6 @@ public class PlayerLongTask {
     private String status;
     private String slotType;
     private String durationTier;
-    private String costJson;
-    private String rewardJson;
     private LocalDateTime startedAt;
     private LocalDateTime finishAt;
     private LocalDateTime claimedAt;

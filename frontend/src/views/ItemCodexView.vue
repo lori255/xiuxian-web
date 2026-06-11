@@ -4,8 +4,7 @@ import { BookOpen, ChevronRight, PackageCheck, Search, ShieldCheck, Sparkles } f
 import { RouterLink } from 'vue-router'
 import SplitLayout from '../components/SplitLayout.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
-import { api, type ItemCatalogItem } from '../services/api'
-import { formatItemType, formatRarity, formatRealm } from '../utils/format'
+import { api, type CodexItemEntry } from '../services/api'
 
 type EffectChip = {
   label: string
@@ -19,7 +18,7 @@ type FilterOption = {
 
 const loading = ref(true)
 const error = ref('')
-const items = ref<ItemCatalogItem[]>([])
+const items = ref<CodexItemEntry[]>([])
 const searchText = ref('')
 const activeType = ref('ALL')
 const activeRarity = ref('ALL')
@@ -55,17 +54,17 @@ const realmOptions: FilterOption[] = [
 const knownTypes = new Set(['PILL', 'MATERIAL', 'SKILL_MANUAL', 'EQUIPMENT', 'TALISMAN'])
 
 const totalCount = computed(() => items.value.length)
-const pillCount = computed(() => items.value.filter(item => item.itemType === 'PILL').length)
-const materialCount = computed(() => items.value.filter(item => item.itemType === 'MATERIAL').length)
-const equipmentCount = computed(() => items.value.filter(item => item.itemType === 'EQUIPMENT').length)
+const pillCount = computed(() => items.value.filter(item => item.type === 'PILL').length)
+const materialCount = computed(() => items.value.filter(item => item.type === 'MATERIAL').length)
+const equipmentCount = computed(() => items.value.filter(item => item.type === 'EQUIPMENT').length)
 const rareCount = computed(() => items.value.filter(item => ['RARE', 'EPIC', 'LEGENDARY'].includes(item.rarity)).length)
 
 const filteredItems = computed(() => {
   const query = searchText.value.trim().toLowerCase()
   return items.value.filter((item) => {
     const typeMatched = activeType.value === 'ALL'
-      || item.itemType === activeType.value
-      || (activeType.value === 'OTHER' && !knownTypes.has(item.itemType))
+      || item.type === activeType.value
+      || (activeType.value === 'OTHER' && !knownTypes.has(item.type))
     const rarityMatched = activeRarity.value === 'ALL' || item.rarity === activeRarity.value
     const realmMatched = activeRealm.value === 'ALL' || item.realmRequired === activeRealm.value
     const textMatched = !query || [
@@ -73,9 +72,9 @@ const filteredItems = computed(() => {
       item.code,
       item.description,
       ...sourceSearchText(item),
-      formatItemType(item.itemType),
-      formatRarity(item.rarity),
-      formatRealm(item.realmRequired)
+      item.typeName,
+      item.rarityName,
+      item.realmName
     ].some(value => value.toLowerCase().includes(query))
     return typeMatched && rarityMatched && realmMatched && textMatched
   })
@@ -85,15 +84,15 @@ const activeTypeLabel = computed(() => typeOptions.find(option => option.key ===
 const activeRarityLabel = computed(() => rarityOptions.find(option => option.key === activeRarity.value)?.label || '全部品阶')
 const activeRealmLabel = computed(() => realmOptions.find(option => option.key === activeRealm.value)?.label || '全部境界')
 
-const sourceSearchText = (item: ItemCatalogItem) => (item.sources || [])
-  .flatMap(source => [source.sourceType, source.label, source.detail, source.routeTarget])
+const sourceSearchText = (item: CodexItemEntry) => (item.sourcesPreview || [])
+  .flatMap(source => [source.sourceType, source.sourceTypeName, source.label, source.detail, source.route, source.actionText, ...(source.tags || [])])
   .filter(Boolean)
 
 const loadCatalog = async () => {
   loading.value = true
   error.value = ''
   try {
-    items.value = await api.itemCatalog()
+    items.value = await api.codexItems()
   } catch (exception) {
     error.value = exception instanceof Error ? exception.message : '物品图鉴加载失败'
   } finally {
@@ -101,100 +100,32 @@ const loadCatalog = async () => {
   }
 }
 
-const parseEffectJson = (effectJson: string) => {
-  try {
-    return JSON.parse(effectJson || '{}') as Record<string, unknown>
-  } catch {
-    return null
-  }
-}
+const visibleSources = (item: CodexItemEntry) => (item.sourcesPreview || []).slice(0, 4)
+const extraSourceCount = (item: CodexItemEntry) => Math.max(0, (item.sourcesPreview?.length || 0) - visibleSources(item).length)
+const typeDisplayName = (item: CodexItemEntry) => item.typeName || item.type || '未知'
+const rarityDisplayName = (item: CodexItemEntry) => item.rarityName || item.rarity || '未知'
+const realmDisplayName = (item: CodexItemEntry) => item.realmName || item.realmRequired || '无境界'
 
-const numberValue = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? value : null
-const stringValue = (value: unknown) => typeof value === 'string' ? value : ''
-
-const slotLabels: Record<string, string> = {
-  WEAPON: '武器',
-  ARMOR: '法袍',
-  TALISMAN: '护符',
-  BOOTS: '步履'
-}
-
-const battleSupplyLabels: Record<string, string> = {
-  RETREAT_GUARD: '斗法撤退护符'
-}
-
-const sourceTypeLabels: Record<string, string> = {
-  WORLD_NODE: '地图',
-  DELVE_EVENT: '探幽',
-  EXPLORATION_EVENT: '事件',
-  SECRET_REALM: '秘境',
-  SECRET_REALM_FIRST_CLEAR: '首通',
-  NPC_DROP: '掉落',
-  RECIPE: '副业',
-  DAILY_TASK: '每日',
-  SECT_TASK: '宗门',
-  SECT_SHOP: '宗门',
-  LONG_TASK: '派遣',
-  MERCHANT: '商人'
-}
-
-const visibleSources = (item: ItemCatalogItem) => (item.sources || []).slice(0, 4)
-const extraSourceCount = (item: ItemCatalogItem) => Math.max(0, (item.sources?.length || 0) - visibleSources(item).length)
-const sourceTypeLabel = (sourceType: string) => sourceTypeLabels[sourceType?.toUpperCase?.() || ''] || '来源'
-
-const effectChips = (item: ItemCatalogItem): EffectChip[] => {
-  const parsed = parseEffectJson(item.effectJson)
-  if (!parsed) return [{ label: '效果待辨', tone: 'warning' }]
-
+const effectChips = (item: CodexItemEntry): EffectChip[] => {
   const chips: EffectChip[] = []
-  const effects = Array.isArray(parsed.effects) ? parsed.effects : []
-  for (const rawEffect of effects) {
-    if (!rawEffect || typeof rawEffect !== 'object') continue
-    const effect = rawEffect as Record<string, unknown>
-    const type = stringValue(effect.type)
-    const value = numberValue(effect.value)
-    if (type === 'HEAL_HP' && value != null) chips.push({ label: `气血 +${value}%`, tone: 'good' })
-    if (type === 'RESTORE_MP' && value != null) chips.push({ label: `灵力 +${value}%`, tone: 'good' })
-    if (type === 'ADD_EXP' && value != null) chips.push({ label: `修为 +${value}`, tone: 'power' })
-    if (type === 'CLEAR_PILL_TOXIN') chips.push({ label: '清丹毒', tone: 'warning' })
-    if (type === 'REDUCE_PILL_TOXIN' && value != null) chips.push({ label: `化丹毒 ${value} 层`, tone: 'warning' })
-    if (type === 'UNLOCK_SKILL') chips.push({ label: '领悟功法', tone: 'power' })
-  }
-
-  const slot = stringValue(parsed.slot)
-  if (slot) chips.push({ label: slotLabels[slot] || slot, tone: 'plain' })
-  const statFields: Array<[string, string]> = [
-    ['hp', '气血'],
-    ['mp', '灵力'],
-    ['attack', '攻击'],
-    ['defense', '防御']
-  ]
-  for (const [field, label] of statFields) {
-    const value = numberValue(parsed[field])
-    if (value != null && value > 0) chips.push({ label: `${label} +${value}`, tone: field === 'attack' ? 'power' : 'good' })
-  }
-
-  const battleSupply = stringValue(parsed.battleSupply)
-  if (battleSupply) chips.push({ label: battleSupplyLabels[battleSupply] || battleSupply, tone: 'warning' })
-
-  // 丹药副作用：按品阶累积的丹毒（由后端 pillToxinPerUse 提供，单一数据源）
-  if (item.itemType === 'PILL') {
+  if (item.effectText) chips.push({ label: item.effectText, tone: 'plain' })
+  if (item.type === 'PILL') {
     const toxin = item.pillToxinPerUse ?? 0
     if (toxin > 0) chips.push({ label: `丹毒 +${toxin}`, tone: 'warning' })
   }
 
   if (chips.length === 0) {
-    return [{ label: item.itemType === 'MATERIAL' ? '无直接效果' : '效果未明', tone: 'plain' }]
+    return [{ label: item.type === 'MATERIAL' ? '无直接效果' : '效果未明', tone: 'plain' }]
   }
   return chips
 }
 
-const itemToneClass = (item: ItemCatalogItem) => {
-  if (item.itemType === 'PILL') return 'codex-item--pill'
-  if (item.itemType === 'MATERIAL') return 'codex-item--material'
-  if (item.itemType === 'SKILL_MANUAL') return 'codex-item--manual'
-  if (item.itemType === 'EQUIPMENT') return 'codex-item--equipment'
-  if (item.itemType === 'TALISMAN') return 'codex-item--talisman'
+const itemToneClass = (item: CodexItemEntry) => {
+  if (item.type === 'PILL') return 'codex-item--pill'
+  if (item.type === 'MATERIAL') return 'codex-item--material'
+  if (item.type === 'SKILL_MANUAL') return 'codex-item--manual'
+  if (item.type === 'EQUIPMENT') return 'codex-item--equipment'
+  if (item.type === 'TALISMAN') return 'codex-item--talisman'
   return 'codex-item--other'
 }
 
@@ -282,13 +213,13 @@ onMounted(() => {
 
       <template v-else>
         <div v-if="filteredItems.length" class="codex-grid">
-          <article v-for="item in filteredItems" :key="item.templateId" class="codex-item" :class="itemToneClass(item)">
+          <article v-for="item in filteredItems" :key="item.codexEntryId" class="codex-item" :class="itemToneClass(item)">
             <header class="codex-item__head">
               <div>
                 <strong>{{ item.name }}</strong>
-                <small>{{ formatItemType(item.itemType) }} · {{ formatRarity(item.rarity) }} · {{ formatRealm(item.realmRequired) }}</small>
+                <small>{{ typeDisplayName(item) }} · {{ rarityDisplayName(item) }} · {{ realmDisplayName(item) }}</small>
               </div>
-              <span class="codex-item__mark">{{ formatItemType(item.itemType).slice(0, 1) }}</span>
+              <span class="codex-item__mark">{{ typeDisplayName(item).slice(0, 1) }}</span>
             </header>
 
             <p class="codex-item__description">{{ item.description || '暂无描述' }}</p>
@@ -305,10 +236,10 @@ onMounted(() => {
                 <RouterLink
                   v-for="source in visibleSources(item)"
                   :key="`${source.sourceType}-${source.label}-${source.detail}`"
-                  :to="source.routeTarget || '/codex'"
+                  :to="source.route || '/codex'"
                   class="codex-source"
                 >
-                  <span class="codex-source__type">{{ sourceTypeLabel(source.sourceType) }}</span>
+                  <span class="codex-source__type">{{ source.sourceTypeName || source.sourceType || '来源' }}</span>
                   <span class="codex-source__body">
                     <strong>{{ source.label }}</strong>
                     <small>{{ source.detail }}</small>

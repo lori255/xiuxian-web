@@ -13,8 +13,6 @@ public class SectTaskTemplate {
     private String code;
     private String name;
     private String taskType;
-    private String costJson;
-    private String rewardJson;
     private Integer contribution;
     private Integer enabled;
     private LocalDateTime createdAt;

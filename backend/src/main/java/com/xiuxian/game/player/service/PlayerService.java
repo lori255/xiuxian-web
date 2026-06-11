@@ -67,7 +67,7 @@ public class PlayerService {
     private final PlayerEquipmentMapper playerEquipmentMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final ItemCatalogSourceService itemCatalogSourceService;
-    private final EquipmentEffectParser equipmentEffectParser;
+    private final com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService;
     private final PlayerTitleMapper playerTitleMapper;
     private final TitleTemplateMapper titleTemplateMapper;
     private final ObjectMapper objectMapper;
@@ -85,7 +85,7 @@ public class PlayerService {
             PlayerEquipmentMapper playerEquipmentMapper,
             ItemTemplateMapper itemTemplateMapper,
             ItemCatalogSourceService itemCatalogSourceService,
-            EquipmentEffectParser equipmentEffectParser,
+            com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService,
             PlayerTitleMapper playerTitleMapper,
             TitleTemplateMapper titleTemplateMapper,
             ObjectMapper objectMapper,
@@ -102,7 +102,7 @@ public class PlayerService {
         this.playerEquipmentMapper = playerEquipmentMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.itemCatalogSourceService = itemCatalogSourceService;
-        this.equipmentEffectParser = equipmentEffectParser;
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.playerTitleMapper = playerTitleMapper;
         this.titleTemplateMapper = titleTemplateMapper;
         this.objectMapper = objectMapper;
@@ -670,7 +670,7 @@ public class PlayerService {
 
     private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment, ItemTemplate template) {
         if (template == null) {
-            return new EquipmentResponse(String.valueOf(equipment.getId()), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", "{}");
+            return new EquipmentResponse(String.valueOf(equipment.getId()), equipment.getSlot(), equipment.getItemTemplateId(), "UNKNOWN", "未知装备", "COMMON", "QI_REFINING", 1, safeDurability(equipment), safeMaxDurability(equipment), 0, 0, 0, 0, 0L, "", "{}", java.util.List.of());
         }
         EquipmentEffect effect = instanceEquipmentEffect(equipment, template);
         int level = safeEquipmentLevel(equipment);
@@ -692,7 +692,7 @@ public class PlayerService {
                 level >= maxEquipmentLevel() ? 0L : equipmentUpgradeSpiritStoneCost(level),
                 template.getDescription(),
                 affixJson(equipment),
-                template.getEffectJson()
+                itemEffectExecutionService.previewFor(template)
         );
     }
 
@@ -700,7 +700,7 @@ public class PlayerService {
         if (safeDurability(equipment) <= 0) {
             return EquipmentEffect.empty(equipment.getSlot());
         }
-        EquipmentEffect base = equipmentEffectParser.parse(template.getEffectJson());
+        EquipmentEffect base = itemEffectExecutionService.equipmentEffect(template);
         int level = safeEquipmentLevel(equipment);
         EquipmentEffect levelBonus = new EquipmentEffect(
                 base.slot(),

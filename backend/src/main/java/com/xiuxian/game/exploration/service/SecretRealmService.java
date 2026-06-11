@@ -10,6 +10,8 @@ import com.xiuxian.game.battle.event.SecretRealmBattleFinishedEvent;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.model.CostConsumeSummary;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
 import com.xiuxian.game.exploration.entity.PlayerSecretRun;
 import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
@@ -17,11 +19,11 @@ import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
@@ -46,7 +48,8 @@ public class SecretRealmService {
     private final PlayerMapper playerMapper;
     private final PlayerPositionMapper playerPositionMapper;
     private final MapNodeMapper mapNodeMapper;
-    private final RewardService rewardService;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final CostRuleConsumeService costRuleConsumeService;
     private final GoalService goalService;
     private final WorldService worldService;
     private final WorldMapService worldMapService;
@@ -62,7 +65,8 @@ public class SecretRealmService {
             PlayerMapper playerMapper,
             PlayerPositionMapper playerPositionMapper,
             MapNodeMapper mapNodeMapper,
-            RewardService rewardService,
+            RewardRuleGrantService rewardRuleGrantService,
+            CostRuleConsumeService costRuleConsumeService,
             GoalService goalService,
             WorldService worldService,
             WorldMapService worldMapService,
@@ -77,7 +81,8 @@ public class SecretRealmService {
         this.playerMapper = playerMapper;
         this.playerPositionMapper = playerPositionMapper;
         this.mapNodeMapper = mapNodeMapper;
-        this.rewardService = rewardService;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.costRuleConsumeService = costRuleConsumeService;
         this.goalService = goalService;
         this.worldService = worldService;
         this.worldMapService = worldMapService;
@@ -116,11 +121,8 @@ public class SecretRealmService {
         }
         PlayerExplorationState state = explorationAttemptService.ensureTodayState(playerId);
         explorationAttemptService.validateAvailable(playerId, state);
-        long spiritStoneCost = entrySpiritStoneCost(template);
-        if (spiritStoneCost > 0 && playerMapper.spendSpiritStone(playerId, spiritStoneCost) != 1) {
-            throw new BusinessException("灵石不足，无法进入秘境");
-        }
-        if (spiritStoneCost > 0) {
+        CostConsumeSummary entryCost = consumeEntryCost(playerId, template);
+        if (!entryCost.messages().isEmpty()) {
             realtimeEventService.sendPlayerChanged(playerId);
         }
         explorationAttemptService.consumeAttempt(state);
@@ -135,9 +137,7 @@ public class SecretRealmService {
         run.setExpiresAt(LocalDateTime.now().plusHours(2));
         runMapper.insert(run);
         List<String> messages = new ArrayList<>();
-        if (spiritStoneCost > 0) {
-            messages.add("消耗灵石 " + spiritStoneCost);
-        }
+        messages.addAll(entryCost.messages());
         messages.add("从" + entranceText(node) + "进入秘境：" + template.getName());
         return toResponse(run, messages);
     }
@@ -183,7 +183,7 @@ public class SecretRealmService {
         List<String> messages = new ArrayList<>();
         JsonNode rewardNode = step.path("reward");
         if (rewardNode.isObject()) {
-            RewardSummary reward = rewardService.grant(playerId, rewardNode.toString(), "SECRET_REALM_STEP", template.getCode() + ":" + nextStep);
+            RewardSummary reward = grantStepReward(playerId, template, nextStep);
             rewards.addAll(reward.messages());
             messages.addAll(reward.messages());
         }
@@ -272,8 +272,8 @@ public class SecretRealmService {
         boolean firstClear = !hasCompletedBefore(playerId, template.getCode(), run.getId());
         List<String> rewards = parseRewards(run.getRewardsJson());
         List<String> messages = new ArrayList<>();
-        if (firstClear && template.getFirstClearRewardJson() != null && !template.getFirstClearRewardJson().isBlank()) {
-            RewardSummary reward = rewardService.grant(playerId, template.getFirstClearRewardJson(), "SECRET_REALM_FIRST_CLEAR", template.getCode());
+        if (firstClear) {
+            RewardSummary reward = grantFirstClearReward(playerId, template);
             rewards.addAll(reward.messages());
             messages.addAll(reward.messages());
         }
@@ -369,6 +369,8 @@ public class SecretRealmService {
 
     private JsonNode stepSpec(SecretRealmTemplate template, int step) {
         try {
+            // 迁移期残留：drop_table_json 的奖励已迁移到 SECRET_REALM_STEP reward_rule，
+            // 但步骤结构仍在旧 JSON；删除前需要 secret_realm_step 等结构化模型替代。
             JsonNode nodes = objectMapper.readTree(template.getDropTableJson());
             for (JsonNode node : nodes) {
                 if (node.path("step").asInt() == step) {
@@ -422,7 +424,7 @@ public class SecretRealmService {
         List<String> messages = new ArrayList<>(prefixMessages);
         JsonNode rewardNode = step.path("reward");
         if (rewardNode.isObject()) {
-            RewardSummary reward = rewardService.grant(run.getPlayerId(), rewardNode.toString(), "SECRET_REALM_STEP", template.getCode() + ":" + stepNumber);
+            RewardSummary reward = grantStepReward(run.getPlayerId(), template, stepNumber);
             rewards.addAll(reward.messages());
             messages.addAll(reward.messages());
         }
@@ -452,6 +454,18 @@ public class SecretRealmService {
             messages.add("推进至第 " + stepNumber + " 层：" + step.path("title").asText("未知层"));
         }
         goalService.recordAction(run.getPlayerId(), "SECRET_REALM", 1, actionDetail(run, template, "ADVANCE"));
+    }
+
+    private RewardSummary grantStepReward(Long playerId, SecretRealmTemplate template, int stepNumber) {
+        return rewardRuleGrantService.grantSecretRealmStep(playerId, template, stepNumber);
+    }
+
+    private RewardSummary grantFirstClearReward(Long playerId, SecretRealmTemplate template) {
+        return rewardRuleGrantService.grantSecretRealmFirstClear(playerId, template);
+    }
+
+    private CostConsumeSummary consumeEntryCost(Long playerId, SecretRealmTemplate template) {
+        return costRuleConsumeService.consumeSecretRealmEntry(playerId, template);
     }
 
     /**
@@ -500,14 +514,6 @@ public class SecretRealmService {
                 .in(PlayerSecretRun::getStatus, List.of("CLAIMED", "READY_TO_CLAIM"))
                 .ne(currentRunId != null, PlayerSecretRun::getId, currentRunId));
         return count != null && count > 0;
-    }
-
-    private long entrySpiritStoneCost(SecretRealmTemplate template) {
-        try {
-            return objectMapper.readTree(template.getEntryCostJson()).path("spiritStone").asLong(0);
-        } catch (Exception exception) {
-            return 0;
-        }
     }
 
     private MapNode requireCurrentNode(Long playerId) {

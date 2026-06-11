@@ -124,24 +124,6 @@ const statusLabels: Record<string, string> = {
   IDLE: '空闲'
 }
 
-const sourceTypeLabels: Record<string, string> = {
-  REWARD: '奖励',
-  BATTLE: '战斗',
-  EXPLORE: '探索',
-  ITEM_USE: '服丹',
-  ACTION: '行为',
-  CULTIVATION: '闭关',
-  SECT: '宗门',
-  SECT_TASK: '宗门任务',
-  LONG_TASK: '长期派遣',
-  MARKET: '坊市',
-  ACHIEVEMENT: '成就',
-  EVENT_CHAIN: '事件链',
-  WORLD_TILE: '世界地块',
-  WORLD_NODE: '世界地标',
-  SECRET_REALM: '秘境',
-  GOAL: '目标'
-}
 
 const systemLabels: Record<string, string> = {
   exploration: '探索',
@@ -782,7 +764,6 @@ export const formatSkillPath = (path: OptionalCode) => fromMap(path, skillPathLa
 export const formatSkillType = (type: OptionalCode) => fromMap(type, skillTypeLabels, '未知类型')
 export const formatTaskType = (type: OptionalCode) => fromMap(type, taskTypeLabels, '未知任务')
 export const formatStatus = (status: OptionalCode) => fromMap(status, statusLabels, '未知状态')
-export const formatSourceType = (type: OptionalCode) => fromMap(type, sourceTypeLabels, '未知来源')
 export const formatSystemLabel = (system: OptionalCode) => {
   const value = readCode(system)
   if (!value) return '未知系统'
@@ -818,7 +799,7 @@ export const formatDetailValue = (key: OptionalCode, raw: unknown) => {
   if (lowerKey.includes('realm')) return formatRealm(value)
   if (lowerKey.includes('status')) return formatStatus(value)
   if (lowerKey === 'sourceid') return formatCode(value, '系统记录')
-  if (lowerKey.includes('sourcetype')) return formatSourceType(value)
+  if (lowerKey.includes('sourcetype')) return formatCode(value, '未知来源')
   if (lowerKey.includes('terrain')) return fromMap(value, terrainTypeLabels, '未知地形')
   if (lowerKey.includes('speciallocation')) return fromMap(value, specialLocationLabels, '未知地点')
   if (lowerKey.includes('event')) return formatEventType(value)
@@ -838,35 +819,22 @@ export const formatDetailValue = (key: OptionalCode, raw: unknown) => {
   return formatCode(value, value)
 }
 
-export const formatRewardJson = (rewardJson: string, emptyText = '无额外奖励') => {
-  try {
-    const reward = JSON.parse(rewardJson || '{}') as {
-      exp?: number
-      spiritStone?: number
-      items?: Array<{ code?: string; quantity?: number }>
-    }
-    const parts: string[] = []
-    if (Number(reward.exp || 0) > 0) {
-      parts.push(`修为 +${reward.exp}`)
-    }
-    if (Number(reward.spiritStone || 0) > 0) {
-      parts.push(`灵石 +${reward.spiritStone}`)
-    }
-    if (Array.isArray(reward.items)) {
-      parts.push(...reward.items.map((item) => `${formatItemCode(item.code)} x${item.quantity || 1}`))
-    }
-    return parts.length ? parts.join(' / ') : emptyText
-  } catch {
-    return '奖励待辨'
-  }
+export interface PreviewItemLike {
+  label: string
 }
 
-export const formatRewardLines = (rewardJson: string | null, emptyText = '无奖励明细') => {
-  if (!rewardJson) {
+export const formatPreviewItems = (items: PreviewItemLike[] | null | undefined, emptyText = '无额外奖励') => {
+  if (!items || items.length === 0) {
+    return emptyText
+  }
+  return items.map((item) => item.label).join(' / ')
+}
+
+export const formatPreviewLines = (items: PreviewItemLike[] | null | undefined, emptyText = '无奖励明细') => {
+  if (!items || items.length === 0) {
     return [emptyText]
   }
-  const text = formatRewardJson(rewardJson, emptyText)
-  return text.split(' / ').filter(Boolean)
+  return items.map((item) => item.label)
 }
 
 export interface ItemCatalogSource {

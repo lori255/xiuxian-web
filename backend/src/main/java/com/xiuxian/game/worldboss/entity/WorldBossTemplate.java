@@ -19,7 +19,6 @@ public class WorldBossTemplate {
     private Integer durationHours;
     private Integer attackCooldownSeconds;
     private Long npcTemplateId;
-    private String contributionRewardJson;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

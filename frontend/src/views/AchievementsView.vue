@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, type Achievement, type PlayerProfile, type Title } from '../services/api'
+import { api, type Achievement, type PlayerProfile, type RulePreviewItem, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatAchievementType, formatRarity, formatRewardJson, formatSources } from '../utils/format'
+import { formatAchievementType, formatPreviewItems, formatRarity, formatSources } from '../utils/format'
 
 const emit = defineEmits<{
   'profile-updated': [PlayerProfile]
@@ -67,7 +67,7 @@ const titleAttrText = (title: Title | null) => {
   } catch { return '称号属性待鉴定' }
 }
 
-const rewardText = (rewardJson: string) => formatRewardJson(rewardJson)
+const rewardText = (items: RulePreviewItem[]) => formatPreviewItems(items)
 
 const formatTime = (value: string | null) => {
   if (!value) return '未完成'
@@ -192,7 +192,7 @@ onUnmounted(() => {
                   <span class="tag" :class="row.achievement.completed ? 'tag-success' : ''">{{ row.achievement.completed ? '已达成' : '修行中' }}</span>
                 </div>
               </div>
-              <span class="text-label reputation-card__line">{{ rewardText(row.achievement.rewardJson) }}</span>
+              <span class="text-label reputation-card__line">{{ rewardText(row.achievement.rewardPreview) }}</span>
 
               <div v-if="row.achievement.title" class="reputation-title-inline">
                 <div>

@@ -2,7 +2,6 @@ package com.xiuxian.game.player.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.inventory.constant.ItemTypes;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -16,9 +15,15 @@ import com.xiuxian.game.player.mapper.SkillManualMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
+import com.xiuxian.game.drop.entity.DropRule;
+import com.xiuxian.game.effect.entity.EffectRule;
+import com.xiuxian.game.effect.entity.EffectRuleItem;
+import com.xiuxian.game.effect.mapper.EffectRuleItemMapper;
+import com.xiuxian.game.effect.mapper.EffectRuleMapper;
+import com.xiuxian.game.drop.entity.DropRuleItem;
+import com.xiuxian.game.drop.mapper.DropRuleItemMapper;
+import com.xiuxian.game.drop.mapper.DropRuleMapper;
 import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.entity.MapNodeItemDrop;
-import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.util.List;
 import java.util.Objects;
@@ -38,7 +43,6 @@ public class SkillManualProvisioningService {
     private static final String MERCHANT_OFFER_TYPE = "DAILY_SPECIAL";
     private static final String SKILL_MANUAL_POOL_PREFIX = "SKILL_MANUAL_";
     private static final String WORLD_DROP_TYPE = "SKILL_MANUAL";
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final SkillMapper skillMapper;
     private final ItemTemplateMapper itemTemplateMapper;
@@ -47,7 +51,10 @@ public class SkillManualProvisioningService {
     private final MerchantTemplateMapper merchantTemplateMapper;
     private final MerchantOfferTemplateMapper merchantOfferTemplateMapper;
     private final MapNodeMapper mapNodeMapper;
-    private final MapNodeItemDropMapper mapNodeItemDropMapper;
+    private final DropRuleMapper dropRuleMapper;
+    private final DropRuleItemMapper dropRuleItemMapper;
+    private final EffectRuleMapper effectRuleMapper;
+    private final EffectRuleItemMapper effectRuleItemMapper;
     private final CacheManager cacheManager;
 
     public SkillManualProvisioningService(
@@ -58,7 +65,10 @@ public class SkillManualProvisioningService {
             MerchantTemplateMapper merchantTemplateMapper,
             MerchantOfferTemplateMapper merchantOfferTemplateMapper,
             MapNodeMapper mapNodeMapper,
-            MapNodeItemDropMapper mapNodeItemDropMapper,
+            DropRuleMapper dropRuleMapper,
+            DropRuleItemMapper dropRuleItemMapper,
+            EffectRuleMapper effectRuleMapper,
+            EffectRuleItemMapper effectRuleItemMapper,
             CacheManager cacheManager
     ) {
         this.skillMapper = skillMapper;
@@ -68,7 +78,10 @@ public class SkillManualProvisioningService {
         this.merchantTemplateMapper = merchantTemplateMapper;
         this.merchantOfferTemplateMapper = merchantOfferTemplateMapper;
         this.mapNodeMapper = mapNodeMapper;
-        this.mapNodeItemDropMapper = mapNodeItemDropMapper;
+        this.dropRuleMapper = dropRuleMapper;
+        this.dropRuleItemMapper = dropRuleItemMapper;
+        this.effectRuleMapper = effectRuleMapper;
+        this.effectRuleItemMapper = effectRuleItemMapper;
         this.cacheManager = cacheManager;
     }
 
@@ -96,6 +109,7 @@ public class SkillManualProvisioningService {
         MerchantTemplate merchant = merchantTemplate();
         for (Skill skill : eligibleSkills) {
             ItemTemplate manual = ensureManualItem(skill, stats);
+            ensureManualEffectRule(manual, stats);
             ensureManualMapping(skill, manual, stats);
             ensureSectShop(manual, skill, stats);
             ensureMerchantOffer(merchant, manual, skill, stats);
@@ -135,11 +149,6 @@ public class SkillManualProvisioningService {
         }
         if (!Objects.equals(skill.getRealmRequired(), existing.getRealmRequired())) {
             existing.setRealmRequired(skill.getRealmRequired());
-            changed = true;
-        }
-        String effectJson = manualEffectJson();
-        if (!sameJson(effectJson, existing.getEffectJson())) {
-            existing.setEffectJson(effectJson);
             changed = true;
         }
         String description = manualDescription(skill);
@@ -193,6 +202,51 @@ public class SkillManualProvisioningService {
         if (changed) {
             skillManualMapper.updateById(existing);
             stats.mappingsUpdated++;
+        }
+    }
+
+    /** 功法书使用效果（UNLOCK_SKILL）唯一载体：effect_rule / effect_rule_item。 */
+    private void ensureManualEffectRule(ItemTemplate manual, ProvisionStats stats) {
+        EffectRule rule = effectRuleMapper.selectOne(new LambdaQueryWrapper<EffectRule>()
+                .eq(EffectRule::getOwnerType, "ITEM")
+                .eq(EffectRule::getOwnerCode, manual.getCode())
+                .eq(EffectRule::getEffectScope, "SKILL_MANUAL")
+                .eq(EffectRule::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (rule == null) {
+            rule = new EffectRule();
+            rule.setId(IdWorker.getId());
+            rule.setOwnerType("ITEM");
+            rule.setOwnerId(manual.getId());
+            rule.setOwnerCode(manual.getCode());
+            rule.setName(manual.getName() + " 使用效果");
+            rule.setEffectScope("SKILL_MANUAL");
+            rule.setEffectMode("APPLY_ALL");
+            rule.setPriority(0);
+            rule.setEnabled(1);
+            effectRuleMapper.insert(rule);
+            stats.effectRulesInserted++;
+        }
+        EffectRuleItem existing = effectRuleItemMapper.selectOne(new LambdaQueryWrapper<EffectRuleItem>()
+                .eq(EffectRuleItem::getEffectRuleId, rule.getId())
+                .eq(EffectRuleItem::getEffectType, "UNLOCK_SKILL")
+                .last("LIMIT 1"));
+        if (existing == null) {
+            EffectRuleItem item = new EffectRuleItem();
+            item.setId(IdWorker.getId());
+            item.setEffectRuleId(rule.getId());
+            item.setEffectType("UNLOCK_SKILL");
+            item.setValueType("NONE");
+            item.setPriority(101);
+            item.setEnabled(1);
+            effectRuleItemMapper.insert(item);
+            stats.effectRulesInserted++;
+            return;
+        }
+        if (!Integer.valueOf(1).equals(existing.getEnabled())) {
+            existing.setEnabled(1);
+            effectRuleItemMapper.updateById(existing);
+            stats.effectRulesInserted++;
         }
     }
 
@@ -302,26 +356,33 @@ public class SkillManualProvisioningService {
         if (node == null) {
             return;
         }
-        MapNodeItemDrop existing = mapNodeItemDropMapper.selectOne(new LambdaQueryWrapper<MapNodeItemDrop>()
-                .eq(MapNodeItemDrop::getMapNodeId, node.getId())
-                .eq(MapNodeItemDrop::getItemTemplateId, manual.getId())
-                .eq(MapNodeItemDrop::getDropType, WORLD_DROP_TYPE)
+        DropRule rule = ensureSkillManualDropRule(node, stats);
+        DropRuleItem existing = dropRuleItemMapper.selectOne(new LambdaQueryWrapper<DropRuleItem>()
+                .eq(DropRuleItem::getDropRuleId, rule.getId())
+                .eq(DropRuleItem::getTargetType, "ITEM")
+                .eq(DropRuleItem::getTargetCode, manual.getCode())
                 .last("LIMIT 1"));
         if (existing == null) {
-            MapNodeItemDrop drop = new MapNodeItemDrop();
-            drop.setId(IdWorker.getId());
-            drop.setMapNodeId(node.getId());
-            drop.setItemTemplateId(manual.getId());
-            drop.setDropType(WORLD_DROP_TYPE);
-            drop.setQuantityMin(1);
-            drop.setQuantityMax(1);
-            drop.setWeight(worldDropWeight(skill));
-            drop.setEnabled(1);
-            mapNodeItemDropMapper.insert(drop);
+            DropRuleItem item = new DropRuleItem();
+            item.setId(IdWorker.getId());
+            item.setDropRuleId(rule.getId());
+            item.setTargetType("ITEM");
+            item.setTargetId(manual.getId());
+            item.setTargetCode(manual.getCode());
+            item.setQuantityMin(1);
+            item.setQuantityMax(1);
+            item.setWeight(worldDropWeight(skill));
+            item.setPriority(0);
+            item.setEnabled(1);
+            dropRuleItemMapper.insert(item);
             stats.worldDropsInserted++;
             return;
         }
         boolean changed = false;
+        if (!Objects.equals(manual.getId(), existing.getTargetId())) {
+            existing.setTargetId(manual.getId());
+            changed = true;
+        }
         if (!Integer.valueOf(1).equals(existing.getQuantityMin())) {
             existing.setQuantityMin(1);
             changed = true;
@@ -340,9 +401,38 @@ public class SkillManualProvisioningService {
             changed = true;
         }
         if (changed) {
-            mapNodeItemDropMapper.updateById(existing);
+            dropRuleItemMapper.updateById(existing);
             stats.worldDropsUpdated++;
         }
+    }
+
+    private DropRule ensureSkillManualDropRule(MapNode node, ProvisionStats stats) {
+        DropRule rule = dropRuleMapper.selectOne(new LambdaQueryWrapper<DropRule>()
+                .eq(DropRule::getOwnerType, "MAP_NODE")
+                .eq(DropRule::getOwnerId, node.getId())
+                .eq(DropRule::getDropChannel, WORLD_DROP_TYPE)
+                .eq(DropRule::getEnabled, 1)
+                .orderByAsc(DropRule::getPriority)
+                .orderByAsc(DropRule::getId)
+                .last("LIMIT 1"));
+        if (rule != null) {
+            return rule;
+        }
+        DropRule created = new DropRule();
+        created.setId(IdWorker.getId());
+        created.setOwnerType("MAP_NODE");
+        created.setOwnerId(node.getId());
+        created.setOwnerCode(node.getCode());
+        created.setName(node.getName() + " SKILL_MANUAL 掉落");
+        created.setDropMode("WEIGHTED");
+        created.setDropChannel(WORLD_DROP_TYPE);
+        created.setRollCountMin(1);
+        created.setRollCountMax(1);
+        created.setPriority(0);
+        created.setEnabled(1);
+        dropRuleMapper.insert(created);
+        stats.worldDropsInserted++;
+        return created;
     }
 
     private ItemTemplate manualItem(Skill skill) {
@@ -353,7 +443,6 @@ public class SkillManualProvisioningService {
         item.setItemType(ItemTypes.SKILL_MANUAL);
         item.setRarity(manualRarity(skill));
         item.setRealmRequired(skill.getRealmRequired());
-        item.setEffectJson(manualEffectJson());
         item.setDescription(manualDescription(skill));
         item.setEnabled(1);
         return item;
@@ -369,24 +458,6 @@ public class SkillManualProvisioningService {
 
     private String manualDescription(Skill skill) {
         return "记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可习得该功法。";
-    }
-
-    private String manualEffectJson() {
-        return "{\"effects\":[{\"type\":\"UNLOCK_SKILL\"}]}";
-    }
-
-    private boolean sameJson(String expected, String actual) {
-        if (Objects.equals(expected, actual)) {
-            return true;
-        }
-        if (expected == null || actual == null) {
-            return false;
-        }
-        try {
-            return JSON.readTree(expected).equals(JSON.readTree(actual));
-        } catch (Exception ignored) {
-            return false;
-        }
     }
 
     private String manualRarity(Skill skill) {
@@ -506,9 +577,11 @@ public class SkillManualProvisioningService {
     }
 
     private void evictItemSourceCache() {
-        var cache = cacheManager.getCache("itemSources");
-        if (cache != null) {
-            cache.clear();
+        for (String name : new String[] {"itemSources", "itemEffectRules"}) {
+            var cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
         }
     }
 
@@ -524,6 +597,7 @@ public class SkillManualProvisioningService {
         private int merchantOffersUpdated;
         private int worldDropsInserted;
         private int worldDropsUpdated;
+        private int effectRulesInserted;
 
         private ProvisionStats(int skillsSeen) {
             this.skillsSeen = skillsSeen;
@@ -553,12 +627,17 @@ public class SkillManualProvisioningService {
             return worldDropsInserted;
         }
 
+        public int effectRulesInserted() {
+            return effectRulesInserted;
+        }
+
         public boolean changed() {
             return itemsInserted + itemsUpdated
                     + mappingsInserted + mappingsUpdated
                     + sectShopInserted + sectShopUpdated
                     + merchantOffersInserted + merchantOffersUpdated
-                    + worldDropsInserted + worldDropsUpdated > 0;
+                    + worldDropsInserted + worldDropsUpdated
+                    + effectRulesInserted > 0;
         }
 
         @Override
@@ -575,6 +654,7 @@ public class SkillManualProvisioningService {
                     + ", merchantOffersUpdated=" + merchantOffersUpdated
                     + ", worldDropsInserted=" + worldDropsInserted
                     + ", worldDropsUpdated=" + worldDropsUpdated
+                    + ", effectRulesInserted=" + effectRulesInserted
                     + '}';
         }
     }

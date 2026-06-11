@@ -12,7 +12,6 @@ import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.ClaimTaskResponse;
@@ -26,6 +25,8 @@ import com.xiuxian.game.progression.mapper.DailyTaskTemplateMapper;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDate;
@@ -35,9 +36,11 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,7 +51,8 @@ public class GoalService {
     private final DailyTaskTemplateMapper taskTemplateMapper;
     private final PlayerDailyTaskMapper playerDailyTaskMapper;
     private final PlayerActionLogMapper actionLogMapper;
-    private final RewardService rewardService;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final RewardCostRulePreviewService rulePreviewService;
     private final PlayerItemMapper playerItemMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final WorldService worldService;
@@ -56,12 +60,14 @@ public class GoalService {
     private final RealtimeEventService realtimeEventService;
     private final ObjectMapper objectMapper;
 
+    @Autowired
     public GoalService(
             PlayerService playerService,
             DailyTaskTemplateMapper taskTemplateMapper,
             PlayerDailyTaskMapper playerDailyTaskMapper,
             PlayerActionLogMapper actionLogMapper,
-            RewardService rewardService,
+            RewardRuleGrantService rewardRuleGrantService,
+            RewardCostRulePreviewService rulePreviewService,
             PlayerItemMapper playerItemMapper,
             ItemTemplateMapper itemTemplateMapper,
             WorldService worldService,
@@ -73,7 +79,8 @@ public class GoalService {
         this.taskTemplateMapper = taskTemplateMapper;
         this.playerDailyTaskMapper = playerDailyTaskMapper;
         this.actionLogMapper = actionLogMapper;
-        this.rewardService = rewardService;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.rulePreviewService = rulePreviewService;
         this.playerItemMapper = playerItemMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.worldService = worldService;
@@ -113,7 +120,7 @@ public class GoalService {
             throw new BusinessException("奖励已领取");
         }
         task.setClaimed(1);
-        RewardSummary reward = rewardService.grant(playerId, template.getRewardJson(), "DAILY_TASK", taskCode);
+        RewardSummary reward = rewardRuleGrantService.grantDailyTask(playerId, template);
         DailyTaskResponse response = toResponse(template, task);
         notifyGoalState(playerId);
         return new ClaimTaskResponse(response, reward, playerService.profile(playerId));
@@ -444,7 +451,7 @@ public class GoalService {
                 template.getTargetCount(),
                 progress >= template.getTargetCount(),
                 Integer.valueOf(1).equals(task.getClaimed()),
-                template.getRewardJson(),
+                rulePreviewService.rewardPreview("DAILY_TASK", template.getCode()),
                 template.getRecommendationTitle(),
                 template.getRouteTarget(),
                 template.getShortDesc()

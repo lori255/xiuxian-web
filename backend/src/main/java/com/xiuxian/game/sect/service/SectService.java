@@ -7,12 +7,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.model.CostConsumeSummary;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
+import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.inventory.service.ItemPresentationService;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.Skill;
@@ -23,6 +26,9 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.rarity.service.RarityService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.reward.model.RulePreviewItem;
+import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.sect.dto.CreateSectRequest;
 import com.xiuxian.game.sect.dto.SectMemberResponse;
 import com.xiuxian.game.sect.dto.SectOverviewResponse;
@@ -52,6 +58,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.function.Function;
@@ -83,17 +90,21 @@ public class SectService {
     private final SectShopItemMapper shopItemMapper;
     private final ItemTemplateMapper itemTemplateMapper;
     private final ItemCatalogSourceService itemCatalogSourceService;
+    private final ItemEffectExecutionService itemEffectExecutionService;
     private final ItemPresentationService itemPresentationService;
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
     private final PlayerService playerService;
-    private final RewardService rewardService;
+    private final PlayerItemMapper playerItemMapper;
+    private final RewardRuleGrantService rewardRuleGrantService;
+    private final RewardCostRulePreviewService rulePreviewService;
     private final GoalService goalService;
     private final RankingService rankingService;
     private final RarityService rarityService;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
+    private final CostRuleConsumeService costRuleConsumeService;
 
     public SectService(
             SectMapper sectMapper,
@@ -104,17 +115,21 @@ public class SectService {
             SectShopItemMapper shopItemMapper,
             ItemTemplateMapper itemTemplateMapper,
             ItemCatalogSourceService itemCatalogSourceService,
+            ItemEffectExecutionService itemEffectExecutionService,
             ItemPresentationService itemPresentationService,
             PlayerMapper playerMapper,
             SkillMapper skillMapper,
             PlayerService playerService,
-            RewardService rewardService,
+            PlayerItemMapper playerItemMapper,
+            RewardRuleGrantService rewardRuleGrantService,
+            RewardCostRulePreviewService rulePreviewService,
             GoalService goalService,
             RankingService rankingService,
             RarityService rarityService,
             ObjectMapper objectMapper,
             RealtimeEventService realtimeEventService,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            CostRuleConsumeService costRuleConsumeService
     ) {
         this.sectMapper = sectMapper;
         this.sectMemberMapper = sectMemberMapper;
@@ -124,17 +139,21 @@ public class SectService {
         this.shopItemMapper = shopItemMapper;
         this.itemTemplateMapper = itemTemplateMapper;
         this.itemCatalogSourceService = itemCatalogSourceService;
+        this.itemEffectExecutionService = itemEffectExecutionService;
         this.itemPresentationService = itemPresentationService;
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
         this.playerService = playerService;
-        this.rewardService = rewardService;
+        this.playerItemMapper = playerItemMapper;
+        this.rewardRuleGrantService = rewardRuleGrantService;
+        this.rulePreviewService = rulePreviewService;
         this.goalService = goalService;
         this.rankingService = rankingService;
         this.rarityService = rarityService;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
+        this.costRuleConsumeService = costRuleConsumeService;
     }
 
     public List<SectResponse> list(Long playerId) {
@@ -238,8 +257,13 @@ public class SectService {
                         .eq(SectTaskTemplate::getEnabled, 1)
                         .orderByAsc(SectTaskTemplate::getId));
         Set<String> completedCodes = completedTaskCodes(playerId, LocalDate.now());
+        List<String> taskCodes = templates.stream().map(SectTaskTemplate::getCode).toList();
+        Map<String, List<RulePreviewItem>> costByCode = rulePreviewService.costPreviewByOwnerCodes("SECT_TASK", taskCodes);
+        Map<String, List<RulePreviewItem>> rewardByCode = rulePreviewService.rewardPreviewByOwnerCodes("SECT_TASK", taskCodes);
         return templates.stream()
-                .map(task -> toTaskResponse(task, completedCodes.contains(task.getCode())))
+                .map(task -> toTaskResponse(task, completedCodes.contains(task.getCode()),
+                        costByCode.getOrDefault(task.getCode(), List.of()),
+                        rewardByCode.getOrDefault(task.getCode(), List.of())))
                 .toList();
     }
 
@@ -254,8 +278,8 @@ public class SectService {
             throw new BusinessException("宗门任务不存在");
         }
         markTaskCompleted(playerId, member.getSectId(), task.getCode());
-        spendTaskCost(playerId, task.getCostJson());
-        RewardSummary reward = rewardService.grant(playerId, task.getRewardJson(), "SECT_TASK", task.getCode());
+        consumeTaskCost(playerId, task);
+        RewardSummary reward = grantTaskReward(playerId, task);
         int contribution = Math.max(0, task.getContribution() == null ? 0 : task.getContribution());
         if (contribution > 0) {
             sectMemberMapper.addContribution(member.getId(), contribution);
@@ -267,7 +291,11 @@ public class SectService {
         Sect sect = requireSect(member.getSectId());
         notifySectState(playerId);
         realtimeEventService.broadcast(RealtimeEventService.SECT_UPDATED, "sect", "task");
-        return new SectTaskCompleteResponse(toTaskResponse(task, true), reward, toMemberResponse(refreshed), toSectResponse(sect, true));
+        return new SectTaskCompleteResponse(
+                toTaskResponse(task, true,
+                        rulePreviewService.costPreview("SECT_TASK", task.getCode()),
+                        rulePreviewService.rewardPreview("SECT_TASK", task.getCode())),
+                reward, toMemberResponse(refreshed), toSectResponse(sect, true));
     }
 
     public List<SectShopItemResponse> shop(Long playerId) {
@@ -322,7 +350,7 @@ public class SectService {
             throw new BusinessException("宗门贡献不足");
         }
         rankingService.evict("sect");
-        rewardService.addItem(playerId, template, 1);
+        grantShopItem(playerId, template, 1);
         goalService.recordAction(playerId, "SECT_SHOP_PURCHASE", 1,
                 JsonText.of("shopItemId", String.valueOf(item.getId()), "itemCode", template.getCode(),
                         "costContribution", String.valueOf(item.getCostContribution())));
@@ -416,8 +444,8 @@ public class SectService {
         );
     }
 
-    private SectTaskResponse toTaskResponse(SectTaskTemplate task, boolean completedToday) {
-        return new SectTaskResponse(task.getCode(), task.getName(), task.getTaskType(), task.getCostJson(), task.getRewardJson(), task.getContribution(), completedToday);
+    private SectTaskResponse toTaskResponse(SectTaskTemplate task, boolean completedToday, List<RulePreviewItem> costPreview, List<RulePreviewItem> rewardPreview) {
+        return new SectTaskResponse(task.getCode(), task.getName(), task.getTaskType(), costPreview, rewardPreview, task.getContribution(), completedToday);
     }
 
     private Set<String> completedTaskCodes(Long playerId, LocalDate today) {
@@ -524,7 +552,7 @@ public class SectService {
                 template.getRealmRequired(),
                 includeDetail ? itemCatalogSourceService.sourcesForCode(template.getCode()) : List.of(),
                 includeDetail ? template.getDescription() : "",
-                includeDetail ? template.getEffectJson() : "",
+                includeDetail ? itemEffectExecutionService.previewFor(template) : java.util.List.<com.xiuxian.game.effect.model.EffectPreviewItem>of(),
                 includeDetail ? itemPresentationService.pillToxinPerUse(template) : 0,
                 item.getSectLevelRequired(),
                 item.getCostContribution(),
@@ -786,18 +814,21 @@ public class SectService {
         return LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
-    private void spendTaskCost(Long playerId, String costJson) {
-        try {
-            JsonNode root = costJson == null || costJson.isBlank() ? objectMapper.createObjectNode() : objectMapper.readTree(costJson);
-            long spiritStone = root.path("spiritStone").asLong(0);
-            if (spiritStone > 0 && playerMapper.spendSpiritStone(playerId, spiritStone) != 1) {
-                throw new BusinessException("灵石不足，无法完成供奉");
-            }
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException("宗门任务消耗配置错误");
+    private CostConsumeSummary consumeTaskCost(Long playerId, SectTaskTemplate task) {
+        return costRuleConsumeService.consumeSectTask(playerId, task);
+    }
+
+    private RewardSummary grantTaskReward(Long playerId, SectTaskTemplate task) {
+        return rewardRuleGrantService.grantSectTask(playerId, task);
+    }
+
+    /** 宗门商店兑换发放：仅入背包，不写 reward_record。 */
+    private void grantShopItem(Long playerId, ItemTemplate template, int quantity) {
+        int updated = playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), quantity, "BOUND");
+        if (updated < 1) {
+            throw new BusinessException("奖励物品发放失败");
         }
+        rankingService.evict("power");
     }
 
     private SectMember currentMember(Long playerId) {

@@ -2,10 +2,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Play, RefreshCcw } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, type LongTaskDurationOption, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile } from '../services/api'
+import { api, type LongTaskDurationOption, type LongTaskList, type LongTaskTemplate, type PlayerLongTask, type PlayerProfile, type RulePreviewItem } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, emitXiuxianEvent, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatRewardJson, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
+import { formatPreviewItems, formatSlotType, formatStatus, formatTaskType } from '../utils/format'
 import { readMaterialIntent } from '../utils/materialIntent'
 import CompactLog from '../components/CompactLog.vue'
 import Modal from '../components/Modal.vue'
@@ -62,7 +62,7 @@ const primaryDispatchAction = computed(() => {
     return {
       label: '可回收',
       title: `${readyTasks.value.length} 个派遣可领取`,
-      description: `${readyTasks.value[0].name} · ${rewardText(readyTasks.value[0].rewardJson)}`,
+      description: `${readyTasks.value[0].name} · ${rewardText(readyTasks.value[0].rewardPreview)}`,
       action: '领取并整理',
       command: 'claim',
       route: '/inventory'
@@ -82,7 +82,7 @@ const primaryDispatchAction = computed(() => {
     return {
       label: '可安排',
       title: `安排 ${availableTemplates.value[0].name}`,
-      description: `${formatDuration(availableTemplates.value[0].durationMinutes)} · ${rewardText(availableTemplates.value[0].rewardJson)}`,
+      description: `${formatDuration(availableTemplates.value[0].durationMinutes)} · ${rewardText(availableTemplates.value[0].rewardPreview)}`,
       action: '开始派遣',
       command: 'start',
       route: '/long-tasks'
@@ -112,20 +112,14 @@ const readJson = (json: string) => {
   try { return JSON.parse(json || '{}') } catch { return {} }
 }
 
-const costText = (json: string) => {
-  const cost = readJson(json)
-  const spiritStone = Number(cost.spiritStone || 0)
-  return spiritStone > 0 ? `${spiritStone} 灵石` : '无消耗'
-}
+const costText = (items: RulePreviewItem[]) => formatPreviewItems(items, '无消耗')
 
-const rewardText = (json: string) => {
-  return formatRewardJson(json, '无固定收益')
-}
+const rewardText = (items: RulePreviewItem[]) => formatPreviewItems(items, '无固定收益')
 
 const durationOptions = (template: LongTaskTemplate) => {
   return template.durationOptions?.length
     ? template.durationOptions
-    : [{ tier: 'BASIC', label: '本程', description: '', durationMinutes: template.durationMinutes, costJson: template.costJson, rewardJson: template.rewardJson }]
+    : [{ tier: 'BASIC', label: '本程', description: '', durationMinutes: template.durationMinutes, costPreview: template.costPreview, rewardPreview: template.rewardPreview }]
 }
 
 const basicOption = (template: LongTaskTemplate) => {
@@ -160,7 +154,7 @@ const taskDurationTierLabel = (task: PlayerLongTask) => {
 const templateMatchesMaterialIntent = (template: LongTaskTemplate) => {
   const intent = professionMaterialIntent.value
   if (!intent) return false
-  const haystack = `${template.name} ${template.rewardJson}`.toLowerCase()
+  const haystack = `${template.name} ${rewardText(template.rewardPreview)}`.toLowerCase()
   return Boolean(intent.material && haystack.includes(intent.material.toLowerCase())) || Boolean(intent.materialName && haystack.includes(intent.materialName.toLowerCase()))
 }
 
@@ -438,8 +432,8 @@ onUnmounted(() => {
                 <span v-if="templateMatchesMaterialIntent(template)" class="tag tag-primary">匹配缺口</span>
               </div>
               <div class="compact-info-card__lines">
-                <span>收益：{{ rewardText(basicOption(template).rewardJson) }}</span>
-                <span>消耗：{{ costText(basicOption(template).costJson) }}</span>
+                <span>收益：{{ rewardText(basicOption(template).rewardPreview) }}</span>
+                <span>消耗：{{ costText(basicOption(template).costPreview) }}</span>
                 <span v-if="!template.available">{{ template.lockedReason }}</span>
               </div>
               <button class="btn btn-primary btn-small" :disabled="Boolean(actingCode) || !template.available" @click="openStartModal(template)">
@@ -466,7 +460,7 @@ onUnmounted(() => {
                 <span class="tag" :class="task.status === 'CLAIMED' ? 'tag-success' : 'tag-danger'">{{ statusLabel(task.status) }}</span>
               </div>
               <div class="compact-info-card__lines">
-                <span>收益：{{ rewardText(task.rewardJson) }}</span>
+                <span>收益：{{ rewardText(task.rewardPreview) }}</span>
                 <span>类型：{{ taskDurationTierLabel(task) }} · {{ taskTypeLabel(task.taskType) }}</span>
               </div>
             </article>
@@ -521,8 +515,8 @@ onUnmounted(() => {
           @click="selectDurationTier(pendingStartTemplate, option)">
           <span class="duration-option-card__label">{{ option.label }}</span>
           <strong>{{ formatDuration(option.durationMinutes) }}</strong>
-          <span>收益：{{ rewardText(option.rewardJson) }}</span>
-          <span>消耗：{{ costText(option.costJson) }}</span>
+          <span>收益：{{ rewardText(option.rewardPreview) }}</span>
+          <span>消耗：{{ costText(option.costPreview) }}</span>
         </button>
       </div>
     </div>

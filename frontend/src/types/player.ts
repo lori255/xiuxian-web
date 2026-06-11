@@ -1,3 +1,5 @@
+import type { EffectPreviewItem } from './item'
+
 // 玩家相关类型定义
 import { ApiId } from './common'
 
@@ -46,7 +48,7 @@ export interface Equipment {
   upgradeSpiritStoneCost: number
   description: string
   affixJson: string
-  effectJson: string
+  effectPreview: EffectPreviewItem[]
 }
 
 export interface StatusEffect {

@@ -3,6 +3,7 @@ package com.xiuxian.game.exploration.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
@@ -18,6 +19,8 @@ import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.cost.model.CostConsumeSummary;
+import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.exploration.dto.SecretRealmResponse;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.entity.PlayerSecretRun;
@@ -27,11 +30,11 @@ import com.xiuxian.game.exploration.mapper.PlayerSecretRunMapper;
 import com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
@@ -56,7 +59,8 @@ class SecretRealmServiceTest {
     private PlayerService playerService;
     private PlayerMapper playerMapper;
     private MapNodeMapper mapNodeMapper;
-    private RewardService rewardService;
+    private RewardRuleGrantService rewardRuleGrantService;
+    private CostRuleConsumeService costRuleConsumeService;
     private GoalService goalService;
     private WorldService worldService;
     private BattleService battleService;
@@ -71,7 +75,8 @@ class SecretRealmServiceTest {
         playerMapper = mock(PlayerMapper.class);
         PlayerPositionMapper positionMapper = mock(PlayerPositionMapper.class);
         mapNodeMapper = mock(MapNodeMapper.class);
-        rewardService = mock(RewardService.class);
+        rewardRuleGrantService = mock(RewardRuleGrantService.class);
+        costRuleConsumeService = mock(CostRuleConsumeService.class);
         goalService = mock(GoalService.class);
         worldService = mock(WorldService.class);
         battleService = mock(BattleService.class);
@@ -83,7 +88,8 @@ class SecretRealmServiceTest {
                 playerMapper,
                 positionMapper,
                 mapNodeMapper,
-                rewardService,
+                rewardRuleGrantService,
+                costRuleConsumeService,
                 goalService,
                 worldService,
                 mock(WorldMapService.class),
@@ -103,12 +109,16 @@ class SecretRealmServiceTest {
         when(runMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
         when(explorationStateMapper.selectById(PLAYER_ID)).thenReturn(explorationState());
         when(explorationStateMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(1);
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 12L)).thenReturn(1);
-        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(35, 0, List.of("灵草 x1"), List.of("获得修为 35")));
+        when(rewardRuleGrantService.grantSecretRealmStep(any(), any(), anyInt())).thenReturn(emptyReward());
+        when(rewardRuleGrantService.grantSecretRealmFirstClear(any(), any())).thenReturn(emptyReward());
+        when(costRuleConsumeService.consumeSecretRealmEntry(any(), any())).thenReturn(new CostConsumeSummary(List.of()));
     }
 
     @Test
     void startMatchesCurrentNodeAndSpendsEntryCost() {
+        when(costRuleConsumeService.consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class)))
+                .thenReturn(new CostConsumeSummary(List.of("消耗灵石 12")));
+
         SecretRealmResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.realmCode()).isEqualTo("HERB_GARDEN_REALM");
@@ -116,7 +126,7 @@ class SecretRealmServiceTest {
         assertThat(response.entranceText()).contains("灵草圃");
         assertThat(response.canContinue()).isTrue();
         assertThat(response.messages()).contains("消耗灵石 12");
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 12L);
+        verify(costRuleConsumeService).consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class));
         verify(explorationStateMapper).update(isNull(), any(UpdateWrapper.class));
         verify(runMapper).insert(any(PlayerSecretRun.class));
     }
@@ -126,14 +136,15 @@ class SecretRealmServiceTest {
         when(mapNodeMapper.selectById(NODE_ID)).thenReturn(mineNode());
         when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(), mineTemplate()));
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(mineTemplate());
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 20L)).thenReturn(1);
+        when(costRuleConsumeService.consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class)))
+                .thenReturn(new CostConsumeSummary(List.of("消耗灵石 20")));
 
         SecretRealmResponse response = service.start(PLAYER_ID, null);
 
         assertThat(response.realmCode()).isEqualTo("MINE_HEART_REALM");
         assertThat(response.entranceText()).contains("山岭", "灵矿脉");
         assertThat(response.messages()).contains("消耗灵石 20");
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 20L);
+        verify(costRuleConsumeService).consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class));
     }
 
     @Test
@@ -164,14 +175,15 @@ class SecretRealmServiceTest {
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
         when(mapNodeMapper.selectById(NODE_ID)).thenReturn(wastelandSecretNode());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(ashVaultTemplate());
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 42L)).thenReturn(1);
+        when(costRuleConsumeService.consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class)))
+                .thenReturn(new CostConsumeSummary(List.of("消耗灵石 42")));
 
         SecretRealmResponse response = service.start(PLAYER_ID, "ASH_REFINING_VAULT");
 
         assertThat(response.realmCode()).isEqualTo("ASH_REFINING_VAULT");
         assertThat(response.entranceText()).contains("炎荒地");
         assertThat(response.messages()).contains("消耗灵石 42");
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 42L);
+        verify(costRuleConsumeService).consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class));
     }
 
     @Test
@@ -182,7 +194,8 @@ class SecretRealmServiceTest {
         when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
         when(mapNodeMapper.selectById(NODE_ID)).thenReturn(ruinsNode());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(coreLightTemplate());
-        when(playerMapper.spendSpiritStone(PLAYER_ID, 68L)).thenReturn(1);
+        when(costRuleConsumeService.consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class)))
+                .thenReturn(new CostConsumeSummary(List.of("消耗灵石 68")));
 
         SecretRealmResponse response = service.start(PLAYER_ID, "CORE_LIGHT_DAIS");
 
@@ -190,7 +203,7 @@ class SecretRealmServiceTest {
         assertThat(response.realmName()).isEqualTo("金丹照影台");
         assertThat(response.entranceText()).contains("古遗迹", "遗迹");
         assertThat(response.messages()).contains("消耗灵石 68");
-        verify(playerMapper).spendSpiritStone(PLAYER_ID, 68L);
+        verify(costRuleConsumeService).consumeSecretRealmEntry(eq(PLAYER_ID), any(SecretRealmTemplate.class));
     }
 
     @Test
@@ -205,6 +218,7 @@ class SecretRealmServiceTest {
         assertThat(response.currentStep()).isEqualTo(3);
         assertThat(response.canClaim()).isTrue();
         assertThat(response.messages()).contains("秘境已贯通，可结算首通与最终奖励");
+        verify(rewardRuleGrantService).grantSecretRealmStep(eq(PLAYER_ID), any(SecretRealmTemplate.class), eq(3));
         verify(explorationStateMapper, never()).update(isNull(), any(UpdateWrapper.class));
         verify(goalService).recordAction(eq(PLAYER_ID), eq("SECRET_REALM"), eq(1), any());
     }
@@ -242,14 +256,20 @@ class SecretRealmServiceTest {
     @Test
     void claimGrantsFirstClearAndWritesChronicle() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(3, "READY_TO_CLAIM"));
+        when(rewardRuleGrantService.grantSecretRealmFirstClear(eq(PLAYER_ID), any(SecretRealmTemplate.class)))
+                .thenReturn(new RewardSummary(120, 0, List.of(), List.of("获得修为 120")));
 
         SecretRealmResponse response = service.claim(PLAYER_ID);
 
         assertThat(response.status()).isEqualTo("CLAIMED");
         assertThat(response.canClaim()).isFalse();
-        assertThat(response.messages()).contains("秘境结算完成：灵圃小境");
-        verify(rewardService).grant(eq(PLAYER_ID), eq(template().getFirstClearRewardJson()), eq("SECRET_REALM_FIRST_CLEAR"), eq("HERB_GARDEN_REALM"));
+        assertThat(response.messages()).contains("获得修为 120", "秘境结算完成：灵圃小境");
+        verify(rewardRuleGrantService).grantSecretRealmFirstClear(eq(PLAYER_ID), any(SecretRealmTemplate.class));
         verify(worldService).recordChronicle(eq(PLAYER_ID), eq("SECRET_REALM_CLEAR"), eq("通关灵圃小境"), any(), any());
+    }
+
+    private RewardSummary emptyReward() {
+        return new RewardSummary(0L, 0L, List.of(), List.of());
     }
 
     private Player player() {
@@ -311,10 +331,8 @@ class SecretRealmServiceTest {
         template.setName("灵圃小境");
         template.setMinRealm("QI_REFINING");
         template.setEntranceRuleJson("{\"specialLocation\":\"HERB_FIELD\",\"terrain\":\"forest\"}");
-        template.setEntryCostJson("{\"spiritStone\":12}");
         template.setStepCount(3);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"BOSS\",\"title\":\"药圃灵傀\",\"reward\":{\"exp\":80}}]");
-        template.setFirstClearRewardJson("{\"exp\":120}");
         template.setEnabled(1);
         return template;
     }
@@ -332,10 +350,8 @@ class SecretRealmServiceTest {
         template.setName("灵矿心窟");
         template.setMinRealm("QI_REFINING");
         template.setEntranceRuleJson("{\"specialLocation\":\"MINE\",\"terrain\":\"mountain\"}");
-        template.setEntryCostJson("{\"spiritStone\":20}");
         template.setStepCount(3);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"听矿辨脉\",\"reward\":{\"exp\":50}}]");
-        template.setFirstClearRewardJson("{\"exp\":150}");
         template.setEnabled(1);
         return template;
     }
@@ -347,10 +363,8 @@ class SecretRealmServiceTest {
         template.setName("炎骨窟");
         template.setMinRealm("FOUNDATION");
         template.setEntranceRuleJson("{\"terrain\":\"wasteland\"}");
-        template.setEntryCostJson("{\"spiritStone\":36}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"TRAP\",\"title\":\"踏入热砂\",\"reward\":{\"exp\":70}}]");
-        template.setFirstClearRewardJson("{\"exp\":220}");
         template.setEnabled(1);
         return template;
     }
@@ -362,10 +376,8 @@ class SecretRealmServiceTest {
         template.setName("灰烬熔窟");
         template.setMinRealm("FOUNDATION");
         template.setEntranceRuleJson("{\"specialLocation\":\"SECRET_REALM\",\"terrain\":\"wasteland\"}");
-        template.setEntryCostJson("{\"spiritStone\":42}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"拾灰辨脉\",\"reward\":{\"exp\":95}}]");
-        template.setFirstClearRewardJson("{\"exp\":280}");
         template.setEnabled(1);
         return template;
     }
@@ -377,10 +389,8 @@ class SecretRealmServiceTest {
         template.setName("金丹照影台");
         template.setMinRealm("GOLDEN_CORE");
         template.setEntranceRuleJson("{\"specialLocation\":\"RUINS\",\"terrain\":\"ruins\"}");
-        template.setEntryCostJson("{\"spiritStone\":68}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"EVENT\",\"title\":\"照见丹影\",\"reward\":{\"exp\":150}}]");
-        template.setFirstClearRewardJson("{\"exp\":360}");
         template.setEnabled(1);
         return template;
     }

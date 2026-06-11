@@ -15,7 +15,6 @@ public class ItemTemplate {
     private String itemType;
     private String rarity;
     private String realmRequired;
-    private String effectJson;
     private String description;
     private Integer enabled;
     private LocalDateTime createdAt;

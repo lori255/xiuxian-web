@@ -8,6 +8,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.xiuxian.game.drop.entity.DropRule;
+import com.xiuxian.game.drop.entity.DropRuleItem;
+import com.xiuxian.game.drop.mapper.DropRuleItemMapper;
+import com.xiuxian.game.drop.mapper.DropRuleMapper;
+import com.xiuxian.game.effect.entity.EffectRule;
+import com.xiuxian.game.effect.entity.EffectRuleItem;
+import com.xiuxian.game.effect.mapper.EffectRuleItemMapper;
+import com.xiuxian.game.effect.mapper.EffectRuleMapper;
 import com.xiuxian.game.inventory.constant.ItemTypes;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -22,8 +30,6 @@ import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.entity.MapNodeItemDrop;
-import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,7 +47,10 @@ class SkillManualProvisioningServiceTest {
     private MerchantTemplateMapper merchantTemplateMapper;
     private MerchantOfferTemplateMapper merchantOfferTemplateMapper;
     private MapNodeMapper mapNodeMapper;
-    private MapNodeItemDropMapper mapNodeItemDropMapper;
+    private DropRuleMapper dropRuleMapper;
+    private DropRuleItemMapper dropRuleItemMapper;
+    private EffectRuleMapper effectRuleMapper;
+    private EffectRuleItemMapper effectRuleItemMapper;
     private CacheManager cacheManager;
     private Cache itemSourceCache;
     private SkillManualProvisioningService service;
@@ -55,7 +64,10 @@ class SkillManualProvisioningServiceTest {
         merchantTemplateMapper = mock(MerchantTemplateMapper.class);
         merchantOfferTemplateMapper = mock(MerchantOfferTemplateMapper.class);
         mapNodeMapper = mock(MapNodeMapper.class);
-        mapNodeItemDropMapper = mock(MapNodeItemDropMapper.class);
+        dropRuleMapper = mock(DropRuleMapper.class);
+        dropRuleItemMapper = mock(DropRuleItemMapper.class);
+        effectRuleMapper = mock(EffectRuleMapper.class);
+        effectRuleItemMapper = mock(EffectRuleItemMapper.class);
         cacheManager = mock(CacheManager.class);
         itemSourceCache = mock(Cache.class);
         when(cacheManager.getCache("itemSources")).thenReturn(itemSourceCache);
@@ -68,7 +80,10 @@ class SkillManualProvisioningServiceTest {
                 merchantTemplateMapper,
                 merchantOfferTemplateMapper,
                 mapNodeMapper,
-                mapNodeItemDropMapper,
+                dropRuleMapper,
+                dropRuleItemMapper,
+                effectRuleMapper,
+                effectRuleItemMapper,
                 cacheManager
         );
     }
@@ -86,7 +101,10 @@ class SkillManualProvisioningServiceTest {
         when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant);
         when(merchantOfferTemplateMapper.selectOne(any())).thenReturn(null);
         when(mapNodeMapper.selectOne(any())).thenReturn(node);
-        when(mapNodeItemDropMapper.selectOne(any())).thenReturn(null);
+        when(dropRuleMapper.selectOne(any())).thenReturn(null);
+        when(dropRuleItemMapper.selectOne(any())).thenReturn(null);
+        when(effectRuleMapper.selectOne(any())).thenReturn(null);
+        when(effectRuleItemMapper.selectOne(any())).thenReturn(null);
 
         SkillManualProvisioningService.ProvisionStats stats = service.provisionAll();
 
@@ -95,7 +113,8 @@ class SkillManualProvisioningServiceTest {
         assertThat(stats.mappingsInserted()).isEqualTo(1);
         assertThat(stats.sectShopInserted()).isEqualTo(1);
         assertThat(stats.merchantOffersInserted()).isEqualTo(1);
-        assertThat(stats.worldDropsInserted()).isEqualTo(1);
+        assertThat(stats.worldDropsInserted()).isEqualTo(2);
+        assertThat(stats.effectRulesInserted()).isEqualTo(2);
         assertThat(stats.changed()).isTrue();
 
         ArgumentCaptor<ItemTemplate> itemCaptor = ArgumentCaptor.forClass(ItemTemplate.class);
@@ -106,8 +125,21 @@ class SkillManualProvisioningServiceTest {
         assertThat(manual.getItemType()).isEqualTo(ItemTypes.SKILL_MANUAL);
         assertThat(manual.getRarity()).isEqualTo("EPIC");
         assertThat(manual.getRealmRequired()).isEqualTo("GOLDEN_CORE");
-        assertThat(manual.getEffectJson()).isEqualTo("{\"effects\":[{\"type\":\"UNLOCK_SKILL\"}]}");
         assertThat(manual.getEnabled()).isEqualTo(1);
+
+        ArgumentCaptor<EffectRule> ruleCaptor = ArgumentCaptor.forClass(EffectRule.class);
+        verify(effectRuleMapper).insert(ruleCaptor.capture());
+        EffectRule rule = ruleCaptor.getValue();
+        assertThat(rule.getOwnerType()).isEqualTo("ITEM");
+        assertThat(rule.getOwnerCode()).isEqualTo("SKILL_MANUAL_FIRE_STAR");
+        assertThat(rule.getEffectScope()).isEqualTo("SKILL_MANUAL");
+
+        ArgumentCaptor<EffectRuleItem> ruleItemCaptor = ArgumentCaptor.forClass(EffectRuleItem.class);
+        verify(effectRuleItemMapper).insert(ruleItemCaptor.capture());
+        EffectRuleItem ruleItem = ruleItemCaptor.getValue();
+        assertThat(ruleItem.getEffectType()).isEqualTo("UNLOCK_SKILL");
+        assertThat(ruleItem.getValueType()).isEqualTo("NONE");
+        assertThat(ruleItem.getPriority()).isEqualTo(101);
 
         ArgumentCaptor<SkillManual> mappingCaptor = ArgumentCaptor.forClass(SkillManual.class);
         verify(skillManualMapper).insert(mappingCaptor.capture());
@@ -131,14 +163,29 @@ class SkillManualProvisioningServiceTest {
         assertThat(offerCaptor.getValue().getRarityWeight()).isEqualTo(6);
         assertThat(offerCaptor.getValue().getSortOrder()).isEqualTo(8201);
 
-        ArgumentCaptor<MapNodeItemDrop> dropCaptor = ArgumentCaptor.forClass(MapNodeItemDrop.class);
-        verify(mapNodeItemDropMapper).insert(dropCaptor.capture());
-        assertThat(dropCaptor.getValue().getMapNodeId()).isEqualTo(node.getId());
-        assertThat(dropCaptor.getValue().getItemTemplateId()).isEqualTo(manual.getId());
-        assertThat(dropCaptor.getValue().getDropType()).isEqualTo("SKILL_MANUAL");
-        assertThat(dropCaptor.getValue().getQuantityMin()).isEqualTo(1);
-        assertThat(dropCaptor.getValue().getQuantityMax()).isEqualTo(1);
-        assertThat(dropCaptor.getValue().getWeight()).isEqualTo(1);
+        ArgumentCaptor<DropRule> dropRuleCaptor = ArgumentCaptor.forClass(DropRule.class);
+        verify(dropRuleMapper).insert(dropRuleCaptor.capture());
+        DropRule dropRule = dropRuleCaptor.getValue();
+        assertThat(dropRule.getOwnerType()).isEqualTo("MAP_NODE");
+        assertThat(dropRule.getOwnerId()).isEqualTo(node.getId());
+        assertThat(dropRule.getOwnerCode()).isEqualTo(node.getCode());
+        assertThat(dropRule.getDropChannel()).isEqualTo("SKILL_MANUAL");
+        assertThat(dropRule.getDropMode()).isEqualTo("WEIGHTED");
+        assertThat(dropRule.getRollCountMin()).isEqualTo(1);
+        assertThat(dropRule.getRollCountMax()).isEqualTo(1);
+        assertThat(dropRule.getEnabled()).isEqualTo(1);
+
+        ArgumentCaptor<DropRuleItem> dropItemCaptor = ArgumentCaptor.forClass(DropRuleItem.class);
+        verify(dropRuleItemMapper).insert(dropItemCaptor.capture());
+        DropRuleItem dropItem = dropItemCaptor.getValue();
+        assertThat(dropItem.getDropRuleId()).isEqualTo(dropRule.getId());
+        assertThat(dropItem.getTargetType()).isEqualTo("ITEM");
+        assertThat(dropItem.getTargetId()).isEqualTo(manual.getId());
+        assertThat(dropItem.getTargetCode()).isEqualTo("SKILL_MANUAL_FIRE_STAR");
+        assertThat(dropItem.getQuantityMin()).isEqualTo(1);
+        assertThat(dropItem.getQuantityMax()).isEqualTo(1);
+        assertThat(dropItem.getWeight()).isEqualTo(1);
+        assertThat(dropItem.getEnabled()).isEqualTo(1);
 
         verify(itemSourceCache).clear();
     }
@@ -152,7 +199,10 @@ class SkillManualProvisioningServiceTest {
         MerchantTemplate merchant = merchant(11L);
         MerchantOfferTemplate offer = merchantOffer(400L, merchant.getId(), manual.getId(), 18, 18, 7012);
         MapNode node = node(21L);
-        MapNodeItemDrop drop = nodeDrop(500L, node.getId(), manual.getId(), 2);
+        DropRule rule = dropRule(500L, node);
+        DropRuleItem dropItem = dropRuleItem(600L, rule.getId(), manual.getId(), manual.getCode(), 2);
+        EffectRule effectRule = effectRule(700L, manual.getCode());
+        EffectRuleItem effectRuleItem = effectRuleItem(800L, effectRule.getId());
 
         when(skillMapper.selectList(any())).thenReturn(List.of(skill));
         when(itemTemplateMapper.selectOne(any())).thenReturn(manual);
@@ -161,7 +211,10 @@ class SkillManualProvisioningServiceTest {
         when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant);
         when(merchantOfferTemplateMapper.selectOne(any())).thenReturn(offer);
         when(mapNodeMapper.selectOne(any())).thenReturn(node);
-        when(mapNodeItemDropMapper.selectOne(any())).thenReturn(drop);
+        when(dropRuleMapper.selectOne(any())).thenReturn(rule);
+        when(dropRuleItemMapper.selectOne(any())).thenReturn(dropItem);
+        when(effectRuleMapper.selectOne(any())).thenReturn(effectRule);
+        when(effectRuleItemMapper.selectOne(any())).thenReturn(effectRuleItem);
 
         SkillManualProvisioningService.ProvisionStats stats = service.provisionAll();
 
@@ -175,8 +228,12 @@ class SkillManualProvisioningServiceTest {
         verify(sectShopItemMapper, never()).updateById(any(SectShopItem.class));
         verify(merchantOfferTemplateMapper, never()).insert(any(MerchantOfferTemplate.class));
         verify(merchantOfferTemplateMapper, never()).updateById(any(MerchantOfferTemplate.class));
-        verify(mapNodeItemDropMapper, never()).insert(any(MapNodeItemDrop.class));
-        verify(mapNodeItemDropMapper, never()).updateById(any(MapNodeItemDrop.class));
+        verify(dropRuleMapper, never()).insert(any(DropRule.class));
+        verify(dropRuleMapper, never()).updateById(any(DropRule.class));
+        verify(dropRuleItemMapper, never()).insert(any(DropRuleItem.class));
+        verify(dropRuleItemMapper, never()).updateById(any(DropRuleItem.class));
+        verify(effectRuleMapper, never()).insert(any(EffectRule.class));
+        verify(effectRuleItemMapper, never()).insert(any(EffectRuleItem.class));
         verify(cacheManager, never()).getCache(any());
     }
 
@@ -197,7 +254,8 @@ class SkillManualProvisioningServiceTest {
         verifyNoInteractions(merchantTemplateMapper);
         verifyNoInteractions(merchantOfferTemplateMapper);
         verifyNoInteractions(mapNodeMapper);
-        verifyNoInteractions(mapNodeItemDropMapper);
+        verifyNoInteractions(dropRuleMapper);
+        verifyNoInteractions(dropRuleItemMapper);
         verify(cacheManager, never()).getCache(any());
     }
 
@@ -221,7 +279,6 @@ class SkillManualProvisioningServiceTest {
         item.setItemType(ItemTypes.SKILL_MANUAL);
         item.setRarity(rarity);
         item.setRealmRequired(skill.getRealmRequired());
-        item.setEffectJson("{\"effects\": [{\"type\": \"UNLOCK_SKILL\"}]}");
         item.setDescription("记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可习得该功法。");
         item.setEnabled(1);
         return item;
@@ -285,16 +342,55 @@ class SkillManualProvisioningServiceTest {
         return node;
     }
 
-    private MapNodeItemDrop nodeDrop(Long id, Long nodeId, Long itemTemplateId, Integer weight) {
-        MapNodeItemDrop drop = new MapNodeItemDrop();
-        drop.setId(id);
-        drop.setMapNodeId(nodeId);
-        drop.setItemTemplateId(itemTemplateId);
-        drop.setDropType("SKILL_MANUAL");
-        drop.setQuantityMin(1);
-        drop.setQuantityMax(1);
-        drop.setWeight(weight);
-        drop.setEnabled(1);
-        return drop;
+    private DropRule dropRule(Long id, MapNode node) {
+        DropRule rule = new DropRule();
+        rule.setId(id);
+        rule.setOwnerType("MAP_NODE");
+        rule.setOwnerId(node.getId());
+        rule.setOwnerCode(node.getCode());
+        rule.setName(node.getName() + " SKILL_MANUAL 掉落");
+        rule.setDropMode("WEIGHTED");
+        rule.setDropChannel("SKILL_MANUAL");
+        rule.setRollCountMin(1);
+        rule.setRollCountMax(1);
+        rule.setPriority(0);
+        rule.setEnabled(1);
+        return rule;
+    }
+
+    private DropRuleItem dropRuleItem(Long id, Long dropRuleId, Long targetId, String targetCode, Integer weight) {
+        DropRuleItem item = new DropRuleItem();
+        item.setId(id);
+        item.setDropRuleId(dropRuleId);
+        item.setTargetType("ITEM");
+        item.setTargetId(targetId);
+        item.setTargetCode(targetCode);
+        item.setQuantityMin(1);
+        item.setQuantityMax(1);
+        item.setWeight(weight);
+        item.setPriority(0);
+        item.setEnabled(1);
+        return item;
+    }
+
+    private EffectRule effectRule(Long id, String itemCode) {
+        EffectRule rule = new EffectRule();
+        rule.setId(id);
+        rule.setOwnerType("ITEM");
+        rule.setOwnerCode(itemCode);
+        rule.setEffectScope("SKILL_MANUAL");
+        rule.setEnabled(1);
+        return rule;
+    }
+
+    private EffectRuleItem effectRuleItem(Long id, Long ruleId) {
+        EffectRuleItem item = new EffectRuleItem();
+        item.setId(id);
+        item.setEffectRuleId(ruleId);
+        item.setEffectType("UNLOCK_SKILL");
+        item.setValueType("NONE");
+        item.setPriority(101);
+        item.setEnabled(1);
+        return item;
     }
 }

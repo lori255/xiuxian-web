@@ -1,5 +1,8 @@
 package com.xiuxian.game.progression.dto;
 
+import com.xiuxian.game.reward.model.RulePreviewItem;
+import java.util.List;
+
 public record DailyTaskResponse(
         String code,
         String name,
@@ -8,7 +11,7 @@ public record DailyTaskResponse(
         Integer targetCount,
         Boolean completed,
         Boolean claimed,
-        String rewardJson,
+        List<RulePreviewItem> rewardPreview,
         String recommendationTitle,
         String routeTarget,
         String shortDesc

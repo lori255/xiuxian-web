@@ -1,6 +1,8 @@
 package com.xiuxian.game.longtask.dto;
 
+import com.xiuxian.game.reward.model.RulePreviewItem;
 import java.time.LocalDateTime;
+import java.util.List;
 
 public record PlayerLongTaskResponse(
         String id,
@@ -10,8 +12,8 @@ public record PlayerLongTaskResponse(
         String status,
         String slotType,
         String durationTier,
-        String costJson,
-        String rewardJson,
+        List<RulePreviewItem> costPreview,
+        List<RulePreviewItem> rewardPreview,
         LocalDateTime startedAt,
         LocalDateTime finishAt,
         LocalDateTime claimedAt,

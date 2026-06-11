@@ -3,6 +3,8 @@ package com.xiuxian.game.world.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -17,25 +19,23 @@ import com.xiuxian.game.exploration.mapper.PlayerExplorationStateMapper;
 import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
-import com.xiuxian.game.inventory.service.RewardService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
+import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.MapNode;
-import com.xiuxian.game.world.entity.MapNodeItemDrop;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.PlayerTeleportLog;
-import com.xiuxian.game.world.mapper.MapNodeItemDropMapper;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
@@ -47,7 +47,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -57,7 +56,7 @@ class WorldMapServiceTest {
     private static final long PLAYER_ID = 1L;
 
     private MapNodeMapper mapNodeMapper;
-    private MapNodeItemDropMapper mapNodeItemDropMapper;
+    private MapNodeGatherDropProvider mapNodeGatherDropProvider;
     private MapRouteMapper mapRouteMapper;
     private PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private PlayerNodeDelveMapper playerNodeDelveMapper;
@@ -65,7 +64,8 @@ class WorldMapServiceTest {
     private PlayerTeleportLogMapper playerTeleportLogMapper;
     private PlayerMapper playerMapper;
     private MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
-    private RewardService rewardService;
+    private DirectRewardGrantService directRewardGrantService;
+    private MapNodeDropRewardService mapNodeDropRewardService;
     private GoalService goalService;
     private PlayerActionLogMapper playerActionLogMapper;
     private PlayerExplorationStateMapper playerExplorationStateMapper;
@@ -75,7 +75,7 @@ class WorldMapServiceTest {
     @BeforeEach
     void setUp() {
         mapNodeMapper = mock(MapNodeMapper.class);
-        mapNodeItemDropMapper = mock(MapNodeItemDropMapper.class);
+        mapNodeGatherDropProvider = mock(MapNodeGatherDropProvider.class);
         mapRouteMapper = mock(MapRouteMapper.class);
         playerNodeDiscoveryMapper = mock(PlayerNodeDiscoveryMapper.class);
         playerNodeDelveMapper = mock(PlayerNodeDelveMapper.class);
@@ -83,7 +83,8 @@ class WorldMapServiceTest {
         playerTeleportLogMapper = mock(PlayerTeleportLogMapper.class);
         playerMapper = mock(PlayerMapper.class);
         mapNodeNpcEncounterMapper = mock(MapNodeNpcEncounterMapper.class);
-        rewardService = mock(RewardService.class);
+        directRewardGrantService = mock(DirectRewardGrantService.class);
+        mapNodeDropRewardService = mock(MapNodeDropRewardService.class);
         goalService = mock(GoalService.class);
         playerActionLogMapper = mock(PlayerActionLogMapper.class);
         playerExplorationStateMapper = mock(PlayerExplorationStateMapper.class);
@@ -92,7 +93,7 @@ class WorldMapServiceTest {
                 mapNodeMapper,
                 mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class),
                 mock(com.xiuxian.game.world.mapper.MapNodeEncounterTagMapper.class),
-                mapNodeItemDropMapper,
+                mapNodeGatherDropProvider,
                 mapRouteMapper,
                 playerNodeDiscoveryMapper,
                 playerNodeDelveMapper,
@@ -105,7 +106,7 @@ class WorldMapServiceTest {
                 mapNodeNpcEncounterMapper,
                 mock(WorldService.class),
                 goalService,
-                rewardService,
+                directRewardGrantService,
                 playerActionLogMapper,
                 new ExplorationAttemptService(playerExplorationStateMapper, GameConfigStub.create()),
                 mock(PlayerIntelService.class),
@@ -114,14 +115,16 @@ class WorldMapServiceTest {
                 new ObjectMapper(),
                 GameConfigStub.create(),
                 mock(PlayerService.class),
-                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                mapNodeDropRewardService
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
         when(mapNodeMapper.selectById(15002L)).thenReturn(marketNode());
         when(mapNodeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(herbNode(), marketNode()));
-        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15001L)).thenReturn(List.of(nodeDrop(15001L, "SPIRIT_HERB", "凝露草", 2)));
-        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15002L)).thenReturn(List.of());
+        when(mapNodeGatherDropProvider.enabledGatherDrops(15001L))
+                .thenReturn(List.of(new MapNodeGatherDropProvider.GatherDrop("SPIRIT_HERB", "凝露草", 2, 100)));
+        when(mapNodeGatherDropProvider.enabledGatherDrops(15002L)).thenReturn(List.of());
         when(mapRouteMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(route()));
         when(playerNodeDiscoveryMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player());
@@ -129,7 +132,10 @@ class WorldMapServiceTest {
         when(playerActionLogMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerExplorationStateMapper.selectById(PLAYER_ID)).thenReturn(explorationState());
         when(playerExplorationStateMapper.update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class))).thenReturn(1);
-        when(rewardService.grant(any(), any(), any(), any())).thenReturn(new RewardSummary(14, 0, List.of("凝露草 x2"), List.of("获得修为 14", "获得物品 凝露草 x2")));
+        when(directRewardGrantService.grant(any(), any(), any(), any(), anyLong(), anyLong(), any()))
+                .thenReturn(new RewardSummary(20, 10, List.of(), List.of("获得修为 20", "获得灵石 10")));
+        when(mapNodeDropRewardService.grantWithDropRules(any(), any(MapNode.class), any(), any(), anyInt()))
+                .thenReturn(new MapNodeDropRewardResult(new RewardSummary(14, 0, List.of("凝露草 x2"), List.of("获得修为 14", "获得物品 凝露草 x2"))));
         when(sectResourcePointService.registerFromWorldAction(any(), any(), any(), any())).thenReturn(List.of());
     }
 
@@ -160,22 +166,24 @@ class WorldMapServiceTest {
 
         assertThat(response.resultCard()).isNotNull();
         assertThat(response.resultCard().sourceType()).isEqualTo("WORLD_NODE");
-        verify(rewardService).grant(eq(PLAYER_ID), any(), eq("WORLD_NODE_ACTION"), eq("15001:GATHER"));
+        verify(mapNodeDropRewardService).grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15));
         verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), org.mockito.ArgumentMatchers.contains("\"nodeId\":\"15001\""));
     }
 
     @Test
-    void gatherActionUsesWeightedNodeDrop() {
-        when(mapNodeItemDropMapper.selectEnabledDropsByNodeId(15001L)).thenReturn(List.of(
-                nodeDrop(15001L, "ZERO_WEIGHT_ITEM", "零权重物品", 1, 0),
-                nodeDrop(15001L, "SKILL_MANUAL_TEST", "测试玉简", 1, 10)
-        ));
+    void gatherActionGrantsThroughDropRulesOnly() {
+        RewardSummary summary = new RewardSummary(15, 0, List.of("凝露草 x2"), List.of("获得修为 15", "获得物品 凝露草 x2"));
+        when(mapNodeDropRewardService.grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15)))
+                .thenReturn(new MapNodeDropRewardResult(summary));
 
-        service.act(PLAYER_ID, "GATHER");
+        NodeWorldMapResponse response = service.act(PLAYER_ID, "GATHER");
 
-        ArgumentCaptor<String> rewardCaptor = ArgumentCaptor.forClass(String.class);
-        verify(rewardService).grant(eq(PLAYER_ID), rewardCaptor.capture(), eq("WORLD_NODE_ACTION"), eq("15001:GATHER"));
-        assertThat(rewardCaptor.getValue()).contains("SKILL_MANUAL_TEST");
+        assertThat(response.resultCard()).isNotNull();
+        assertThat(response.messages()).contains("获得修为 15", "获得物品 凝露草 x2");
+        verify(mapNodeDropRewardService).grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15));
+        verify(directRewardGrantService, never()).grantRewardJson(any(), any(), any(), any(), any());
+        verify(playerNodeDiscoveryMapper).advanceDepth(eq(PLAYER_ID), eq(15001L), eq(5));
+        verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), org.mockito.ArgumentMatchers.contains("\"action\":\"GATHER\""));
     }
 
     @Test
@@ -279,7 +287,15 @@ class WorldMapServiceTest {
 
         service.bankDelve(PLAYER_ID);
 
-        verify(rewardService).grant(eq(PLAYER_ID), any(), eq("WORLD_NODE_DELVE"), eq("15001:" + delve.getId()));
+        verify(directRewardGrantService).grant(
+                eq(PLAYER_ID),
+                eq("WORLD_NODE_DELVE"),
+                eq("15001:" + delve.getId()),
+                eq("World node delve haul"),
+                eq(20L),
+                eq(10L),
+                any()
+        );
         verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(2), eq("DELVE"));
         verify(playerNodeDelveMapper).updateById(savedCaptor.capture());
         assertThat(savedCaptor.getValue().getStatus()).isEqualTo("BANKED");
@@ -516,23 +532,6 @@ class WorldMapServiceTest {
         encounter.setWeight(weight);
         encounter.setEnabled(1);
         return encounter;
-    }
-
-    private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity) {
-        return nodeDrop(nodeId, itemCode, itemName, quantity, 100);
-    }
-
-    private MapNodeItemDrop nodeDrop(long nodeId, String itemCode, String itemName, int quantity, int weight) {
-        MapNodeItemDrop drop = new MapNodeItemDrop();
-        drop.setId(170000L + nodeId);
-        drop.setMapNodeId(nodeId);
-        drop.setItemCode(itemCode);
-        drop.setItemName(itemName);
-        drop.setQuantityMin(quantity);
-        drop.setQuantityMax(quantity);
-        drop.setWeight(weight);
-        drop.setEnabled(1);
-        return drop;
     }
 
     private MapRoute route() {
