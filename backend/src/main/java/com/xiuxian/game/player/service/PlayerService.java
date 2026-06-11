@@ -21,15 +21,19 @@ import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.dto.SpiritRootEffectResponse;
 import com.xiuxian.game.player.dto.StatusEffectResponse;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.player.entity.PathTemplate;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.entity.PlayerEquipment;
+import com.xiuxian.game.player.entity.PlayerPath;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.entity.SkillEffect;
 import com.xiuxian.game.player.entity.SkillManual;
+import com.xiuxian.game.player.mapper.PathTemplateMapper;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.mapper.PlayerPathMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
 import com.xiuxian.game.player.mapper.SkillEffectMapper;
@@ -70,6 +74,8 @@ public class PlayerService {
     private final com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService;
     private final PlayerTitleMapper playerTitleMapper;
     private final TitleTemplateMapper titleTemplateMapper;
+    private final PlayerPathMapper playerPathMapper;
+    private final PathTemplateMapper pathTemplateMapper;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
     private final RealmService realmService;
@@ -88,6 +94,8 @@ public class PlayerService {
             com.xiuxian.game.effect.service.ItemEffectExecutionService itemEffectExecutionService,
             PlayerTitleMapper playerTitleMapper,
             TitleTemplateMapper titleTemplateMapper,
+            PlayerPathMapper playerPathMapper,
+            PathTemplateMapper pathTemplateMapper,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             RealmService realmService,
@@ -105,6 +113,8 @@ public class PlayerService {
         this.itemEffectExecutionService = itemEffectExecutionService;
         this.playerTitleMapper = playerTitleMapper;
         this.titleTemplateMapper = titleTemplateMapper;
+        this.playerPathMapper = playerPathMapper;
+        this.pathTemplateMapper = pathTemplateMapper;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
         this.realmService = realmService;
@@ -488,6 +498,7 @@ public class PlayerService {
         EquipmentEffect total = totalEquipmentEffect(player.getId())
                 .plus(totalTitleEffect(player.getId()))
                 .plus(totalSkillPassiveEffect(player.getId()))
+                .plus(totalPathEffect(player.getId()))
                 .plus(spiritRootEffect(player));
         SpiritRootProfile root = SpiritRootProfile.of(player.getSpiritRoot());
         EffectivePlayerStats stats = EffectivePlayerStats.from(player, total, 0,
@@ -662,6 +673,35 @@ public class PlayerService {
             total = total.plus(new EquipmentEffect("", effect.hp(), effect.mp(), effect.attack(), effect.defense()));
         }
         return total;
+    }
+
+    public EquipmentEffect totalPathEffect(Long playerId) {
+        try {
+            PlayerPath playerPath = playerPathMapper.selectById(playerId);
+            if (playerPath == null) {
+                return EquipmentEffect.empty("");
+            }
+            PathTemplate template = pathTemplateMapper.selectById(playerPath.getPathCode());
+            if (template == null || template.getEnabled() == null || template.getEnabled() != 1) {
+                return EquipmentEffect.empty("");
+            }
+            String bonusJson = template.getBonusJson();
+            if (bonusJson == null || bonusJson.isBlank()) {
+                return EquipmentEffect.empty("");
+            }
+            JsonNode root = objectMapper.readTree(bonusJson);
+            if (root == null || !root.isObject()) {
+                return EquipmentEffect.empty("");
+            }
+            int level = Math.max(1, playerPath.getLevel() == null ? 1 : playerPath.getLevel());
+            int hp = root.path("hp").asInt(0) * level;
+            int mp = root.path("mp").asInt(0) * level;
+            int attack = root.path("attack").asInt(0) * level;
+            int defense = root.path("defense").asInt(0) * level;
+            return new EquipmentEffect("", hp, mp, attack, defense);
+        } catch (Exception exception) {
+            return EquipmentEffect.empty("");
+        }
     }
 
     private EquipmentResponse toEquipmentResponse(PlayerEquipment equipment) {

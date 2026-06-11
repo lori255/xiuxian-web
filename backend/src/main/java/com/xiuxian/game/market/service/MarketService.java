@@ -476,16 +476,17 @@ public class MarketService {
             case "PILL" -> 35L;
             case "MATERIAL" -> 18L;
             case "SKILL_MANUAL" -> 80L;
+            case "EQUIPMENT" -> 50L;
             default -> 20L;
         };
-        long rarity = switch (template.getRarity()) {
+        long rarityMultiplier = switch (template.getRarity()) {
             case "UNCOMMON" -> 2L;
             case "RARE" -> 4L;
             case "EPIC" -> 8L;
             case "LEGENDARY" -> 16L;
             default -> 1L;
         };
-        return typeBase * rarity * Math.max(1, realmIndex(template.getRealmRequired()) + 1);
+        return typeBase * rarityMultiplier * Math.max(1, realmIndex(template.getRealmRequired()) + 1);
     }
 
     private long maxUnitPrice(long estimateUnitPrice) {

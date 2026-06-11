@@ -139,6 +139,47 @@ public class CultivationPathService {
         return list(playerId);
     }
 
+    @Transactional
+    public List<CultivationPathResponse> upgrade(Long playerId) {
+        Player player = playerService.requirePlayer(playerId);
+        PlayerPath playerPath = playerPathMapper.selectById(playerId);
+        if (playerPath == null) {
+            throw new BusinessException("尚未选择修行路线");
+        }
+        PathTemplate template = pathTemplateMapper.selectById(playerPath.getPathCode());
+        if (template == null || template.getEnabled() == null || template.getEnabled() != 1) {
+            throw new BusinessException("修行路线不存在");
+        }
+        int currentLevel = Math.max(1, playerPath.getLevel() == null ? 1 : playerPath.getLevel());
+        long currentExp = Math.max(0L, playerPath.getExp() == null ? 0L : playerPath.getExp());
+        int maxLevel = 50;
+        if (currentLevel >= maxLevel) {
+            throw new BusinessException("修行路线已达最高等级");
+        }
+        long requiredExp = 100L * currentLevel * currentLevel;
+        if (currentExp < requiredExp) {
+            throw new BusinessException("路线经验不足，需要 " + requiredExp + "，当前 " + currentExp);
+        }
+        playerPath.setLevel(currentLevel + 1);
+        playerPath.setExp(currentExp - requiredExp);
+        playerPathMapper.updateById(playerPath);
+        return list(playerId);
+    }
+
+    @Transactional
+    public void addExp(Long playerId, long exp) {
+        if (exp <= 0) {
+            return;
+        }
+        PlayerPath playerPath = playerPathMapper.selectById(playerId);
+        if (playerPath == null) {
+            return;
+        }
+        long currentExp = Math.max(0L, playerPath.getExp() == null ? 0L : playerPath.getExp());
+        playerPath.setExp(currentExp + exp);
+        playerPathMapper.updateById(playerPath);
+    }
+
     private List<PathTemplate> templates() {
         return pathTemplateMapper.selectList(new LambdaQueryWrapper<PathTemplate>()
                 .eq(PathTemplate::getEnabled, 1)

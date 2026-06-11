@@ -31,4 +31,9 @@ public class CultivationPathController {
     public ApiResponse<List<CultivationPathResponse>> select(@CurrentPlayerId Long playerId, @RequestBody SelectCultivationPathRequest request) {
         return ApiResponse.ok(cultivationPathService.select(playerId, request.pathCode()));
     }
+
+    @PostMapping("/upgrade")
+    public ApiResponse<List<CultivationPathResponse>> upgrade(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(cultivationPathService.upgrade(playerId));
+    }
 }
