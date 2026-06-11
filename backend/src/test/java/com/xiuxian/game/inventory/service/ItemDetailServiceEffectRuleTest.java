@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.xiuxian.game.effect.service.ItemEffectRuleProvider;
@@ -31,7 +33,9 @@ class ItemDetailServiceEffectRuleTest {
                 effectRuleProvider,
                 mock(SourcePresentationAssembler.class),
                 mock(RarityService.class),
-                mock(RealmService.class)
+                mock(RealmService.class),
+                mock(SkillManualMapper.class),
+                mock(SkillMapper.class)
         );
         ItemTemplate item = item();
         when(itemTemplateMapper.selectOne(any(Wrapper.class))).thenReturn(item);
@@ -53,7 +57,9 @@ class ItemDetailServiceEffectRuleTest {
                 effectRuleProvider,
                 mock(SourcePresentationAssembler.class),
                 mock(RarityService.class),
-                mock(RealmService.class)
+                mock(RealmService.class),
+                mock(SkillManualMapper.class),
+                mock(SkillMapper.class)
         );
         ItemTemplate item = item();
         when(itemTemplateMapper.selectOne(any(Wrapper.class))).thenReturn(item);

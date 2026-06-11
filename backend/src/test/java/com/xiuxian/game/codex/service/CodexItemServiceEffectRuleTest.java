@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
 import com.xiuxian.game.codex.entity.CodexEntry;
@@ -37,7 +39,9 @@ class CodexItemServiceEffectRuleTest {
                 mock(RealmService.class),
                 effectRuleProvider,
                 mock(ItemSourceAggregationService.class),
-                mock(ItemPresentationService.class)
+                mock(ItemPresentationService.class),
+                mock(SkillManualMapper.class),
+                mock(SkillMapper.class)
         );
         ItemTemplate item = item();
         when(codexEntryMapper.selectList(any(Wrapper.class))).thenReturn(List.of(entry()));

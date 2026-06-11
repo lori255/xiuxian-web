@@ -17,6 +17,8 @@ import com.xiuxian.game.inventory.source.ItemUsageAggregationService;
 import com.xiuxian.game.inventory.source.SourcePresentationAssembler;
 import com.xiuxian.game.meta.service.MetaCodeRegistryService;
 import com.xiuxian.game.rarity.service.RarityService;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -41,7 +43,9 @@ class ItemDetailServiceTest {
                 effectRuleProvider,
                 presentationAssembler,
                 rarityService,
-                realmService
+                realmService,
+                mock(SkillManualMapper.class),
+                mock(SkillMapper.class)
         );
         when(itemTemplateMapper.selectOne(any(Wrapper.class))).thenReturn(item());
         when(rarityService.getRarityName("COMMON")).thenReturn("凡品");

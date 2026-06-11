@@ -18,6 +18,8 @@ import com.xiuxian.game.inventory.service.ItemPresentationService;
 import com.xiuxian.game.inventory.source.ItemSourceAggregationService;
 import com.xiuxian.game.inventory.source.SourcePresentationAssembler;
 import com.xiuxian.game.rarity.service.RarityService;
+import com.xiuxian.game.player.mapper.SkillManualMapper;
+import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.realm.service.RealmService;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,8 @@ class CodexItemServiceTest {
         ItemEffectRuleProvider effectRuleProvider = mock(ItemEffectRuleProvider.class);
         ItemSourceAggregationService sourceAggregationService = mock(ItemSourceAggregationService.class);
         ItemPresentationService itemPresentationService = mock(ItemPresentationService.class);
+        SkillManualMapper skillManualMapper = mock(SkillManualMapper.class);
+        SkillMapper skillMapper = mock(SkillMapper.class);
         CodexItemService service = new CodexItemService(
                 codexEntryMapper,
                 playerCodexUnlockMapper,
@@ -44,7 +48,9 @@ class CodexItemServiceTest {
                 realmService,
                 effectRuleProvider,
                 sourceAggregationService,
-                itemPresentationService
+                itemPresentationService,
+                skillManualMapper,
+                skillMapper
         );
         when(codexEntryMapper.selectList(any(Wrapper.class))).thenReturn(List.of(codexEntry()));
         when(itemTemplateMapper.selectList(any(Wrapper.class))).thenReturn(List.of(item()));
@@ -91,7 +97,9 @@ class CodexItemServiceTest {
                 mock(RealmService.class),
                 mock(ItemEffectRuleProvider.class),
                 mock(ItemSourceAggregationService.class),
-                mock(ItemPresentationService.class)
+                mock(ItemPresentationService.class),
+                mock(SkillManualMapper.class),
+                mock(SkillMapper.class)
         );
         CodexEntry visibleEntry = codexEntry();
         CodexEntry hiddenEntry = codexEntry();
