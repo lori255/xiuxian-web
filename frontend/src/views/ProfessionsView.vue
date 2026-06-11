@@ -93,10 +93,10 @@ const primaryProfessionAction = computed(() => {
       route: { path: '/market', query: materialIntentQuery.value } as RouteLocationRaw
     }
   }
-  if (nextCraftableRecipe.value?.canCraft) {
+  if (selectedRecipe.value?.canCraft) {
     return {
       label: '可立即炼制',
-      title: `炼制 ${nextCraftableRecipe.value.name}`,
+      title: `炼制 ${selectedRecipe.value.name}`,
       description: `${craftableRecipes.value.length} 个配方材料已备，优先把材料转成战斗、探索或破境补给。`,
       action: craftingCode.value ? '炼制中' : '开始炼制',
       command: 'craft',
