@@ -224,8 +224,8 @@ const craftRecipe = async (recipe: Recipe) => {
 
 const handlePrimaryProfessionAction = async () => {
   const command = primaryProfessionAction.value
-  if (command.command === 'craft' && nextCraftableRecipe.value) {
-    await craftRecipe(nextCraftableRecipe.value)
+  if (command.command === 'craft' && selectedRecipe.value) {
+    await craftRecipe(selectedRecipe.value)
     return
   }
   if (command.command === 'select' && selectedProfession.value?.selectable) {
