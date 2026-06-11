@@ -60,7 +60,6 @@ public class PlayerService {
     // 离线/在线一致，无需前端轮询。
     private static final String SLOT_ACTIVE = "ACTIVE";
     private static final String SLOT_PASSIVE = "PASSIVE";
-    private static final int FORGET_SKILL_REFUND_PERCENT = 30;
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -1029,11 +1028,13 @@ public class PlayerService {
     }
 
     private long skillUpgradeRefundExp(Skill skill, int currentLevel) {
-        return percent(totalUpgradeExpCost(skill, currentLevel), FORGET_SKILL_REFUND_PERCENT);
+        int refundPercent = gameConfigService.intValue("skill.forget_refund_percent", 30);
+        return percent(totalUpgradeExpCost(skill, currentLevel), refundPercent);
     }
 
     private long skillUpgradeRefundSpiritStone(Skill skill, int currentLevel) {
-        return percent(totalUpgradeSpiritStoneCost(skill, currentLevel), FORGET_SKILL_REFUND_PERCENT);
+        int refundPercent = gameConfigService.intValue("skill.forget_refund_percent", 30);
+        return percent(totalUpgradeSpiritStoneCost(skill, currentLevel), refundPercent);
     }
 
     private long totalUpgradeExpCost(Skill skill, int currentLevel) {

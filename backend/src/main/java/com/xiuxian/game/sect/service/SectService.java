@@ -77,10 +77,6 @@ public class SectService {
     private static final String PILL_ITEM_TYPE = "PILL";
     private static final String MATERIAL_ITEM_TYPE = "MATERIAL";
     private static final String TALISMAN_ITEM_TYPE = "TALISMAN";
-    private static final int DAILY_EQUIPMENT_PER_SECT_LEVEL = 2;
-    private static final int DAILY_PILLS_PER_SECT_LEVEL = 3;
-    private static final int DAILY_MATERIALS_PER_SECT_LEVEL = 2;
-    private static final int DAILY_TALISMANS_PER_SECT_LEVEL = 1;
 
     private final SectMapper sectMapper;
     private final SectMemberMapper sectMemberMapper;
@@ -607,10 +603,14 @@ public class SectService {
     ) {
         List<SectShopItem> selected = new ArrayList<>();
         selected.addAll(selectDailySkillManuals(candidates, templateMap, skillElementByCode, sectLevelRequired));
-        selected.addAll(selectDailyItemsByType(candidates, templateMap, EQUIPMENT_ITEM_TYPE, DAILY_EQUIPMENT_PER_SECT_LEVEL, sectLevelRequired));
-        selected.addAll(selectDailyItemsByType(candidates, templateMap, PILL_ITEM_TYPE, DAILY_PILLS_PER_SECT_LEVEL, sectLevelRequired));
-        selected.addAll(selectDailyItemsByType(candidates, templateMap, MATERIAL_ITEM_TYPE, DAILY_MATERIALS_PER_SECT_LEVEL, sectLevelRequired));
-        selected.addAll(selectDailyItemsByType(candidates, templateMap, TALISMAN_ITEM_TYPE, DAILY_TALISMANS_PER_SECT_LEVEL, sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, EQUIPMENT_ITEM_TYPE,
+                gameConfigService.intValue("sect.shop.daily_equipment_per_level", 2), sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, PILL_ITEM_TYPE,
+                gameConfigService.intValue("sect.shop.daily_pills_per_level", 3), sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, MATERIAL_ITEM_TYPE,
+                gameConfigService.intValue("sect.shop.daily_materials_per_level", 2), sectLevelRequired));
+        selected.addAll(selectDailyItemsByType(candidates, templateMap, TALISMAN_ITEM_TYPE,
+                gameConfigService.intValue("sect.shop.daily_talismans_per_level", 1), sectLevelRequired));
         return selected;
     }
 
