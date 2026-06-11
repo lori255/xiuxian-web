@@ -102,6 +102,7 @@ public class WorldMapService {
     private final PlayerService playerService;
     private final RealtimeEventService realtimeEventService;
     private final MapNodeDropRewardService mapNodeDropRewardService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -130,7 +131,8 @@ public class WorldMapService {
             GameConfigService gameConfigService,
             PlayerService playerService,
             RealtimeEventService realtimeEventService,
-            MapNodeDropRewardService mapNodeDropRewardService
+            MapNodeDropRewardService mapNodeDropRewardService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
@@ -159,6 +161,7 @@ public class WorldMapService {
         this.playerService = playerService;
         this.realtimeEventService = realtimeEventService;
         this.mapNodeDropRewardService = mapNodeDropRewardService;
+        this.realmService = realmService;
     }
 
     @Transactional
@@ -389,7 +392,8 @@ public class WorldMapService {
         delve.setExpiresAt(now.plusMinutes(gameConfigService.requiredPositiveInt("world.delve.ttl_minutes")));
         // 第一层为安全甜头，不掷挫折
         StepReward first = rollDelveEvent(node, 1, yield);
-        applyStep(delve, node, first);
+        Player player = requirePlayer(playerId);
+        applyStep(delve, node, player, first);
         playerNodeDelveMapper.insert(delve);
         explorationAttemptService.consumeAttempt(exploreState);
         persistDelveProgress(delve, node);
@@ -407,6 +411,7 @@ public class WorldMapService {
         MapNode node = ensurePlayerNodePosition(playerId, position);
         settleExpiredDelve(playerId);
         PlayerNodeDelve delve = requireActiveDelve(playerId);
+        Player player = requirePlayer(playerId);
         if (!delve.getNodeId().equals(node.getId())) {
             throw new BusinessException("探幽地点已变化，请刷新后再深入", "DELVE_NODE_MISMATCH");
         }
@@ -442,13 +447,13 @@ public class WorldMapService {
         if (nextDepth >= delve.getMaxDepth()) {
             messages.addAll(enterCore(delve, node));
         } else if (ThreadLocalRandom.current().nextInt(100) < delve.getRiskPercent()) {
-            applySetback(delve, node);
+            applySetback(delve, node, player);
             persistDelve(delve);
             persistDelveProgress(delve, node);
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
             StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
-            applyStep(delve, node, step);
+            applyStep(delve, node, player, step);
             persistDelve(delve);
             persistDelveProgress(delve, node);
             messages.add(step.title() + "：" + step.detail());
@@ -468,6 +473,7 @@ public class WorldMapService {
         MapNode node = ensurePlayerNodePosition(playerId, position);
         settleExpiredDelve(playerId);
         PlayerNodeDelve delve = requireActiveDelve(playerId);
+        Player player = requirePlayer(playerId);
         if (!delve.getNodeId().equals(node.getId())) {
             throw new BusinessException("探幽地点已变化，请刷新后再决策", "DELVE_NODE_MISMATCH");
         }
@@ -495,7 +501,7 @@ public class WorldMapService {
         }
 
         int nextDepth = delve.getCurrentDepth() + 1;
-        int envRisk = computeDelveRisk(node, nextDepth, delve.getMaxDepth());
+        int envRisk = computeDelveRisk(node, player, nextDepth, delve.getMaxDepth());
         int effectiveRisk = Math.min(95, Math.max(choice.risk(), choice.risk() + envRisk / 3));
         boolean success = ThreadLocalRandom.current().nextInt(100) >= effectiveRisk;
 
@@ -516,7 +522,7 @@ public class WorldMapService {
         delve.setPendingEventId(null);
         delve.setPendingEventChoicesJson(null);
         delve.setCurrentDepth(nextDepth);
-        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
         persistDelve(delve);
         persistDelveProgress(delve, node);
         return buildNodeMap(playerId, position, node, messages, null);
@@ -563,18 +569,18 @@ public class WorldMapService {
         return messages;
     }
 
-    private void applyStep(PlayerNodeDelve delve, MapNode node, StepReward step) {
+    private void applyStep(PlayerNodeDelve delve, MapNode node, Player player, StepReward step) {
         delve.setPendingHaulJson(writeHaul(mergeHaul(readHaul(delve), step.exp(), step.spiritStone(), step.items())));
         delve.setCurrentDepth(delve.getCurrentDepth() + 1);
-        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
         writeState(delve, step.title(), step.detail());
     }
 
-    private void applySetback(PlayerNodeDelve delve, MapNode node) {
+    private void applySetback(PlayerNodeDelve delve, MapNode node, Player player) {
         delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
                 gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
         delve.setCurrentDepth(delve.getCurrentDepth() + 1);
-        delve.setRiskPercent(computeDelveRisk(node, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
         writeState(delve, "狼狈", "你在第 " + delve.getCurrentDepth() + " 层遇袭，散落了部分暂存收获。");
     }
 
@@ -741,7 +747,24 @@ public class WorldMapService {
         if (stepIndex >= maxDepth) {
             return 0;
         }
-        return Math.min(90, 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node));
+        int baseRisk = 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node);
+        return Math.min(90, baseRisk);
+    }
+
+    private int computeDelveRisk(MapNode node, Player player, int stepIndex, int maxDepth) {
+        if (stepIndex >= maxDepth) {
+            return 0;
+        }
+        int baseRisk = 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node);
+        int playerRealmOrder = realmService.getRealmOrder(player.getRealm());
+        int nodeDanger = nodeRisk(node);
+        int realmDiff = playerRealmOrder - nodeDanger;
+        int riskPerDiff = gameConfigService.intValue("delve.risk_per_realm_diff", 5);
+        int adjustment = realmDiff * riskPerDiff;
+        int finalRisk = baseRisk - adjustment;
+        int minRisk = gameConfigService.intValue("delve.risk_min", 5);
+        int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
+        return Math.max(minRisk, Math.min(maxRisk, finalRisk));
     }
 
     private NodeDelveResponse toCurrentDelveResponse(Long playerId, MapNode node) {
