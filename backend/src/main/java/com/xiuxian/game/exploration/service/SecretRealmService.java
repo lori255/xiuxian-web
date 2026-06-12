@@ -359,8 +359,8 @@ public class SecretRealmService {
     }
 
     private SecretRealmTemplate matchTemplate(MapNode node, Player player) {
-        List<SecretRealmTemplate> templates = templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
-                .eq(SecretRealmTemplate::getEnabled, 1));
+        List<SecretRealmTemplate> templates = new ArrayList<>(templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
+                .eq(SecretRealmTemplate::getEnabled, 1)));
         // 按境界从高到低排序，让高境界玩家匹配到高境界秘境
         templates.sort((a, b) -> Integer.compare(
                 playerService.realmIndex(b.getMinRealm()),

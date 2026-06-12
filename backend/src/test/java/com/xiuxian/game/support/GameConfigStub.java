@@ -51,6 +51,11 @@ public final class GameConfigStub {
         values.put("sect.daily_task_limit", "5");
         values.put("sect.max_level", "10");
         values.put("sect.upgrade_costs", "2400,7200,15000,30000,54000,90000,140000,210000,300000");
+        values.put("sect.shop.daily_equipment_per_level", "2");
+        values.put("sect.shop.daily_pills_per_level", "3");
+        values.put("sect.shop.daily_materials_per_level", "2");
+        values.put("sect.shop.daily_talismans_per_level", "1");
+        values.put("skill.forget_refund_percent", "30");
         values.put("profession.max_level", "10");
         values.put("profession.level_exp_base", "100");
         values.put("worldboss.daily_attack_limit", "10");

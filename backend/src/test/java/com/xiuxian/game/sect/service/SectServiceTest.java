@@ -46,6 +46,7 @@ import com.xiuxian.game.sect.mapper.SectMapper;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import com.xiuxian.game.support.GameConfigStub;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Arrays;
@@ -98,7 +99,7 @@ class SectServiceTest {
         playerMapper = mock(PlayerMapper.class);
         skillMapper = mock(SkillMapper.class);
         playerService = mock(PlayerService.class);
-        gameConfigService = mock(GameConfigService.class);
+        gameConfigService = GameConfigStub.create();
 
         sectService = new SectService(
                 sectMapper,
