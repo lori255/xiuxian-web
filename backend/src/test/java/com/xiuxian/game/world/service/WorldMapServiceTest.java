@@ -28,7 +28,9 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.support.GameConfigStub;
+import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
+import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
@@ -39,6 +41,7 @@ import com.xiuxian.game.world.entity.PlayerTeleportLog;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
+import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
@@ -64,12 +67,14 @@ class WorldMapServiceTest {
     private PlayerTeleportLogMapper playerTeleportLogMapper;
     private PlayerMapper playerMapper;
     private MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper;
+    private DelveEventTemplateMapper delveEventTemplateMapper;
     private DirectRewardGrantService directRewardGrantService;
     private MapNodeDropRewardService mapNodeDropRewardService;
     private GoalService goalService;
     private PlayerActionLogMapper playerActionLogMapper;
     private PlayerExplorationStateMapper playerExplorationStateMapper;
     private SectResourcePointService sectResourcePointService;
+    private GameConfigService gameConfigService;
     private WorldMapService service;
 
     @BeforeEach
@@ -83,12 +88,14 @@ class WorldMapServiceTest {
         playerTeleportLogMapper = mock(PlayerTeleportLogMapper.class);
         playerMapper = mock(PlayerMapper.class);
         mapNodeNpcEncounterMapper = mock(MapNodeNpcEncounterMapper.class);
+        delveEventTemplateMapper = mock(DelveEventTemplateMapper.class);
         directRewardGrantService = mock(DirectRewardGrantService.class);
         mapNodeDropRewardService = mock(MapNodeDropRewardService.class);
         goalService = mock(GoalService.class);
         playerActionLogMapper = mock(PlayerActionLogMapper.class);
         playerExplorationStateMapper = mock(PlayerExplorationStateMapper.class);
         sectResourcePointService = mock(SectResourcePointService.class);
+        gameConfigService = GameConfigStub.create();
         service = new WorldMapService(
                 mapNodeMapper,
                 mock(com.xiuxian.game.world.mapper.MapNodeResourceTagMapper.class),
@@ -97,7 +104,7 @@ class WorldMapServiceTest {
                 mapRouteMapper,
                 playerNodeDiscoveryMapper,
                 playerNodeDelveMapper,
-                mock(com.xiuxian.game.world.mapper.DelveEventTemplateMapper.class),
+                delveEventTemplateMapper,
                 new com.xiuxian.game.world.service.DelveChoiceParser(new com.fasterxml.jackson.databind.ObjectMapper()),
                 mock(com.xiuxian.game.inventory.mapper.ItemTemplateMapper.class),
                 playerPositionMapper,
@@ -113,7 +120,7 @@ class WorldMapServiceTest {
                 sectResourcePointService,
                 mock(CultivationPathService.class),
                 new ObjectMapper(),
-                GameConfigStub.create(),
+                gameConfigService,
                 mock(PlayerService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 mapNodeDropRewardService,
@@ -303,6 +310,39 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void expiredDelveFailsWithoutGrantingPendingHaul() {
+        PlayerNodeDelve expired = activeDelveFixture(15001L, 2, 5);
+        expired.setPendingHaulJson("{\"exp\":20,\"spiritStone\":10,\"items\":[]}");
+        expired.setExpiresAt(LocalDateTime.now().minusMinutes(1));
+        when(playerNodeDelveMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(expired));
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        ArgumentCaptor<PlayerNodeDelve> savedCaptor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.nodeMap(PLAYER_ID);
+
+        verify(directRewardGrantService, never()).grant(any(), any(), any(), any(), anyLong(), anyLong(), any());
+        verify(playerNodeDelveMapper).updateById(savedCaptor.capture());
+        assertThat(savedCaptor.getValue().getStatus()).isEqualTo("FAILED");
+        assertThat(savedCaptor.getValue().getPendingHaulJson()).contains("\"exp\":0");
+    }
+
+    @Test
+    void delveDeeperSkipsComplexEventsAlreadyUsedInThisRun() {
+        PlayerNodeDelve delve = activeDelveFixture(15001L, 2, 5);
+        delve.setRiskPercent(0);
+        delve.setStateJson("{\"usedEventIds\":[90001],\"lastEventTitle\":\"旧事件\",\"lastEventDetail\":\"已处理\"}");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+        when(gameConfigService.intValue(eq("world.delve.complex_event_chance"), eq(30))).thenReturn(100);
+        when(delveEventTemplateMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(delveEvent(90001L, "USED_EVENT", "ANY", 100)));
+
+        service.delveDeeper(PLAYER_ID, 2);
+
+        assertThat(delve.getPendingEventId()).isNull();
+        assertThat(delve.getCurrentDepth()).isEqualTo(3);
+    }
+
+    @Test
     void delveDeeperAtSecretRealmCoreOnlyRevealsEntrance() {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 4, 5));
 
@@ -421,6 +461,21 @@ class WorldMapServiceTest {
         assertThat(npcTemplateId).isEqualTo(3007L);
     }
 
+    @Test
+    void battleSourceSkipsZeroWeightEncounterTargets() {
+        MapNode node = battleNode(15008L, "BLACKSTONE_MINE_NODE", 2007L, "黑石矿脉", "MINE", 5,
+                "[\"矿脉守卫\"]");
+        when(mapNodeMapper.selectById(15008L)).thenReturn(node);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                encounter(15008L, 3007L, "WORLD_NODE", 100, 0),
+                encounter(15008L, 3010L, "WORLD_NODE", 80, 100)
+        ));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource("WORLD_NODE", "15008");
+
+        assertThat(npcTemplateId).isEqualTo(3010L);
+    }
+
     private PlayerNodeDelve activeDelveFixture(long nodeId, int depth, int maxDepth) {
         PlayerNodeDelve delve = new PlayerNodeDelve();
         delve.setId(999L);
@@ -533,6 +588,21 @@ class WorldMapServiceTest {
         encounter.setWeight(weight);
         encounter.setEnabled(1);
         return encounter;
+    }
+
+    private DelveEventTemplate delveEvent(long id, String code, String depthBand, int weight) {
+        DelveEventTemplate event = new DelveEventTemplate();
+        event.setId(id);
+        event.setCode(code);
+        event.setNodeId(15001L);
+        event.setName("旧洞回响");
+        event.setEventType("CHOICE");
+        event.setDescription("重复事件");
+        event.setChoicesJson("[{\"code\":\"TAKE\",\"label\":\"收取\",\"risk\":0,\"reward\":{\"exp\":10}}]");
+        event.setDepthBand(depthBand);
+        event.setWeight(weight);
+        event.setEnabled(1);
+        return event;
     }
 
     private MapRoute route() {

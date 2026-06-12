@@ -1,5 +1,6 @@
 package com.xiuxian.game.drop.service;
 
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.drop.entity.DropRule;
 import com.xiuxian.game.drop.entity.DropRuleItem;
 import com.xiuxian.game.drop.mapper.DropRuleItemMapper;
@@ -76,7 +77,8 @@ public class DropService {
         List<DropRollItemResult> rewards = new ArrayList<>();
         for (DropRuleItem item : items) {
             BigDecimal probability = item.getProbability() == null ? BigDecimal.ONE : item.getProbability();
-            if (probability.compareTo(BigDecimal.ZERO) <= 0) {
+            validateProbability(rule, item, probability);
+            if (probability.compareTo(BigDecimal.ZERO) == 0) {
                 continue;
             }
             if (probability.compareTo(BigDecimal.ONE) < 0 && random.nextDouble() >= probability.doubleValue()) {
@@ -85,6 +87,14 @@ public class DropService {
             rewards.add(toResult(rule, item, DropRuleMode.INDEPENDENT, random));
         }
         return rewards;
+    }
+
+    private void validateProbability(DropRule rule, DropRuleItem item, BigDecimal probability) {
+        if (probability.compareTo(BigDecimal.ZERO) < 0 || probability.compareTo(BigDecimal.ONE) > 0) {
+            log.warn("Illegal drop probability: ruleId={}, itemId={}, ownerType={}, ownerId={}, probability={}",
+                    rule.getId(), item.getId(), rule.getOwnerType(), rule.getOwnerId(), probability);
+            throw new BusinessException("掉落概率配置非法", "DROP_PROBABILITY_INVALID");
+        }
     }
 
     private List<DropRollItemResult> rollWeighted(DropRule rule, List<DropRuleItem> items, DropRandomSource random) {

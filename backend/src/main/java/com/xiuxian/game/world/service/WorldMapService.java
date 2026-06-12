@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
@@ -432,10 +434,11 @@ public class WorldMapService {
         // 仅当 nextDepth <= maxDepth 时才掷：玩家在最深层做完决策后 currentDepth 会推进到 maxDepth，
         // 此后再深入 nextDepth=maxDepth+1，跳过复杂事件直接进核心，避免卡在最深层反复触发。
         if (nextDepth <= delve.getMaxDepth()) {
-            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth);
+            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth, delve);
             if (complexEvent != null) {
                 delve.setPendingEventId(complexEvent.getId());
                 delve.setPendingEventChoicesJson(complexEvent.getChoicesJson());
+                markUsedEvent(delve, complexEvent.getId());
                 writeState(delve, complexEvent.getName(), complexEvent.getDescription());
                 persistDelve(delve);
                 messages.add(complexEvent.getName() + "：" + complexEvent.getDescription());
@@ -641,8 +644,8 @@ public class WorldMapService {
      * 按概率与层级抽取一条带选项的复杂事件（原探索事件）。命中返回模板，否则返回 null（走普通逐层事件）。
      * 已使用过的事件会被过滤，避免同一探索中重复遇到相同事件。
      */
-    private DelveEventTemplate rollComplexEvent(MapNode node, int depth) {
-        int chance = gameConfigService.intValue("world.delve.complex_event_chance", 30);
+    private DelveEventTemplate rollComplexEvent(MapNode node, int depth, PlayerNodeDelve delve) {
+        int chance = Math.max(0, Math.min(100, gameConfigService.intValue("world.delve.complex_event_chance", 30)));
         int minDepth = gameConfigService.intValue("world.delve.complex_event_min_depth", 1);
         if (chance <= 0 || depth < minDepth) {
             return null;
@@ -658,10 +661,11 @@ public class WorldMapService {
             return null;
         }
         String band = depthBand(depth, nodeMaxDepth(node));
+        Set<Long> usedEventIds = usedEventIds(delve);
         List<DelveEventTemplate> eligible = new ArrayList<>();
         for (DelveEventTemplate template : candidates) {
             String tBand = template.getDepthBand() == null ? "ANY" : template.getDepthBand();
-            if ("ANY".equals(tBand) || tBand.equals(band)) {
+            if (!usedEventIds.contains(template.getId()) && ("ANY".equals(tBand) || tBand.equals(band))) {
                 eligible.add(template);
             }
         }
@@ -874,14 +878,17 @@ public class WorldMapService {
                 .eq(PlayerNodeDelve::getStatus, "ACTIVE")
                 .le(PlayerNodeDelve::getExpiresAt, LocalDateTime.now()));
         for (PlayerNodeDelve delve : expired) {
-            MapNode node = mapNodeMapper.selectById(delve.getNodeId());
-            if (node == null) {
-                delve.setStatus("FAILED");
-            } else {
-                settleDelve(delve, node, "BANKED");
-            }
+            failExpiredDelve(delve);
             persistDelve(delve);
         }
+    }
+
+    private void failExpiredDelve(PlayerNodeDelve delve) {
+        delve.setStatus("FAILED");
+        delve.setPendingEventId(null);
+        delve.setPendingEventChoicesJson(null);
+        delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
+        writeState(delve, "探幽中断", "探幽会话已过期，暂存收获散失。");
     }
 
     private int dailyYieldPercent(Long playerId, Long nodeId) {
@@ -968,7 +975,22 @@ public class WorldMapService {
     }
 
     private void writeState(PlayerNodeDelve delve, String title, String detail) {
-        delve.setStateJson(JsonText.of("lastEventTitle", title, "lastEventDetail", detail));
+        ObjectNode state;
+        try {
+            JsonNode current = delve.getStateJson() == null || delve.getStateJson().isBlank()
+                    ? objectMapper.createObjectNode()
+                    : objectMapper.readTree(delve.getStateJson());
+            state = current.isObject() ? (ObjectNode) current : objectMapper.createObjectNode();
+        } catch (Exception exception) {
+            state = objectMapper.createObjectNode();
+        }
+        state.put("lastEventTitle", title);
+        state.put("lastEventDetail", detail);
+        try {
+            delve.setStateJson(objectMapper.writeValueAsString(state));
+        } catch (Exception exception) {
+            delve.setStateJson(JsonText.of("lastEventTitle", title, "lastEventDetail", detail));
+        }
     }
 
     private String readState(PlayerNodeDelve delve, String key) {
@@ -980,6 +1002,53 @@ public class WorldMapService {
             return node.path(key).asText("");
         } catch (Exception exception) {
             return "";
+        }
+    }
+
+    private Set<Long> usedEventIds(PlayerNodeDelve delve) {
+        if (delve == null || delve.getStateJson() == null || delve.getStateJson().isBlank()) {
+            return Set.of();
+        }
+        try {
+            JsonNode ids = objectMapper.readTree(delve.getStateJson()).path("usedEventIds");
+            if (!ids.isArray()) {
+                return Set.of();
+            }
+            Set<Long> result = new HashSet<>();
+            for (JsonNode id : ids) {
+                long value = id.asLong(0);
+                if (value > 0) {
+                    result.add(value);
+                }
+            }
+            return result;
+        } catch (Exception exception) {
+            return Set.of();
+        }
+    }
+
+    private void markUsedEvent(PlayerNodeDelve delve, Long eventId) {
+        if (delve == null || eventId == null || eventId <= 0) {
+            return;
+        }
+        Set<Long> ids = new HashSet<>(usedEventIds(delve));
+        ids.add(eventId);
+        ObjectNode state;
+        try {
+            JsonNode current = delve.getStateJson() == null || delve.getStateJson().isBlank()
+                    ? objectMapper.createObjectNode()
+                    : objectMapper.readTree(delve.getStateJson());
+            state = current.isObject() ? (ObjectNode) current : objectMapper.createObjectNode();
+        } catch (Exception exception) {
+            state = objectMapper.createObjectNode();
+        }
+        ArrayNode array = objectMapper.createArrayNode();
+        ids.stream().sorted().forEach(array::add);
+        state.set("usedEventIds", array);
+        try {
+            delve.setStateJson(objectMapper.writeValueAsString(state));
+        } catch (Exception exception) {
+            delve.setStateJson("{\"usedEventIds\":[]}");
         }
     }
 
@@ -1892,10 +1961,35 @@ public class WorldMapService {
         if (encounters.isEmpty() && "WORLD_NODE_CORE".equals(sourceType)) {
             encounters = npcEncounters(node.getId(), "WORLD_NODE");
         }
-        return encounters.stream()
-                .findFirst()
+        return selectEncounter(encounters)
                 .map(MapNodeNpcEncounter::getNpcTemplateId)
                 .orElseThrow(() -> new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND"));
+    }
+
+    private Optional<MapNodeNpcEncounter> selectEncounter(List<MapNodeNpcEncounter> encounters) {
+        List<MapNodeNpcEncounter> positive = encounters.stream()
+                .filter(encounter -> encounter.getWeight() != null && encounter.getWeight() > 0)
+                .toList();
+        if (positive.isEmpty()) {
+            return Optional.empty();
+        }
+        int highestPriority = positive.stream()
+                .map(MapNodeNpcEncounter::getPriority)
+                .filter(priority -> priority != null)
+                .max(Integer::compareTo)
+                .orElse(0);
+        List<MapNodeNpcEncounter> candidates = positive.stream()
+                .filter(encounter -> (encounter.getPriority() == null ? 0 : encounter.getPriority()) == highestPriority)
+                .toList();
+        int totalWeight = candidates.stream().mapToInt(MapNodeNpcEncounter::getWeight).sum();
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        for (MapNodeNpcEncounter candidate : candidates) {
+            roll -= candidate.getWeight();
+            if (roll < 0) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.of(candidates.get(candidates.size() - 1));
     }
 
     private List<MapNodeNpcEncounter> npcEncounters(Long nodeId, String sourceType) {

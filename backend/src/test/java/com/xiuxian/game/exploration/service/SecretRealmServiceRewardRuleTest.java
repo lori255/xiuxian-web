@@ -123,6 +123,20 @@ class SecretRealmServiceRewardRuleTest {
     }
 
     @Test
+    void advanceGrantsStepRewardWhenStepStructureHasNoLegacyRewardJson() {
+        RewardSummary ruleSummary = new RewardSummary(80, 12, List.of("灵草 x1"), List.of("结构化步骤奖励"));
+        SecretRealmTemplate template = nonBattleStructureOnlyTemplate();
+        when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template);
+        when(rewardRuleGrantService.grantSecretRealmStep(PLAYER_ID, template, 3)).thenReturn(ruleSummary);
+
+        SecretRealmResponse response = service.advance(PLAYER_ID);
+
+        assertThat(response.messages()).contains("结构化步骤奖励");
+        verify(rewardRuleGrantService).grantSecretRealmStep(PLAYER_ID, template, 3);
+    }
+
+    @Test
     void battleCompletionGrantsStepRewardThroughRewardRule() {
         PlayerSecretRun run = activeRun(2, "WAITING_BATTLE");
         run.setPendingStep(3);
@@ -134,6 +148,22 @@ class SecretRealmServiceRewardRuleTest {
         service.onSecretRealmBattleFinished(new SecretRealmBattleFinishedEvent(PLAYER_ID, RUN_ID + ":3", "battle-room-1", true));
 
         verify(rewardRuleGrantService).grantSecretRealmStep(PLAYER_ID, template(), 3);
+    }
+
+    @Test
+    void bossBattleCompletionGrantsStepRewardWhenStepStructureHasNoLegacyRewardJson() {
+        PlayerSecretRun run = activeRun(2, "WAITING_BATTLE");
+        SecretRealmTemplate template = bossStructureOnlyTemplate();
+        run.setPendingStep(3);
+        run.setBattleRoomId("battle-room-1");
+        RewardSummary ruleSummary = new RewardSummary(80, 0, List.of(), List.of("Boss结构化步骤奖励"));
+        when(runMapper.selectById(RUN_ID)).thenReturn(run);
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template);
+        when(rewardRuleGrantService.grantSecretRealmStep(PLAYER_ID, template, 3)).thenReturn(ruleSummary);
+
+        service.onSecretRealmBattleFinished(new SecretRealmBattleFinishedEvent(PLAYER_ID, RUN_ID + ":3", "battle-room-1", true));
+
+        verify(rewardRuleGrantService).grantSecretRealmStep(PLAYER_ID, template, 3);
     }
 
     @Test
@@ -232,6 +262,18 @@ class SecretRealmServiceRewardRuleTest {
     private SecretRealmTemplate nonBattleFinalTemplate() {
         SecretRealmTemplate template = template();
         template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\",\"reward\":{\"exp\":35}},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\",\"reward\":{\"exp\":45}},{\"step\":3,\"type\":\"GATHER\",\"title\":\"采尽灵圃\",\"reward\":{\"exp\":80,\"spiritStone\":12}}]");
+        return template;
+    }
+
+    private SecretRealmTemplate nonBattleStructureOnlyTemplate() {
+        SecretRealmTemplate template = template();
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\"},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\"},{\"step\":3,\"type\":\"GATHER\",\"title\":\"采尽灵圃\"}]");
+        return template;
+    }
+
+    private SecretRealmTemplate bossStructureOnlyTemplate() {
+        SecretRealmTemplate template = template();
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"辨草入径\"},{\"step\":2,\"type\":\"EVENT\",\"title\":\"灵露分流\"},{\"step\":3,\"type\":\"BOSS\",\"title\":\"药圃灵傀\"}]");
         return template;
     }
 }

@@ -181,12 +181,9 @@ public class SecretRealmService {
         }
         List<String> rewards = parseRewards(run.getRewardsJson());
         List<String> messages = new ArrayList<>();
-        JsonNode rewardNode = step.path("reward");
-        if (rewardNode.isObject()) {
-            RewardSummary reward = grantStepReward(playerId, template, nextStep);
-            rewards.addAll(reward.messages());
-            messages.addAll(reward.messages());
-        }
+        RewardSummary reward = grantStepReward(playerId, template, nextStep);
+        rewards.addAll(reward.messages());
+        messages.addAll(reward.messages());
         boolean finished = nextStep >= template.getStepCount();
         int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
                 .eq("id", run.getId())
@@ -440,12 +437,9 @@ public class SecretRealmService {
     private void completeStep(PlayerSecretRun run, SecretRealmTemplate template, JsonNode step, int stepNumber, List<String> prefixMessages) {
         List<String> rewards = parseRewards(run.getRewardsJson());
         List<String> messages = new ArrayList<>(prefixMessages);
-        JsonNode rewardNode = step.path("reward");
-        if (rewardNode.isObject()) {
-            RewardSummary reward = grantStepReward(run.getPlayerId(), template, stepNumber);
-            rewards.addAll(reward.messages());
-            messages.addAll(reward.messages());
-        }
+        RewardSummary reward = grantStepReward(run.getPlayerId(), template, stepNumber);
+        rewards.addAll(reward.messages());
+        messages.addAll(reward.messages());
         boolean finished = stepNumber >= template.getStepCount();
         int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
                 .eq("id", run.getId())

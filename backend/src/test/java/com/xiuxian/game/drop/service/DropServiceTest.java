@@ -1,7 +1,9 @@
 package com.xiuxian.game.drop.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.drop.entity.DropRule;
 import com.xiuxian.game.drop.entity.DropRuleItem;
 import com.xiuxian.game.drop.mapper.DropRuleItemMapper;
@@ -48,6 +50,28 @@ class DropServiceTest {
         DropRollResult result = service.roll("NPC", 3001L, DropRollContext.empty());
 
         assertThat(result.empty()).isTrue();
+    }
+
+    @Test
+    void independentProbabilityAboveOneIsRejected() {
+        DropRule rule = rule(101L, "NPC", 3001L, "WILD_WOLF_DEMON", "INDEPENDENT", 1, 1, 1);
+        DropRuleItem item = item(201L, 101L, "ITEM", 6101L, "IRONWOOD_SWORD", "1.250000", null, 1, 1, 1);
+        DropService service = service(List.of(rule), Map.of(101L, List.of(item)), random());
+
+        assertThatThrownBy(() -> service.roll("NPC", 3001L, DropRollContext.empty()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("掉落概率配置非法");
+    }
+
+    @Test
+    void independentProbabilityBelowZeroIsRejected() {
+        DropRule rule = rule(101L, "NPC", 3001L, "WILD_WOLF_DEMON", "INDEPENDENT", 1, 1, 1);
+        DropRuleItem item = item(201L, 101L, "ITEM", 6101L, "IRONWOOD_SWORD", "-0.100000", null, 1, 1, 1);
+        DropService service = service(List.of(rule), Map.of(101L, List.of(item)), random());
+
+        assertThatThrownBy(() -> service.roll("NPC", 3001L, DropRollContext.empty()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("掉落概率配置非法");
     }
 
     @Test
