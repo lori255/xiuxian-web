@@ -343,7 +343,7 @@ class BattleEngineTest {
     }
 
     private BattleRoom room(BattleFighter player, BattleFighter npc) {
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 "room-1",
                 0,
                 1L,
@@ -374,7 +374,7 @@ class BattleEngineTest {
     }
 
     private BattleRoom pvpRoom(BattleFighter player, BattleFighter defender) {
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 "room-pvp",
                 0,
                 1L,

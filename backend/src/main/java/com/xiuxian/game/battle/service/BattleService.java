@@ -250,7 +250,7 @@ public class BattleService {
         reserveActiveBattleSlot(playerId, roomId);
         try {
             List<BattleSupply> supplies = reserveBattleSupplies(playerId, request.supplyCodes());
-            BattleRoom room = new BattleRoom(
+            BattleRoom room = BattleRoom.singleUnit(
                     roomId,
                     0,
                     playerId,
@@ -454,7 +454,7 @@ public class BattleService {
                 reserveActiveBattleSlot(defender.getId(), roomId);
                 defenderReserved = true;
             }
-            BattleRoom room = new BattleRoom(
+            BattleRoom room = BattleRoom.singleUnit(
                     roomId,
                     0,
                     challenger.getId(),
@@ -562,7 +562,14 @@ public class BattleService {
             redisTemplate.opsForValue().set(roomKey(roomId), String.valueOf(raw), Duration.ofMinutes(roomTtlMinutes));
         }
         try {
-            return objectMapper.readValue(String.valueOf(raw), BattleRoom.class);
+            BattleRoom room = objectMapper.readValue(String.valueOf(raw), BattleRoom.class);
+            // schemaVersion 守卫：发版前已强制结清全部 v1 房；若仍读到 v1（units 缺失或 schemaVersion≠2），
+            // 直接判为过期，避免多单位逻辑下游 NPE。不做双格式解析（设计约定）。
+            if (room.schemaVersion() == null || room.schemaVersion() != BattleRoom.SCHEMA_VERSION
+                    || room.units() == null || room.units().isEmpty()) {
+                throw new BusinessException("战斗已过期，请重新发起");
+            }
+            return room;
         } catch (JsonProcessingException exception) {
             throw new BusinessException("战斗状态损坏");
         }
@@ -712,7 +719,7 @@ public class BattleService {
         PlayerSkillContext skill = requireOwnedSkill(playerId, request.skillId());
         validateFighterSkill(attacker ? room.player() : room.npc(), attacker ? room.playerCooldowns() : room.npcCooldowns(), skill.skill());
         String stance = BattleEngine.normalizeStance(request.stance());
-        BattleRoom pending = new BattleRoom(
+        BattleRoom pending = BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room) + 1,
                 room.playerId(),
@@ -787,7 +794,7 @@ public class BattleService {
             return room;
         }
         BattleSummary summary = buildPlayerBattleSummary(room);
-        BattleRoom enrichedRoom = new BattleRoom(
+        BattleRoom enrichedRoom = BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room),
                 room.playerId(),
@@ -950,7 +957,7 @@ public class BattleService {
         BattleSummary summary = buildBattleSummary(outcomeRoom, npcTemplate, reward, sourceOutcome);
         logs.add("战斗复盘：" + String.join("；", summary.narrative()));
         recordBattleChronicle(playerId, outcomeRoom, npcTemplate, summary, reward);
-        BattleRoom enrichedRoom = new BattleRoom(
+        BattleRoom enrichedRoom = BattleRoom.singleUnit(
                 outcomeRoom.roomId(),
                 roomVersion(outcomeRoom),
                 outcomeRoom.playerId(),
@@ -995,7 +1002,7 @@ public class BattleService {
         BattleSummary summary = buildTowerBattleSummary(room);
         List<String> logs = new ArrayList<>(room.battleLog());
         logs.add("心魔塔复盘：" + String.join("；", summary.narrative()));
-        BattleRoom enrichedRoom = new BattleRoom(
+        BattleRoom enrichedRoom = BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room),
                 room.playerId(),
@@ -1076,7 +1083,7 @@ public class BattleService {
     private BattleRoom forceFinishAsDefeat(BattleRoom room) {
         List<String> logs = new ArrayList<>(room.battleLog());
         logs.add("战斗结束：回合数达到上限，判定本层未通过");
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room) + 1,
                 room.playerId(),
@@ -1148,7 +1155,7 @@ public class BattleService {
         if (!consumed) {
             return room;
         }
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room),
                 room.playerId(),
@@ -1615,7 +1622,7 @@ public class BattleService {
     private BattleRoom appendBattleLog(BattleRoom room, String message) {
         List<String> logs = new ArrayList<>(room.battleLog());
         logs.add(message);
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room),
                 room.playerId(),

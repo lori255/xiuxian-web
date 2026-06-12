@@ -15,6 +15,7 @@ public class Skill {
     private String type;
     private String pathType;
     private String element;
+    private String targetScope;
     private Integer damage;
     private Integer mpCost;
     private Integer cooldown;

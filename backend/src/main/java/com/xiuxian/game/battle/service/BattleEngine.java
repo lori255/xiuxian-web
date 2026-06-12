@@ -140,7 +140,7 @@ final class BattleEngine {
         if (player.hp() <= 0 || npc.hp() <= 0) {
             Long winnerId = player.hp() > 0 ? room.playerId() : (npc.hp() > 0 && Boolean.TRUE.equals(room.pvp()) ? room.defenderPlayerId() : null);
             logs.add(winnerId != null ? "战斗结束：" + (winnerId.equals(room.playerId()) ? player.name() : npc.name()) + " 获胜" : "战斗结束：" + player.name() + " 战败");
-            return new BattleRoom(
+            return BattleRoom.singleUnit(
                     room.roomId(),
                     roomVersion(room) + 1,
                     room.playerId(),
@@ -169,7 +169,7 @@ final class BattleEngine {
                     logs
             );
         }
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 room.roomId(),
                 roomVersion(room) + 1,
                 room.playerId(),
@@ -213,7 +213,7 @@ final class BattleEngine {
         return room.version() == null ? 0 : room.version();
     }
 
-    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
+    static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         List<SkillEffect> activeEffects = activeEffects(effects);
         if (!activeEffects.isEmpty()) {
             return applyConfiguredSkill(attacker, defender, skill, activeEffects, stance, level, suppression, elementDamageModifiers);
@@ -486,7 +486,7 @@ final class BattleEngine {
         return defender.withBuff("CONTROL_PRESSURE", Math.max(CONTROL_PRESSURE_ROUNDS, duration + 1), nextPressure);
     }
 
-    private static BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
+    static BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
         return switch (stance) {
             case "ATTACK" -> player.withBuff("STANCE_ATTACK");
             case "DEFENSE" -> player.withBuff("STANCE_DEFENSE");
@@ -671,7 +671,7 @@ final class BattleEngine {
         );
     }
 
-    private static StatusTick tickStatuses(BattleFighter fighter) {
+    static StatusTick tickStatuses(BattleFighter fighter) {
         int damage = 0;
         int healing = 0;
         for (String buff : fighter.buffs()) {
@@ -710,7 +710,7 @@ final class BattleEngine {
     private record EffectResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, String message) {
     }
 
-    private record StatusTick(BattleFighter fighter, int damage, int healing) {
+    record StatusTick(BattleFighter fighter, int damage, int healing) {
     }
 
     private record StatusTickResult(
@@ -845,6 +845,6 @@ final class BattleEngine {
         }
     }
 
-    private record RoundResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, int mpCost, String message) {
+    record RoundResult(BattleFighter attacker, BattleFighter defender, int damage, int healing, int mpCost, String message) {
     }
 }

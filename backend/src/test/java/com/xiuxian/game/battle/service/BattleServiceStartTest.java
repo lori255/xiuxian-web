@@ -516,7 +516,7 @@ class BattleServiceStartTest {
     }
 
     private BattleRoom finishedRoom(String sourceType, String sourceId, String sourceName, Long winnerId, List<BattleSupply> supplies) {
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 "room-finished",
                 1,
                 PLAYER_ID,

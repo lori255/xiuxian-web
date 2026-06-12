@@ -471,7 +471,7 @@ class SecretRealmServiceTest {
     }
 
     private BattleRoom battleRoom() {
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 "battle-room-1",
                 0,
                 PLAYER_ID,

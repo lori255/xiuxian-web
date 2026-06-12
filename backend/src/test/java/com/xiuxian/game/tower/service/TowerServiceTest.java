@@ -194,7 +194,7 @@ class TowerServiceTest {
     }
 
     private BattleRoom towerRoom(Long winnerId) {
-        return new BattleRoom(
+        return BattleRoom.singleUnit(
                 "tower-room-1",
                 0,
                 1L,
