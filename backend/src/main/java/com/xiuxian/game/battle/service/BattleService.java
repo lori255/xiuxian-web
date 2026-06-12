@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.BattleActionRequest;
 import com.xiuxian.game.battle.event.SecretRealmBattleFinishedEvent;
+import com.xiuxian.game.battle.event.TowerBattleFinishedEvent;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.battle.dto.BattleHistoryResponse;
 import com.xiuxian.game.battle.dto.BattlePrepareResponse;
@@ -51,6 +52,7 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sky.service.SkyPhenomenonService;
+import com.xiuxian.game.tower.service.TowerEncounterService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import com.xiuxian.game.worldboss.service.WorldBossService;
@@ -102,6 +104,7 @@ public class BattleService {
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
     private final SkyPhenomenonService skyPhenomenonService;
+    private final TowerEncounterService towerEncounterService;
     private final ApplicationEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
@@ -135,6 +138,7 @@ public class BattleService {
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
             SkyPhenomenonService skyPhenomenonService,
+            TowerEncounterService towerEncounterService,
             ApplicationEventPublisher eventPublisher,
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
@@ -166,6 +170,7 @@ public class BattleService {
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
         this.skyPhenomenonService = skyPhenomenonService;
+        this.towerEncounterService = towerEncounterService;
         this.eventPublisher = eventPublisher;
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
@@ -237,6 +242,10 @@ public class BattleService {
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         String sourceType = normalizeSourceType(request.sourceType());
         String sourceName = normalizeSourceName(request.sourceName(), npc);
+        // 心魔塔为满状态推演：用满血满灵开战，且结算不回写真实气血/灵力（见 applyFinishedTowerBattleEffects）。
+        boolean fullStateSnapshot = "TOWER".equals(sourceType);
+        int snapshotHp = fullStateSnapshot ? stats.maxHp() : stats.hp();
+        int snapshotMp = fullStateSnapshot ? stats.maxMp() : stats.mp();
         String roomId = UUID.randomUUID().toString();
         reserveActiveBattleSlot(playerId, roomId);
         try {
@@ -267,9 +276,9 @@ public class BattleService {
                             player.getSpiritRoot(),
                             player.getRealm(),
                             player.getRealmLevel(),
-                            stats.hp(),
+                            snapshotHp,
                             stats.maxHp(),
-                            stats.mp(),
+                            snapshotMp,
                             stats.maxMp(),
                             stats.attack(),
                             stats.defense(),
@@ -909,6 +918,9 @@ public class BattleService {
         if (!"FINISHED".equals(room.status())) {
             return room;
         }
+        if ("TOWER".equals(normalizeSourceType(room.sourceType()))) {
+            return applyFinishedTowerBattleEffects(playerId, room);
+        }
         persistPlayerBattleState(playerId, room.player());
         List<String> logs = new ArrayList<>(room.battleLog());
         int damagedEquipment = playerEquipmentMapper.damageEquippedDurability(playerId, 1);
@@ -969,6 +981,129 @@ public class BattleService {
         persistRecord(enrichedRoom);
         realtimeEventService.sendPlayerChanged(playerId, RealtimeEventService.RANKING_UPDATED);
         return enrichedRoom;
+    }
+
+    /**
+     * 心魔塔结算：满状态推演，不回写真实气血/灵力、不掉装备耐久、不发常规战利品（首通灵石由
+     * TowerService 在监听胜利事件时发放）。胜利时发 {@link TowerBattleFinishedEvent} 推进层数。
+     */
+    private BattleRoom applyFinishedTowerBattleEffects(Long playerId, BattleRoom room) {
+        boolean victory = room.winnerId() != null;
+        eventPublisher.publishEvent(new TowerBattleFinishedEvent(playerId, room.sourceId(), room.roomId(), victory));
+        goalService.recordAction(playerId, "BATTLE", 1,
+                JsonText.of("result", victory ? "VICTORY" : "DEFEAT", "sourceType", "TOWER"));
+        BattleSummary summary = buildTowerBattleSummary(room);
+        List<String> logs = new ArrayList<>(room.battleLog());
+        logs.add("心魔塔复盘：" + String.join("；", summary.narrative()));
+        BattleRoom enrichedRoom = new BattleRoom(
+                room.roomId(),
+                roomVersion(room),
+                room.playerId(),
+                room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                null,
+                "",
+                null,
+                "",
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
+                room.status(),
+                room.roundNumber(),
+                room.turnDeadline(),
+                room.player(),
+                room.npc(),
+                room.supplies(),
+                room.playerCooldowns(),
+                room.npcCooldowns(),
+                room.winnerId(),
+                room.stats(),
+                summary,
+                logs
+        );
+        persistRecord(enrichedRoom);
+        return enrichedRoom;
+    }
+
+    private BattleSummary buildTowerBattleSummary(BattleRoom room) {
+        BattleStats stats = BattleStats.from(room.stats());
+        boolean victory = room.winnerId() != null;
+        List<String> narrative = new ArrayList<>();
+        if (victory) {
+            narrative.add("你在第 " + room.roundNumber() + " 回合击破 " + room.npc().name() + "，心魔塔再进一层");
+        } else {
+            narrative.add("你在第 " + room.roundNumber() + " 回合不敌 " + room.npc().name() + "，本层未能通过");
+        }
+        narrative.add("累计造成伤害 " + stats.damageDealt() + "，承受伤害 " + stats.damageTaken() + "，恢复 " + stats.healing());
+        narrative.add("心魔塔为满状态推演，不消耗真实气血与灵力，可立即重试");
+        List<BattleFollowUpAction> followUps = List.of(
+                new BattleFollowUpAction("TOWER", "返回试炼塔", "回到试炼塔继续挑战下一层或查看登塔榜。", "/tower", "TOWER"),
+                new BattleFollowUpAction("CHARACTER", "调整构筑", "打不动时回角色页调整功法和装备再来。", "/character", "TOWER")
+        );
+        return new BattleSummary(stats.damageDealt(), stats.damageTaken(), stats.healing(), stats.mpCost(), stats.keyRound(), narrative, followUps);
+    }
+
+    /**
+     * 一键速结：用真实战斗引擎自动推演整场心魔塔战斗（玩家由 {@link #autoPlayerSkill} 自动选招），
+     * 直接跑到 FINISHED 并返回结算后的房间。满状态快照 + 不消耗资源同交互式路径一致。
+     */
+    @Transactional
+    public BattleRoom autoResolveTowerBattle(Long playerId, NpcTemplate scaledNpc, String sourceId, String sourceName) {
+        BattleRoom room = startNpcBattle(playerId, scaledNpc, "TOWER", sourceId, sourceName);
+        int guard = 0;
+        int maxRounds = gameConfigService.intValue("tower.auto_resolve_max_rounds", 200);
+        while ("ACTIVE".equals(room.status()) && guard++ < maxRounds) {
+            PlayerSkillContext playerSkill = autoPlayerSkill(playerId, room.player());
+            boolean playerTimeout = playerSkill == null;
+            room = resolveRound(playerId, room, scaledNpc, playerSkill, "BALANCED", playerTimeout);
+        }
+        if (!"FINISHED".equals(room.status())) {
+            // 平局兜底：达到回合上限仍未分出胜负，按未通过处理（不推进层数），并标记结束。
+            room = forceFinishAsDefeat(room);
+        }
+        BattleRoom responseRoom = applyFinishedTowerBattleEffects(playerId, room);
+        // 一键速结全程为单线程同步推演，房间在本方法内独占，无并发写入；
+        // 直接覆盖写回（createRoom）即可，不能用带乐观版本校验的 saveResolvedRoom——
+        // 中途 resolveRound 仅在内存累加 version 而未回写 Redis，会导致版本校验必然失败。
+        createRoom(responseRoom);
+        deleteActiveBattleAfterCommit(playerId);
+        publish(responseRoom);
+        return responseRoom;
+    }
+
+    private BattleRoom forceFinishAsDefeat(BattleRoom room) {
+        List<String> logs = new ArrayList<>(room.battleLog());
+        logs.add("战斗结束：回合数达到上限，判定本层未通过");
+        return new BattleRoom(
+                room.roomId(),
+                roomVersion(room) + 1,
+                room.playerId(),
+                room.npcTemplateId(),
+                room.defenderPlayerId(),
+                room.pvp(),
+                room.defenderAuto(),
+                null,
+                "",
+                null,
+                "",
+                room.sourceType(),
+                room.sourceId(),
+                room.sourceName(),
+                "FINISHED",
+                room.roundNumber(),
+                room.turnDeadline(),
+                room.player(),
+                room.npc(),
+                room.supplies(),
+                room.playerCooldowns(),
+                room.npcCooldowns(),
+                null,
+                room.stats(),
+                null,
+                logs
+        );
     }
 
     private BattleSummary buildBattleSummary(BattleRoom room, NpcTemplate npcTemplate, RewardSummary reward, BattleSourceOutcome sourceOutcome) {
@@ -1192,6 +1327,9 @@ public class BattleService {
         if ("WORLD_NODE".equals(sourceType) || "WORLD_NODE_CORE".equals(sourceType)) {
             return worldMapService.battleNpcTemplateForSource(playerId, sourceType, sourceId);
         }
+        if ("TOWER".equals(sourceType)) {
+            return towerEncounterService.encounterFor(parseTowerFloor(sourceId));
+        }
         throw new BusinessException("斗法目标缺失，请从世界地图选择敌踪或核心守关", "BATTLE_SOURCE_REQUIRED");
     }
 
@@ -1202,7 +1340,23 @@ public class BattleService {
         if ("WORLD_NODE".equals(sourceType) || "WORLD_NODE_CORE".equals(sourceType)) {
             return worldMapService.battleSourceName(sourceType, sourceId);
         }
+        if ("TOWER".equals(sourceType)) {
+            return towerEncounterService.encounterName(parseTowerFloor(sourceId));
+        }
         return sourceName;
+    }
+
+    /** 心魔塔 sourceId 形如 "2026-W24:3"，层数取最后一段；解析失败按第 1 层。 */
+    private int parseTowerFloor(String sourceId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            return 1;
+        }
+        String tail = sourceId.contains(":") ? sourceId.substring(sourceId.lastIndexOf(':') + 1) : sourceId;
+        try {
+            return Math.max(1, Integer.parseInt(tail.trim()));
+        } catch (NumberFormatException exception) {
+            return 1;
+        }
     }
 
     private Long parseNodeId(String sourceId) {
@@ -1282,6 +1436,7 @@ public class BattleService {
             case "SECT_EVENT" -> List.of("宗门目标进度不增加", "可向宗门成员求援");
             case "WORLD_TILE", "WORLD_NODE" -> List.of("返回当前地块调息", "敌踪仍会保留一段时间");
             case "WORLD_NODE_CORE" -> List.of("核心守关未破，地标暂不能征服", "可调息后再次挑战核心");
+            case "TOWER" -> List.of("本层未通过，不推进层数", "满状态推演，不消耗真实气血与灵力，可立即重试");
             default -> List.of("战斗失败会保留战报", "气血最低保留 1 点并退回调息");
         };
     }
@@ -1291,6 +1446,7 @@ public class BattleService {
             case "SECRET_REALM" -> List.of("撤退会结束当前秘境层推进", "已获普通奖励保留");
             case "SECT_EVENT" -> List.of("撤退不推进宗门贡献", "护送类任务可能损失物资");
             case "EVENT_CHAIN" -> List.of("撤退会进入事件链保守分支");
+            case "TOWER" -> List.of("本战不发放战利品（首通灵石按胜利结算）", "不消耗真实气血、灵力，也不损耗装备耐久");
             default -> List.of("本战不发放战利品", "装备耐久仍可能损耗");
         };
     }
@@ -1301,6 +1457,7 @@ public class BattleService {
             case "SECRET_REALM" -> List.of("秘境", "记录", "纪事");
             case "SECT_EVENT" -> List.of("宗门", "通知", "纪事");
             case "WORLD_TILE", "WORLD_NODE", "WORLD_NODE_CORE" -> List.of("世界地图", "记录", "纪事");
+            case "TOWER" -> List.of("试炼塔", "登塔榜", "纪事");
             default -> List.of("战斗记录", "纪事");
         };
     }

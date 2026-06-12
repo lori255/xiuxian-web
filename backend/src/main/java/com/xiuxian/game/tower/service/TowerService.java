@@ -2,14 +2,17 @@ package com.xiuxian.game.tower.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
+import com.xiuxian.game.battle.event.TowerBattleFinishedEvent;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
 import com.xiuxian.game.material.service.MaterialCapResult;
 import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.player.entity.Player;
-import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.tower.entity.PlayerTowerProgress;
@@ -23,6 +26,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +42,8 @@ public class TowerService {
     private final MaterialCapService materialCapService;
     private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final GameConfigService gameConfigService;
+    private final BattleService battleService;
+    private final TowerEncounterService towerEncounterService;
     private final Clock clock;
 
     public TowerService(
@@ -49,6 +55,8 @@ public class TowerService {
             MaterialCapService materialCapService,
             AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
             GameConfigService gameConfigService,
+            BattleService battleService,
+            TowerEncounterService towerEncounterService,
             Clock clock
     ) {
         this.progressMapper = progressMapper;
@@ -59,6 +67,8 @@ public class TowerService {
         this.materialCapService = materialCapService;
         this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
         this.gameConfigService = gameConfigService;
+        this.battleService = battleService;
+        this.towerEncounterService = towerEncounterService;
         this.clock = clock;
     }
 
@@ -74,28 +84,74 @@ public class TowerService {
         );
     }
 
+    /**
+     * 一键速结：用真实战斗引擎自动推演下一层（满状态、不消耗真实气血/灵力）。
+     * 胜负与层数推进、首通灵石均由 {@link #onTowerBattleFinished} 在监听战斗结束事件时处理，
+     * 与交互式（BattleView 手动出招）路径共用同一套结算，保证两条入口口径一致。
+     */
     @Transactional
     public TowerChallengeResponse challenge(Long playerId) {
-        Player player = playerService.requirePlayer(playerId);
-        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        playerService.requirePlayer(playerId);
         PlayerTowerProgress progress = ensureProgress(playerId);
         int nextFloor = safeFloor(progress.getHighestFloor()) + 1;
-        boolean success = canClear(stats, nextFloor);
+        String sourceId = weekKey() + ":" + nextFloor;
+        NpcTemplate scaledNpc = towerEncounterService.encounterFor(nextFloor);
+        BattleRoom room = battleService.autoResolveTowerBattle(playerId, scaledNpc, sourceId, towerEncounterService.encounterName(nextFloor));
+        boolean success = room.winnerId() != null;
+        // 监听器已在同一事务内推进层数并发首通灵石；重新读取拿到最新进度。
+        PlayerTowerProgress latest = ensureProgress(playerId);
         List<String> messages = new ArrayList<>();
         long stones = 0L;
         if (success) {
-            progress.setHighestFloor(nextFloor);
-            progress.setUpdatedAt(LocalDateTime.now(clock));
-            progressMapper.updateById(progress);
             stones = 15L + 5L * nextFloor;
-            RewardSummary reward = directRewardGrantService.grant(playerId, "TOWER", weekKey() + ":" + nextFloor,
-                    "Tower first clear", 0, stones, List.of());
             messages.add("通过心魔塔第 " + nextFloor + " 层");
-            messages.addAll(reward.messages());
         } else {
             messages.add("心魔塔第 " + nextFloor + " 层挑战失败，可继续重试。");
         }
-        return new TowerChallengeResponse(success, toProgress(progress), stones, List.copyOf(messages));
+        if (room.summary() != null && room.summary().narrative() != null) {
+            messages.addAll(room.summary().narrative());
+        }
+        return new TowerChallengeResponse(success, toProgress(latest), stones, List.copyOf(messages));
+    }
+
+    /**
+     * 战斗结束事件统一入口：胜利则推进层数（仅当该层确为"下一层"，幂等防重复推进）并发该层首通灵石。
+     * 交互式 BattleView 与一键速结都走这里，避免两处各写一份推进逻辑。
+     */
+    @EventListener
+    @Transactional
+    public void onTowerBattleFinished(TowerBattleFinishedEvent event) {
+        if (!event.victory()) {
+            return;
+        }
+        int floor = parseFloor(event.sourceId());
+        if (floor <= 0) {
+            return;
+        }
+        PlayerTowerProgress progress = ensureProgress(event.playerId());
+        int expectedNext = safeFloor(progress.getHighestFloor()) + 1;
+        if (floor != expectedNext) {
+            // 只接受"恰好下一层"的胜利，跳层 / 重复事件 / 旧周事件一律忽略。
+            return;
+        }
+        progress.setHighestFloor(floor);
+        progress.setUpdatedAt(LocalDateTime.now(clock));
+        progressMapper.updateById(progress);
+        long stones = 15L + 5L * floor;
+        directRewardGrantService.grant(event.playerId(), "TOWER", weekKey() + ":" + floor,
+                "Tower first clear", 0, stones, List.of());
+    }
+
+    private int parseFloor(String sourceId) {
+        if (sourceId == null || sourceId.isBlank()) {
+            return 0;
+        }
+        String tail = sourceId.contains(":") ? sourceId.substring(sourceId.lastIndexOf(':') + 1) : sourceId;
+        try {
+            return Math.max(0, Integer.parseInt(tail.trim()));
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
     }
 
     @Transactional
@@ -183,21 +239,6 @@ public class TowerService {
         created.setUpdatedAt(LocalDateTime.now(clock));
         progressMapper.insert(created);
         return created;
-    }
-
-    private boolean canClear(EffectivePlayerStats stats, int floor) {
-        int hpGrowth = gameConfigService.intValue("tower.hp_growth_percent", 15);
-        int attackGrowth = gameConfigService.intValue("tower.attack_growth_percent", 10);
-        int defenseGrowth = gameConfigService.intValue("tower.defense_growth_percent", 8);
-        int difficulty = 220
-                + Math.round(120 * (1 + hpGrowth * floor / 100.0f) / 4.0f)
-                + Math.round(18 * (1 + attackGrowth * floor / 100.0f) * 5.0f)
-                + Math.round(8 * (1 + defenseGrowth * floor / 100.0f) * 3.0f);
-        int playerScore = stats.attack() * 2
-                + stats.defense()
-                + stats.maxHp() / 10
-                + stats.maxMp() / 10;
-        return playerScore >= difficulty;
     }
 
     private int weeklyAuxiliary(PlayerTowerProgress progress) {

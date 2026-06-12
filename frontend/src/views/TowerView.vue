@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Gift, RotateCcw, Swords, Trophy } from '@lucide/vue'
+import { useRouter } from 'vue-router'
+import { Gift, RotateCcw, Swords, Sword, Trophy } from '@lucide/vue'
 import { api, type TowerRankingEntry, type TowerStatus } from '../services/api'
 import PlayerActionName from '../components/PlayerActionName.vue'
 import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
+
+const router = useRouter()
 
 const status = ref<TowerStatus | null>(null)
 const ranking = ref<TowerRankingEntry[]>([])
@@ -68,6 +71,17 @@ const challenge = () => runAction('challenge', () => api.towerChallenge())
 const sweep = () => runAction('sweep', () => api.towerSweep())
 const claimWeekly = () => runAction('claim', () => api.towerClaimWeekly())
 
+// 进入战斗：手动出招的真实回合制。sourceId 形如 "2026-W24:3"，由后端按层数缩放守关敌人。
+const enterBattle = () => {
+  if (acting.value) return
+  const floor = nextFloor.value
+  const sourceId = `${progress.value?.weekKey || ''}:${floor}`
+  router.push({
+    path: '/battle',
+    query: { sourceType: 'TOWER', sourceId, sourceName: `心魔塔·第 ${floor} 层` }
+  })
+}
+
 onMounted(load)
 </script>
 
@@ -97,7 +111,11 @@ onMounted(load)
       <div class="tower-actions">
         <button class="btn btn-primary" type="button" :disabled="loading || Boolean(acting)" @click="challenge">
           <Swords :size="16" />
-          {{ acting === 'challenge' ? '挑战中' : `挑战 ${nextFloor} 层` }}
+          {{ acting === 'challenge' ? '推演中' : `一键速结 ${nextFloor} 层` }}
+        </button>
+        <button class="btn btn-secondary" type="button" :disabled="loading || Boolean(acting)" @click="enterBattle">
+          <Sword :size="16" />
+          进入战斗
         </button>
         <button class="btn btn-ghost" type="button" :disabled="!canSweep || Boolean(acting)" @click="sweep">
           <RotateCcw :size="16" />

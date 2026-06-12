@@ -42,6 +42,7 @@ import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sky.service.SkyPhenomenonService;
+import com.xiuxian.game.tower.service.TowerEncounterService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.lang.reflect.Method;
@@ -138,6 +139,7 @@ class BattleServiceStartTest {
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
                 mock(SkyPhenomenonService.class),
+                mock(com.xiuxian.game.tower.service.TowerEncounterService.class),
                 mock(org.springframework.context.ApplicationEventPublisher.class),
                 redisTemplate,
                 messagingTemplate,

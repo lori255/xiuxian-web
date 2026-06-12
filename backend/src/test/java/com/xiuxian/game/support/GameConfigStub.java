@@ -76,9 +76,9 @@ public final class GameConfigStub {
         values.put("material.auxiliary_overcap_spirit_stone", "25");
         values.put("sky.daily_count", "2");
         values.put("sky.effect_percent_cap", "15");
-        values.put("tower.hp_growth_percent", "15");
-        values.put("tower.attack_growth_percent", "10");
-        values.put("tower.defense_growth_percent", "8");
+        values.put("tower.level.per_floor", "1.0");
+        values.put("tower.level.base", "0");
+        values.put("tower.auto_resolve_max_rounds", "200");
         values.put("account.max_nickname_length", "20");
         values.put("chat.max_content_length", "500");
         values.put("chat.max_history_limit", "100");

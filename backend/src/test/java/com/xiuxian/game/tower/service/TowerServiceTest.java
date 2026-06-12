@@ -3,17 +3,23 @@ package com.xiuxian.game.tower.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xiuxian.game.battle.event.TowerBattleFinishedEvent;
+import com.xiuxian.game.battle.model.BattleRoom;
+import com.xiuxian.game.battle.model.BattleSummary;
+import com.xiuxian.game.battle.service.BattleService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.material.service.MaterialCapResult;
 import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
+import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.player.entity.Player;
-import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.support.GameConfigStub;
@@ -36,6 +42,8 @@ class TowerServiceTest {
     private MaterialCapService materialCapService;
     private AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private DirectRewardGrantService directRewardGrantService;
+    private BattleService battleService;
+    private TowerEncounterService towerEncounterService;
     private TowerService service;
 
     @BeforeEach
@@ -47,11 +55,14 @@ class TowerServiceTest {
         PlayerService playerService = mock(PlayerService.class);
         TowerModifierTemplateMapper modifierMapper = mock(TowerModifierTemplateMapper.class);
         TowerWeekMapper weekMapper = mock(TowerWeekMapper.class);
+        battleService = mock(BattleService.class);
+        towerEncounterService = mock(TowerEncounterService.class);
         when(playerService.requirePlayer(1L)).thenReturn(player());
-        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(500, 500, 200, 200, 260, 80, 1000));
         when(modifierMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(modifier()));
         when(directRewardGrantService.grant(any(), any(), any(), any(), any(Long.class), any(Long.class), any()))
                 .thenReturn(new RewardSummary(0, 20, List.of(), List.of("获得灵石 20")));
+        when(towerEncounterService.encounterFor(anyInt())).thenReturn(new NpcTemplate());
+        when(towerEncounterService.encounterName(anyInt())).thenReturn("心魔塔·第 1 层");
         service = new TowerService(
                 progressMapper,
                 weekMapper,
@@ -61,31 +72,63 @@ class TowerServiceTest {
                 materialCapService,
                 auxiliaryMaterialRewardService,
                 GameConfigStub.create(),
+                battleService,
+                towerEncounterService,
                 Clock.fixed(Instant.parse("2026-06-12T08:00:00Z"), ZoneOffset.UTC)
         );
     }
 
     @Test
-    void successfulChallengeAdvancesHighestFloorAndGrantsFirstClearStones() {
+    void successfulChallengeReportsVictoryFromBattleEngine() {
         when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(0, false, false));
+        // 引擎判胜（winnerId = 玩家）；层数推进由监听器在事件中完成，这里只验证 challenge 的口径。
+        when(battleService.autoResolveTowerBattle(eq(1L), any(NpcTemplate.class), eq("2026-W24:1"), any()))
+                .thenReturn(towerRoom(1L));
 
         TowerChallengeResponse response = service.challenge(1L);
 
         assertThat(response.success()).isTrue();
-        assertThat(response.progress().highestFloor()).isEqualTo(1);
         assertThat(response.messages()).contains("通过心魔塔第 1 层");
-        verify(progressMapper).updateById(any(PlayerTowerProgress.class));
     }
 
     @Test
-    void failedChallengeKeepsHighestFloor() {
+    void failedChallengeReportsDefeatFromBattleEngine() {
         when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(30, false, false));
+        when(battleService.autoResolveTowerBattle(eq(1L), any(NpcTemplate.class), eq("2026-W24:31"), any()))
+                .thenReturn(towerRoom(null));
 
         TowerChallengeResponse response = service.challenge(1L);
 
         assertThat(response.success()).isFalse();
-        assertThat(response.progress().highestFloor()).isEqualTo(30);
         assertThat(response.messages()).contains("心魔塔第 31 层挑战失败，可继续重试。");
+    }
+
+    @Test
+    void battleFinishedEventAdvancesFloorAndGrantsStonesOnlyForNextFloor() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(0, false, false));
+
+        service.onTowerBattleFinished(new TowerBattleFinishedEvent(1L, "2026-W24:1", "room-1", true));
+
+        verify(progressMapper).updateById(any(PlayerTowerProgress.class));
+        verify(directRewardGrantService).grant(eq(1L), eq("TOWER"), eq("2026-W24:1"), any(), eq(0L), eq(20L), any());
+    }
+
+    @Test
+    void battleFinishedEventIgnoresNonNextFloorVictory() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(0, false, false));
+
+        // 跳层（第 5 层）胜利事件应被忽略，不推进也不发奖。
+        service.onTowerBattleFinished(new TowerBattleFinishedEvent(1L, "2026-W24:5", "room-1", true));
+
+        verify(progressMapper, org.mockito.Mockito.never()).updateById(any(PlayerTowerProgress.class));
+        verify(directRewardGrantService, org.mockito.Mockito.never()).grant(any(), any(), any(), any(), any(Long.class), any(Long.class), any());
+    }
+
+    @Test
+    void battleFinishedEventIgnoresDefeat() {
+        service.onTowerBattleFinished(new TowerBattleFinishedEvent(1L, "2026-W24:1", "room-1", false));
+
+        verify(progressMapper, org.mockito.Mockito.never()).updateById(any(PlayerTowerProgress.class));
     }
 
     @Test
@@ -148,5 +191,36 @@ class TowerServiceTest {
         modifier.setWeight(100);
         modifier.setEnabled(1);
         return modifier;
+    }
+
+    private BattleRoom towerRoom(Long winnerId) {
+        return new BattleRoom(
+                "tower-room-1",
+                0,
+                1L,
+                3001L,
+                null,
+                false,
+                false,
+                null,
+                "",
+                null,
+                "",
+                "TOWER",
+                "2026-W24:1",
+                "心魔塔·第 1 层",
+                "FINISHED",
+                3,
+                Instant.now(),
+                null,
+                null,
+                List.of(),
+                java.util.Map.of(),
+                java.util.Map.of(),
+                winnerId,
+                null,
+                new BattleSummary(0, 0, 0, 1, 1, List.of("自动推演结束"), List.of()),
+                List.of()
+        );
     }
 }
