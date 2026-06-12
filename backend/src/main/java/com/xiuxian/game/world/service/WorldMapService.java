@@ -105,6 +105,7 @@ public class WorldMapService {
     private final RealtimeEventService realtimeEventService;
     private final MapNodeDropRewardService mapNodeDropRewardService;
     private final com.xiuxian.game.realm.service.RealmService realmService;
+    private final com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -134,7 +135,8 @@ public class WorldMapService {
             PlayerService playerService,
             RealtimeEventService realtimeEventService,
             MapNodeDropRewardService mapNodeDropRewardService,
-            com.xiuxian.game.realm.service.RealmService realmService
+            com.xiuxian.game.realm.service.RealmService realmService,
+            com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
@@ -164,6 +166,7 @@ public class WorldMapService {
         this.realtimeEventService = realtimeEventService;
         this.mapNodeDropRewardService = mapNodeDropRewardService;
         this.realmService = realmService;
+        this.dropRuleMapper = dropRuleMapper;
     }
 
     @Transactional
