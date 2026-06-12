@@ -352,6 +352,22 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void startNpcBattleWithPreparedTemplateUsesGivenStats() {
+        NpcTemplate scaled = npc();
+        scaled.setRealm("GOLDEN_CORE");
+        scaled.setRealmLevel(5);
+        scaled.setMaxHp(688);
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+
+        BattleRoom room = battleService.startNpcBattle(PLAYER_ID, scaled, "SECRET_REALM", "777:3", "守关战");
+
+        assertThat(room.sourceType()).isEqualTo("SECRET_REALM");
+        assertThat(room.npc().realm()).isEqualTo("GOLDEN_CORE");
+        assertThat(room.npc().maxHp()).isEqualTo(688);
+    }
+
+    @Test
     void finishedEventChainBattleAddsSourceOutcomeAndFollowUp() throws Exception {
         BattleRoom finishedRoom = finishedRoom("EVENT_CHAIN", "chain-1", "灵草圃线索", null);
 

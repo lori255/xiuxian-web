@@ -220,6 +220,13 @@ public class BattleService {
         return startNpcBattleInternal(playerId, request, room -> worldBossService.recordBattleAttempt(playerId, spec, room.roomId()));
     }
 
+    /** 用已按威胁度缩放好的 NpcTemplate 直接开战（秘境守关战等场景）。 */
+    @Transactional
+    public BattleRoom startNpcBattle(Long playerId, NpcTemplate sourceNpc, String sourceType, String sourceId, String sourceName) {
+        StartNpcBattleRequest request = new StartNpcBattleRequest(sourceNpc.getId(), sourceType, sourceId, sourceName, null);
+        return startNpcBattleInternal(playerId, request, sourceNpc, null);
+    }
+
     private BattleRoom startNpcBattleInternal(Long playerId, StartNpcBattleRequest request, java.util.function.Consumer<BattleRoom> beforeCreate) {
         return startNpcBattleInternal(playerId, request, null, beforeCreate);
     }
