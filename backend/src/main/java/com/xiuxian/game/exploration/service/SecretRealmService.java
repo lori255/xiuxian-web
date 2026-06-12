@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
+import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.battle.event.SecretRealmBattleFinishedEvent;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
@@ -152,13 +152,14 @@ public class SecretRealmService {
         }
         JsonNode step = stepSpec(template, nextStep);
         if (isBattleStep(step)) {
-            BattleRoom battleRoom = battleService.startNpcBattle(playerId, new StartNpcBattleRequest(
-                    stepNpcTemplateId(template, step),
+            MapNode entranceNode = mapNodeMapper.selectById(run.getNodeId());
+            NpcTemplate guardian = worldMapService.scaledNpcTemplate(stepNpcTemplateId(template, step), entranceNode);
+            BattleRoom battleRoom = battleService.startNpcBattle(
+                    playerId,
+                    guardian,
                     "SECRET_REALM",
                     run.getId() + ":" + nextStep,
-                    template.getName() + "·" + step.path("title").asText("守关战"),
-                    null
-            ));
+                    template.getName() + "·" + step.path("title").asText("守关战"));
             try {
                 int updated = runMapper.update(null, new UpdateWrapper<PlayerSecretRun>()
                         .eq("id", run.getId())

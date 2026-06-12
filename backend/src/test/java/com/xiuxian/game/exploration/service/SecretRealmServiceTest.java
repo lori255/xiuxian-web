@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.clearInvocations;
@@ -18,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.battle.dto.StartNpcBattleRequest;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.service.BattleService;
+import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.cost.model.CostConsumeSummary;
 import com.xiuxian.game.cost.service.CostRuleConsumeService;
@@ -63,6 +66,7 @@ class SecretRealmServiceTest {
     private CostRuleConsumeService costRuleConsumeService;
     private GoalService goalService;
     private WorldService worldService;
+    private WorldMapService worldMapService;
     private BattleService battleService;
     private PlayerExplorationStateMapper explorationStateMapper;
     private SecretRealmService service;
@@ -79,6 +83,7 @@ class SecretRealmServiceTest {
         costRuleConsumeService = mock(CostRuleConsumeService.class);
         goalService = mock(GoalService.class);
         worldService = mock(WorldService.class);
+        worldMapService = mock(WorldMapService.class);
         battleService = mock(BattleService.class);
         explorationStateMapper = mock(PlayerExplorationStateMapper.class);
         service = new SecretRealmService(
@@ -92,7 +97,7 @@ class SecretRealmServiceTest {
                 costRuleConsumeService,
                 goalService,
                 worldService,
-                mock(WorldMapService.class),
+                worldMapService,
                 battleService,
                 new ExplorationAttemptService(explorationStateMapper, GameConfigStub.create()),
                 new ObjectMapper(),
@@ -240,7 +245,9 @@ class SecretRealmServiceTest {
     @Test
     void advanceBattleStepCreatesBattleRoomAndWaitsForResult() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
-        when(battleService.startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class))).thenReturn(battleRoom());
+        when(worldMapService.scaledNpcTemplate(anyLong(), any(MapNode.class))).thenReturn(scaledGuardian());
+        when(battleService.startNpcBattle(eq(PLAYER_ID), any(NpcTemplate.class), eq("SECRET_REALM"), anyString(), anyString()))
+                .thenReturn(battleRoom());
         clearInvocations(explorationStateMapper);
 
         SecretRealmResponse response = service.advance(PLAYER_ID);
@@ -251,13 +258,15 @@ class SecretRealmServiceTest {
         assertThat(response.canContinue()).isFalse();
         assertThat(response.messages()).contains("已开启真实战斗房间，胜利后继续推进秘境。");
         verify(explorationStateMapper, never()).update(isNull(), any(UpdateWrapper.class));
-        verify(battleService).startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class));
+        verify(battleService).startNpcBattle(eq(PLAYER_ID), any(NpcTemplate.class), eq("SECRET_REALM"), anyString(), anyString());
     }
 
     @Test
     void advanceBattleStepDiscardsBattleRoomWhenRunUpdateFails() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
-        when(battleService.startNpcBattle(eq(PLAYER_ID), any(StartNpcBattleRequest.class))).thenReturn(battleRoom());
+        when(worldMapService.scaledNpcTemplate(anyLong(), any(MapNode.class))).thenReturn(scaledGuardian());
+        when(battleService.startNpcBattle(eq(PLAYER_ID), any(NpcTemplate.class), eq("SECRET_REALM"), anyString(), anyString()))
+                .thenReturn(battleRoom());
         when(runMapper.update(isNull(), any(UpdateWrapper.class))).thenReturn(0);
 
         assertThatThrownBy(() -> service.advance(PLAYER_ID))
@@ -445,6 +454,20 @@ class SecretRealmServiceTest {
         run.setRewardsJson("[]");
         run.setExpiresAt(LocalDateTime.now().plusHours(1));
         return run;
+    }
+
+    private NpcTemplate scaledGuardian() {
+        NpcTemplate npc = new NpcTemplate();
+        npc.setId(3002L);
+        npc.setName("守关将");
+        npc.setNpcType("GUARDIAN");
+        npc.setRealm("GOLDEN_CORE");
+        npc.setRealmLevel(5);
+        npc.setMaxHp(688);
+        npc.setMaxMp(220);
+        npc.setAttack(70);
+        npc.setDefense(46);
+        return npc;
     }
 
     private BattleRoom battleRoom() {
