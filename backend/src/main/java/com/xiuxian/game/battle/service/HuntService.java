@@ -59,6 +59,7 @@ public class HuntService {
     private final GameConfigService gameConfigService;
     private final MaterialCapService materialCapService;
     private final StringRedisTemplate redisTemplate;
+    private final com.xiuxian.game.pet.service.PetService petService;
 
     public HuntService(
             PlayerService playerService,
@@ -69,7 +70,8 @@ public class HuntService {
             NpcService npcService,
             GameConfigService gameConfigService,
             MaterialCapService materialCapService,
-            StringRedisTemplate redisTemplate
+            StringRedisTemplate redisTemplate,
+            com.xiuxian.game.pet.service.PetService petService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -80,6 +82,7 @@ public class HuntService {
         this.gameConfigService = gameConfigService;
         this.materialCapService = materialCapService;
         this.redisTemplate = redisTemplate;
+        this.petService = petService;
     }
 
     /**
@@ -129,6 +132,22 @@ public class HuntService {
                     bStats.attack(), bStats.defense(), List.of());
             allies.add(BattleUnit.ofPlayer(BattleUnit.SIDE_ALLY, 1, BattleUnit.CONTROLLER_PUPPET, borrowed.getId(), pFighter));
             skillsByUnit.put("ALLY-1", loadEquippedSkills(borrowed.getId()));
+        }
+
+        // ===== 出战灵宠补位（占下一个空闲我方槽，傀儡 AI 驱动；满编则不入场） =====
+        com.xiuxian.game.pet.entity.PlayerPet activePet = petService.activePet(playerId);
+        if (activePet != null && allies.size() < maxAlly) {
+            com.xiuxian.game.pet.service.PetService.PetCombatSnapshot snap = petService.combatSnapshot(leader, activePet);
+            if (snap != null) {
+                int slot = allies.size();
+                String unitId = BattleUnit.SIDE_ALLY + "-" + slot;
+                BattleFighter petFighter = new BattleFighter(
+                        unitId, snap.name() + "(灵宠)", "PET", activePet.getId(),
+                        snap.element(), leader.getRealm(), leader.getRealmLevel(),
+                        snap.hp(), snap.hp(), snap.mp(), snap.mp(), snap.attack(), snap.defense(), List.of());
+                allies.add(BattleUnit.ofPlayer(BattleUnit.SIDE_ALLY, slot, BattleUnit.CONTROLLER_PUPPET, leader.getId(), petFighter));
+                skillsByUnit.put(unitId, loadSkillsByCode(snap.skillCodes()));
+            }
         }
 
         // ===== 组建敌方单位：野怪 ×队伍人数，属性 ×enemyStatPercent =====
@@ -325,6 +344,23 @@ public class HuntService {
         }
         return skillEffectMapper.selectList(new LambdaQueryWrapper<SkillEffect>()
                 .eq(SkillEffect::getSkillId, skill.getId()));
+    }
+
+    /** 按技能 code 列表加载技能上下文（灵宠技能池用）。 */
+    private List<PlayerSkillContext> loadSkillsByCode(List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return List.of();
+        }
+        List<Skill> skills = skillMapper.selectList(new LambdaQueryWrapper<Skill>()
+                .in(Skill::getCode, codes)
+                .eq(Skill::getEnabled, 1));
+        List<PlayerSkillContext> contexts = new ArrayList<>();
+        for (Skill skill : skills) {
+            if (!"PASSIVE".equals(skill.getType())) {
+                contexts.add(new PlayerSkillContext(skill, 1, skillEffects(skill)));
+            }
+        }
+        return contexts;
     }
 
     // ===== 借用与次数 =====

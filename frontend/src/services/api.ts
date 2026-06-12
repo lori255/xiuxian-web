@@ -1436,6 +1436,74 @@ export interface HuntResult {
   battleLog: string[]
 }
 
+export interface PetView {
+  id: string
+  petCode: string
+  name: string
+  element: string
+  rarity: string
+  level: number
+  levelCap: number
+  exp: number
+  expToNext: number
+  active: boolean
+  hp: number
+  attack: number
+  defense: number
+  skills: string[]
+}
+
+export interface RaidTeam {
+  id: string
+  name: string
+  leaderId: string
+  createdAt: string
+  disbandedAt: string | null
+}
+
+export interface RaidTeamMember {
+  id: string
+  teamId: string
+  playerId: string
+  role: string
+  isPuppet: number
+  joinedAt: string
+}
+
+export interface RaidRun {
+  id: string
+  teamId: string
+  raidCode: string
+  weekKey: string
+  startedAt: string
+  expiresAt: string
+  scheduledWindowStart: string | null
+  stageStateJson: string
+  status: string
+}
+
+export interface RaidStageResult {
+  stageCleared: boolean
+  runCleared: boolean
+  stageIndex: number
+  stageName: string
+  rounds: number
+  ferocity: number
+  bossHpRemaining: number
+  rewardMessages: string[]
+  battleLog: string[]
+}
+
+export interface RaidLootRoll {
+  id: string
+  runId: string
+  itemTemplateId: string
+  quantity: number
+  deadline: string
+  assignedPlayerId: string | null
+  settled: number
+}
+
 export interface TowerChallenge {
   success: boolean
   progress: TowerProgress
@@ -1946,10 +2014,28 @@ export const api = {
   natalAwaken: () => request<NatalArtifactStatus>('/api/natal-artifact/awaken', { method: 'POST' }),
   natalForge: () => request<NatalForgeResult>('/api/natal-artifact/forge', { method: 'POST' }),
   natalReforge: () => request<NatalArtifactStatus>('/api/natal-artifact/reforge', { method: 'POST' }),
+  raidCreateTeam: (name: string, role: string) => request<RaidTeam>('/api/raid/team/create', { method: 'POST', body: JSON.stringify({ name, role }) }),
+  raidJoinTeam: (teamId: string, role: string) => request<RaidTeamMember>('/api/raid/team/join', { method: 'POST', body: JSON.stringify({ teamId, role }) }),
+  raidSetPuppet: (borrowedPlayerId: string, role: string) => request<RaidTeamMember>('/api/raid/team/set-puppet', { method: 'POST', body: JSON.stringify({ borrowedPlayerId, role }) }),
+  raidLeaveTeam: () => request<void>('/api/raid/team/leave', { method: 'POST' }),
+  raidDisbandTeam: () => request<void>('/api/raid/team/disband', { method: 'POST' }),
+  raidMembers: () => request<RaidTeamMember[]>('/api/raid/team/members', { cache: 'no-store' }),
+  raidStart: (raidCode: string) => request<RaidRun>('/api/raid/start', { method: 'POST', body: JSON.stringify({ raidCode }) }),
+  raidCurrent: () => request<RaidRun>('/api/raid/current', { cache: 'no-store' }),
+  raidChallengeStage: (stageIndex: number) => request<RaidStageResult>('/api/raid/stage/challenge', { method: 'POST', body: JSON.stringify({ stageIndex }) }),
+  raidContributeMechanism: (stageIndex: number) => request<RaidStageResult>('/api/raid/stage/mechanism-contribute', { method: 'POST', body: JSON.stringify({ stageIndex }) }),
+  raidLoot: () => request<RaidLootRoll[]>('/api/raid/loot', { cache: 'no-store' }),
+  raidRoll: (rollId: string, pass: boolean) => request<RaidLootRoll>('/api/raid/loot/roll', { method: 'POST', body: JSON.stringify({ rollId, pass }) }),
   huntStart: (npcTemplateId: number, borrowedPlayerId?: number) => request<HuntResult>('/api/hunt/start', {
     method: 'POST',
     body: JSON.stringify({ npcTemplateId, borrowedPlayerId })
   }),
+  petList: () => request<PetView[]>('/api/pet/list', { cache: 'no-store' }),
+  petFeed: (petId: string, exp: number) => request<PetView>('/api/pet/feed', { method: 'POST', body: JSON.stringify({ petId, exp }) }),
+  petSetActive: (petId: string) => request<PetView>('/api/pet/set-active', { method: 'POST', body: JSON.stringify({ petId }) }),
+  petRename: (petId: string, nickname: string) => request<PetView>('/api/pet/rename', { method: 'POST', body: JSON.stringify({ petId, nickname }) }),
+  petRerollSkill: (petId: string) => request<PetView>('/api/pet/reroll-skill', { method: 'POST', body: JSON.stringify({ petId }) }),
+  petRelease: (petId: string) => request<void>('/api/pet/release', { method: 'POST', body: JSON.stringify({ petId }) }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

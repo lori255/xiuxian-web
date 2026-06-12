@@ -74,6 +74,7 @@ public class AdminResourceService {
             TowerModifierTemplateMapper towerModifierTemplateMapper,
             com.xiuxian.game.natal.mapper.NatalArtifactTemplateMapper natalArtifactTemplateMapper,
             com.xiuxian.game.natal.mapper.NatalForgeStageRuleMapper natalForgeStageRuleMapper,
+            com.xiuxian.game.pet.mapper.PetTemplateMapper petTemplateMapper,
             ObjectMapper objectMapper
     ) {
         this.objectMapper = objectMapper;
@@ -117,6 +118,9 @@ public class AdminResourceService {
         register("natalForgeRules", "本命锻造阶规则", natalForgeStageRuleMapper, com.xiuxian.game.natal.entity.NatalForgeStageRule.class, true, false, false,
                 rule -> rule.getStage() == null ? null : rule.getStage().longValue(), rule -> String.valueOf(rule.getStage()), rule -> "第 " + rule.getStage() + " 阶", ignored -> 1,
                 rule -> summary("success", rule.getSuccessPercent(), "main", rule.getMainMaterialCount(), "aux", rule.getAuxMaterialCount(), "stone", rule.getSpiritStoneCost()));
+        register("pets", "灵宠", petTemplateMapper, com.xiuxian.game.pet.entity.PetTemplate.class, true, true, true,
+                com.xiuxian.game.pet.entity.PetTemplate::getId, com.xiuxian.game.pet.entity.PetTemplate::getCode, com.xiuxian.game.pet.entity.PetTemplate::getName, com.xiuxian.game.pet.entity.PetTemplate::getEnabled,
+                pet -> summary("element", pet.getElement(), "rarity", pet.getRarity()));
     }
 
     public List<AdminResourceTypeResponse> types() {
