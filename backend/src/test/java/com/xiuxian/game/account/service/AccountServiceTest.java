@@ -74,6 +74,23 @@ class AccountServiceTest {
     }
 
     @Test
+    void loginRejectsBannedPlayerAfterPasswordMatches() {
+        LoginRequest request = new LoginRequest("tester", "password123");
+        Player player = player();
+        player.setBanStatus("BANNED");
+        when(playerService.findByUsername("tester")).thenReturn(player);
+        when(passwordHashService.matches("password123", "{bcrypt}hash")).thenReturn(true);
+
+        assertThatThrownBy(() -> accountService.login(request))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("账号已被封禁");
+
+        verify(loginRateLimitService).assertAllowed("tester", null);
+        verify(loginRateLimitService, never()).recordSuccess("tester", null);
+        verify(auditLogService).record("AUTH_LOGIN_BANNED", "tester", "playerId=1;banStatus=BANNED");
+    }
+
+    @Test
     void registerIgnoresClientSpiritRootAndLetsPlayerServiceRollIt() {
         RegisterRequest request = new RegisterRequest("tester", "password123", "青云", "CHAOS");
         Player player = player();

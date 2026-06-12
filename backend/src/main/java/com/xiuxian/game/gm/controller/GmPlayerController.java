@@ -127,6 +127,7 @@ public class GmPlayerController {
             HttpServletRequest httpRequest
     ) {
         gmAuthService.require(adminPlayerId, Permission.GM_OP);
+        validateProfileRequest(request);
         Player before = playerService.requirePlayer(playerId);
         Player updated = new Player();
         updated.setId(playerId);
@@ -142,12 +143,37 @@ public class GmPlayerController {
         if (request.mp() != null) updated.setMp(request.mp());
         if (request.attack() != null) updated.setAttack(request.attack());
         if (request.defense() != null) updated.setDefense(request.defense());
-        playerMapper.updateById(updated);
+        int affected = playerMapper.updateById(updated);
+        if (affected != 1) {
+            throw new BusinessException("玩家资料更新失败");
+        }
         Player after = playerService.requirePlayer(playerId);
         adminAuditService.logSuccess(adminPlayerId, AdminAuditActions.UPDATE_PLAYER_PROFILE,
                 "player", String.valueOf(playerId), null, request.reason(), before, after,
                 RequestAuditContext.clientIp(httpRequest), RequestAuditContext.userAgent(httpRequest));
         return ApiResponse.ok(null);
+    }
+
+    private void validateProfileRequest(UpdatePlayerProfileRequest request) {
+        if (request == null) {
+            throw new BusinessException("玩家资料修改请求不能为空");
+        }
+        if (negative(request.realmLevel())
+                || negative(request.exp())
+                || negative(request.spiritStone())
+                || negative(request.hp())
+                || negative(request.mp())
+                || negative(request.attack())
+                || negative(request.defense())) {
+            throw new BusinessException("玩家数值不能为负");
+        }
+        if (request.realm() != null && request.realmLevel() == null) {
+            throw new BusinessException("修改境界时必须提供境界等级");
+        }
+    }
+
+    private boolean negative(Number value) {
+        return value != null && value.longValue() < 0;
     }
 
     @PostMapping("/{playerId}/deduct")
@@ -158,6 +184,7 @@ public class GmPlayerController {
             HttpServletRequest httpRequest
     ) {
         gmAuthService.require(adminPlayerId, Permission.GM_OP);
+        validateDeductRequest(request);
         Player before = playerService.requirePlayer(playerId);
         String deductedDesc;
         if ("SPIRIT_STONE".equals(request.targetCode())) {
@@ -165,10 +192,11 @@ public class GmPlayerController {
             if (affected != 1) throw new BusinessException("灵石不足或玩家不存在");
             deductedDesc = "扣除灵石 " + request.quantity();
         } else if ("ITEM".equals(request.targetType())) {
+            Long itemTemplateId = parseItemTemplateId(request.targetCode());
             PlayerItem item = playerItemMapper.selectOne(
                     new LambdaQueryWrapper<PlayerItem>()
                             .eq(PlayerItem::getPlayerId, playerId)
-                            .eq(PlayerItem::getItemTemplateId, Long.parseLong(request.targetCode()))
+                            .eq(PlayerItem::getItemTemplateId, itemTemplateId)
             );
             if (item == null || item.getQuantity() < request.quantity()) {
                 throw new BusinessException("物品不足");
@@ -184,6 +212,27 @@ public class GmPlayerController {
                 "player", String.valueOf(playerId), null, request.reason() + " | " + deductedDesc, before, after,
                 RequestAuditContext.clientIp(httpRequest), RequestAuditContext.userAgent(httpRequest));
         return ApiResponse.ok(new DeductResourceResponse(deductedDesc));
+    }
+
+    private void validateDeductRequest(DeductResourceRequest request) {
+        if (request == null) {
+            throw new BusinessException("扣除请求不能为空");
+        }
+        if (request.quantity() <= 0) {
+            throw new BusinessException("扣除数量必须大于 0");
+        }
+        if ((request.targetType() == null || request.targetType().isBlank())
+                && (request.targetCode() == null || request.targetCode().isBlank())) {
+            throw new BusinessException("扣除目标不能为空");
+        }
+    }
+
+    private Long parseItemTemplateId(String targetCode) {
+        try {
+            return Long.parseLong(targetCode);
+        } catch (NumberFormatException exception) {
+            throw new BusinessException("物品 ID 不正确");
+        }
     }
 
     @PostMapping("/{playerId}/clear-cultivation")

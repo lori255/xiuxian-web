@@ -58,6 +58,8 @@ class AdminConfigWorkflowServiceTest {
         when(configDraftMapper.selectOne(any())).thenReturn(draft);
         when(adminResourceService.currentPayload(TYPE, CODE)).thenReturn(null); // 新建场景
         when(configVersionMapper.getLatestVersionNumber(TYPE, CODE)).thenReturn(0);
+        when(configVersionMapper.insert(any(ConfigVersion.class))).thenReturn(1);
+        when(configDraftMapper.updateById(any(ConfigDraft.class))).thenReturn(1);
 
         service.publish(OP, TYPE, CODE, "首次发布", "127.0.0.1", "ua");
 
@@ -83,6 +85,8 @@ class AdminConfigWorkflowServiceTest {
         when(configDraftMapper.selectOne(any())).thenReturn(draft);
         when(adminResourceService.currentPayload(TYPE, CODE)).thenReturn(Map.of("code", CODE, "name", "旧"));
         when(configVersionMapper.getLatestVersionNumber(TYPE, CODE)).thenReturn(2);
+        when(configVersionMapper.insert(any(ConfigVersion.class))).thenReturn(1);
+        when(configDraftMapper.updateById(any(ConfigDraft.class))).thenReturn(1);
 
         service.publish(OP, TYPE, CODE, "更新", "ip", "ua");
 
@@ -103,6 +107,35 @@ class AdminConfigWorkflowServiceTest {
     }
 
     @Test
+    void publishRejectsWhenVersionInsertFails() {
+        ConfigDraft draft = draft("{\"code\":\"VERIFY_ITEM\",\"name\":\"丹\"}");
+        when(configDraftMapper.selectOne(any())).thenReturn(draft);
+        when(adminResourceService.currentPayload(TYPE, CODE)).thenReturn(null);
+        when(configVersionMapper.getLatestVersionNumber(TYPE, CODE)).thenReturn(0);
+        when(configVersionMapper.insert(any(ConfigVersion.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.publish(OP, TYPE, CODE, "首次发布", "ip", "ua"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("配置版本保存失败");
+
+        verify(configDraftMapper, never()).updateById(any(ConfigDraft.class));
+    }
+
+    @Test
+    void publishRejectsWhenDraftStatusUpdateFails() {
+        ConfigDraft draft = draft("{\"code\":\"VERIFY_ITEM\",\"name\":\"丹\"}");
+        when(configDraftMapper.selectOne(any())).thenReturn(draft);
+        when(adminResourceService.currentPayload(TYPE, CODE)).thenReturn(null);
+        when(configVersionMapper.getLatestVersionNumber(TYPE, CODE)).thenReturn(0);
+        when(configVersionMapper.insert(any(ConfigVersion.class))).thenReturn(1);
+        when(configDraftMapper.updateById(any(ConfigDraft.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> service.publish(OP, TYPE, CODE, "首次发布", "ip", "ua"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("草稿状态保存失败");
+    }
+
+    @Test
     void rollbackGeneratesRollbackVersion() {
         ConfigVersion v1 = new ConfigVersion();
         v1.setConfigType(TYPE);
@@ -112,6 +145,7 @@ class AdminConfigWorkflowServiceTest {
         when(configVersionMapper.selectOne(any())).thenReturn(v1);
         when(adminResourceService.currentPayload(TYPE, CODE)).thenReturn(Map.of("code", CODE, "name", "v2"));
         when(configVersionMapper.getLatestVersionNumber(TYPE, CODE)).thenReturn(2);
+        when(configVersionMapper.insert(any(ConfigVersion.class))).thenReturn(1);
 
         service.rollback(OP, TYPE, CODE, 1, "ip", "ua");
 

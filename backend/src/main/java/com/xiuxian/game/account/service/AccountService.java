@@ -83,6 +83,11 @@ public class AccountService {
             auditLogService.record("AUTH_LOGIN_FAILURE", request.username(), "reason=bad_credentials");
             throw new BusinessException("账号或密码错误");
         }
+        if (isBanned(player)) {
+            auditLogService.record("AUTH_LOGIN_BANNED", request.username(),
+                    "playerId=" + player.getId() + ";banStatus=" + player.getBanStatus());
+            throw new BusinessException("账号已被封禁", "ACCOUNT_BANNED");
+        }
         if (passwordHashService.needsRehash(player.getPasswordHash())) {
             playerService.updatePasswordHash(player.getId(), passwordHashService.hash(request.password()));
         }
@@ -102,6 +107,11 @@ public class AccountService {
         if (password == null || password.length() < 8) {
             throw new BusinessException("密码至少 8 位");
         }
+    }
+
+    private boolean isBanned(Player player) {
+        String banStatus = player.getBanStatus();
+        return banStatus != null && !banStatus.isBlank() && !"NORMAL".equals(banStatus);
     }
 
     private String normalizeNickname(String nickname, String username) {

@@ -137,7 +137,10 @@ public class AdminConfigWorkflowService {
             Map<String, Object> before = applyToLiveAndVersion(operatorId, type, code, payload, OP_PUBLISH);
             draft.setStatus("PUBLISHED");
             draft.setUpdatedAt(LocalDateTime.now());
-            configDraftMapper.updateById(draft);
+            int updated = configDraftMapper.updateById(draft);
+            if (updated != 1) {
+                throw new BusinessException("草稿状态保存失败", "CONFIG_DRAFT_SAVE_FAILED");
+            }
             scheduleCacheEvict(type);
             auditService.logSuccess(operatorId, AdminAuditActions.PUBLISH_CONFIG, type, null, code,
                     note, before, payload, ip, userAgent);
@@ -235,7 +238,10 @@ public class AdminConfigWorkflowService {
         version.setOperationType(opType);
         version.setPublishedBy(operatorId);
         version.setPublishedAt(LocalDateTime.now());
-        configVersionMapper.insert(version);
+        int inserted = configVersionMapper.insert(version);
+        if (inserted != 1) {
+            throw new BusinessException("配置版本保存失败", "CONFIG_VERSION_SAVE_FAILED");
+        }
         return before;
     }
 
