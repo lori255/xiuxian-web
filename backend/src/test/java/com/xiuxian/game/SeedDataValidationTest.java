@@ -49,6 +49,46 @@ class SeedDataValidationTest {
             "MINE_SWORD_SIGIL_ANCHOR_240M:MINE_SWORD_SIGIL_ANCHOR"
     );
 
+    @Test
+    void controlSkillBalanceMigrationKeepsControlExpensiveAndTyped() throws Exception {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V91__skill_control_balance_and_effects.sql"));
+        Map<String, ControlBalance> balances = controlBalances(sql);
+        Map<String, Integer> minimumMp = Map.of(
+                "QI_REFINING", 24,
+                "FOUNDATION", 42,
+                "GOLDEN_CORE", 70,
+                "NASCHANT_SOUL", 108
+        );
+        Map<String, Integer> minimumCooldown = Map.of(
+                "QI_REFINING", 3,
+                "FOUNDATION", 3,
+                "GOLDEN_CORE", 4,
+                "NASCHANT_SOUL", 4
+        );
+        Map<String, String> realms = Map.ofEntries(
+                Map.entry("QI_FIRE_SMOKE", "QI_REFINING"),
+                Map.entry("QI_THUNDER_FLASH", "QI_REFINING"),
+                Map.entry("QI_WIND_SNARE", "QI_REFINING"),
+                Map.entry("FD_FIRE_BLIND", "FOUNDATION"),
+                Map.entry("FD_THUNDER_STUN", "FOUNDATION"),
+                Map.entry("FD_WIND_BIND", "FOUNDATION"),
+                Map.entry("GC_FIRE_PRISON", "GOLDEN_CORE"),
+                Map.entry("GC_THUNDER_CHAIN", "GOLDEN_CORE"),
+                Map.entry("GC_WIND_CAGE", "GOLDEN_CORE"),
+                Map.entry("NS_FIRE_SOUL_PRISON", "NASCHANT_SOUL"),
+                Map.entry("NS_THUNDER_CAGE", "NASCHANT_SOUL"),
+                Map.entry("NS_WIND_VOID_BIND", "NASCHANT_SOUL")
+        );
+
+        assertThat(balances.keySet()).containsExactlyInAnyOrderElementsOf(realms.keySet());
+        assertThat(balances.values()).extracting(ControlBalance::controlKey).contains("STUN", "ROOT", "SILENCE");
+        realms.forEach((code, realm) -> {
+            ControlBalance balance = balances.get(code);
+            assertThat(balance.mpCost()).as(code + " mp").isGreaterThanOrEqualTo(minimumMp.get(realm));
+            assertThat(balance.cooldown()).as(code + " cooldown").isGreaterThanOrEqualTo(minimumCooldown.get(realm));
+        });
+    }
+
     @org.junit.jupiter.api.Disabled("种子数据已迁移到Flyway脚本，data.sql不再存在")
     @Test
     void seedDataReferencesKnownSkillsItemsAndEffects() throws Exception {
@@ -612,6 +652,30 @@ class SeedDataValidationTest {
             aliases.put(matcher.group(1), matcher.group(2));
         }
         return aliases;
+    }
+
+    private Map<String, ControlBalance> controlBalances(String sql) {
+        java.util.LinkedHashMap<String, ControlBalance> balances = new java.util.LinkedHashMap<>();
+        Matcher matcher = Pattern.compile("SELECT\\s+'([^']+)'\\s+AS\\s+code,\\s*(\\d+)\\s+AS\\s+mp_cost,\\s*(\\d+)\\s+AS\\s+cooldown,\\s*'([^']+)'\\s+AS\\s+control_key", Pattern.CASE_INSENSITIVE).matcher(sql);
+        while (matcher.find()) {
+            balances.put(matcher.group(1), new ControlBalance(
+                    Integer.parseInt(matcher.group(2)),
+                    Integer.parseInt(matcher.group(3)),
+                    matcher.group(4)
+            ));
+        }
+        Matcher unionMatcher = Pattern.compile("UNION\\s+ALL\\s+SELECT\\s+'([^']+)',\\s*(\\d+),\\s*(\\d+),\\s*'([^']+)'", Pattern.CASE_INSENSITIVE).matcher(sql);
+        while (unionMatcher.find()) {
+            balances.put(unionMatcher.group(1), new ControlBalance(
+                    Integer.parseInt(unionMatcher.group(2)),
+                    Integer.parseInt(unionMatcher.group(3)),
+                    unionMatcher.group(4)
+            ));
+        }
+        return balances;
+    }
+
+    private record ControlBalance(int mpCost, int cooldown, String controlKey) {
     }
 
     private void assertReferencedCodesExist(String label, Set<String> references, Set<String> knownCodes) {

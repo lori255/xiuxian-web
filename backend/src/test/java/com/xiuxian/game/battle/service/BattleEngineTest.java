@@ -193,6 +193,76 @@ class BattleEngineTest {
     }
 
     @Test
+    void configuredSilencePreventsNpcFromCastingSkill() {
+        Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(120).withBuff("SILENCE", 1)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.player().hp()).isEqualTo(100);
+        assertThat(next.npcCooldowns()).isEmpty();
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("灰鬃狼妖 被封禁压制，未能施展技能"));
+    }
+
+    @Test
+    void configuredRootWeakensAffectedFighterOutgoingDamage() {
+        Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(120).withBuff("ROOT", 1)),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "点到为止", "ATTACK", "", 0, 0, 1), 1),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.player().hp()).isEqualTo(77);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("定身牵制，造成 23 点影响"));
+    }
+
+    @Test
+    void successfulControlAddsPressureForRepeatedControlDiminishingReturns() {
+        Skill vineSnare = skill(2001L, "缠藤锁影", "CONTROL", "WOOD", 1, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(120)),
+                new BattleEngine.PlayerSkillAction(vineSnare, 1, List.of(effect(2001L, "CONTROL", "STUN", 0, 1, 20))),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.npc().buffMagnitude("CONTROL_PRESSURE")).hasValue(50);
+    }
+
+    @Test
+    void maximumControlPressureBlocksGuaranteedControlAsImmunityFloor() {
+        Skill vineSnare = skill(2001L, "缠藤锁影", "CONTROL", "WOOD", 1, 0, 1);
+        Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(120).withBuff("CONTROL_PRESSURE", 2, 100)),
+                new BattleEngine.PlayerSkillAction(vineSnare, 1, List.of(effect(2001L, "CONTROL", "STUN", 0, 1, 20))),
+                bite,
+                "BALANCED",
+                false,
+                30
+        );
+
+        assertThat(next.player().hp()).isEqualTo(65);
+        assertThat(next.npc().hasBuff("STUN")).isFalse();
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("灵机流转，却未形成有效影响"));
+    }
+
+    @Test
     void configuredDotTicksAtRoundEndAndCountsAsPlayerDamage() {
         Skill flameMark = skill(2002L, "赤焰印", "ATTACK", "FIRE", 0, 0, 1);
 
@@ -229,6 +299,26 @@ class BattleEngineTest {
         assertThat(next.npc().hp()).isEqualTo(71);
         assertThat(next.stats().damageDealt()).isEqualTo(9);
         assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("境界差距，持续伤害 9"));
+    }
+
+    @Test
+    void realmGapWeakensConfiguredDebuffMagnitude() {
+        Skill weakeningHex = skill(2003L, "蚀力咒", "CONTROL", "DARK", 0, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npcWithRealm(80, "FOUNDATION", 1)),
+                new BattleEngine.PlayerSkillAction(weakeningHex, 1, List.of(effect(2003L, "STAT_REDUCE", "ATTACK", 10, 3, 20))),
+                null,
+                1,
+                "BALANCED",
+                "BALANCED",
+                false,
+                30,
+                new BattleEngine.LevelSuppression(6, 85)
+        );
+
+        assertThat(next.npc().buffMagnitude("REDUCE_ATTACK")).hasValue(5);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("境界差距，攻击削弱 5"));
     }
 
     private BattleRoom room(BattleFighter player, BattleFighter npc) {

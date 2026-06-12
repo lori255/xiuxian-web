@@ -16,7 +16,27 @@ import java.util.concurrent.ThreadLocalRandom;
 
 final class BattleEngine {
 
+    private static final int ROOT_OUTGOING_DAMAGE_PERCENT = 65;
+    private static final int CONTROL_PRESSURE_PER_CONTROL = 50;
+    private static final int MAX_CONTROL_PRESSURE = 100;
+    private static final int CONTROL_PRESSURE_ROUNDS = 2;
+    private static final Map<String, SkillEffectHandler> EFFECT_HANDLERS = effectHandlers();
+
     private BattleEngine() {
+    }
+
+    private static Map<String, SkillEffectHandler> effectHandlers() {
+        Map<String, SkillEffectHandler> handlers = new HashMap<>();
+        handlers.put("DAMAGE", context -> damageEffect(context.attacker(), context.defender(), context.skill(), context.value(), context.stance(), context.affinity(), context.suppression()));
+        handlers.put("HEAL", context -> healEffect(context.attacker(), context.defender(), context.value(), context.affinity()));
+        handlers.put("SHIELD", context -> shieldEffect(context.attacker(), context.defender(), context.value(), context.duration(), context.affinity()));
+        handlers.put("CONTROL", context -> controlEffect(context.attacker(), context.defender(), context.effect(), context.duration(), context.prefix()));
+        handlers.put("DOT", context -> statusEffect(context.attacker(), context.defender(), statusCode(context.effect(), "DOT"), context.value(), context.duration(), context.prefix() + "持续伤害"));
+        handlers.put("HOT", context -> selfStatusEffect(context.attacker(), context.defender(), statusCode(context.effect(), "HOT"), context.value(), context.duration(), "持续治疗"));
+        handlers.put("STAT_REDUCE", context -> statusEffect(context.attacker(), context.defender(), reducedStatCode(context.effect()), context.value(), context.duration(), context.prefix() + statName(context.effect().getStatKey()) + "削弱"));
+        handlers.put("MP_RESTORE", context -> mpRestoreEffect(context.attacker(), context.defender(), context.value()));
+        handlers.put("SHIELD_BREAK", context -> shieldBreakEffect(context.attacker(), context.defender(), context.value(), context.prefix()));
+        return Map.copyOf(handlers);
     }
 
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, String stance, boolean playerTimeout, long roundSeconds) {
@@ -50,6 +70,8 @@ final class BattleEngine {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 犹豫过久，错失出手机会");
         } else if (player.hasBuff("STUN")) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 被眩晕压制，未能出手");
+        } else if (player.hasBuff("SILENCE")) {
+            logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 被封禁压制，未能施展技能");
         } else {
             RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), playerSkill.effects(), normalizedStance, playerSkill.level(), suppression);
             player = playerResult.attacker();
@@ -63,6 +85,8 @@ final class BattleEngine {
         boolean npcUsedSkill = false;
         if (npc.hp() > 0 && npc.hasBuff("STUN")) {
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 被眩晕压制，未能出手");
+        } else if (npc.hp() > 0 && npc.hasBuff("SILENCE")) {
+            logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 被封禁压制，未能施展技能");
         } else if (npc.hp() > 0 && npcSkill != null) {
             String npcActionStance = Boolean.TRUE.equals(room.pvp()) ? normalizedDefenderStance : "BALANCED";
             RoundResult npcResult = applySkill(npc, player, npcSkill, npcEffects, npcActionStance, Math.max(1, npcSkillLevel), suppression);
@@ -225,18 +249,11 @@ final class BattleEngine {
         EffectAdjustment adjustment = suppressibleEnemyEffect(effect, type)
                 ? suppression.adjustEffect(attacker, defender, value, duration)
                 : new EffectAdjustment(value, duration, "");
-        return switch (type) {
-            case "DAMAGE" -> damageEffect(attacker, defender, skill, value, stance, affinity, suppression);
-            case "HEAL" -> healEffect(attacker, defender, value, affinity);
-            case "SHIELD" -> shieldEffect(attacker, defender, value, duration, affinity);
-            case "CONTROL" -> controlEffect(attacker, defender, effect, adjustment.duration(), adjustment.prefix());
-            case "DOT" -> statusEffect(attacker, defender, statusCode(effect, "DOT"), adjustment.value(), adjustment.duration(), adjustment.prefix() + "持续伤害");
-            case "HOT" -> selfStatusEffect(attacker, defender, statusCode(effect, "HOT"), value, duration, "持续治疗");
-            case "STAT_REDUCE" -> statusEffect(attacker, defender, statusCode(effect, "REDUCE_" + normalize(effect.getStatKey())), adjustment.value(), adjustment.duration(), adjustment.prefix() + statName(effect.getStatKey()) + "削弱");
-            case "MP_RESTORE" -> mpRestoreEffect(attacker, defender, value);
-            case "SHIELD_BREAK" -> shieldBreakEffect(attacker, defender, adjustment.value(), adjustment.prefix());
-            default -> new EffectResult(attacker, defender, 0, 0, "");
-        };
+        SkillEffectHandler handler = EFFECT_HANDLERS.get(type);
+        if (handler == null) {
+            return new EffectResult(attacker, defender, 0, 0, "");
+        }
+        return handler.apply(new SkillEffectContext(attacker, defender, skill, effect, stance, level, affinity, suppression, adjustment.value(), adjustment.duration(), adjustment.prefix()));
     }
 
     private static RoundResult applyLegacySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression) {
@@ -271,6 +288,9 @@ final class BattleEngine {
                 default -> damage;
             };
         }
+        DamageModifier rootModifier = applyRootOutgoingModifier(attacker, damage);
+        damage = rootModifier.damage();
+        prefix.append(rootModifier.prefix());
         damage = applyIncomingStanceModifier(defender, damage);
         ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
         damage = applyAffinity(elemental.damage(), affinity);
@@ -300,6 +320,9 @@ final class BattleEngine {
                 default -> damage;
             };
         }
+        DamageModifier rootModifier = applyRootOutgoingModifier(attacker, damage);
+        damage = rootModifier.damage();
+        prefix.append(rootModifier.prefix());
         damage = applyIncomingStanceModifier(defender, damage);
         ElementalAffinity.Result elemental = ElementalAffinity.adjust(skill.getElement(), defender.realm(), defender.type(), damage);
         damage = applyAffinity(elemental.damage(), affinity);
@@ -330,7 +353,7 @@ final class BattleEngine {
             case "SILENCE" -> "SILENCE";
             default -> "STUN";
         };
-        BattleFighter nextDefender = defender.withBuff(control, duration);
+        BattleFighter nextDefender = addControlPressure(defender.withBuff(control, duration), duration);
         return new EffectResult(attacker, nextDefender, 0, 0, prefix + controlName(control) + " " + duration + " 回合");
     }
 
@@ -403,6 +426,20 @@ final class BattleEngine {
             return value;
         }
         return Math.max(1, Math.round(value * (1.0f + affinity.percent() / 100.0f)));
+    }
+
+    private static DamageModifier applyRootOutgoingModifier(BattleFighter attacker, int damage) {
+        if (!attacker.hasBuff("ROOT")) {
+            return new DamageModifier(damage, "");
+        }
+        return new DamageModifier(Math.max(1, Math.round(damage * ROOT_OUTGOING_DAMAGE_PERCENT / 100.0f)), "定身牵制，");
+    }
+
+    private static BattleFighter addControlPressure(BattleFighter defender, int duration) {
+        int current = defender.buffMagnitude("CONTROL_PRESSURE").orElse(0);
+        int added = Math.max(CONTROL_PRESSURE_PER_CONTROL, CONTROL_PRESSURE_PER_CONTROL * Math.max(1, duration));
+        int nextPressure = Math.min(MAX_CONTROL_PRESSURE, current + added);
+        return defender.withBuff("CONTROL_PRESSURE", Math.max(CONTROL_PRESSURE_ROUNDS, duration + 1), nextPressure);
     }
 
     private static BattleFighter applyStanceAfterAction(BattleFighter player, String stance) {
@@ -478,6 +515,7 @@ final class BattleEngine {
         int chance = effect.getChancePercent() == null ? 100 : Math.max(0, Math.min(100, effect.getChancePercent()));
         if ("CONTROL".equals(normalize(effect.getEffectType())) && targetsEnemy(effect)) {
             chance = suppression.adjustEffectChance(attacker, defender, chance);
+            chance = Math.max(0, chance - defender.buffMagnitude("CONTROL_PRESSURE").orElse(0));
         }
         return chance >= 100 || ThreadLocalRandom.current().nextInt(100) < chance;
     }
@@ -532,6 +570,11 @@ final class BattleEngine {
             return fallback + "_" + key;
         }
         return key;
+    }
+
+    private static String reducedStatCode(SkillEffect effect) {
+        String key = normalize(effect.getStatKey());
+        return key.isBlank() ? "REDUCE_ATTACK" : "REDUCE_" + key;
     }
 
     private static String normalize(String value) {
@@ -716,6 +759,29 @@ final class BattleEngine {
     }
 
     record EffectAdjustment(int value, int duration, String prefix) {
+    }
+
+    private record DamageModifier(int damage, String prefix) {
+    }
+
+    private record SkillEffectContext(
+            BattleFighter attacker,
+            BattleFighter defender,
+            Skill skill,
+            SkillEffect effect,
+            String stance,
+            int level,
+            RootAffinity affinity,
+            LevelSuppression suppression,
+            int value,
+            int duration,
+            String prefix
+    ) {
+    }
+
+    @FunctionalInterface
+    private interface SkillEffectHandler {
+        EffectResult apply(SkillEffectContext context);
     }
 
     private record RootAffinity(int percent, String prefix) {
