@@ -15,17 +15,25 @@ export function useAsyncAction<Args extends unknown[], Result>(
 ) {
   const loading = ref(false)
   const error = ref('')
+  let latestRunId = 0
 
   const run = async (...args: Args): Promise<Result | undefined> => {
+    const runId = latestRunId + 1
+    latestRunId = runId
     loading.value = true
     error.value = ''
     try {
-      return await task(...args)
+      const result = await task(...args)
+      return runId === latestRunId ? result : undefined
     } catch (err) {
-      error.value = err instanceof Error ? err.message : (options.errorFallback ?? '操作失败')
+      if (runId === latestRunId) {
+        error.value = err instanceof Error ? err.message : (options.errorFallback ?? '操作失败')
+      }
       return undefined
     } finally {
-      loading.value = false
+      if (runId === latestRunId) {
+        loading.value = false
+      }
     }
   }
 

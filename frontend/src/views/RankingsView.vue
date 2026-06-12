@@ -11,7 +11,7 @@ const rankingTypes = [
   { key: 'wealth', label: '财富榜' },
   { key: 'exp', label: '修为榜' },
   { key: 'battle', label: '战斗榜' },
-  { key: 'explore', label: '秘境榜' },
+  { key: 'explore', label: '探幽榜' },
   { key: 'sect', label: '宗门榜' }
 ]
 
@@ -19,7 +19,7 @@ const activeType = ref('power')
 const ranking = ref<Ranking | null>(null)
 
 const { loading, error, run } = useAsyncAction(
-  async (type: string) => { ranking.value = await api.ranking(type) },
+  (type: string) => api.ranking(type),
   { errorFallback: '排行榜加载失败' }
 )
 
@@ -33,9 +33,13 @@ const formatTime = (value: string | null) => {
   return new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
 }
 
-const load = (type = activeType.value) => {
+const load = async (type = activeType.value) => {
   activeType.value = type
-  return run(type)
+  const result = await run(type)
+  if (result && activeType.value === type) {
+    ranking.value = result
+  }
+  return result
 }
 
 const changeRanking = () => load(activeType.value)

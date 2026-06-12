@@ -51,13 +51,11 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   if (!response.ok || !payload.success) {
     const message = payload.message || '请求失败'
     const code = payload.code || 'ERROR'
-    if (silent) {
-      throw new ApiError(message, response.status, code)
-    }
-    if (response.status === 401 || AUTH_EXPIRED_CODES.has(code) || AUTH_EXPIRED_MESSAGES.has(message)) {
+    const authExpired = response.status === 401 || AUTH_EXPIRED_CODES.has(code) || AUTH_EXPIRED_MESSAGES.has(message)
+    if (authExpired) {
       authStore.clear()
       emitXiuxianEvent(xiuxianEvents.authExpired, { message })
-    } else {
+    } else if (!silent) {
       emitXiuxianEvent(xiuxianEvents.apiError, { message })
     }
     throw new ApiError(message, response.status, code)

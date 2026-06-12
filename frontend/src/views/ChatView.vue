@@ -117,6 +117,22 @@ const searchContacts = async () => {
   }
 }
 
+const refreshActiveMessages = async () => {
+  loading.value = true
+  error.value = ''
+  try {
+    if (activeMode.value === 'HALL') {
+      await loadHall()
+    } else {
+      await loadPrivate()
+    }
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '聊天刷新失败'
+  } finally {
+    loading.value = false
+  }
+}
+
 const sendHall = async () => {
   if (!canSendHall.value) return
   sending.value = true
@@ -336,7 +352,7 @@ onBeforeUnmount(() => {
             </strong>
             <strong v-else>选择修士</strong>
           </div>
-          <button class="icon-button" type="button" title="刷新" :disabled="loading" @click="activeMode === 'HALL' ? loadHall() : loadPrivate()">
+          <button class="icon-button" type="button" title="刷新" :disabled="loading" @click="refreshActiveMessages">
             <RefreshCcw :size="18" />
           </button>
         </header>
