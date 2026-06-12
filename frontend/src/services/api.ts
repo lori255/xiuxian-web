@@ -6,6 +6,58 @@ export type ApiId = string
 
 import type { EffectPreviewItem } from '../types/item'
 
+export interface PlayerDetailResponse {
+  id: number
+  username: string
+  nickname: string
+  role: string
+  banStatus: string
+  spiritRoot: string
+  realm: string
+  realmLevel: number
+  exp: number
+  hp: number
+  maxHp: number
+  mp: number
+  maxMp: number
+  attack: number
+  defense: number
+  spiritStone: number
+  cultivationStatus: string | null
+  cultivationStartedAt: string | null
+  lastOnlineAt: string
+  createdAt: string
+  updatedAt: string
+  items: PlayerItemSummary[]
+  recentRewards: RewardRecordSummary[]
+  banRecords: BanRecordSummary[]
+}
+
+export interface PlayerItemSummary {
+  id: number
+  code: string
+  name: string
+  quantity: number
+  rarity: string
+}
+
+export interface RewardRecordSummary {
+  id: number
+  sourceType: string
+  sourceId: string
+  createdAt: string
+  summary: string
+}
+
+export interface BanRecordSummary {
+  id: number
+  reason: string
+  bannedBy: number
+  bannedAt: string
+  unbannedBy: number | null
+  unbannedAt: string | null
+}
+
 export interface Skill {
   id: number
   code: string

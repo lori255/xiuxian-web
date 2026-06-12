@@ -1,14 +1,24 @@
 package com.xiuxian.game.gm.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.xiuxian.game.admin.service.AdminAuditActions;
+import com.xiuxian.game.admin.service.AdminAuditService;
 import com.xiuxian.game.admin.web.RequestAuditContext;
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.gm.dto.*;
 import com.xiuxian.game.gm.service.GmAuthService;
 import com.xiuxian.game.gm.service.GmAuthService.Permission;
 import com.xiuxian.game.gm.service.GmPlayerService;
 import com.xiuxian.game.gm.service.GmRewardService;
+import com.xiuxian.game.inventory.entity.PlayerItem;
+import com.xiuxian.game.inventory.mapper.PlayerItemMapper;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
+import com.xiuxian.game.player.service.PlayerService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
@@ -20,15 +30,27 @@ public class GmPlayerController {
     private final GmAuthService gmAuthService;
     private final GmPlayerService gmPlayerService;
     private final GmRewardService gmRewardService;
+    private final PlayerService playerService;
+    private final PlayerMapper playerMapper;
+    private final PlayerItemMapper playerItemMapper;
+    private final AdminAuditService adminAuditService;
 
     public GmPlayerController(
             GmAuthService gmAuthService,
             GmPlayerService gmPlayerService,
-            GmRewardService gmRewardService
+            GmRewardService gmRewardService,
+            PlayerService playerService,
+            PlayerMapper playerMapper,
+            PlayerItemMapper playerItemMapper,
+            AdminAuditService adminAuditService
     ) {
         this.gmAuthService = gmAuthService;
         this.gmPlayerService = gmPlayerService;
         this.gmRewardService = gmRewardService;
+        this.playerService = playerService;
+        this.playerMapper = playerMapper;
+        this.playerItemMapper = playerItemMapper;
+        this.adminAuditService = adminAuditService;
     }
 
     @GetMapping
@@ -95,5 +117,94 @@ public class GmPlayerController {
                 RequestAuditContext.clientIp(httpRequest),
                 RequestAuditContext.userAgent(httpRequest));
         return ApiResponse.ok(null);
+    }
+
+    @PatchMapping("/{playerId}")
+    public ApiResponse<Void> updatePlayerProfile(
+            @CurrentPlayerId Long adminPlayerId,
+            @PathVariable Long playerId,
+            @RequestBody UpdatePlayerProfileRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        gmAuthService.require(adminPlayerId, Permission.GM_OP);
+        Player before = playerService.requirePlayer(playerId);
+        Player updated = new Player();
+        updated.setId(playerId);
+        updated.setVersion(before.getVersion());
+        if (request.nickname() != null) updated.setNickname(request.nickname());
+        if (request.realm() != null) {
+            updated.setRealm(request.realm());
+            updated.setRealmLevel(request.realmLevel());
+        }
+        if (request.exp() != null) updated.setExp(request.exp());
+        if (request.spiritStone() != null) updated.setSpiritStone(request.spiritStone());
+        if (request.hp() != null) updated.setHp(request.hp());
+        if (request.mp() != null) updated.setMp(request.mp());
+        if (request.attack() != null) updated.setAttack(request.attack());
+        if (request.defense() != null) updated.setDefense(request.defense());
+        playerMapper.updateById(updated);
+        Player after = playerService.requirePlayer(playerId);
+        adminAuditService.logSuccess(adminPlayerId, AdminAuditActions.UPDATE_PLAYER_PROFILE,
+                "player", String.valueOf(playerId), null, request.reason(), before, after,
+                RequestAuditContext.clientIp(httpRequest), RequestAuditContext.userAgent(httpRequest));
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping("/{playerId}/deduct")
+    public ApiResponse<DeductResourceResponse> deductResource(
+            @CurrentPlayerId Long adminPlayerId,
+            @PathVariable Long playerId,
+            @RequestBody DeductResourceRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        gmAuthService.require(adminPlayerId, Permission.GM_OP);
+        Player before = playerService.requirePlayer(playerId);
+        String deductedDesc;
+        if ("SPIRIT_STONE".equals(request.targetCode())) {
+            int affected = playerMapper.spendSpiritStone(playerId, request.quantity());
+            if (affected != 1) throw new BusinessException("灵石不足或玩家不存在");
+            deductedDesc = "扣除灵石 " + request.quantity();
+        } else if ("ITEM".equals(request.targetType())) {
+            PlayerItem item = playerItemMapper.selectOne(
+                    new LambdaQueryWrapper<PlayerItem>()
+                            .eq(PlayerItem::getPlayerId, playerId)
+                            .eq(PlayerItem::getItemTemplateId, Long.parseLong(request.targetCode()))
+            );
+            if (item == null || item.getQuantity() < request.quantity()) {
+                throw new BusinessException("物品不足");
+            }
+            int affected = playerItemMapper.decrementQuantity(item.getId(), playerId, request.quantity());
+            if (affected != 1) throw new BusinessException("扣除失败");
+            deductedDesc = "扣除物品 ID " + request.targetCode() + " x" + request.quantity();
+        } else {
+            throw new BusinessException("不支持的目标类型");
+        }
+        Player after = playerService.requirePlayer(playerId);
+        adminAuditService.logSuccess(adminPlayerId, AdminAuditActions.DEDUCT_RESOURCE,
+                "player", String.valueOf(playerId), null, request.reason() + " | " + deductedDesc, before, after,
+                RequestAuditContext.clientIp(httpRequest), RequestAuditContext.userAgent(httpRequest));
+        return ApiResponse.ok(new DeductResourceResponse(deductedDesc));
+    }
+
+    @PostMapping("/{playerId}/clear-cultivation")
+    public ApiResponse<ClearCultivationResponse> clearCultivation(
+            @CurrentPlayerId Long adminPlayerId,
+            @PathVariable Long playerId,
+            HttpServletRequest httpRequest
+    ) {
+        gmAuthService.require(adminPlayerId, Permission.GM_OP);
+        Player player = playerService.requirePlayer(playerId);
+        if (!"CULTIVATING".equals(player.getCultivationStatus()) && !"RESTING".equals(player.getCultivationStatus())) {
+            return ApiResponse.ok(new ClearCultivationResponse("玩家未在闭关/打坐"));
+        }
+        playerMapper.update(null, new LambdaUpdateWrapper<Player>()
+                .eq(Player::getId, playerId)
+                .set(Player::getCultivationStatus, "IDLE")
+                .set(Player::getCultivationStartedAt, null));
+        Player after = playerService.requirePlayer(playerId);
+        adminAuditService.logSuccess(adminPlayerId, AdminAuditActions.CLEAR_CULTIVATION,
+                "player", String.valueOf(playerId), null, "强制清除闭关/打坐状态", player, after,
+                RequestAuditContext.clientIp(httpRequest), RequestAuditContext.userAgent(httpRequest));
+        return ApiResponse.ok(new ClearCultivationResponse("已清除闭关/打坐状态"));
     }
 }

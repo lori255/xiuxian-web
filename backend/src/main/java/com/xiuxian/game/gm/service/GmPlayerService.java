@@ -85,7 +85,8 @@ public class GmPlayerService {
         Player player = playerService.requirePlayer(playerId);
         List<PlayerItemSummary> items = loadPlayerItems(playerId);
         List<RewardRecordSummary> recentRewards = loadRecentRewards(playerId);
-        return toPlayerDetailResponse(player, items, recentRewards);
+        List<BanRecordSummary> banRecords = loadBanRecords(playerId);
+        return toPlayerDetailResponse(player, items, recentRewards, banRecords);
     }
 
     @Transactional
@@ -202,6 +203,23 @@ public class GmPlayerService {
         }).toList();
     }
 
+    private List<BanRecordSummary> loadBanRecords(Long playerId) {
+        List<PlayerBanRecord> records = playerBanRecordMapper.selectList(
+                new LambdaQueryWrapper<PlayerBanRecord>()
+                        .eq(PlayerBanRecord::getPlayerId, playerId)
+                        .orderByDesc(PlayerBanRecord::getBannedAt)
+                        .last("LIMIT 10")
+        );
+        return records.stream().map(r -> new BanRecordSummary(
+                r.getId(),
+                r.getReason(),
+                r.getBannedBy(),
+                r.getBannedAt(),
+                r.getUnbannedBy(),
+                r.getUnbannedAt()
+        )).toList();
+    }
+
     private String buildRewardSummary(List<RewardRecordTarget> targets) {
         if (targets.isEmpty()) {
             return "空";
@@ -241,7 +259,8 @@ public class GmPlayerService {
     private PlayerDetailResponse toPlayerDetailResponse(
             Player player,
             List<PlayerItemSummary> items,
-            List<RewardRecordSummary> rewards
+            List<RewardRecordSummary> rewards,
+            List<BanRecordSummary> banRecords
     ) {
         return new PlayerDetailResponse(
                 player.getId(),
@@ -266,7 +285,8 @@ public class GmPlayerService {
                 player.getCreatedAt(),
                 player.getUpdatedAt(),
                 items,
-                rewards
+                rewards,
+                banRecords
         );
     }
 }

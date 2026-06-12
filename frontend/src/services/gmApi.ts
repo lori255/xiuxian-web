@@ -27,5 +27,23 @@ export const gmApi = {
 
   async unbanPlayer(playerId: number) {
     return request(`/api/gm/players/${playerId}/unban`, { method: 'POST' })
+  },
+
+  async updatePlayerProfile(playerId: number, data: any) {
+    return request(`/api/gm/players/${playerId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    })
+  },
+
+  async deductResource(playerId: number, data: any) {
+    return request(`/api/gm/players/${playerId}/deduct`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    })
+  },
+
+  async clearCultivation(playerId: number) {
+    return request(`/api/gm/players/${playerId}/clear-cultivation`, { method: 'POST' })
   }
 }

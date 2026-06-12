@@ -26,6 +26,7 @@ public record PlayerDetailResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         List<PlayerItemSummary> items,
-        List<RewardRecordSummary> recentRewards
+        List<RewardRecordSummary> recentRewards,
+        List<BanRecordSummary> banRecords
 ) {
 }
