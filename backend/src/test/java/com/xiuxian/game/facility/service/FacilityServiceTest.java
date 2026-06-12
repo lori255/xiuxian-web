@@ -3,6 +3,7 @@ package com.xiuxian.game.facility.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +26,7 @@ import com.xiuxian.game.ranking.service.RankingService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 @SuppressWarnings("unchecked")
 class FacilityServiceTest {
@@ -61,6 +63,7 @@ class FacilityServiceTest {
         Player player = new Player();
         player.setId(PLAYER_ID);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.lockPlayerForUpdate(PLAYER_ID)).thenReturn(player);
         when(playerService.profile(PLAYER_ID)).thenReturn(null);
     }
 
@@ -78,6 +81,36 @@ class FacilityServiceTest {
         verify(playerMapper).spendSpiritStone(PLAYER_ID, 40L);
         verify(playerFacilityMapper).insert(any(PlayerFacility.class));
         verify(facilitySlotMapper).insert(any(FacilitySlot.class));
+    }
+
+    @Test
+    void unlockLocksPlayerBeforeCheckingFacilityAndSpendingCost() {
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
+        when(playerFacilityMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 40L)).thenReturn(1);
+        when(facilitySlotMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+
+        facilityService.unlock(PLAYER_ID, "CAVE_DWELLING");
+
+        InOrder inOrder = inOrder(playerService, playerFacilityMapper, playerMapper);
+        inOrder.verify(playerService).lockPlayerForUpdate(PLAYER_ID);
+        inOrder.verify(playerFacilityMapper).selectOne(any(LambdaQueryWrapper.class));
+        inOrder.verify(playerMapper).spendSpiritStone(PLAYER_ID, 40L);
+    }
+
+    @Test
+    void upgradeLocksPlayerBeforeCheckingFacilityAndSpendingCost() {
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
+        when(playerFacilityMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(facility(1));
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 120L)).thenReturn(1);
+        when(facilitySlotMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+
+        facilityService.upgrade(PLAYER_ID, "CAVE_DWELLING");
+
+        InOrder inOrder = inOrder(playerService, playerFacilityMapper, playerMapper);
+        inOrder.verify(playerService).lockPlayerForUpdate(PLAYER_ID);
+        inOrder.verify(playerFacilityMapper).selectOne(any(LambdaQueryWrapper.class));
+        inOrder.verify(playerMapper).spendSpiritStone(PLAYER_ID, 120L);
     }
 
     @Test

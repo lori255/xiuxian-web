@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -38,6 +39,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 class ProfessionServiceTest {
 
@@ -84,6 +86,7 @@ class ProfessionServiceTest {
         goalService = mock(GoalService.class);
         gameConfigService = mock(GameConfigService.class);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(playerService.lockPlayerForUpdate(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
         when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
@@ -110,7 +113,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void craftConsumesMaterialsGrantsOutputAndRecordsProgress() {
         stubCatalog();
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
@@ -137,7 +139,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void craftRejectsWhenMaterialsAreMissing() {
         stubCatalog();
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
@@ -187,11 +188,25 @@ class ProfessionServiceTest {
     }
 
     @Test
+    void selectLocksPlayerBeforeCheckingExistingSelection() {
+        stubCatalog();
+        when(playerProfessionMapper.selectOne(any())).thenReturn(null);
+        when(playerProfessionMapper.selectList(any())).thenReturn(List.of());
+
+        professionService.select(PLAYER_ID, "ALCHEMY");
+
+        InOrder inOrder = inOrder(playerService, playerProfessionMapper);
+        inOrder.verify(playerService).lockPlayerForUpdate(PLAYER_ID);
+        inOrder.verify(playerProfessionMapper).selectOne(any());
+        inOrder.verify(playerProfessionMapper).upsertSelected(any(), eq(PLAYER_ID), eq("ALCHEMY"));
+    }
+
+    @Test
     void selectRejectsAtQiRefiningNinthLevel() {
         Player player = player();
         player.setRealm("QI_REFINING");
         player.setRealmLevel(9);
-        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.lockPlayerForUpdate(PLAYER_ID)).thenReturn(player);
         stubCatalog();
 
         assertThatThrownBy(() -> professionService.select(PLAYER_ID, "ALCHEMY"))
@@ -230,7 +245,64 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
+    void craftRejectsNonPositiveInputQuantityBeforeMutatingInventory() {
+        stubCatalog();
+        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemyProfession());
+        when(recipeTemplateMapper.selectOne(any())).thenReturn(lowHealRecipe());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L), playerProfession(1, 0L));
+        when(recipeInputMapper.selectInputsByRecipe(12101L)).thenReturn(List.of(new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", -1)));
+        when(recipeOutputMapper.selectOutputsByRecipe(12101L)).thenReturn(List.of(new RecipeOutputMapper.ItemQuantityRow("LOW_HEAL_PILL", 1)));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+
+        assertThatThrownBy(() -> professionService.craft(PLAYER_ID, "LOW_HEAL_PILL_RECIPE"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("配方材料数量必须为正数：SPIRIT_HERB");
+
+        verify(playerItemMapper, never()).decrementQuantity(any(), eq(PLAYER_ID), any(Integer.class));
+        verify(playerItemMapper, never()).upsertQuantity(any(), eq(PLAYER_ID), any(), any(Integer.class), any());
+        verify(craftSessionMapper, never()).insert(any(CraftSession.class));
+    }
+
+    @Test
+    void craftRejectsNonPositiveOutputQuantityBeforeMutatingInventory() {
+        stubCatalog();
+        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemyProfession());
+        when(recipeTemplateMapper.selectOne(any())).thenReturn(lowHealRecipe());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L), playerProfession(1, 0L));
+        when(recipeInputMapper.selectInputsByRecipe(12101L)).thenReturn(List.of(new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", 2)));
+        when(recipeOutputMapper.selectOutputsByRecipe(12101L)).thenReturn(List.of(new RecipeOutputMapper.ItemQuantityRow("LOW_HEAL_PILL", 0)));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+
+        assertThatThrownBy(() -> professionService.craft(PLAYER_ID, "LOW_HEAL_PILL_RECIPE"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("配方产物数量必须为正数：LOW_HEAL_PILL");
+
+        verify(playerItemMapper, never()).decrementQuantity(any(), eq(PLAYER_ID), any(Integer.class));
+        verify(playerItemMapper, never()).upsertQuantity(any(), eq(PLAYER_ID), any(), any(Integer.class), any());
+        verify(craftSessionMapper, never()).insert(any(CraftSession.class));
+    }
+
+    @Test
+    void craftLocksPlayerBeforeMutatingMaterials() {
+        stubCatalog();
+        when(professionTemplateMapper.selectOne(any())).thenReturn(alchemyProfession());
+        when(recipeTemplateMapper.selectOne(any())).thenReturn(lowHealRecipe());
+        when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L), playerProfession(1, 0L));
+        when(recipeInputMapper.selectInputsByRecipe(12101L)).thenReturn(List.of(new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", 2)));
+        when(recipeOutputMapper.selectOutputsByRecipe(12101L)).thenReturn(List.of(new RecipeOutputMapper.ItemQuantityRow("LOW_HEAL_PILL", 1)));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+        when(playerItemMapper.decrementQuantity(HERB_ITEM_ID, PLAYER_ID, 2)).thenReturn(1);
+        when(playerItemMapper.selectList(any())).thenReturn(List.of());
+        when(inventoryService.list(PLAYER_ID)).thenReturn(List.of());
+
+        professionService.craft(PLAYER_ID, "LOW_HEAL_PILL_RECIPE");
+
+        InOrder inOrder = inOrder(playerService, playerItemMapper);
+        inOrder.verify(playerService).lockPlayerForUpdate(PLAYER_ID);
+        inOrder.verify(playerItemMapper).decrementQuantity(HERB_ITEM_ID, PLAYER_ID, 2);
+    }
+
+    @Test
     void battleDropMaterialRecipeConsumesWolfFangAndGrantsOutput() {
         stubCatalog(boneTemperingRecipe());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
@@ -251,7 +323,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void goldenCoreArtifactRecipeConsumesCoreMaterialsAndRecordsProgress() {
         stubCatalog(coreLightSwordRecipe(), coreLightCatalog());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("ARTIFACT", 5, 0L));
@@ -275,7 +346,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void mineSwordBlankEdgeRecipeConsumesFoundationMaterialsAndRecordsProgress() {
         stubCatalog(mineSwordBlankEdgeRecipe(), mineSwordBlankEdgeCatalog());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("ARTIFACT", 3, 0L));
@@ -299,7 +369,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void goldenCorePatternTalismanRecipeConsumesClueMaterialsAndRecordsProgress() {
         stubCatalog(corePatternTalismanRecipe(), corePatternCatalog());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("TALISMAN", 5, 0L));
@@ -323,7 +392,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void goldenCorePatternSettledCharmRecipeConsumesCorridorMaterialsAndRecordsProgress() {
         stubCatalog(corePatternSettledCharmRecipe(), corePatternSettledCatalog());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession("TALISMAN", 5, 0L));
@@ -347,7 +415,6 @@ class ProfessionServiceTest {
     }
 
     @Test
-    @org.junit.jupiter.api.Disabled("配方系统已关系化，需重写Mock数据")
     void overviewBatchesRecipeMaterialSourcesWithoutFullCatalogCache() {
         stubCatalog(boneTemperingRecipe());
         when(playerProfessionMapper.selectOne(any())).thenReturn(playerProfession(1, 0L));
@@ -393,6 +460,7 @@ class ProfessionServiceTest {
         when(professionTemplateMapper.selectOne(any())).thenReturn(alchemy, artifact);
         when(professionTemplateMapper.selectList(any())).thenReturn(List.of(alchemy, artifact));
         when(itemTemplateMapper.selectList(any())).thenReturn(items);
+        stubRecipeRows(recipe);
     }
 
     private ProfessionTemplate alchemyProfession() {
@@ -414,6 +482,7 @@ class ProfessionServiceTest {
         recipe.setMinLevel(1);
         recipe.setUsageTagsJson("[\"探索补给\",\"战斗恢复\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(12);
         return recipe;
     }
 
@@ -426,6 +495,7 @@ class ProfessionServiceTest {
         recipe.setMinLevel(1);
         recipe.setUsageTagsJson("[\"战斗掉落\",\"体魄温养\",\"坊市流通\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(18);
         return recipe;
     }
 
@@ -438,6 +508,7 @@ class ProfessionServiceTest {
         recipe.setMinLevel(5);
         recipe.setUsageTagsJson("[\"金丹初期\",\"遗迹剑意\",\"丹光炼器\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(90);
         return recipe;
     }
 
@@ -450,6 +521,7 @@ class ProfessionServiceTest {
         recipe.setMinLevel(5);
         recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹稳压\",\"制符护身\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(86);
         return recipe;
     }
 
@@ -462,6 +534,7 @@ class ProfessionServiceTest {
         recipe.setMinLevel(5);
         recipe.setUsageTagsJson("[\"金丹初期\",\"丹纹回廊\",\"制符护身\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(94);
         return recipe;
     }
 
@@ -474,7 +547,56 @@ class ProfessionServiceTest {
         recipe.setMinLevel(3);
         recipe.setUsageTagsJson("[\"筑基剑器\",\"矿槽锋意\",\"丹光小剑前置\"]");
         recipe.setSuccessRateJson("{\"base\":100}");
+        recipe.setProfessionExp(52);
         return recipe;
+    }
+
+    private void stubRecipeRows(RecipeTemplate recipe) {
+        when(recipeInputMapper.selectInputsByRecipe(recipe.getId())).thenReturn(recipeInputs(recipe.getCode()));
+        when(recipeOutputMapper.selectOutputsByRecipe(recipe.getId())).thenReturn(recipeOutputs(recipe.getCode()));
+    }
+
+    private List<RecipeInputMapper.ItemQuantityRow> recipeInputs(String recipeCode) {
+        return switch (recipeCode) {
+            case "LOW_HEAL_PILL_RECIPE" -> List.of(new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", 2));
+            case "BONE_TEMPERING_POWDER_RECIPE" -> List.of(
+                    new RecipeInputMapper.ItemQuantityRow("WOLF_FANG", 1),
+                    new RecipeInputMapper.ItemQuantityRow("SPIRIT_HERB", 1)
+            );
+            case "CORE_LIGHT_SWORD_RECIPE" -> List.of(
+                    new RecipeInputMapper.ItemQuantityRow("CORE_LIGHT_FRAGMENT", 2),
+                    new RecipeInputMapper.ItemQuantityRow("RUIN_SWORD_FRAGMENT", 1),
+                    new RecipeInputMapper.ItemQuantityRow("ASH_HEART_CINDER", 1)
+            );
+            case "MINE_SWORD_BLANK_EDGE_RECIPE" -> List.of(
+                    new RecipeInputMapper.ItemQuantityRow("RUIN_SWORD_FRAGMENT", 1),
+                    new RecipeInputMapper.ItemQuantityRow("BLACK_IRON_ORE", 2),
+                    new RecipeInputMapper.ItemQuantityRow("IRON_VEIN_CORE", 1)
+            );
+            case "CORE_PATTERN_TALISMAN_RECIPE" -> List.of(
+                    new RecipeInputMapper.ItemQuantityRow("CORE_LIGHT_FRAGMENT", 1),
+                    new RecipeInputMapper.ItemQuantityRow("BRINE_SPIRIT_INK", 2),
+                    new RecipeInputMapper.ItemQuantityRow("ASH_RESONANCE_BELL", 1)
+            );
+            case "CORE_PATTERN_SETTLED_CHARM_RECIPE" -> List.of(
+                    new RecipeInputMapper.ItemQuantityRow("CORE_PATTERN_TALISMAN", 1),
+                    new RecipeInputMapper.ItemQuantityRow("CORE_LIGHT_FRAGMENT", 2),
+                    new RecipeInputMapper.ItemQuantityRow("BRINE_SPIRIT_INK", 2)
+            );
+            default -> List.of();
+        };
+    }
+
+    private List<RecipeOutputMapper.ItemQuantityRow> recipeOutputs(String recipeCode) {
+        return switch (recipeCode) {
+            case "LOW_HEAL_PILL_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("LOW_HEAL_PILL", 1));
+            case "BONE_TEMPERING_POWDER_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("BONE_TEMPERING_POWDER", 1));
+            case "CORE_LIGHT_SWORD_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("CORE_LIGHT_SWORD", 1));
+            case "MINE_SWORD_BLANK_EDGE_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("MINE_SWORD_BLANK_EDGE", 1));
+            case "CORE_PATTERN_TALISMAN_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("CORE_PATTERN_TALISMAN", 1));
+            case "CORE_PATTERN_SETTLED_CHARM_RECIPE" -> List.of(new RecipeOutputMapper.ItemQuantityRow("CORE_PATTERN_SETTLED_CHARM", 1));
+            default -> List.of();
+        };
     }
 
     private PlayerProfession playerProfession(int level, long exp) {

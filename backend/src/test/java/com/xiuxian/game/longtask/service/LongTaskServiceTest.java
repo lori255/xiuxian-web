@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -30,10 +31,13 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import com.xiuxian.game.reward.service.RewardRuleGrantService;
+import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.annotations.Update;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -80,6 +84,7 @@ class LongTaskServiceTest {
         );
         Player player = player();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.lockPlayerForUpdate(PLAYER_ID)).thenReturn(player);
         when(playerService.toProfile(player)).thenReturn(null);
         when(facilityService.hasTaskAccess(PLAYER_ID, TEMPLATE_CODE)).thenReturn(true);
         when(costRuleConsumeService.consumeLongTask(anyLong(), any(LongTaskTemplate.class), anyInt(), anyInt()))
@@ -102,6 +107,19 @@ class LongTaskServiceTest {
         assertThat(response.task().templateCode()).isEqualTo(TEMPLATE_CODE);
         verify(costRuleConsumeService).consumeLongTask(eq(PLAYER_ID), any(LongTaskTemplate.class), eq(1), eq(1));
         verify(playerLongTaskMapper).insert(any(PlayerLongTask.class));
+    }
+
+    @Test
+    void startLocksPlayerBeforeSlotCheckAndCost() {
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());
+        when(playerLongTaskMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+
+        longTaskService.start(PLAYER_ID, TEMPLATE_CODE);
+
+        InOrder inOrder = inOrder(playerService, playerLongTaskMapper, costRuleConsumeService);
+        inOrder.verify(playerService).lockPlayerForUpdate(PLAYER_ID);
+        inOrder.verify(playerLongTaskMapper).selectCount(any(LambdaQueryWrapper.class));
+        inOrder.verify(costRuleConsumeService).consumeLongTask(eq(PLAYER_ID), any(LongTaskTemplate.class), eq(1), eq(1));
     }
 
     @Test
@@ -221,6 +239,14 @@ class LongTaskServiceTest {
 
         verify(rewardRuleGrantService, never()).grantLongTask(anyLong(), any(LongTaskTemplate.class), any(PlayerLongTask.class), anyInt(), anyInt());
         verify(goalService, never()).recordAction(eq(PLAYER_ID), eq("LONG_TASK"), eq(1), any());
+    }
+
+    @Test
+    void cancelConditionalUpdateRequiresTaskStillUnfinished() throws Exception {
+        Method method = PlayerLongTaskMapper.class.getMethod("markCanceled", Long.class, Long.class, LocalDateTime.class);
+        Update update = method.getAnnotation(Update.class);
+
+        assertThat(String.join("\n", update.value())).contains("finish_at > #{canceledAt}");
     }
 
     @Test

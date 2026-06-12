@@ -111,6 +111,7 @@ public class LongTaskService {
         if (template.getDurationMinutes() == null || template.getDurationMinutes() <= 0) {
             throw new BusinessException("长期任务时长配置错误");
         }
+        playerService.lockPlayerForUpdate(playerId);
         if (!facilityService.hasTaskAccess(playerId, template.getCode())) {
             throw new BusinessException("请先解锁对应设施");
         }

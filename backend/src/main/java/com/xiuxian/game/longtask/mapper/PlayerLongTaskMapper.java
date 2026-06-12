@@ -34,6 +34,7 @@ public interface PlayerLongTaskMapper extends BaseMapper<PlayerLongTask> {
             WHERE id = #{taskId}
               AND player_id = #{playerId}
               AND status = 'RUNNING'
+              AND finish_at > #{canceledAt}
             """)
     int markCanceled(
             @Param("taskId") Long taskId,

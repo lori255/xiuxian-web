@@ -181,7 +181,7 @@ public class ProfessionService {
         if (professionCode == null || professionCode.isBlank()) {
             throw new BusinessException("请选择副业");
         }
-        Player player = playerService.requirePlayer(playerId);
+        Player player = playerService.lockPlayerForUpdate(playerId);
         if (!canSelectProfession(player)) {
             throw new BusinessException("筑基 1 层后才能选择副业");
         }
@@ -209,7 +209,7 @@ public class ProfessionService {
         if (recipeCode == null || recipeCode.isBlank()) {
             throw new BusinessException("请选择要炼制的配方");
         }
-        Player player = playerService.requirePlayer(playerId);
+        Player player = playerService.lockPlayerForUpdate(playerId);
         RecipeTemplate recipe = recipeTemplateMapper.selectOne(new LambdaQueryWrapper<RecipeTemplate>()
                 .eq(RecipeTemplate::getCode, recipeCode)
                 .eq(RecipeTemplate::getEnabled, 1)
@@ -418,6 +418,17 @@ public class ProfessionService {
         }
         if (outputs.isEmpty()) {
             throw new BusinessException("配方产物配置为空");
+        }
+        validatePositiveQuantities(requirements, "配方材料");
+        validatePositiveQuantities(outputs, "配方产物");
+    }
+
+    private void validatePositiveQuantities(List<ItemQuantity> items, String label) {
+        for (ItemQuantity item : items) {
+            String code = item.code() == null || item.code().isBlank() ? "UNKNOWN" : item.code();
+            if (item.quantity() <= 0) {
+                throw new BusinessException(label + "数量必须为正数：" + code);
+            }
         }
     }
 
