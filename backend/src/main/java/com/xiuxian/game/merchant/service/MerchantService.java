@@ -150,7 +150,7 @@ public class MerchantService {
             throw new BusinessException("商人库存不足");
         }
         ItemTemplate template = requireTemplate(offer.getItemTemplateId());
-        long totalPrice = offer.getBuyPrice() * quantity;
+        long totalPrice = checkedTotalPrice(offer.getBuyPrice(), quantity);
         int spent = playerMapper.spendSpiritStone(playerId, totalPrice);
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法购买商人货物");
@@ -159,7 +159,10 @@ public class MerchantService {
         if (decremented != 1) {
             throw new BusinessException("商人库存不足");
         }
-        playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), quantity, "BOUND");
+        int granted = playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), quantity, "BOUND");
+        if (granted < 1) {
+            throw new BusinessException("商人物品入账失败");
+        }
         recordTrade(playerId, merchant.getId(), offer.getId(), template.getId(), "BUY", quantity, offer.getBuyPrice(), totalPrice, offer.getEstimateUnitPrice());
         rankingService.evict("wealth");
         realtimeEventService.sendPlayerInventoryChanged(playerId);
@@ -358,6 +361,18 @@ public class MerchantService {
         long markup = Math.max(101, merchant.getBuyMarkupPercent() == null ? 150 : merchant.getBuyMarkupPercent());
         long rareExtra = "DAILY_SPECIAL".equals(seed.offerType()) && seed.rarityWeight() <= 8 ? 25L : 0L;
         return Math.max(1L, Math.round(estimate * (markup + rareExtra) / 100.0));
+    }
+
+    private long checkedTotalPrice(Long unitPrice, int quantity) {
+        long normalizedUnitPrice = unitPrice == null ? 0L : unitPrice;
+        if (normalizedUnitPrice <= 0 || quantity <= 0) {
+            throw new BusinessException("交易金额异常");
+        }
+        try {
+            return Math.multiplyExact(normalizedUnitPrice, (long) quantity);
+        } catch (ArithmeticException exception) {
+            throw new BusinessException("交易金额异常");
+        }
     }
 
     private long sellPrice(long estimate, MerchantTemplate merchant) {

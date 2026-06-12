@@ -111,6 +111,7 @@ class MerchantServiceTest {
                 itemEffectExecutionService,
                 clock
         );
+        when(playerItemMapper.upsertQuantity(any(), any(), any(), any(Integer.class), any())).thenReturn(1);
     }
 
     @Test
@@ -257,6 +258,43 @@ class MerchantServiceTest {
         assertThat(recordCaptor.getValue().getTradeType()).isEqualTo("BUY");
         assertThat(recordCaptor.getValue().getTotalPrice()).isEqualTo(106L);
         assertThat(response.offer().remainingStock()).isEqualTo(3);
+    }
+
+    @Test
+    void buyRejectsWhenInventoryGrantFailsBeforeRecordingTrade() {
+        MerchantDailyOffer offer = normalOffer(5);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
+        when(offerMapper.selectOne(any())).thenReturn(offer);
+        when(itemTemplateMapper.selectById(HEAL_PILL_ID)).thenReturn(healPill());
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 53L)).thenReturn(1);
+        when(offerMapper.decrementStock(OFFER_ID, 1)).thenReturn(1);
+        when(offerMapper.selectById(OFFER_ID)).thenReturn(normalOffer(4));
+        when(playerItemMapper.upsertQuantity(any(), eq(PLAYER_ID), eq(HEAL_PILL_ID), eq(1), eq("BOUND"))).thenReturn(0);
+
+        assertThatThrownBy(() -> merchantService.buy(PLAYER_ID, new MerchantBuyRequest(OFFER_ID, 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("商人物品入账失败");
+
+        verify(tradeRecordMapper, never()).insert(any(MerchantTradeRecord.class));
+        verify(rankingService, never()).evict("wealth");
+    }
+
+    @Test
+    void buyRejectsOverflowingTotalPriceBeforeSpending() {
+        MerchantDailyOffer offer = normalOffer(5);
+        offer.setBuyPrice(Long.MAX_VALUE);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
+        when(merchantTemplateMapper.selectOne(any())).thenReturn(merchant());
+        when(offerMapper.selectOne(any())).thenReturn(offer);
+        when(itemTemplateMapper.selectById(HEAL_PILL_ID)).thenReturn(healPill());
+
+        assertThatThrownBy(() -> merchantService.buy(PLAYER_ID, new MerchantBuyRequest(OFFER_ID, 2)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("交易金额异常");
+
+        verify(playerMapper, never()).spendSpiritStone(eq(PLAYER_ID), any(Long.class));
+        verify(offerMapper, never()).decrementStock(any(), any(Integer.class));
     }
 
     @Test

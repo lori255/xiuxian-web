@@ -97,6 +97,7 @@ class MarketServiceTest {
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 GameConfigStub.create()
         );
+        when(playerItemMapper.upsertQuantity(any(), any(), any(), any(Integer.class), any())).thenReturn(1);
     }
 
     @Test
@@ -178,6 +179,44 @@ class MarketServiceTest {
     }
 
     @Test
+    void buyListingRejectsWhenBuyerInventoryGrantFailsBeforeRecordingTrade() {
+        MarketListing listing = listing();
+        when(listingMapper.selectById(99L)).thenReturn(listing);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerMapper.spendSpiritStone(BUYER_ID, 50L)).thenReturn(1);
+        when(listingMapper.markSold(eq(99L), eq(BUYER_ID), eq(8), eq(4L), any(LocalDateTime.class))).thenReturn(1);
+        when(playerMapper.addRewardStats(SELLER_ID, 0, 46L)).thenReturn(1);
+        when(playerItemMapper.upsertQuantity(any(), eq(BUYER_ID), eq(ITEM_TEMPLATE_ID), eq(2), eq("BOUND"))).thenReturn(0);
+
+        assertThatThrownBy(() -> marketService.buy(BUYER_ID, 99L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("坊市物品入账失败");
+
+        verify(tradeRecordMapper, never()).insert(any(MarketTradeRecord.class));
+        verify(rankingService, never()).evict("wealth");
+    }
+
+    @Test
+    void buyListingRejectsOverflowingTotalPriceBeforeSpending() {
+        MarketListing listing = listing();
+        listing.setUnitPrice(Long.MAX_VALUE);
+        listing.setQuantity(2);
+        when(listingMapper.selectById(99L)).thenReturn(listing);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+
+        assertThatThrownBy(() -> marketService.buy(BUYER_ID, 99L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("交易金额异常");
+
+        verify(playerMapper, never()).spendSpiritStone(eq(BUYER_ID), any(Long.class));
+        verify(listingMapper, never()).markSold(any(), any(), any(Integer.class), any(Long.class), any(LocalDateTime.class));
+    }
+
+    @Test
     void createBuyOrderEscrowsSpiritStonesAndRecordsIntent() {
         when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
         when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
@@ -227,6 +266,47 @@ class MarketServiceTest {
     }
 
     @Test
+    void fulfillBuyOrderRejectsWhenBuyerInventoryGrantFailsBeforeRecordingTrade() {
+        MarketBuyOrder order = buyOrder();
+        when(buyOrderMapper.selectById(77L)).thenReturn(order);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerService.requirePlayer(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(playerMapper.selectById(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2)).thenReturn(1);
+        when(buyOrderMapper.markFilled(eq(77L), eq(SELLER_ID), eq(8), eq(4L), any(LocalDateTime.class))).thenReturn(1);
+        when(playerMapper.addRewardStats(SELLER_ID, 0, 46L)).thenReturn(1);
+        when(playerItemMapper.upsertQuantity(any(), eq(BUYER_ID), eq(ITEM_TEMPLATE_ID), eq(2), eq("BOUND"))).thenReturn(0);
+
+        assertThatThrownBy(() -> marketService.fulfillBuyOrder(SELLER_ID, 77L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("坊市物品入账失败");
+
+        verify(buyOrderTradeRecordMapper, never()).insert(any(MarketBuyOrderTradeRecord.class));
+        verify(rankingService, never()).evict("wealth");
+    }
+
+    @Test
+    void fulfillBuyOrderRejectsOverflowingTotalPriceBeforeDecrementingInventory() {
+        MarketBuyOrder order = buyOrder();
+        order.setUnitPrice(Long.MAX_VALUE);
+        order.setQuantity(2);
+        when(buyOrderMapper.selectById(77L)).thenReturn(order);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerService.requirePlayer(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(3));
+        when(playerItemMapper.decrementQuantity(PLAYER_ITEM_ID, SELLER_ID, 2)).thenReturn(1);
+
+        assertThatThrownBy(() -> marketService.fulfillBuyOrder(SELLER_ID, 77L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("交易金额异常");
+
+        verify(playerItemMapper, never()).decrementQuantity(any(), eq(SELLER_ID), any(Integer.class));
+        verify(buyOrderMapper, never()).markFilled(any(), any(), any(Integer.class), any(Long.class), any(LocalDateTime.class));
+    }
+
+    @Test
     void cancelBuyOrderRefundsEscrow() {
         MarketBuyOrder order = buyOrder();
         MarketBuyOrder canceled = buyOrder();
@@ -235,12 +315,44 @@ class MarketServiceTest {
         when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
         when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
         when(buyOrderMapper.markCanceled(eq(77L), eq(BUYER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(playerMapper.addRewardStats(BUYER_ID, 0, 50L)).thenReturn(1);
         when(inventoryService.list(BUYER_ID)).thenReturn(List.of());
 
         marketService.cancelBuyOrder(BUYER_ID, 77L);
 
         verify(buyOrderMapper).markCanceled(eq(77L), eq(BUYER_ID), any(LocalDateTime.class));
         verify(playerMapper).addRewardStats(BUYER_ID, 0, 50L);
+    }
+
+    @Test
+    void cancelBuyOrderRejectsWhenEscrowRefundFails() {
+        MarketBuyOrder order = buyOrder();
+        when(buyOrderMapper.selectById(77L)).thenReturn(order);
+        when(playerService.requirePlayer(BUYER_ID)).thenReturn(player(BUYER_ID, "QI_REFINING"));
+        when(buyOrderMapper.markCanceled(eq(77L), eq(BUYER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(playerMapper.addRewardStats(BUYER_ID, 0, 50L)).thenReturn(0);
+
+        assertThatThrownBy(() -> marketService.cancelBuyOrder(BUYER_ID, 77L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("求购托管返还失败");
+
+        verify(messagingTemplate, never()).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
+    }
+
+    @Test
+    void cancelListingRejectsWhenInventoryRestoreFails() {
+        MarketListing listing = listing();
+        when(listingMapper.selectById(99L)).thenReturn(listing);
+        when(playerService.requirePlayer(SELLER_ID)).thenReturn(player(SELLER_ID, "QI_REFINING"));
+        when(listingMapper.markCanceled(eq(99L), eq(SELLER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(itemTemplateMapper.selectById(ITEM_TEMPLATE_ID)).thenReturn(material());
+        when(playerItemMapper.upsertQuantity(any(), eq(SELLER_ID), eq(ITEM_TEMPLATE_ID), eq(2), eq("BOUND"))).thenReturn(0);
+
+        assertThatThrownBy(() -> marketService.cancel(SELLER_ID, 99L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("坊市物品返还失败");
+
+        verify(messagingTemplate, never()).convertAndSend(eq("/topic/market"), any(MarketEventResponse.class));
     }
 
     @Test

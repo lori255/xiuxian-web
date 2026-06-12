@@ -253,7 +253,7 @@ public class MarketService {
         if (unitPrice > maxPrice) {
             throw new BusinessException("求购单价超过坊市熔断价：" + maxPrice);
         }
-        long escrowAmount = unitPrice * quantity;
+        long escrowAmount = checkedTotalPrice(unitPrice, quantity);
         int spent = playerMapper.spendSpiritStone(playerId, escrowAmount);
         if (spent != 1) {
             throw new BusinessException("灵石不足，无法发布求购");
@@ -297,6 +297,10 @@ public class MarketService {
             throw new BusinessException("不能完成自己的求购");
         }
         ItemTemplate template = requireTemplate(order.getItemTemplateId());
+        long totalPrice = buyOrderTotal(order);
+        int taxRate = baseTaxRate(order.getUnitPrice(), order.getEstimateUnitPrice());
+        long taxAmount = Math.min(totalPrice, Math.round(totalPrice * taxRate / 100.0));
+        long sellerIncome = totalPrice - taxAmount;
         PlayerItem owned = playerItemMapper.selectOne(new LambdaQueryWrapper<PlayerItem>()
                 .eq(PlayerItem::getPlayerId, sellerPlayerId)
                 .eq(PlayerItem::getItemTemplateId, order.getItemTemplateId())
@@ -309,10 +313,6 @@ public class MarketService {
         if (decremented != 1) {
             throw new BusinessException("背包物品数量不足，无法交付求购");
         }
-        long totalPrice = buyOrderTotal(order);
-        int taxRate = baseTaxRate(order.getUnitPrice(), order.getEstimateUnitPrice());
-        long taxAmount = Math.min(totalPrice, Math.round(totalPrice * taxRate / 100.0));
-        long sellerIncome = totalPrice - taxAmount;
         int filled = buyOrderMapper.markFilled(orderId, sellerPlayerId, taxRate, taxAmount, LocalDateTime.now());
         if (filled != 1) {
             throw new BusinessException("求购状态已变化，请重试");
@@ -321,7 +321,7 @@ public class MarketService {
         if (paid != 1) {
             throw new BusinessException("求购结算失败");
         }
-        playerItemMapper.upsertQuantity(IdWorker.getId(), order.getBuyerPlayerId(), template.getId(), order.getQuantity(), "BOUND");
+        grantMarketItem(order.getBuyerPlayerId(), template.getId(), order.getQuantity(), "坊市物品入账失败");
         recordBuyOrderTrade(order, sellerPlayerId, totalPrice, taxRate, taxAmount, sellerIncome);
         rankingService.evict("wealth");
 
@@ -353,7 +353,10 @@ public class MarketService {
         if (canceled != 1) {
             throw new BusinessException("求购状态已变化，请重试");
         }
-        playerMapper.addRewardStats(buyerPlayerId, 0, order.getEscrowAmount());
+        int refunded = playerMapper.addRewardStats(buyerPlayerId, 0, order.getEscrowAmount());
+        if (refunded != 1) {
+            throw new BusinessException("求购托管返还失败");
+        }
         MarketBuyOrder canceledOrder = buyOrderMapper.selectById(orderId);
         MarketBuyOrderResponse orderResponse = toBuyOrderResponse(canceledOrder);
         publishMarketChanged("BUY_ORDER_CANCELED", null);
@@ -394,7 +397,7 @@ public class MarketService {
         if (paid != 1) {
             throw new BusinessException("卖家结算失败");
         }
-        playerItemMapper.upsertQuantity(IdWorker.getId(), buyerPlayerId, template.getId(), listing.getQuantity(), "BOUND");
+        grantMarketItem(buyerPlayerId, template.getId(), listing.getQuantity(), "坊市物品入账失败");
         recordTrade(listing, buyerPlayerId, totalPrice, taxRate, taxAmount, sellerIncome);
         rankingService.evict("wealth");
 
@@ -426,7 +429,7 @@ public class MarketService {
             throw new BusinessException("商品状态已变化，请重试");
         }
         ItemTemplate template = requireTemplate(listing.getItemTemplateId());
-        playerItemMapper.upsertQuantity(IdWorker.getId(), sellerPlayerId, template.getId(), listing.getQuantity(), "BOUND");
+        grantMarketItem(sellerPlayerId, template.getId(), listing.getQuantity(), "坊市物品返还失败");
         MarketListing canceledListing = listingMapper.selectById(listingId);
         MarketListingResponse listingResponse = toResponse(canceledListing);
         publishMarketChanged("CANCELED", listingResponse);
@@ -445,6 +448,13 @@ public class MarketService {
             throw new BusinessException("当前坊市只允许交易丹药、材料和功法书");
         }
         return template;
+    }
+
+    private void grantMarketItem(Long playerId, Long itemTemplateId, int quantity, String failureMessage) {
+        int updated = playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, itemTemplateId, quantity, "BOUND");
+        if (updated < 1) {
+            throw new BusinessException(failureMessage);
+        }
     }
 
     private ItemTemplate requireTemplate(Long itemTemplateId) {
@@ -513,11 +523,24 @@ public class MarketService {
     }
 
     private long totalPrice(MarketListing listing) {
-        return Math.max(1L, listing.getUnitPrice()) * Math.max(1, listing.getQuantity());
+        return checkedTotalPrice(listing.getUnitPrice(), listing.getQuantity());
     }
 
     private long buyOrderTotal(MarketBuyOrder order) {
-        return Math.max(1L, order.getUnitPrice()) * Math.max(1, order.getQuantity());
+        return checkedTotalPrice(order.getUnitPrice(), order.getQuantity());
+    }
+
+    private long checkedTotalPrice(Long unitPrice, Integer quantity) {
+        long normalizedUnitPrice = unitPrice == null ? 0L : unitPrice;
+        int normalizedQuantity = quantity == null ? 0 : quantity;
+        if (normalizedUnitPrice <= 0 || normalizedQuantity <= 0) {
+            throw new BusinessException("交易金额异常");
+        }
+        try {
+            return Math.multiplyExact(normalizedUnitPrice, (long) normalizedQuantity);
+        } catch (ArithmeticException exception) {
+            throw new BusinessException("交易金额异常");
+        }
     }
 
     /**
