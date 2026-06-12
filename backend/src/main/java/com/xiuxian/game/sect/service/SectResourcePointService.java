@@ -19,6 +19,7 @@ import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.mapper.MapNodeMapper;
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -68,14 +69,8 @@ public class SectResourcePointService {
         }
         String resourceName = resourceTags.get(0);
         LocalDateTime now = LocalDateTime.now();
-        SectResourcePoint existing = resourcePointMapper.selectOne(new LambdaQueryWrapper<SectResourcePoint>()
-                .eq(SectResourcePoint::getSectId, member.getSectId())
-                .eq(SectResourcePoint::getNodeId, node.getId())
-                .eq(SectResourcePoint::getResourceName, resourceName)
-                .last("LIMIT 1"));
-        int contribution = existing == null
-                ? gameConfigService.requiredPositiveInt("sect.discovery_contribution")
-                : gameConfigService.requiredPositiveInt("sect.report_contribution");
+        SectResourcePoint existing = resourcePoint(member.getSectId(), node.getId(), resourceName);
+        int contribution;
         if (existing == null) {
             SectResourcePoint point = new SectResourcePoint();
             point.setId(IdWorker.getId());
@@ -89,9 +84,20 @@ public class SectResourcePointService {
             point.setDiscoveredAt(now);
             point.setLastReportedAt(now);
             point.setReportCount(1);
-            resourcePointMapper.insert(point);
+            try {
+                resourcePointMapper.insert(point);
+                contribution = gameConfigService.requiredPositiveInt("sect.discovery_contribution");
+            } catch (DuplicateKeyException exception) {
+                existing = resourcePoint(member.getSectId(), node.getId(), resourceName);
+                if (existing == null) {
+                    throw exception;
+                }
+                resourcePointMapper.markReported(existing.getId(), now);
+                contribution = gameConfigService.requiredPositiveInt("sect.report_contribution");
+            }
         } else {
             resourcePointMapper.markReported(existing.getId(), now);
+            contribution = gameConfigService.requiredPositiveInt("sect.report_contribution");
         }
         sectMemberMapper.addContribution(member.getId(), contribution);
         sectMapper.addFund(member.getSectId(), contribution);
@@ -101,6 +107,14 @@ public class SectResourcePointService {
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.SECT_UPDATED);
         realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
         return List.of("宗门资源点：" + resourceName + "已登记，贡献 +" + contribution);
+    }
+
+    private SectResourcePoint resourcePoint(Long sectId, Long nodeId, String resourceName) {
+        return resourcePointMapper.selectOne(new LambdaQueryWrapper<SectResourcePoint>()
+                .eq(SectResourcePoint::getSectId, sectId)
+                .eq(SectResourcePoint::getNodeId, nodeId)
+                .eq(SectResourcePoint::getResourceName, resourceName)
+                .last("LIMIT 1"));
     }
 
     public List<SectResourcePointResponse> list(Long playerId) {

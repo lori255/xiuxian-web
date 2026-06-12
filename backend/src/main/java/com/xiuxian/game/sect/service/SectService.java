@@ -265,6 +265,7 @@ public class SectService {
 
     @Transactional
     public SectTaskCompleteResponse completeTask(Long playerId, String taskCode) {
+        playerService.lockPlayerForUpdate(playerId);
         SectMember member = requireMember(playerId);
         SectTaskTemplate task = taskTemplateMapper.selectOne(new LambdaQueryWrapper<SectTaskTemplate>()
                 .eq(SectTaskTemplate::getCode, taskCode)
@@ -318,7 +319,7 @@ public class SectService {
             throw new BusinessException("宗门商店物品不存在");
         }
         ItemTemplate template = requireItem(item.getItemTemplateId());
-        if (!isShopItemVisibleToday(item, sect, template)) {
+        if (!isShopItemVisibleToday(item, sect)) {
             throw new BusinessException("该商品今日未上架");
         }
         Map<Long, PlayerSectShopPurchase> purchaseMap = shopPurchaseMap(playerId, currentWeekStart());
@@ -334,7 +335,7 @@ public class SectService {
             throw new BusinessException("宗门商店物品不存在");
         }
         ItemTemplate template = requireItem(item.getItemTemplateId());
-        if (!isShopItemVisibleToday(item, sect, template)) {
+        if (!isShopItemVisibleToday(item, sect)) {
             throw new BusinessException("该商品今日未上架");
         }
         if (sect.getLevel() < item.getSectLevelRequired()) {
@@ -675,10 +676,7 @@ public class SectService {
         return candidates.get(candidates.size() - 1);
     }
 
-    private boolean isShopItemVisibleToday(SectShopItem item, Sect sect, ItemTemplate template) {
-        if (!isSkillManual(template)) {
-            return true;
-        }
+    private boolean isShopItemVisibleToday(SectShopItem item, Sect sect) {
         if (sect.getLevel() < item.getSectLevelRequired()) {
             return false;
         }

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -52,6 +53,7 @@ import java.util.List;
 import java.util.Arrays;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 
 class SectServiceTest {
@@ -131,8 +133,11 @@ class SectServiceTest {
         when(sectMapper.selectById(500L)).thenReturn(sect());
         when(shopItemMapper.selectById(700L)).thenReturn(shopItem());
         when(itemTemplateMapper.selectById(900L)).thenReturn(itemTemplate());
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(shopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(itemTemplate()));
         when(playerMapper.selectById(1L)).thenReturn(player());
         when(playerService.requirePlayer(1L)).thenReturn(player());
+        when(playerService.lockPlayerForUpdate(1L)).thenReturn(player());
         when(rarityService.getDropWeight(any())).thenReturn(100);
         when(gameConfigService.requiredPositiveInt("sect.daily_task_limit")).thenReturn(5);
         when(gameConfigService.requiredPositiveInt("sect.max_notice_length")).thenReturn(80);
@@ -168,6 +173,20 @@ class SectServiceTest {
         verify(sectMemberMapper).addContribution(100L, 62);
         verify(sectMapper).addFund(500L, 62);
         verify(goalService).recordAction(eq(1L), eq("SECT_CONTRIBUTION"), eq(62), eq("{\"taskCode\":\"SECT_CORE_LIGHT_NOTES\"}"));
+    }
+
+    @Test
+    void completeSectTaskLocksPlayerBeforeCountingDailyTasks() {
+        when(taskTemplateMapper.selectOne(any())).thenReturn(coreLightNotesTask());
+        when(playerSectTaskMapper.insert(any(PlayerSectTask.class))).thenReturn(1);
+        when(sectMemberMapper.selectById(100L)).thenReturn(member(500L));
+
+        sectService.completeTask(1L, "SECT_CORE_LIGHT_NOTES");
+
+        InOrder inOrder = inOrder(playerService, playerSectTaskMapper);
+        inOrder.verify(playerService).lockPlayerForUpdate(1L);
+        inOrder.verify(playerSectTaskMapper).selectList(any());
+        inOrder.verify(playerSectTaskMapper).insert(any(PlayerSectTask.class));
     }
 
     @Test
@@ -274,6 +293,21 @@ class SectServiceTest {
     }
 
     @Test
+    void buyShopItemRejectsNonManualItemThatIsNotInDailyRotation() {
+        when(gameConfigService.intValue("sect.shop.daily_pills_per_level", 3)).thenReturn(0);
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(shopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(itemTemplate()));
+
+        assertThatThrownBy(() -> sectService.buyShopItem(1L, 700L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("该商品今日未上架");
+
+        verify(shopPurchaseMapper, never()).incrementExistingWithinWeeklyLimit(anyLong(), anyLong(), any(), anyInt(), anyInt());
+        verify(sectMemberMapper, never()).spendContribution(any(), any(Long.class));
+        verify(playerItemMapper, never()).upsertQuantity(anyLong(), anyLong(), anyLong(), anyInt(), any());
+    }
+
+    @Test
     void buyShopItemConsumesQuotaAndReturnsRemainingLimit() {
         SectMember refreshed = member(500L);
         refreshed.setContribution(40L);
@@ -303,6 +337,8 @@ class SectServiceTest {
         when(sectMapper.selectById(500L)).thenReturn(sect);
         when(shopItemMapper.selectById(701L)).thenReturn(corePressureShopItem());
         when(itemTemplateMapper.selectById(6029L)).thenReturn(corePressurePill());
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(corePressureShopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(corePressurePill()));
         when(shopPurchaseMapper.incrementExistingWithinWeeklyLimit(eq(1L), eq(701L), any(), eq(1), eq(1)))
                 .thenReturn(1);
         when(sectMemberMapper.spendContribution(100L, 260L)).thenReturn(1);
@@ -332,6 +368,8 @@ class SectServiceTest {
         when(sectMapper.selectById(500L)).thenReturn(sect);
         when(shopItemMapper.selectById(702L)).thenReturn(coreLightFragmentShopItem());
         when(itemTemplateMapper.selectById(6028L)).thenReturn(coreLightFragment());
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(coreLightFragmentShopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(coreLightFragment()));
         when(shopPurchaseMapper.incrementExistingWithinWeeklyLimit(eq(1L), eq(702L), any(), eq(1), eq(2)))
                 .thenReturn(1);
         when(sectMemberMapper.spendContribution(100L, 220L)).thenReturn(1);
@@ -362,6 +400,8 @@ class SectServiceTest {
         when(sectMapper.selectById(500L)).thenReturn(sect);
         when(shopItemMapper.selectById(703L)).thenReturn(corePatternTalismanShopItem());
         when(itemTemplateMapper.selectById(6116L)).thenReturn(corePatternTalisman());
+        when(shopItemMapper.selectList(any())).thenReturn(List.of(corePatternTalismanShopItem()));
+        when(itemTemplateMapper.selectList(any())).thenReturn(List.of(corePatternTalisman()));
         when(shopPurchaseMapper.incrementExistingWithinWeeklyLimit(eq(1L), eq(703L), any(), eq(1), eq(1)))
                 .thenReturn(1);
         when(sectMemberMapper.spendContribution(100L, 240L)).thenReturn(1);
