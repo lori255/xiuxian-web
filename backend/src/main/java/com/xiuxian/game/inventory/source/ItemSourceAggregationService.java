@@ -52,7 +52,13 @@ public class ItemSourceAggregationService {
     }
 
     private void addAll(Map<String, ItemSourceVO> result, List<ItemSourceVO> sources) {
+        if (sources == null) {
+            return;
+        }
         for (ItemSourceVO source : sources) {
+            if (source == null) {
+                continue;
+            }
             result.putIfAbsent(source.sourceType() + "|" + source.sourceId() + "|" + source.sourceCode() + "|" + source.label() + "|" + source.detail(), source);
         }
     }

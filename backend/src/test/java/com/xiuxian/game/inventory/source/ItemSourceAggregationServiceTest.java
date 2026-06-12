@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.xiuxian.game.drop.source.DropRuleSourceProvider;
 import com.xiuxian.game.inventory.dto.ItemSourceVO;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
+import java.util.Arrays;
 import java.util.List;
 import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
@@ -67,6 +68,21 @@ class ItemSourceAggregationServiceTest {
         assertThat(sources)
                 .extracting(ItemSourceVO::sourceType)
                 .containsExactly("NPC_DROP", "MAP_NODE_DROP");
+    }
+
+    @Test
+    void ignoresNullProviderResultsAndNullSources() {
+        StubDropRuleSourceProvider dropRuleSourceProvider = new StubDropRuleSourceProvider();
+        ItemSourceAggregationService service = service(dropRuleSourceProvider);
+        ItemSourceVO mapSource = new ItemSourceVO("MAP_NODE_DROP", "地图产出", 1103L, "MIST_FOREST_NODE", "迷雾林", "采集/探幽可获得 铁木剑", "/world?nodeId=1103&intent=RESOURCE", "前往地点", List.of("地图"), 20, "DROP_RULE");
+        dropRuleSourceProvider.npcSources = null;
+        dropRuleSourceProvider.mapNodeSources = Arrays.asList(null, mapSource);
+
+        List<ItemSourceVO> sources = service.sourcesFor(item());
+
+        assertThat(sources)
+                .extracting(ItemSourceVO::sourceType)
+                .containsExactly("MAP_NODE_DROP");
     }
 
     private ItemSourceAggregationService service(DropRuleSourceProvider dropRuleSourceProvider) {

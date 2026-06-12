@@ -35,7 +35,13 @@ public class ItemUsageAggregationService {
     }
 
     private void addAll(Map<String, ItemUsageVO> result, List<ItemUsageVO> usages) {
+        if (usages == null) {
+            return;
+        }
         for (ItemUsageVO usage : usages) {
+            if (usage == null) {
+                continue;
+            }
             result.putIfAbsent(usage.usageType() + "|" + usage.targetId() + "|" + usage.targetCode() + "|" + usage.label() + "|" + usage.detail(), usage);
         }
     }

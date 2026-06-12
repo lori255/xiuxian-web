@@ -34,6 +34,7 @@ public interface SectMemberMapper extends BaseMapper<SectMember> {
                    contribution AS metricValue,
                    updated_at AS updatedAt
             FROM sect_member
+            WHERE contribution > 0
             ORDER BY contribution DESC, updated_at ASC
             LIMIT #{limit}
             """)

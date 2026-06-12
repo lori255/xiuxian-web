@@ -78,7 +78,7 @@ public class RecordsService {
         appendItemUses(playerId, records);
         appendActions(playerId, records);
         return records.stream()
-                .sorted(Comparator.comparing(TimelineRecordResponse::createdAt, Comparator.nullsLast(Comparator.naturalOrder())).reversed())
+                .sorted(Comparator.comparing(TimelineRecordResponse::createdAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .limit(timelineLimit())
                 .toList();
     }

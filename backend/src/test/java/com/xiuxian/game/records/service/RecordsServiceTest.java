@@ -15,8 +15,10 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
+import com.xiuxian.game.records.dto.TimelineRecordResponse;
 import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import java.time.LocalDateTime;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +60,7 @@ class RecordsServiceTest {
     void sectShopPurchaseActionRoutesBackToSect() {
         PlayerActionLog log = actionLog("SECT_SHOP_PURCHASE", "{\"shopItemId\":\"703\",\"itemCode\":\"CORE_PATTERN_TALISMAN\",\"costContribution\":\"240\"}");
         Page<PlayerActionLog> page = Page.of(1, 20);
-        page.setRecords(java.util.List.of(log));
+        page.setRecords(List.of(log));
         when(actionLogMapper.selectPage(any(), any())).thenReturn(page);
 
         var records = recordsService.timeline(PLAYER_ID);
@@ -70,20 +72,41 @@ class RecordsServiceTest {
         assertThat(records.get(0).resultCard().nextRoutes()).containsExactly("/sect");
     }
 
+    @Test
+    void timelineKeepsRecordsWithoutCreatedAtAfterDatedRecords() {
+        PlayerActionLog unknownTime = actionLog(901L, "EXPLORE", null, null);
+        PlayerActionLog dated = actionLog(902L, "BATTLE", null, LocalDateTime.of(2026, 1, 1, 12, 0));
+        Page<PlayerActionLog> page = Page.of(1, 20);
+        page.setRecords(List.of(unknownTime, dated));
+        when(actionLogMapper.selectPage(any(), any())).thenReturn(page);
+
+        var records = recordsService.timeline(PLAYER_ID);
+
+        assertThat(records)
+                .extracting(TimelineRecordResponse::id)
+                .containsExactly("action:902", "action:901");
+    }
+
     private PlayerActionLog actionLog(String actionType, String detailJson) {
+        return actionLog(900L, actionType, detailJson, LocalDateTime.now());
+    }
+
+    private PlayerActionLog actionLog(Long id, String actionType, String detailJson, LocalDateTime createdAt) {
         PlayerActionLog log = new PlayerActionLog();
-        log.setId(900L);
+        log.setId(id);
         log.setPlayerId(PLAYER_ID);
         log.setActionType(actionType);
         log.setActionValue(1);
         log.setDetailJson(detailJson);
-        log.setCreatedAt(LocalDateTime.now());
+        log.setCreatedAt(createdAt);
         return log;
     }
 
     private DisplayNameService displayNameService() {
         DisplayNameService displayNameService = mock(DisplayNameService.class);
         when(displayNameService.actionTypeLabel("SECT_SHOP_PURCHASE")).thenReturn("宗门兑换");
+        when(displayNameService.actionTypeLabel("EXPLORE")).thenReturn("探幽");
+        when(displayNameService.actionTypeLabel("BATTLE")).thenReturn("战斗");
         return displayNameService;
     }
 }

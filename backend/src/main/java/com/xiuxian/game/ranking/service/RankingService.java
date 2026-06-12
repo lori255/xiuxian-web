@@ -123,6 +123,9 @@ public class RankingService {
                 : playerMapper.selectBatchIds(playerIds).stream()
                 .collect(Collectors.toMap(Player::getId, Function.identity(), (left, right) -> left));
         for (RankingMetricRow row : rows) {
+            if (row.metricValue() == null || row.metricValue() <= 0) {
+                continue;
+            }
             Player player = playerById.get(row.playerId());
             if (player != null && !Integer.valueOf(1).equals(player.getDeleted())) {
                 entries.add(toEntry(0, player, row.updatedAt(), row.metricValue(), rankingType.metricLabel()));
@@ -280,9 +283,10 @@ public class RankingService {
         private static int realmIndex(String realm) {
             // TODO: 重构为使用 RealmService，但当前内部类无法访问实例
             // 暂时保留硬编码逻辑
-            return switch (realm) {
+            return switch (realm == null ? "" : realm) {
                 case "FOUNDATION" -> 1;
                 case "GOLDEN_CORE" -> 2;
+                case "NASCENT_SOUL" -> 3;
                 case "NASCHANT_SOUL" -> 3;
                 default -> 0;
             };
