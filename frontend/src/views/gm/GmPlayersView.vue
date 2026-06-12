@@ -66,7 +66,10 @@
         </div>
         <div class="form-group">
           <label>代码</label>
-          <input v-model="rewardForm.targetCode" placeholder="如 SPIRIT_STONE, EXP" />
+          <div style="display: flex; gap: 8px;">
+            <input v-model="rewardForm.targetCode" placeholder="如 SPIRIT_STONE, EXP" style="flex: 1;" />
+            <button v-if="rewardForm.targetType === 'ITEM'" type="button" @click="showItemSelector = true">选择物品</button>
+          </div>
         </div>
         <div class="form-group">
           <label>数量</label>
@@ -271,12 +274,15 @@
         </div>
       </div>
     </div>
+
+    <ItemSelectorModal v-if="showItemSelector" @close="showItemSelector = false" @select="onItemSelected" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { gmApi } from '../../services/gmApi'
+import ItemSelectorModal from '../../components/ItemSelectorModal.vue'
 
 const searchKeyword = ref('')
 const currentPage = ref(1)
@@ -316,6 +322,7 @@ const deductForm = ref({
 })
 const showDeductDialog = ref(false)
 const showBanDialog = ref(false)
+const showItemSelector = ref(false)
 
 const loadPlayers = async () => {
   loading.value = true
@@ -472,6 +479,10 @@ const submitReward = async () => {
   } catch (e: any) {
     alert('发奖失败: ' + (e.message || '未知错误'))
   }
+}
+
+const onItemSelected = (item: any) => {
+  rewardForm.value.targetCode = item.code
 }
 
 const prevPage = () => {

@@ -31,6 +31,21 @@ const editorOpen = ref(false)
 const editorType = ref('')
 const editorCode = ref('')
 const editorJson = ref('')
+
+const formData = computed({
+  get: () => {
+    try {
+      return JSON.parse(editorJson.value)
+    } catch {
+      return {}
+    }
+  },
+  set: (val) => {
+    editorJson.value = JSON.stringify(val, null, 2)
+  }
+})
+
+const supportsFormMode = computed(() => ['items', 'skills', 'npcTemplates'].includes(editorType.value))
 const editorMsg = ref('')
 const editorBusy = ref(false)
 const validateResult = ref<{ valid: boolean; errors: string[] } | null>(null)
@@ -300,6 +315,55 @@ onMounted(load)
   <!-- 编辑 / 草稿 / 校验 / 发布 -->
   <Modal v-model:show="editorOpen" :title="`编辑 ${editorCode}`" tag="配置发布">
     <div class="flex-col gap-2">
+      <!-- 表单模式(items/skills/npcTemplates) -->
+      <div v-if="supportsFormMode" class="config-form">
+        <div v-if="editorType === 'items'" class="form-grid">
+          <div><label>名称</label><input v-model="formData.name" @input="formData = {...formData}" /></div>
+          <div><label>类型</label>
+            <select v-model="formData.itemType" @change="formData = {...formData}">
+              <option value="CONSUMABLE">消耗品</option>
+              <option value="EQUIPMENT">装备</option>
+              <option value="MATERIAL">材料</option>
+              <option value="MANUAL">功法玉简</option>
+            </select>
+          </div>
+          <div><label>品质</label>
+            <select v-model="formData.rarity" @change="formData = {...formData}">
+              <option value="COMMON">普通</option>
+              <option value="UNCOMMON">良品</option>
+              <option value="RARE">稀有</option>
+              <option value="EPIC">史诗</option>
+              <option value="LEGENDARY">传说</option>
+            </select>
+          </div>
+          <div><label>境界要求</label><input v-model="formData.realmRequired" @input="formData = {...formData}" /></div>
+          <div><label>基础价格</label><input v-model.number="formData.basePrice" type="number" @input="formData = {...formData}" /></div>
+          <div><label>堆叠上限</label><input v-model.number="formData.stackSize" type="number" @input="formData = {...formData}" /></div>
+          <div style="grid-column: 1/-1;"><label>描述</label><textarea v-model="formData.description" rows="2" @input="formData = {...formData}"></textarea></div>
+        </div>
+
+        <div v-else-if="editorType === 'skills'" class="form-grid">
+          <div><label>名称</label><input v-model="formData.name" @input="formData = {...formData}" /></div>
+          <div><label>类型</label><input v-model="formData.type" @input="formData = {...formData}" /></div>
+          <div><label>元素</label><input v-model="formData.element" @input="formData = {...formData}" /></div>
+          <div><label>境界要求</label><input v-model="formData.realmRequired" @input="formData = {...formData}" /></div>
+          <div><label>伤害</label><input v-model.number="formData.damage" type="number" @input="formData = {...formData}" /></div>
+          <div><label>MP消耗</label><input v-model.number="formData.mpCost" type="number" @input="formData = {...formData}" /></div>
+          <div style="grid-column: 1/-1;"><label>描述</label><textarea v-model="formData.description" rows="2" @input="formData = {...formData}"></textarea></div>
+        </div>
+
+        <div v-else-if="editorType === 'npcTemplates'" class="form-grid">
+          <div><label>名称</label><input v-model="formData.name" @input="formData = {...formData}" /></div>
+          <div><label>境界</label><input v-model="formData.realm" @input="formData = {...formData}" /></div>
+          <div><label>境界等级</label><input v-model.number="formData.realmLevel" type="number" @input="formData = {...formData}" /></div>
+          <div><label>HP</label><input v-model.number="formData.hp" type="number" @input="formData = {...formData}" /></div>
+          <div><label>攻击</label><input v-model.number="formData.attack" type="number" @input="formData = {...formData}" /></div>
+          <div><label>防御</label><input v-model.number="formData.defense" type="number" @input="formData = {...formData}" /></div>
+          <div style="grid-column: 1/-1;"><label>描述</label><textarea v-model="formData.description" rows="2" @input="formData = {...formData}"></textarea></div>
+        </div>
+        <div class="text-label" style="margin-top: 8px;">↑ 表单改动会实时同步到下方JSON</div>
+      </div>
+
       <textarea v-model="editorJson" class="config-editor" rows="16" spellcheck="false"></textarea>
       <p v-if="editorMsg" class="text-label">{{ editorMsg }}</p>
       <div v-if="validateResult && !validateResult.valid" class="state-panel state-panel--loading">
@@ -357,5 +421,45 @@ onMounted(load)
   padding: 8px;
   border-radius: 4px;
   margin: 0;
+}
+
+.config-form {
+  padding: 12px;
+  background: #f9f9f9;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  margin-bottom: 12px;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.form-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.form-grid label {
+  font-size: 12px;
+  font-weight: bold;
+  color: #555;
+}
+
+.form-grid input,
+.form-grid select,
+.form-grid textarea {
+  padding: 6px 8px;
+  border: 1px solid #ccc;
+  border-radius: 3px;
+  font-size: 13px;
+}
+
+.form-grid textarea {
+  resize: vertical;
+  font-family: inherit;
 }
 </style>
