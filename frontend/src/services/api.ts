@@ -1421,6 +1421,21 @@ export interface NatalForgeResult {
   status: NatalArtifactStatus
 }
 
+export interface HuntResult {
+  victory: boolean
+  rounds: number
+  partySize: number
+  targetName: string
+  exp: number
+  spiritStone: number
+  lendShare: number
+  borrowedNickname: string | null
+  dailyUsed: number
+  dailyLimit: number
+  rewardMessages: string[]
+  battleLog: string[]
+}
+
 export interface TowerChallenge {
   success: boolean
   progress: TowerProgress
@@ -1931,6 +1946,10 @@ export const api = {
   natalAwaken: () => request<NatalArtifactStatus>('/api/natal-artifact/awaken', { method: 'POST' }),
   natalForge: () => request<NatalForgeResult>('/api/natal-artifact/forge', { method: 'POST' }),
   natalReforge: () => request<NatalArtifactStatus>('/api/natal-artifact/reforge', { method: 'POST' }),
+  huntStart: (npcTemplateId: number, borrowedPlayerId?: number) => request<HuntResult>('/api/hunt/start', {
+    method: 'POST',
+    body: JSON.stringify({ npcTemplateId, borrowedPlayerId })
+  }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',
