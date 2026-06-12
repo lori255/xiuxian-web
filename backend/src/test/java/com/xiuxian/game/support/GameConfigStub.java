@@ -68,6 +68,10 @@ public final class GameConfigStub {
         values.put("delve.risk_per_realm_diff", "5");
         values.put("delve.risk_min", "5");
         values.put("delve.risk_max", "95");
+        values.put("monster.level.per_danger", "2.3");
+        values.put("monster.level.base", "0");
+        values.put("delve.risk_base", "30");
+        values.put("delve.risk_per_level", "3");
         values.put("material.weekly_auxiliary_cap", "20");
         values.put("material.auxiliary_overcap_spirit_stone", "25");
         values.put("sky.daily_count", "2");
