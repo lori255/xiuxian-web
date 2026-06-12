@@ -35,6 +35,10 @@ import com.xiuxian.game.sky.entity.SkyPhenomenonTemplate;
 import com.xiuxian.game.sky.mapper.SkyPhenomenonTemplateMapper;
 import com.xiuxian.game.tower.entity.TowerModifierTemplate;
 import com.xiuxian.game.tower.mapper.TowerModifierTemplateMapper;
+import com.xiuxian.game.natal.entity.NatalArtifactTemplate;
+import com.xiuxian.game.natal.entity.NatalForgeStageRule;
+import com.xiuxian.game.natal.mapper.NatalArtifactTemplateMapper;
+import com.xiuxian.game.natal.mapper.NatalForgeStageRuleMapper;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.entity.WorldStateTemplate;
 import com.xiuxian.game.world.mapper.MapRegionMapper;
@@ -68,6 +72,8 @@ public class AdminResourceService {
             FacilityTaskMapper facilityTaskMapper,
             SkyPhenomenonTemplateMapper skyPhenomenonTemplateMapper,
             TowerModifierTemplateMapper towerModifierTemplateMapper,
+            com.xiuxian.game.natal.mapper.NatalArtifactTemplateMapper natalArtifactTemplateMapper,
+            com.xiuxian.game.natal.mapper.NatalForgeStageRuleMapper natalForgeStageRuleMapper,
             ObjectMapper objectMapper
     ) {
         this.objectMapper = objectMapper;
@@ -105,6 +111,12 @@ public class AdminResourceService {
                 facility -> summary("type", facility.getFacilityType(), "maxLevel", facility.getMaxLevel(), "slots", facility.getBaseSlotCount()));
         register("facilityTasks", "设施派遣", facilityTaskMapper, FacilityTask.class, false, false, true, FacilityTask::getId, task -> task.getFacilityCode() + ":" + task.getLongTaskTemplateCode(), FacilityTask::getLongTaskTemplateCode, FacilityTask::getEnabled,
                 task -> summary("facility", task.getFacilityCode(), "requiredLevel", task.getRequiredLevel()));
+        register("natalArtifacts", "本命法宝", natalArtifactTemplateMapper, com.xiuxian.game.natal.entity.NatalArtifactTemplate.class, true, true, true,
+                com.xiuxian.game.natal.entity.NatalArtifactTemplate::getId, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getCode, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getName, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getEnabled,
+                artifact -> summary("path", artifact.getPathCode()));
+        register("natalForgeRules", "本命锻造阶规则", natalForgeStageRuleMapper, com.xiuxian.game.natal.entity.NatalForgeStageRule.class, true, false, false,
+                rule -> rule.getStage() == null ? null : rule.getStage().longValue(), rule -> String.valueOf(rule.getStage()), rule -> "第 " + rule.getStage() + " 阶", ignored -> 1,
+                rule -> summary("success", rule.getSuccessPercent(), "main", rule.getMainMaterialCount(), "aux", rule.getAuxMaterialCount(), "stone", rule.getSpiritStoneCost()));
     }
 
     public List<AdminResourceTypeResponse> types() {

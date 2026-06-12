@@ -103,7 +103,8 @@ class PlayerServiceTest {
                 new ObjectMapper(),
                 GameConfigStub.create(),
                 realmService,
-                realtimeEventService
+                realtimeEventService,
+                natalEffectStub()
         );
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(goldenCorePlayer());
         when(playerSkillMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
@@ -560,5 +561,12 @@ class PlayerServiceTest {
         effect.setPriority(priority);
         effect.setEnabled(1);
         return effect;
+    }
+
+    private com.xiuxian.game.natal.service.NatalArtifactEffectService natalEffectStub() {
+        com.xiuxian.game.natal.service.NatalArtifactEffectService stub =
+                mock(com.xiuxian.game.natal.service.NatalArtifactEffectService.class);
+        when(stub.effect(any())).thenReturn(com.xiuxian.game.natal.service.NatalArtifactEffect.empty());
+        return stub;
     }
 }

@@ -53,6 +53,7 @@ public class WorldBossService {
     private final RealtimeEventService realtimeEventService;
     private final ChatService chatService;
     private final GameConfigService gameConfigService;
+    private final com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService;
 
     public WorldBossService(
             WorldBossTemplateMapper templateMapper,
@@ -67,7 +68,8 @@ public class WorldBossService {
             WorldService worldService,
             RealtimeEventService realtimeEventService,
             ChatService chatService,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService
     ) {
         this.templateMapper = templateMapper;
         this.spawnMapper = spawnMapper;
@@ -82,6 +84,7 @@ public class WorldBossService {
         this.realtimeEventService = realtimeEventService;
         this.chatService = chatService;
         this.gameConfigService = gameConfigService;
+        this.natalArtifactService = natalArtifactService;
     }
 
     private int dailyAttackLimit() {
@@ -244,6 +247,14 @@ public class WorldBossService {
             throw new BusinessException("世界 Boss 奖励已领取", "WORLD_BOSS_REWARD_CLAIMED");
         }
         RewardSummary reward = rewardRuleGrantService.grantWorldBossTier(playerId, template, tier.code(), spawnId);
+        // 本命法宝胚临时来源：贡献档达「主力」及以上者，每角色首次赠送一枚法宝胚（三期周本上线后由配置切换关闭）。
+        boolean embryoGranted = natalArtifactService.tryGrantEmbryoOnWorldBossTier(playerId, tier.code());
+        if (embryoGranted) {
+            Player claimer = playerMapper.selectById(playerId);
+            String nickname = claimer == null ? "一位修士" : claimer.getNickname();
+            chatService.broadcastSystem("【本命机缘】" + nickname + " 在围剿 " + template.getName()
+                    + " 中立下大功，得一枚本命法宝胚，可凝炼专属本命法宝。");
+        }
         realtimeEventService.sendPlayerInventoryChanged(playerId,
                 RealtimeEventService.WORLD_BOSS_UPDATED);
         WorldBossCurrentResponse boss = buildCurrent(playerId, requireSpawn(spawnId));

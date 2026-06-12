@@ -60,6 +60,7 @@ public class PlayerService {
     // 离线/在线一致，无需前端轮询。
     private static final String SLOT_ACTIVE = "ACTIVE";
     private static final String SLOT_PASSIVE = "PASSIVE";
+    private static final String SLOT_NATAL = "NATAL";
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -79,6 +80,7 @@ public class PlayerService {
     private final GameConfigService gameConfigService;
     private final RealmService realmService;
     private final RealtimeEventService realtimeEventService;
+    private final com.xiuxian.game.natal.service.NatalArtifactEffectService natalArtifactEffectService;
 
     public PlayerService(
             PlayerMapper playerMapper,
@@ -98,7 +100,8 @@ public class PlayerService {
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             RealmService realmService,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            com.xiuxian.game.natal.service.NatalArtifactEffectService natalArtifactEffectService
     ) {
         this.playerMapper = playerMapper;
         this.skillMapper = skillMapper;
@@ -118,6 +121,7 @@ public class PlayerService {
         this.gameConfigService = gameConfigService;
         this.realmService = realmService;
         this.realtimeEventService = realtimeEventService;
+        this.natalArtifactEffectService = natalArtifactEffectService;
     }
 
     public int maxSkillLevel() {
@@ -495,17 +499,19 @@ public class PlayerService {
     }
 
     public EffectivePlayerStats effectiveStats(Player player) {
+        com.xiuxian.game.natal.service.NatalArtifactEffect natal = natalArtifactEffectService.effect(player.getId());
         EquipmentEffect total = totalEquipmentEffect(player.getId())
                 .plus(totalTitleEffect(player.getId()))
                 .plus(totalSkillPassiveEffect(player.getId()))
                 .plus(totalPathEffect(player.getId()))
-                .plus(spiritRootEffect(player));
+                .plus(spiritRootEffect(player))
+                .plus(new EquipmentEffect("", natal.hpBonus(), natal.mpBonus(), natal.attackBonus(), natal.defenseBonus()));
         SpiritRootProfile root = SpiritRootProfile.of(player.getSpiritRoot());
         EffectivePlayerStats stats = EffectivePlayerStats.from(player, total, 0,
-                root.hpPercentBonus(),
-                root.mpPercentBonus(),
-                root.attackPercentBonus(),
-                root.defensePercentBonus());
+                root.hpPercentBonus() + natal.hpPercent(),
+                root.mpPercentBonus() + natal.mpPercent(),
+                root.attackPercentBonus() + natal.attackPercent(),
+                root.defensePercentBonus() + natal.defensePercent());
         return new EffectivePlayerStats(
                 stats.hp(),
                 stats.maxHp(),
@@ -896,6 +902,8 @@ public class PlayerService {
     private boolean isPlayerLearnable(Skill skill) {
         return skill != null
                 && !"BEAST".equals(normalize(skill.getElement()))
+                // 本命技能（path_type=NATAL）只能由本命法宝锻造解锁，不可在功法页学习/遗忘/装配。
+                && !"NATAL".equals(normalize(skill.getPathType()))
                 && !Integer.valueOf(0).equals(skill.getEnabled());
     }
 
@@ -994,6 +1002,8 @@ public class PlayerService {
         Map<Long, Skill> skillById = skillsById(equippedSkills);
         return equippedSkills.stream()
                 .filter(playerSkill -> !excludedSkillId.equals(playerSkill.getSkillId()))
+                // 本命技能占独立「本命」栏（slot_type=NATAL），不计入主动/被动栏位上限。
+                .filter(playerSkill -> !SLOT_NATAL.equals(playerSkill.getSlotType()))
                 .map(playerSkill -> skillById.get(playerSkill.getSkillId()))
                 .filter(skill -> slotType.equals(skillSlotType(skill)))
                 .count();

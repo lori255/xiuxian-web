@@ -1373,6 +1373,54 @@ export interface TowerStatus {
   modifiers: TowerModifier[]
 }
 
+export interface NatalStageCost {
+  targetStage: number
+  effectiveSuccessPercent: number
+  baseSuccessPercent: number
+  mainMaterialCount: number
+  auxMaterialCount: number
+  spiritStoneCost: number
+  failRefundHalf: boolean
+  pityReady: boolean
+  pathLevelAllows: boolean
+  ownedMain: number
+  ownedAux: number
+  ownedSpiritStone: number
+}
+
+export interface NatalArtifactStatus {
+  awakened: boolean
+  artifactCode: string | null
+  name: string | null
+  description: string | null
+  stage: number
+  stageCap: number
+  failStreak: number
+  pityThreshold: number
+  dormant: boolean
+  hpBonus: number
+  mpBonus: number
+  attackBonus: number
+  defenseBonus: number
+  milestonePercent: number
+  preferredAuxCodes: string[]
+  pathLevel: number
+  unlockPathLevel: number
+  embryoCount: number
+  canAwaken: boolean
+  nextStageCost: NatalStageCost | null
+}
+
+export interface NatalForgeResult {
+  success: boolean
+  pityTriggered: boolean
+  targetStage: number
+  refundedMain: number
+  refundedSpiritStone: number
+  message: string
+  status: NatalArtifactStatus
+}
+
 export interface TowerChallenge {
   success: boolean
   progress: TowerProgress
@@ -1879,6 +1927,10 @@ export const api = {
   towerSweep: () => request<TowerStatus>('/api/tower/sweep', { method: 'POST' }),
   towerClaimWeekly: () => request<TowerWeeklyReward>('/api/tower/claim-weekly', { method: 'POST' }),
   towerRanking: () => request<TowerRankingEntry[]>('/api/tower/ranking', { cache: 'no-store' }),
+  natalArtifact: () => request<NatalArtifactStatus>('/api/natal-artifact', { cache: 'no-store' }),
+  natalAwaken: () => request<NatalArtifactStatus>('/api/natal-artifact/awaken', { method: 'POST' }),
+  natalForge: () => request<NatalForgeResult>('/api/natal-artifact/forge', { method: 'POST' }),
+  natalReforge: () => request<NatalArtifactStatus>('/api/natal-artifact/reforge', { method: 'POST' }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

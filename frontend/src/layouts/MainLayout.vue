@@ -48,7 +48,7 @@ type NavItem = {
 const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
   { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/battle', '/secret-realm', '/tower'] },
-  { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/merchant', '/sect', '/social'] },
+  { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/natal-artifact', '/market', '/merchant', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/codex', '/chronicle', '/rankings', '/achievements'] },
   { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true },
@@ -64,6 +64,7 @@ const subMenus: Record<string, { label: string; to: string }[]> = {
     { label: '构筑', to: '/character' },
     { label: '背包', to: '/inventory' },
     { label: '技能', to: '/skills' },
+    { label: '本命', to: '/natal-artifact' },
     { label: '副业', to: '/professions' },
     { label: '坊市', to: '/market' },
     { label: '商人', to: '/merchant' },

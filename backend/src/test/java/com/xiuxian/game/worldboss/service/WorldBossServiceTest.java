@@ -60,6 +60,7 @@ class WorldBossServiceTest {
     private WorldService worldService;
     private RealtimeEventService realtimeEventService;
     private ChatService chatService;
+    private com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService;
     private WorldBossService worldBossService;
 
     @BeforeEach
@@ -76,6 +77,7 @@ class WorldBossServiceTest {
         realtimeEventService = mock(RealtimeEventService.class);
         chatService = mock(ChatService.class);
         playerService = mock(PlayerService.class);
+        natalArtifactService = mock(com.xiuxian.game.natal.service.NatalArtifactService.class);
 
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -95,7 +97,8 @@ class WorldBossServiceTest {
                 worldService,
                 realtimeEventService,
                 chatService,
-                GameConfigStub.create()
+                GameConfigStub.create(),
+                natalArtifactService
         );
         when(rewardRuleGrantService.grantWorldBossTier(any(), any(), any(), any()))
                 .thenReturn(new RewardSummary(0, 0, List.of(), List.of()));

@@ -14,6 +14,7 @@ const MarketView = () => import('../views/MarketView.vue')
 const MerchantView = () => import('../views/MerchantView.vue')
 const ProfessionsView = () => import('../views/ProfessionsView.vue')
 const SkillsView = () => import('../views/SkillsView.vue')
+const NatalArtifactView = () => import('../views/NatalArtifactView.vue')
 const SectView = () => import('../views/SectView.vue')
 const SocialView = () => import('../views/SocialView.vue')
 const ChatView = () => import('../views/ChatView.vue')
@@ -80,6 +81,12 @@ const router = createRouter({
       name: 'tower',
       component: TowerView,
       meta: { title: '试炼塔', requiresAuth: true, updatesProfile: true }
+    },
+    {
+      path: '/natal-artifact',
+      name: 'natal-artifact',
+      component: NatalArtifactView,
+      meta: { title: '本命法宝', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/inventory',
