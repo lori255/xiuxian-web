@@ -303,8 +303,9 @@ class WorldMapServiceTest {
         MapNode node = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
                 "[\"风雷守门人\",\"天门雷禽\"]");
         Player player = player();
+        // danger=10 → 怪物战斗等级 g23（金丹5层）；玩家同级 → 风险≈基线 30%
         player.setRealm("GOLDEN_CORE");
-        player.setRealmLevel(7);
+        player.setRealmLevel(5);
         player.setCurrentRegionId(16210L);
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(16210L));
         when(mapNodeMapper.selectById(16210L)).thenReturn(node);
@@ -582,30 +583,48 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void battleNpcTemplateForSourceScalesSameTemplateByMapThreat() {
-        MapNode lowThreat = battleNode(17001L, "LOW_THREAT_NODE", 2303L, "浅滩雷巢", "FERRY", 1,
-                "[\"雷羽鹏\"]");
-        MapNode highThreat = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
-                "[\"雷羽鹏\"]");
-        NpcTemplate thunderRoc = npcTemplate(3016L, "THUNDER_ROC", "雷羽鹏", "GOLDEN_CORE", 2);
+    void battleNpcTemplateForSourceScalesLowBaseTemplateUpByThreat() {
+        MapNode lowThreat = battleNode(17001L, "LOW_THREAT_NODE", 2303L, "浅滩雷巢", "FERRY", 1, "[\"野怪\"]");
+        MapNode highThreat = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10, "[\"野怪\"]");
+        NpcTemplate base = npcTemplate(3101L, "WILD_BEAST", "野怪", "QI_REFINING", 1);
+        base.setMaxHp(95);
+        base.setMaxMp(30);
+        base.setAttack(16);
+        base.setDefense(5);
         when(mapNodeMapper.selectById(17001L)).thenReturn(lowThreat);
         when(mapNodeMapper.selectById(16210L)).thenReturn(highThreat);
-        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(17001L, 3016L, "WORLD_NODE", 100, 100)));
-        when(npcTemplateMapper.selectById(3016L)).thenReturn(thunderRoc);
+        when(npcTemplateMapper.selectById(3101L)).thenReturn(base);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(encounter(17001L, 3101L, "WORLD_NODE", 100, 100)));
 
-        NpcTemplate lowSnapshot = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "17001");
+        NpcTemplate low = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "17001");
 
-        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(16210L, 3016L, "WORLD_NODE", 100, 100)));
-        NpcTemplate highSnapshot = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "16210");
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(encounter(16210L, 3101L, "WORLD_NODE", 100, 100)));
+        NpcTemplate high = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "16210");
 
-        assertThat(lowSnapshot.getId()).isEqualTo(3016L);
-        assertThat(lowSnapshot.getRealm()).isEqualTo("QI_REFINING");
-        assertThat(lowSnapshot.getRealmLevel()).isEqualTo(1);
-        assertThat(highSnapshot.getId()).isEqualTo(3016L);
-        assertThat(highSnapshot.getRealm()).isEqualTo("GOLDEN_CORE");
-        assertThat(highSnapshot.getRealmLevel()).isEqualTo(7);
-        assertThat(highSnapshot.getMaxHp()).isGreaterThan(lowSnapshot.getMaxHp());
-        assertThat(highSnapshot.getAttack()).isGreaterThan(lowSnapshot.getAttack());
+        assertThat(low.getRealm()).isEqualTo("QI_REFINING");
+        assertThat(low.getRealmLevel()).isEqualTo(2);          // danger1 → g2
+        assertThat(high.getRealm()).isEqualTo("GOLDEN_CORE");
+        assertThat(high.getRealmLevel()).isEqualTo(5);         // danger10 → g23
+        assertThat(high.getMaxHp()).isGreaterThan(low.getMaxHp());
+        assertThat(high.getAttack()).isGreaterThan(low.getAttack());
+    }
+
+    @Test
+    void battleNpcTemplateForSourceKeepsTemplateFloorWhenThreatLower() {
+        MapNode lowThreat = battleNode(17002L, "WEAK_NODE", 2303L, "浅滩", "FERRY", 1, "[\"金丹守将\"]");
+        NpcTemplate coreGuard = npcTemplate(3016L, "THUNDER_ROC", "雷羽鹏", "GOLDEN_CORE", 2); // hp540/atk60
+        when(mapNodeMapper.selectById(17002L)).thenReturn(lowThreat);
+        when(npcTemplateMapper.selectById(3016L)).thenReturn(coreGuard);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(encounter(17002L, 3016L, "WORLD_NODE", 100, 100)));
+
+        NpcTemplate scaled = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "17002");
+
+        assertThat(scaled.getRealm()).isEqualTo("GOLDEN_CORE"); // 威胁只抬不降，保持模板
+        assertThat(scaled.getRealmLevel()).isEqualTo(2);
+        assertThat(scaled.getMaxHp()).isEqualTo(540);
     }
 
     @Test

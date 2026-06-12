@@ -862,63 +862,23 @@ public class WorldMapService {
                 scaleYield(30L + depth * 5L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
     }
 
-    private int computeDelveRisk(MapNode node, int stepIndex, int maxDepth) {
-        if (stepIndex >= maxDepth) {
-            return 0;
-        }
-        int sameRealmBase = gameConfigService.intValue("delve.same_realm_base_risk", 30);
-        int depthStep = gameConfigService.intValue("delve.depth_risk_step", 3);
-        int depthAdjustment = Math.max(0, stepIndex - 2) * depthStep;
-        int minRisk = gameConfigService.intValue("delve.risk_min", 5);
-        int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
-        return Math.max(minRisk, Math.min(maxRisk, sameRealmBase + depthAdjustment + skyPercent("DELVE_RISK")));
-    }
-
     private int computeDelveRisk(MapNode node, Player player, int stepIndex, int maxDepth) {
         if (stepIndex >= maxDepth) {
             return 0;
         }
-        int sameRealmBase = gameConfigService.intValue("delve.same_realm_base_risk", 30);
+        int riskBase = gameConfigService.intValue("delve.risk_base", 30);
+        int riskPerLevel = gameConfigService.intValue("delve.risk_per_level", 3);
         int depthStep = gameConfigService.intValue("delve.depth_risk_step", 3);
         int depthAdjustment = Math.max(0, stepIndex - 2) * depthStep;
-        int playerRealmOrder = realmService.getRealmOrder(player.getRealm());
-        int nodeRealmOrder = nodeRequiredRealmOrder(node);
-        int realmDiff = playerRealmOrder - nodeRealmOrder;
-        int riskPerDiff = gameConfigService.intValue("delve.risk_per_realm_diff", 5);
-        int finalRisk = sameRealmBase + depthAdjustment - realmDiff * riskPerDiff + skyPercent("DELVE_RISK");
+        double perDanger = gameConfigService.doubleValue("monster.level.per_danger", 2.3);
+        int levelBase = gameConfigService.intValue("monster.level.base", 0);
+        int monsterLevel = MonsterThreatScaling.targetCombatLevel(nodeRisk(node), perDanger, levelBase);
+        int playerLevel = MonsterThreatScaling.combatLevel(player.getRealm(), player.getRealmLevel());
+        int finalRisk = riskBase + riskPerLevel * (monsterLevel - playerLevel)
+                + depthAdjustment + skyPercent("DELVE_RISK");
         int minRisk = gameConfigService.intValue("delve.risk_min", 5);
         int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
         return Math.max(minRisk, Math.min(maxRisk, finalRisk));
-    }
-
-    private int nodeRequiredRealmOrder(MapNode node) {
-        JsonNode requirements = readNodeRequirements(node);
-        String minRealm = requirements.path("minRealm").asText("");
-        if (!minRealm.isBlank()) {
-            return realmService.getRealmOrder(minRealm);
-        }
-        int risk = nodeRisk(node);
-        if (risk >= 12) {
-            return realmService.getRealmOrder("NASCENT_SOUL");
-        }
-        if (risk >= 9) {
-            return realmService.getRealmOrder("GOLDEN_CORE");
-        }
-        if (risk >= 5) {
-            return realmService.getRealmOrder("FOUNDATION");
-        }
-        return realmService.getRealmOrder("QI_REFINING");
-    }
-
-    private JsonNode readNodeRequirements(MapNode node) {
-        if (node == null || node.getUnlockRuleJson() == null || node.getUnlockRuleJson().isBlank()) {
-            return objectMapper.createObjectNode();
-        }
-        try {
-            return objectMapper.readTree(node.getUnlockRuleJson());
-        } catch (Exception exception) {
-            return objectMapper.createObjectNode();
-        }
     }
 
     private int skyPercent(String type) {
@@ -2174,7 +2134,11 @@ public class WorldMapService {
 
     public NpcTemplate battleNpcTemplateForSource(Long playerId, String sourceType, String sourceId) {
         MapNode node = requireBattleSourceNode(sourceType, sourceId);
-        Long npcTemplateId = npcTemplateIdForNode(node, sourceType);
+        return scaledNpcTemplate(npcTemplateIdForNode(node, sourceType), node);
+    }
+
+    /** 按节点威胁度把指定模板缩放到目标战斗等级（世界节点核心与秘境守关战共用）。 */
+    public NpcTemplate scaledNpcTemplate(Long npcTemplateId, MapNode node) {
         if (npcTemplateMapper == null) {
             throw new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND");
         }
@@ -2230,48 +2194,27 @@ public class WorldMapService {
     }
 
     private NpcTemplate scaleNpcTemplateForNodeThreat(NpcTemplate template, MapNode node) {
-        int targetRealmOrder = nodeRequiredRealmOrder(node);
-        String targetRealm = realmCodeForOrder(targetRealmOrder);
-        int targetLevel = nodeThreatRealmLevel(nodeRisk(node), targetRealmOrder);
-        int templateRealmOrder = realmService.getRealmOrder(template.getRealm());
-        int templateLevel = Math.max(1, template.getRealmLevel() == null ? 1 : template.getRealmLevel());
+        double perDanger = gameConfigService.doubleValue("monster.level.per_danger", 2.3);
+        int levelBase = gameConfigService.intValue("monster.level.base", 0);
+        int danger = node == null ? 0 : nodeRisk(node);
+        int gTarget = MonsterThreatScaling.targetCombatLevel(danger, perDanger, levelBase);
+        int gTemplate = MonsterThreatScaling.combatLevel(template.getRealm(), template.getRealmLevel());
+        MonsterThreatScaling.ScaledStats stats = MonsterThreatScaling.scale(
+                gTemplate, gTarget,
+                nullToOne(template.getMaxHp()), nullToOne(template.getMaxMp()),
+                nullToOne(template.getAttack()), nullToOne(template.getDefense()));
         NpcTemplate scaled = copyNpcTemplate(template);
-        scaled.setRealm(targetRealm);
-        scaled.setRealmLevel(targetLevel);
-        int rankGap = targetRealmOrder * 9 + targetLevel - (templateRealmOrder * 9 + templateLevel);
-        double multiplier = Math.max(0.45, 1.0 + rankGap * 0.10);
-        scaled.setMaxHp(scaleStat(template.getMaxHp(), multiplier));
-        scaled.setMaxMp(scaleStat(template.getMaxMp(), multiplier));
-        scaled.setAttack(scaleStat(template.getAttack(), multiplier));
-        scaled.setDefense(scaleStat(template.getDefense(), multiplier));
+        scaled.setRealm(stats.realm());
+        scaled.setRealmLevel(stats.realmLevel());
+        scaled.setMaxHp(stats.maxHp());
+        scaled.setMaxMp(stats.maxMp());
+        scaled.setAttack(stats.attack());
+        scaled.setDefense(stats.defense());
         return scaled;
     }
 
-    private int nodeThreatRealmLevel(int dangerLevel, int realmOrder) {
-        int level = switch (realmOrder) {
-            case 0 -> 1 + Math.max(0, dangerLevel - 1) * 2;
-            case 1 -> 5 + Math.max(0, dangerLevel - 5) * 2;
-            case 2 -> 5 + Math.max(0, dangerLevel - 9) * 2;
-            default -> 5 + Math.max(0, dangerLevel - 12) * 2;
-        };
-        return Math.max(1, Math.min(9, level));
-    }
-
-    private String realmCodeForOrder(int realmOrder) {
-        if (realmOrder >= realmService.getRealmOrder("NASCENT_SOUL")) {
-            return "NASCENT_SOUL";
-        }
-        if (realmOrder >= realmService.getRealmOrder("GOLDEN_CORE")) {
-            return "GOLDEN_CORE";
-        }
-        if (realmOrder >= realmService.getRealmOrder("FOUNDATION")) {
-            return "FOUNDATION";
-        }
-        return "QI_REFINING";
-    }
-
-    private int scaleStat(Integer value, double multiplier) {
-        return Math.max(1, (int) Math.round(Math.max(1, value == null ? 1 : value) * multiplier));
+    private int nullToOne(Integer value) {
+        return value == null ? 1 : Math.max(1, value);
     }
 
     private NpcTemplate copyNpcTemplate(NpcTemplate source) {
