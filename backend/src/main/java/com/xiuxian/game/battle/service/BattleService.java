@@ -221,8 +221,12 @@ public class BattleService {
     }
 
     private BattleRoom startNpcBattleInternal(Long playerId, StartNpcBattleRequest request, java.util.function.Consumer<BattleRoom> beforeCreate) {
+        return startNpcBattleInternal(playerId, request, null, beforeCreate);
+    }
+
+    private BattleRoom startNpcBattleInternal(Long playerId, StartNpcBattleRequest request, NpcTemplate sourceNpc, java.util.function.Consumer<BattleRoom> beforeCreate) {
         Player player = playerService.requirePlayer(playerId);
-        NpcTemplate npc = npcService.requireTemplate(requireNpcTemplateId(request.npcTemplateId()));
+        NpcTemplate npc = sourceNpc == null ? npcService.requireTemplate(requireNpcTemplateId(request.npcTemplateId())) : sourceNpc;
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         String sourceType = normalizeSourceType(request.sourceType());
         String sourceName = normalizeSourceName(request.sourceName(), npc);
@@ -305,17 +309,18 @@ public class BattleService {
 
     public BattlePrepareResponse prepareSourceBattle(Long playerId, String sourceType, String sourceId, String sourceName) {
         String normalizedSourceType = normalizeSourceType(sourceType);
-        Long npcTemplateId = resolveSourceNpcTemplateId(normalizedSourceType, sourceId);
+        NpcTemplate npc = resolveSourceNpcTemplate(playerId, normalizedSourceType, sourceId);
         String resolvedSourceName = resolveSourceName(normalizedSourceType, sourceId, sourceName);
-        return prepareNpcBattle(playerId, npcTemplateId, normalizedSourceType, resolvedSourceName);
+        return prepareNpcBattle(playerId, npc, normalizedSourceType, resolvedSourceName);
     }
 
     @Transactional
     public BattleRoom startSourceBattle(Long playerId, StartNpcBattleRequest request) {
         String normalizedSourceType = normalizeSourceType(request.sourceType());
-        Long npcTemplateId = resolveSourceNpcTemplateId(normalizedSourceType, request.sourceId());
+        NpcTemplate npc = resolveSourceNpcTemplate(playerId, normalizedSourceType, request.sourceId());
         String resolvedSourceName = resolveSourceName(normalizedSourceType, request.sourceId(), request.sourceName());
-        return startNpcBattle(playerId, new StartNpcBattleRequest(npcTemplateId, normalizedSourceType, request.sourceId(), resolvedSourceName, request.supplyCodes()));
+        StartNpcBattleRequest resolvedRequest = new StartNpcBattleRequest(npc.getId(), normalizedSourceType, request.sourceId(), resolvedSourceName, request.supplyCodes());
+        return startNpcBattleInternal(playerId, resolvedRequest, npc, null);
     }
 
     @Transactional
@@ -365,6 +370,15 @@ public class BattleService {
     public BattlePrepareResponse prepareNpcBattle(Long playerId, Long npcTemplateId, String sourceType, String sourceName) {
         Player player = playerService.requirePlayer(playerId);
         NpcTemplate npc = npcService.requireTemplate(npcTemplateId);
+        return prepareNpcBattle(player, npc, sourceType, sourceName);
+    }
+
+    private BattlePrepareResponse prepareNpcBattle(Long playerId, NpcTemplate npc, String sourceType, String sourceName) {
+        Player player = playerService.requirePlayer(playerId);
+        return prepareNpcBattle(player, npc, sourceType, sourceName);
+    }
+
+    private BattlePrepareResponse prepareNpcBattle(Player player, NpcTemplate npc, String sourceType, String sourceName) {
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         int playerPower = stats.powerScore();
         int npcPower = playerService.combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
@@ -395,7 +409,7 @@ public class BattleService {
         if (npc.getMaxMp() > stats.maxMp()) {
             hints.add("对方灵力更充足，避免拖入持久战。");
         }
-        hints.addAll(cultivationPathService.battlePreparationHints(playerId));
+        hints.addAll(cultivationPathService.battlePreparationHints(player.getId()));
         String normalizedSourceType = normalizeSourceType(sourceType);
         return new BattlePrepareResponse(
                 npc.getId(),
@@ -1167,9 +1181,9 @@ public class BattleService {
         return npcTemplateId;
     }
 
-    private Long resolveSourceNpcTemplateId(String sourceType, String sourceId) {
+    private NpcTemplate resolveSourceNpcTemplate(Long playerId, String sourceType, String sourceId) {
         if ("WORLD_NODE".equals(sourceType) || "WORLD_NODE_CORE".equals(sourceType)) {
-            return worldMapService.battleNpcTemplateIdForSource(sourceType, sourceId);
+            return worldMapService.battleNpcTemplateForSource(playerId, sourceType, sourceId);
         }
         throw new BusinessException("斗法目标缺失，请从世界地图选择敌踪或核心守关", "BATTLE_SOURCE_REQUIRED");
     }
@@ -1247,6 +1261,7 @@ public class BattleService {
             case "QI_REFINING" -> "练气";
             case "FOUNDATION" -> "筑基";
             case "GOLDEN_CORE" -> "金丹";
+            case "NASCENT_SOUL" -> "元婴";
             case "NASCHANT_SOUL" -> "元婴";
             default -> "未知境界";
         };

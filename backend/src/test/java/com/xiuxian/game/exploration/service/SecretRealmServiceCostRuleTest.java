@@ -164,6 +164,7 @@ class SecretRealmServiceCostRuleTest {
         node.setId(NODE_ID);
         node.setName("灵草圃");
         node.setNodeType("HERB_FIELD");
+        node.setCapabilities(7);
         return node;
     }
 

@@ -266,8 +266,22 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void prepareNpcBattleDisplaysCanonicalNascentSoulRealm() {
+        NpcTemplate nascentSoul = npc();
+        nascentSoul.setId(4001L);
+        nascentSoul.setRealm("NASCENT_SOUL");
+        nascentSoul.setRealmLevel(3);
+        when(npcService.requireTemplate(4001L)).thenReturn(nascentSoul);
+
+        BattlePrepareResponse response = battleService.prepareNpcBattle(PLAYER_ID, 4001L, "WORLD_NODE_CORE", "元婴守关");
+
+        assertThat(response.realmText()).isEqualTo("元婴 3 层");
+    }
+
+    @Test
     void prepareSourceBattleResolvesWorldNodeTargetWithoutNpcUrl() {
-        when(worldMapService.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleNpcTemplateIdForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(npc());
         when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("青云渡");
 
         BattlePrepareResponse response = battleService.prepareSourceBattle(PLAYER_ID, "WORLD_NODE_CORE", "15001", null);
@@ -278,10 +292,31 @@ class BattleServiceStartTest {
     }
 
     @Test
+    void prepareSourceBattleUsesMapThreatAdjustedNpcSnapshot() {
+        NpcTemplate adjusted = npc();
+        adjusted.setRealm("GOLDEN_CORE");
+        adjusted.setRealmLevel(7);
+        adjusted.setMaxHp(760);
+        adjusted.setMaxMp(230);
+        adjusted.setAttack(80);
+        adjusted.setDefense(50);
+        when(worldMapService.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(adjusted);
+        when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("风雷天门");
+        when(playerService.combatPower(760, 230, 80, 50, "GOLDEN_CORE", 7)).thenReturn(1888);
+
+        BattlePrepareResponse response = battleService.prepareSourceBattle(PLAYER_ID, "WORLD_NODE_CORE", "15001", null);
+
+        assertThat(response.npcTemplateId()).isEqualTo(NPC_ID);
+        assertThat(response.realmText()).contains("7 层");
+        assertThat(response.npcPowerScore()).isEqualTo(1888);
+    }
+
+    @Test
     void startSourceBattleResolvesWorldNodeTargetWithoutNpcUrl() {
         when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
         when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
-        when(worldMapService.battleNpcTemplateIdForSource("WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleNpcTemplateIdForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(NPC_ID);
+        when(worldMapService.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(npc());
         when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("青云渡");
 
         BattleRoom room = battleService.startSourceBattle(PLAYER_ID, new StartNpcBattleRequest(null, "WORLD_NODE_CORE", "15001", null));
@@ -291,6 +326,29 @@ class BattleServiceStartTest {
         assertThat(room.sourceId()).isEqualTo("15001");
         assertThat(room.sourceName()).isEqualTo("青云渡");
         verify(valueOperations).setIfAbsent(eq("battle:active:" + PLAYER_ID), eq(room.roomId()), any(Duration.class));
+    }
+
+    @Test
+    void startSourceBattleUsesMapThreatAdjustedNpcSnapshot() {
+        NpcTemplate adjusted = npc();
+        adjusted.setRealm("GOLDEN_CORE");
+        adjusted.setRealmLevel(7);
+        adjusted.setMaxHp(760);
+        adjusted.setMaxMp(230);
+        adjusted.setAttack(80);
+        adjusted.setDefense(50);
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(worldMapService.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE_CORE", "15001")).thenReturn(adjusted);
+        when(worldMapService.battleSourceName("WORLD_NODE_CORE", "15001")).thenReturn("风雷天门");
+
+        BattleRoom room = battleService.startSourceBattle(PLAYER_ID, new StartNpcBattleRequest(null, "WORLD_NODE_CORE", "15001", null));
+
+        assertThat(room.npcTemplateId()).isEqualTo(NPC_ID);
+        assertThat(room.npc().realm()).isEqualTo("GOLDEN_CORE");
+        assertThat(room.npc().realmLevel()).isEqualTo(7);
+        assertThat(room.npc().maxHp()).isEqualTo(760);
+        assertThat(room.npc().attack()).isEqualTo(80);
     }
 
     @Test

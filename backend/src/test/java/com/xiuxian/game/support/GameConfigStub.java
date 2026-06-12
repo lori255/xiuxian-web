@@ -63,6 +63,11 @@ public final class GameConfigStub {
         values.put("world.delve.ttl_minutes", "30");
         values.put("world.delve.setback_keep_ratio", "0.65");
         values.put("world.delve.daily_yield", "100,70,50,30,30");
+        values.put("delve.same_realm_base_risk", "30");
+        values.put("delve.depth_risk_step", "3");
+        values.put("delve.risk_per_realm_diff", "5");
+        values.put("delve.risk_min", "5");
+        values.put("delve.risk_max", "95");
         values.put("material.weekly_auxiliary_cap", "20");
         values.put("material.auxiliary_overcap_spirit_stone", "25");
         values.put("sky.daily_count", "2");

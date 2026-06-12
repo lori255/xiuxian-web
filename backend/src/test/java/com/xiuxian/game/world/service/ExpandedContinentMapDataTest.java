@@ -82,6 +82,26 @@ class ExpandedContinentMapDataTest {
         assertRoute(routes, 16401, 16312, "NASCHANT_SOUL", 140, 68);
     }
 
+    @Test
+    void stormlightGateCoreUsesDedicatedHighTierThunderGuardian() throws IOException {
+        String sql = Files.readString(Path.of("src/main/resources/db/migration/V94__align_secret_realm_entry_and_boss_difficulty.sql"));
+
+        assertThat(sql).contains("3027, 'STORMLIGHT_GATE_WARDEN'");
+        assertThat(sql).contains("'GOLDEN_CORE', 7");
+        assertThat(sql).contains("'STORMLIGHT_GATE_NODE'");
+        assertThat(sql).contains("'WORLD_NODE_CORE'");
+        assertThat(sql).contains("JOIN npc_template npc ON npc.code = 'STORMLIGHT_GATE_WARDEN'");
+        assertThat(sql).contains("INSERT INTO npc_skill");
+        assertThat(sql).contains("'CORE_PATTERN_GUARD'");
+        assertThat(sql).contains("'GOLDEN_CORE_PRESSURE'");
+        assertThat(sql).contains("'THUNDER_STRIKE'");
+        assertThat(sql).contains("INSERT INTO drop_rule");
+        assertThat(sql).contains("'NPC'");
+        assertThat(sql).contains("'BATTLE'");
+        assertThat(sql).contains("INSERT INTO drop_rule_item");
+        assertThat(sql).doesNotContain("'STORMLIGHT_GATE_NODE', 'WORLD_NODE_CORE', 3016");
+    }
+
     private static void assertRoute(List<RouteSeed> routes, long fromNodeId, long toNodeId, String minRealm, int seconds, int cost) {
         assertThat(routes).filteredOn(route -> route.fromNodeId() == fromNodeId && route.toNodeId() == toNodeId)
                 .singleElement()

@@ -207,6 +207,20 @@ class SecretRealmServiceTest {
     }
 
     @Test
+    void startRejectsGenericLowRealmSecretRealmAtHighRiskNonSecretNode() {
+        Player goldenCorePlayer = player();
+        goldenCorePlayer.setRealm("GOLDEN_CORE");
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(goldenCorePlayer);
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
+        when(mapNodeMapper.selectById(NODE_ID)).thenReturn(stormlightGateNode());
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(qingxiWaterTemplate()));
+
+        assertThatThrownBy(() -> service.start(PLAYER_ID, null))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("当前地标暂无可进入秘境");
+    }
+
+    @Test
     void advanceFinishesRunWhenFinalStepReached() {
         when(runMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeRun(2, "ACTIVE"));
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(nonBattleFinalTemplate());
@@ -316,11 +330,20 @@ class SecretRealmServiceTest {
         return node("古遗迹", "RUINS");
     }
 
+    private MapNode stormlightGateNode() {
+        MapNode node = node("风雷天门", "FERRY");
+        node.setDangerLevel(10);
+        node.setCapabilities(2);
+        return node;
+    }
+
     private MapNode node(String name, String nodeType) {
         MapNode node = new MapNode();
         node.setId(NODE_ID);
         node.setName(name);
         node.setNodeType(nodeType);
+        node.setDangerLevel(3);
+        node.setCapabilities(7);
         return node;
     }
 
@@ -391,6 +414,22 @@ class SecretRealmServiceTest {
         template.setEntranceRuleJson("{\"specialLocation\":\"RUINS\",\"terrain\":\"ruins\"}");
         template.setStepCount(4);
         template.setDropTableJson("[{\"step\":1,\"type\":\"EVENT\",\"title\":\"照见丹影\",\"reward\":{\"exp\":150}}]");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private SecretRealmTemplate qingxiWaterTemplate() {
+        SecretRealmTemplate template = new SecretRealmTemplate();
+        template.setId(9304L);
+        template.setCode("QINGXI_WATER_REALM");
+        template.setName("清溪水府");
+        template.setMinRealm("QI_REFINING");
+        template.setEntranceRuleJson("{\"terrain\":\"water\"}");
+        template.setStepCount(3);
+        template.setDropTableJson("[{\"step\":1,\"type\":\"GATHER\",\"title\":\"听潮入府\",\"reward\":{\"exp\":42}},"
+                + "{\"step\":2,\"type\":\"EVENT\",\"title\":\"避开暗流\",\"reward\":{\"exp\":58}},"
+                + "{\"step\":3,\"type\":\"BOSS\",\"title\":\"礁壳水影\",\"reward\":{\"exp\":92}}]");
+        template.setBossNpcTemplateId(3006L);
         template.setEnabled(1);
         return template;
     }

@@ -356,6 +356,9 @@ public class SecretRealmService {
     }
 
     private SecretRealmTemplate matchTemplate(MapNode node, Player player) {
+        if (!isSecretNode(node)) {
+            throw new BusinessException("当前地标暂无可进入秘境");
+        }
         List<SecretRealmTemplate> templates = new ArrayList<>(templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
                 .eq(SecretRealmTemplate::getEnabled, 1)));
         // 按境界从高到低排序，让高境界玩家匹配到高境界秘境
@@ -543,6 +546,9 @@ public class SecretRealmService {
     }
 
     private boolean entranceMatches(SecretRealmTemplate template, MapNode node) {
+        if (!isSecretNode(node)) {
+            return false;
+        }
         try {
             JsonNode rule = objectMapper.readTree(template.getEntranceRuleJson());
             String terrain = rule.path("terrain").asText("");
@@ -581,6 +587,10 @@ public class SecretRealmService {
             case "SECRET_REALM" -> "RUINS".equals(nodeType) || "CAVE".equals(nodeType) || "VOLCANO".equals(nodeType);
             default -> specialLocation.equals(nodeType);
         };
+    }
+
+    private boolean isSecretNode(MapNode node) {
+        return node != null && node.getCapabilities() != null && (node.getCapabilities() & 4) != 0;
     }
 
     private String entranceText(MapNode node) {

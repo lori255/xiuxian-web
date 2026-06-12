@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,8 @@ import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.material.service.MaterialCapResult;
 import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
+import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.MapNode;
@@ -83,6 +86,8 @@ class WorldMapServiceTest {
     private MaterialCapService materialCapService;
     private AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
+    private NpcTemplateMapper npcTemplateMapper;
+    private com.xiuxian.game.realm.service.RealmService realmService;
     private WorldMapService service;
 
     @BeforeEach
@@ -106,6 +111,12 @@ class WorldMapServiceTest {
         materialCapService = mock(MaterialCapService.class);
         auxiliaryMaterialRewardService = mock(AuxiliaryMaterialRewardService.class);
         playerDelveMilestoneMapper = mock(PlayerDelveMilestoneMapper.class);
+        npcTemplateMapper = mock(NpcTemplateMapper.class);
+        realmService = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
+        when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
+        when(realmService.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
+        when(realmService.getRealmOrder("NASCENT_SOUL")).thenReturn(3);
         gameConfigService = GameConfigStub.create();
         service = new WorldMapService(
                 mapNodeMapper,
@@ -135,12 +146,13 @@ class WorldMapServiceTest {
                 mock(PlayerService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 mapNodeDropRewardService,
-                mock(com.xiuxian.game.realm.service.RealmService.class),
+                realmService,
                 mock(com.xiuxian.game.drop.mapper.DropRuleMapper.class),
                 null,
                 materialCapService,
                 auxiliaryMaterialRewardService,
-                playerDelveMilestoneMapper
+                playerDelveMilestoneMapper,
+                npcTemplateMapper
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
@@ -284,6 +296,60 @@ class WorldMapServiceTest {
         assertThat(delve.getPendingHaulJson()).isNotBlank();
         verify(playerExplorationStateMapper).update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(1), eq("DELVE"));
+    }
+
+    @Test
+    void startDelveKeepsSameRealmHighDangerNodeAroundThirtyRisk() {
+        MapNode node = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
+                "[\"风雷守门人\",\"天门雷禽\"]");
+        Player player = player();
+        player.setRealm("GOLDEN_CORE");
+        player.setRealmLevel(7);
+        player.setCurrentRegionId(16210L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(16210L));
+        when(mapNodeMapper.selectById(16210L)).thenReturn(node);
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        ArgumentCaptor<PlayerNodeDelve> captor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.startDelve(PLAYER_ID);
+
+        verify(playerNodeDelveMapper).insert(captor.capture());
+        assertThat(captor.getValue().getRiskPercent()).isBetween(25, 35);
+    }
+
+    @Test
+    void startDelveRiskFallsWhenPlayerRealmIsAboveNodeThreatAndRisesWhenBelow() {
+        MapNode node = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
+                "[\"风雷守门人\",\"天门雷禽\"]");
+        Player nascentSoul = player();
+        nascentSoul.setRealm("NASCENT_SOUL");
+        nascentSoul.setRealmLevel(1);
+        nascentSoul.setCurrentRegionId(16210L);
+        when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(16210L));
+        when(mapNodeMapper.selectById(16210L)).thenReturn(node);
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(nascentSoul);
+        ArgumentCaptor<PlayerNodeDelve> highRealmCaptor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.startDelve(PLAYER_ID);
+
+        verify(playerNodeDelveMapper).insert(highRealmCaptor.capture());
+        assertThat(highRealmCaptor.getValue().getRiskPercent()).isLessThan(30);
+
+        reset(playerNodeDelveMapper, playerExplorationStateMapper, playerNodeDiscoveryMapper, playerMapper);
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(playerExplorationStateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(explorationState());
+        when(playerExplorationStateMapper.update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class))).thenReturn(1);
+        Player foundation = player();
+        foundation.setRealm("FOUNDATION");
+        foundation.setRealmLevel(9);
+        foundation.setCurrentRegionId(16210L);
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(foundation);
+        ArgumentCaptor<PlayerNodeDelve> lowRealmCaptor = ArgumentCaptor.forClass(PlayerNodeDelve.class);
+
+        service.startDelve(PLAYER_ID);
+
+        verify(playerNodeDelveMapper).insert(lowRealmCaptor.capture());
+        assertThat(lowRealmCaptor.getValue().getRiskPercent()).isGreaterThan(30);
     }
 
     @Test
@@ -497,6 +563,52 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void coreBattleWithPlayerContextUsesConfiguredMapThreatEncounter() {
+        MapNode node = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
+                "[\"风雷守门人\",\"天门雷禽\"]");
+        Player player = player();
+        player.setRealm("GOLDEN_CORE");
+        player.setRealmLevel(7);
+        when(mapNodeMapper.selectById(16210L)).thenReturn(node);
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(16210L, 5, 6, 95));
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(encounter(16210L, 3027L, "WORLD_NODE_CORE", 150, 100)))
+                .thenReturn(List.of(encounter(16210L, 3016L, "WORLD_NODE", 100, 100)));
+
+        Long npcTemplateId = service.battleNpcTemplateIdForSource(PLAYER_ID, "WORLD_NODE_CORE", "16210");
+
+        assertThat(npcTemplateId).isEqualTo(3027L);
+    }
+
+    @Test
+    void battleNpcTemplateForSourceScalesSameTemplateByMapThreat() {
+        MapNode lowThreat = battleNode(17001L, "LOW_THREAT_NODE", 2303L, "浅滩雷巢", "FERRY", 1,
+                "[\"雷羽鹏\"]");
+        MapNode highThreat = battleNode(16210L, "STORMLIGHT_GATE_NODE", 2303L, "风雷天门", "FERRY", 10,
+                "[\"雷羽鹏\"]");
+        NpcTemplate thunderRoc = npcTemplate(3016L, "THUNDER_ROC", "雷羽鹏", "GOLDEN_CORE", 2);
+        when(mapNodeMapper.selectById(17001L)).thenReturn(lowThreat);
+        when(mapNodeMapper.selectById(16210L)).thenReturn(highThreat);
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(17001L, 3016L, "WORLD_NODE", 100, 100)));
+        when(npcTemplateMapper.selectById(3016L)).thenReturn(thunderRoc);
+
+        NpcTemplate lowSnapshot = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "17001");
+
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(encounter(16210L, 3016L, "WORLD_NODE", 100, 100)));
+        NpcTemplate highSnapshot = service.battleNpcTemplateForSource(PLAYER_ID, "WORLD_NODE", "16210");
+
+        assertThat(lowSnapshot.getId()).isEqualTo(3016L);
+        assertThat(lowSnapshot.getRealm()).isEqualTo("QI_REFINING");
+        assertThat(lowSnapshot.getRealmLevel()).isEqualTo(1);
+        assertThat(highSnapshot.getId()).isEqualTo(3016L);
+        assertThat(highSnapshot.getRealm()).isEqualTo("GOLDEN_CORE");
+        assertThat(highSnapshot.getRealmLevel()).isEqualTo(7);
+        assertThat(highSnapshot.getMaxHp()).isGreaterThan(lowSnapshot.getMaxHp());
+        assertThat(highSnapshot.getAttack()).isGreaterThan(lowSnapshot.getAttack());
+    }
+
+    @Test
     void battleSourceSkipsZeroWeightEncounterTargets() {
         MapNode node = battleNode(15008L, "BLACKSTONE_MINE_NODE", 2007L, "黑石矿脉", "MINE", 5,
                 "[\"矿脉守卫\"]");
@@ -512,6 +624,10 @@ class WorldMapServiceTest {
     }
 
     private PlayerNodeDelve activeDelveFixture(long nodeId, int depth, int maxDepth) {
+        return activeDelveFixture(nodeId, depth, maxDepth, 30);
+    }
+
+    private PlayerNodeDelve activeDelveFixture(long nodeId, int depth, int maxDepth, int riskPercent) {
         PlayerNodeDelve delve = new PlayerNodeDelve();
         delve.setId(999L);
         delve.setPlayerId(PLAYER_ID);
@@ -519,7 +635,7 @@ class WorldMapServiceTest {
         delve.setCurrentDepth(depth);
         delve.setMaxDepth(maxDepth);
         delve.setStatus("ACTIVE");
-        delve.setRiskPercent(30);
+        delve.setRiskPercent(riskPercent);
         delve.setYieldPercent(100);
         delve.setPendingHaulJson("{\"exp\":0,\"spiritStone\":0,\"items\":[]}");
         delve.setStateJson("{}");
@@ -623,6 +739,21 @@ class WorldMapServiceTest {
         encounter.setWeight(weight);
         encounter.setEnabled(1);
         return encounter;
+    }
+
+    private NpcTemplate npcTemplate(long id, String code, String name, String realm, int realmLevel) {
+        NpcTemplate template = new NpcTemplate();
+        template.setId(id);
+        template.setCode(code);
+        template.setName(name);
+        template.setNpcType("ELITE");
+        template.setRealm(realm);
+        template.setRealmLevel(realmLevel);
+        template.setMaxHp(540);
+        template.setMaxMp(200);
+        template.setAttack(60);
+        template.setDefense(34);
+        return template;
     }
 
     private DelveEventTemplate delveEvent(long id, String code, String depthBand, int weight) {

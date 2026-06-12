@@ -20,6 +20,8 @@ import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
 import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
@@ -118,6 +120,7 @@ public class WorldMapService {
     private final MaterialCapService materialCapService;
     private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
+    private final NpcTemplateMapper npcTemplateMapper;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -156,7 +159,7 @@ public class WorldMapService {
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
                 explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
-                realmService, dropRuleMapper, null, null, null, null);
+                realmService, dropRuleMapper, null, null, null, null, null);
     }
 
     @Autowired
@@ -190,7 +193,8 @@ public class WorldMapService {
             MapNodeDropRewardService mapNodeDropRewardService,
             com.xiuxian.game.realm.service.RealmService realmService,
             com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper,
-            SkyPhenomenonService skyPhenomenonService
+            SkyPhenomenonService skyPhenomenonService,
+            NpcTemplateMapper npcTemplateMapper
     ) {
         this(mapNodeMapper, mapNodeResourceTagMapper, mapNodeEncounterTagMapper, mapNodeGatherDropProvider,
                 mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
@@ -198,7 +202,7 @@ public class WorldMapService {
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
                 explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
-                realmService, dropRuleMapper, skyPhenomenonService, null, null, null);
+                realmService, dropRuleMapper, skyPhenomenonService, null, null, null, npcTemplateMapper);
     }
 
     public WorldMapService(
@@ -234,7 +238,8 @@ public class WorldMapService {
             SkyPhenomenonService skyPhenomenonService,
             MaterialCapService materialCapService,
             AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
-            PlayerDelveMilestoneMapper playerDelveMilestoneMapper
+            PlayerDelveMilestoneMapper playerDelveMilestoneMapper,
+            NpcTemplateMapper npcTemplateMapper
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
@@ -269,6 +274,7 @@ public class WorldMapService {
         this.materialCapService = materialCapService;
         this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
         this.playerDelveMilestoneMapper = playerDelveMilestoneMapper;
+        this.npcTemplateMapper = npcTemplateMapper;
     }
 
     @Transactional
@@ -860,24 +866,59 @@ public class WorldMapService {
         if (stepIndex >= maxDepth) {
             return 0;
         }
-        int baseRisk = 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node);
-        return Math.min(90, baseRisk);
+        int sameRealmBase = gameConfigService.intValue("delve.same_realm_base_risk", 30);
+        int depthStep = gameConfigService.intValue("delve.depth_risk_step", 3);
+        int depthAdjustment = Math.max(0, stepIndex - 2) * depthStep;
+        int minRisk = gameConfigService.intValue("delve.risk_min", 5);
+        int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
+        return Math.max(minRisk, Math.min(maxRisk, sameRealmBase + depthAdjustment + skyPercent("DELVE_RISK")));
     }
 
     private int computeDelveRisk(MapNode node, Player player, int stepIndex, int maxDepth) {
         if (stepIndex >= maxDepth) {
             return 0;
         }
-        int baseRisk = 10 + 9 * (stepIndex - 1) + 3 * nodeRisk(node);
+        int sameRealmBase = gameConfigService.intValue("delve.same_realm_base_risk", 30);
+        int depthStep = gameConfigService.intValue("delve.depth_risk_step", 3);
+        int depthAdjustment = Math.max(0, stepIndex - 2) * depthStep;
         int playerRealmOrder = realmService.getRealmOrder(player.getRealm());
-        int nodeDanger = nodeRisk(node);
-        int realmDiff = playerRealmOrder - nodeDanger;
+        int nodeRealmOrder = nodeRequiredRealmOrder(node);
+        int realmDiff = playerRealmOrder - nodeRealmOrder;
         int riskPerDiff = gameConfigService.intValue("delve.risk_per_realm_diff", 5);
-        int adjustment = realmDiff * riskPerDiff;
-        int finalRisk = baseRisk - adjustment + skyPercent("DELVE_RISK");
+        int finalRisk = sameRealmBase + depthAdjustment - realmDiff * riskPerDiff + skyPercent("DELVE_RISK");
         int minRisk = gameConfigService.intValue("delve.risk_min", 5);
         int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
         return Math.max(minRisk, Math.min(maxRisk, finalRisk));
+    }
+
+    private int nodeRequiredRealmOrder(MapNode node) {
+        JsonNode requirements = readNodeRequirements(node);
+        String minRealm = requirements.path("minRealm").asText("");
+        if (!minRealm.isBlank()) {
+            return realmService.getRealmOrder(minRealm);
+        }
+        int risk = nodeRisk(node);
+        if (risk >= 12) {
+            return realmService.getRealmOrder("NASCENT_SOUL");
+        }
+        if (risk >= 9) {
+            return realmService.getRealmOrder("GOLDEN_CORE");
+        }
+        if (risk >= 5) {
+            return realmService.getRealmOrder("FOUNDATION");
+        }
+        return realmService.getRealmOrder("QI_REFINING");
+    }
+
+    private JsonNode readNodeRequirements(MapNode node) {
+        if (node == null || node.getUnlockRuleJson() == null || node.getUnlockRuleJson().isBlank()) {
+            return objectMapper.createObjectNode();
+        }
+        try {
+            return objectMapper.readTree(node.getUnlockRuleJson());
+        } catch (Exception exception) {
+            return objectMapper.createObjectNode();
+        }
     }
 
     private int skyPercent(String type) {
@@ -2127,6 +2168,23 @@ public class WorldMapService {
         return npcTemplateIdForNode(requireBattleSourceNode(sourceType, sourceId), sourceType);
     }
 
+    public Long battleNpcTemplateIdForSource(Long playerId, String sourceType, String sourceId) {
+        return battleNpcTemplateIdForSource(sourceType, sourceId);
+    }
+
+    public NpcTemplate battleNpcTemplateForSource(Long playerId, String sourceType, String sourceId) {
+        MapNode node = requireBattleSourceNode(sourceType, sourceId);
+        Long npcTemplateId = npcTemplateIdForNode(node, sourceType);
+        if (npcTemplateMapper == null) {
+            throw new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND");
+        }
+        NpcTemplate template = npcTemplateMapper.selectById(npcTemplateId);
+        if (template == null) {
+            throw new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND");
+        }
+        return scaleNpcTemplateForNodeThreat(template, node);
+    }
+
     public String battleSourceName(String sourceType, String sourceId) {
         return nodeDisplayName(requireBattleSourceNode(sourceType, sourceId));
     }
@@ -2169,6 +2227,74 @@ public class WorldMapService {
         return selectEncounter(encounters)
                 .map(MapNodeNpcEncounter::getNpcTemplateId)
                 .orElseThrow(() -> new BusinessException("当前地标没有配置斗法目标", "BATTLE_SOURCE_NPC_NOT_FOUND"));
+    }
+
+    private NpcTemplate scaleNpcTemplateForNodeThreat(NpcTemplate template, MapNode node) {
+        int targetRealmOrder = nodeRequiredRealmOrder(node);
+        String targetRealm = realmCodeForOrder(targetRealmOrder);
+        int targetLevel = nodeThreatRealmLevel(nodeRisk(node), targetRealmOrder);
+        int templateRealmOrder = realmService.getRealmOrder(template.getRealm());
+        int templateLevel = Math.max(1, template.getRealmLevel() == null ? 1 : template.getRealmLevel());
+        NpcTemplate scaled = copyNpcTemplate(template);
+        scaled.setRealm(targetRealm);
+        scaled.setRealmLevel(targetLevel);
+        int rankGap = targetRealmOrder * 9 + targetLevel - (templateRealmOrder * 9 + templateLevel);
+        double multiplier = Math.max(0.45, 1.0 + rankGap * 0.10);
+        scaled.setMaxHp(scaleStat(template.getMaxHp(), multiplier));
+        scaled.setMaxMp(scaleStat(template.getMaxMp(), multiplier));
+        scaled.setAttack(scaleStat(template.getAttack(), multiplier));
+        scaled.setDefense(scaleStat(template.getDefense(), multiplier));
+        return scaled;
+    }
+
+    private int nodeThreatRealmLevel(int dangerLevel, int realmOrder) {
+        int level = switch (realmOrder) {
+            case 0 -> 1 + Math.max(0, dangerLevel - 1) * 2;
+            case 1 -> 5 + Math.max(0, dangerLevel - 5) * 2;
+            case 2 -> 5 + Math.max(0, dangerLevel - 9) * 2;
+            default -> 5 + Math.max(0, dangerLevel - 12) * 2;
+        };
+        return Math.max(1, Math.min(9, level));
+    }
+
+    private String realmCodeForOrder(int realmOrder) {
+        if (realmOrder >= realmService.getRealmOrder("NASCENT_SOUL")) {
+            return "NASCENT_SOUL";
+        }
+        if (realmOrder >= realmService.getRealmOrder("GOLDEN_CORE")) {
+            return "GOLDEN_CORE";
+        }
+        if (realmOrder >= realmService.getRealmOrder("FOUNDATION")) {
+            return "FOUNDATION";
+        }
+        return "QI_REFINING";
+    }
+
+    private int scaleStat(Integer value, double multiplier) {
+        return Math.max(1, (int) Math.round(Math.max(1, value == null ? 1 : value) * multiplier));
+    }
+
+    private NpcTemplate copyNpcTemplate(NpcTemplate source) {
+        NpcTemplate copy = new NpcTemplate();
+        copy.setId(source.getId());
+        copy.setCode(source.getCode());
+        copy.setName(source.getName());
+        copy.setNpcType(source.getNpcType());
+        copy.setRealm(source.getRealm());
+        copy.setRealmLevel(source.getRealmLevel());
+        copy.setMaxHp(source.getMaxHp());
+        copy.setMaxMp(source.getMaxMp());
+        copy.setAttack(source.getAttack());
+        copy.setDefense(source.getDefense());
+        copy.setDecisionTreeJson(source.getDecisionTreeJson());
+        copy.setProfileText(source.getProfileText());
+        copy.setOpeningLine(source.getOpeningLine());
+        copy.setDefeatLine(source.getDefeatLine());
+        copy.setVictoryLine(source.getVictoryLine());
+        copy.setRespawnSeconds(source.getRespawnSeconds());
+        copy.setCreatedAt(source.getCreatedAt());
+        copy.setUpdatedAt(source.getUpdatedAt());
+        return copy;
     }
 
     private Optional<MapNodeNpcEncounter> selectEncounter(List<MapNodeNpcEncounter> encounters) {
