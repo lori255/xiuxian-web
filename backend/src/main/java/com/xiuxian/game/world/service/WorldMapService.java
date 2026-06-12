@@ -1130,11 +1130,32 @@ public class WorldMapService {
                     ""
             ), true);
         }
+        if ("SEARCH".equals(normalizedAction)) {
+            RewardSummary summary = mapNodeDropRewardService.grantWithDropRules(
+                    playerId,
+                    node,
+                    normalizedAction,
+                    "SKILL_MANUAL",
+                    searchBaseExp(node)
+            ).summary();
+            return new NodeActionExecution(new ActionOutcome(
+                    summary.messages(),
+                    "",
+                    "EXPLORE",
+                    "",
+                    "",
+                    ""
+            ), true);
+        }
         return new NodeActionExecution(nodeActionOutcome(node, normalizedAction), false);
     }
 
     private int gatherBaseExp(MapNode node) {
         return 8 + nodeSpirit(node) / 10;
+    }
+
+    private int searchBaseExp(MapNode node) {
+        return 10 + nodeRisk(node) * 2;
     }
 
     private NodeWorldMapResponse buildNodeMap(Long playerId, PlayerPosition position, MapNode currentNode, List<String> messages, GameResultCardResponse resultCard) {
@@ -1525,6 +1546,7 @@ public class WorldMapService {
         List<String> resourceTags = resourceTags(node);
         List<String> encounterTags = encounterTags(node);
         if ("GATHER".equals(actionCode) && nodeResourceDrops(node).isEmpty()) return "此地暂未配置采集产物";
+        if ("SEARCH".equals(actionCode) && !hasSkillManualDrops(node)) return "此地暂未发现功法遗迹";
         if ("TRACK".equals(actionCode) && encounterTags.isEmpty()) return "此地暂未发现可追踪敌踪";
         if ("BREAK_ARRAY".equals(actionCode) && !canBreakArray(node)) return "此地没有可破解阵纹";
         if ("IDENTIFY_HERB".equals(actionCode) && !canIdentifyHerb(node, resourceTags)) return "此地暂无可辨认药材";
@@ -1567,7 +1589,7 @@ public class WorldMapService {
     private ActionOutcome nodeActionOutcome(MapNode node, String actionCode) {
         return switch (actionCode) {
             case "SCOUT" -> nodeScoutOutcome(node);
-            case "SEARCH" -> nodeSearchOutcome(node);
+            // case "SEARCH" -> nodeSearchOutcome(node);  // 已由 nodeActionExecution 接管 SKILL_MANUAL 通道
             case "TRACK" -> nodeTrackOutcome(node);
             case "BREAK_ARRAY" -> nodeBreakArrayOutcome(node);
             case "IDENTIFY_HERB" -> nodeIdentifyHerbOutcome(node);
@@ -1832,6 +1854,14 @@ public class WorldMapService {
 
     private boolean canRegister(MapNode node, List<String> resourceTags, List<String> encounterTags) {
         return !resourceTags.isEmpty() || !encounterTags.isEmpty() || isEnterableNode(node);
+    }
+
+    private boolean hasSkillManualDrops(MapNode node) {
+        if (node == null || node.getId() == null) {
+            return false;
+        }
+        int count = dropRuleMapper.countEnabledRulesByOwnerAndChannel("MAP_NODE", node.getId(), "SKILL_MANUAL");
+        return count > 0;
     }
 
     private boolean isEnterableNode(MapNode node) {
