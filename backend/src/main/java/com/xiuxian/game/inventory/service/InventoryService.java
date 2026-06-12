@@ -179,6 +179,12 @@ public class InventoryService {
         }
 
         Player player = playerService.requirePlayer(playerId);
+        if (playerService.isInCultivation(player)) {
+            throw new BusinessException("正在闭关中，暂不能使用物品");
+        }
+        if (playerService.isResting(player)) {
+            throw new BusinessException("正在打坐中，暂不能使用物品");
+        }
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getRealmRequired())) {
             throw new BusinessException("境界不足，暂不能使用该物品");
         }

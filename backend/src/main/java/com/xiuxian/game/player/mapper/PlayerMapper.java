@@ -115,8 +115,8 @@ public interface PlayerMapper extends BaseMapper<Player> {
     @Update("""
             UPDATE player
             SET exp = exp + #{exp},
-                hp = LEAST(max_hp, hp + #{healHp}),
-                mp = LEAST(max_mp, mp + #{restoreMp}),
+                hp = LEAST(#{maxHp}, hp + #{healHp}),
+                mp = LEAST(#{maxMp}, mp + #{restoreMp}),
                 last_online_at = #{settledAt},
                 cultivation_status = 'IDLE',
                 cultivation_started_at = NULL,
@@ -131,6 +131,8 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("exp") long exp,
             @Param("healHp") int healHp,
             @Param("restoreMp") int restoreMp,
+            @Param("maxHp") int maxHp,
+            @Param("maxMp") int maxMp,
             @Param("startedAt") LocalDateTime startedAt,
             @Param("settledAt") LocalDateTime settledAt
     );
@@ -151,8 +153,8 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
-            SET hp = LEAST(max_hp, hp + #{healHp}),
-                mp = LEAST(max_mp, mp + #{restoreMp}),
+            SET hp = LEAST(#{maxHp}, hp + #{healHp}),
+                mp = LEAST(#{maxMp}, mp + #{restoreMp}),
                 last_online_at = #{settledAt},
                 cultivation_status = 'IDLE',
                 cultivation_started_at = NULL,
@@ -166,14 +168,16 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("playerId") Long playerId,
             @Param("healHp") int healHp,
             @Param("restoreMp") int restoreMp,
+            @Param("maxHp") int maxHp,
+            @Param("maxMp") int maxMp,
             @Param("startedAt") LocalDateTime startedAt,
             @Param("settledAt") LocalDateTime settledAt
     );
 
     @Update("""
             UPDATE player
-            SET hp = LEAST(max_hp, hp + #{recoverHp}),
-                mp = LEAST(max_mp, mp + #{recoverMp}),
+            SET hp = LEAST(#{maxHp}, hp + #{recoverHp}),
+                mp = LEAST(#{maxMp}, mp + #{recoverMp}),
                 last_online_at = #{settledAt},
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = #{playerId}
@@ -185,6 +189,8 @@ public interface PlayerMapper extends BaseMapper<Player> {
             @Param("playerId") Long playerId,
             @Param("recoverHp") int recoverHp,
             @Param("recoverMp") int recoverMp,
+            @Param("maxHp") int maxHp,
+            @Param("maxMp") int maxMp,
             @Param("previousLastOnlineAt") LocalDateTime previousLastOnlineAt,
             @Param("settledAt") LocalDateTime settledAt
     );

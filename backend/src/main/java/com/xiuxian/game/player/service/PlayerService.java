@@ -241,18 +241,19 @@ public class PlayerService {
         if (elapsed <= 0) {
             return;
         }
-        int recoverHp = naturalVitalRecovery(player.getMaxHp(), player.getHp(),
+        EffectivePlayerStats stats = effectiveStats(player);
+        int recoverHp = naturalVitalRecovery(stats.maxHp(), stats.hp(),
                 gameConfigService.requiredDouble("player.natural_hp_recovery_ratio_per_hour"), elapsed);
-        int recoverMp = naturalVitalRecovery(player.getMaxMp(), player.getMp(),
+        int recoverMp = naturalVitalRecovery(stats.maxMp(), stats.mp(),
                 gameConfigService.requiredDouble("player.natural_mp_recovery_ratio_per_hour"), elapsed);
         if (recoverHp <= 0 && recoverMp <= 0) {
             // 不足以恢复整数点时，保留 lastOnlineAt，让时间继续累积到下一次结算。
             return;
         }
-        int updated = playerMapper.recoverIdleVitals(player.getId(), recoverHp, recoverMp, previous, now);
+        int updated = playerMapper.recoverIdleVitals(player.getId(), recoverHp, recoverMp, stats.maxHp(), stats.maxMp(), previous, now);
         if (updated == 1) {
-            player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoverHp));
-            player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoverMp));
+            player.setHp(Math.min(stats.maxHp(), player.getHp() + recoverHp));
+            player.setMp(Math.min(stats.maxMp(), player.getMp() + recoverMp));
             player.setLastOnlineAt(now);
         }
     }

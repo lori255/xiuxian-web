@@ -18,6 +18,7 @@ import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
 import com.xiuxian.game.player.mapper.PlayerPathMapper;
 import com.xiuxian.game.player.mapper.PathTemplateMapper;
 import com.xiuxian.game.effect.service.ItemEffectExecutionService;
+import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.inventory.service.ItemCatalogSourceService;
 import com.xiuxian.game.common.web.BusinessException;
@@ -56,6 +57,7 @@ class PlayerServiceTest {
     private PlayerSkillMapper playerSkillMapper;
     private PlayerEquipmentMapper playerEquipmentMapper;
     private PlayerTitleMapper playerTitleMapper;
+    private ItemTemplateMapper itemTemplateMapper;
     private RealmService realmService;
     private RealtimeEventService realtimeEventService;
     private ItemEffectExecutionService itemEffectExecutionService;
@@ -70,6 +72,7 @@ class PlayerServiceTest {
         playerSkillMapper = mock(PlayerSkillMapper.class);
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
+        itemTemplateMapper = mock(ItemTemplateMapper.class);
         realmService = mock(RealmService.class);
         realtimeEventService = mock(RealtimeEventService.class);
         itemEffectExecutionService = mock(ItemEffectExecutionService.class);
@@ -90,7 +93,7 @@ class PlayerServiceTest {
                 playerSkillMapper,
                 mock(PlayerStatusEffectMapper.class),
                 playerEquipmentMapper,
-                mock(ItemTemplateMapper.class),
+                itemTemplateMapper,
                 mock(ItemCatalogSourceService.class),
                 itemEffectExecutionService,
                 playerTitleMapper,
@@ -108,6 +111,7 @@ class PlayerServiceTest {
         when(skillManualMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(playerTitleMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(itemTemplateMapper.selectBatchIds(any())).thenReturn(List.of());
     }
 
     @Test
@@ -353,15 +357,15 @@ class PlayerServiceTest {
         Player player = idlePlayer();
         player.setLastOnlineAt(LocalDateTime.now().minusHours(1));
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
-        // 1 小时真实流逝：气血 floor(120*0.20*1)=24，灵力 floor(80*0.15*1)=12。
-        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(24), eq(12), any(LocalDateTime.class), any(LocalDateTime.class)))
+        // 1 小时真实流逝：金灵根有效上限为气血 131、灵力 86，恢复 floor(131*0.20)=26、floor(86*0.15)=12。
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(26), eq(12), eq(131), eq(86), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(1);
 
         playerService.profileWithNaturalRecovery(PLAYER_ID);
 
-        assertThat(player.getHp()).isEqualTo(84);
+        assertThat(player.getHp()).isEqualTo(86);
         assertThat(player.getMp()).isEqualTo(22);
-        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(24), eq(12), any(LocalDateTime.class), any(LocalDateTime.class));
+        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(26), eq(12), eq(131), eq(86), any(LocalDateTime.class), any(LocalDateTime.class));
     }
 
     @Test
@@ -369,16 +373,36 @@ class PlayerServiceTest {
         Player player = idlePlayer();
         player.setHp(118);
         player.setMp(78);
-        // 离线很久：缺失气血 2、灵力 2，结算只补到上限差额，不会溢出。
+        // 离线很久：按有效上限结算，只补到有效上限差额，不会溢出。
         player.setLastOnlineAt(LocalDateTime.now().minusDays(10));
         when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
-        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(2), eq(2), any(LocalDateTime.class), any(LocalDateTime.class)))
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(13), eq(8), eq(131), eq(86), any(LocalDateTime.class), any(LocalDateTime.class)))
                 .thenReturn(1);
 
         playerService.profileWithNaturalRecovery(PLAYER_ID);
 
-        assertThat(player.getHp()).isEqualTo(120);
-        assertThat(player.getMp()).isEqualTo(80);
+        assertThat(player.getHp()).isEqualTo(131);
+        assertThat(player.getMp()).isEqualTo(86);
+    }
+
+    @Test
+    void naturalRecoveryUsesEffectiveVitalsFromEquipmentAndPassives() {
+        Player player = idlePlayer();
+        player.setHp(120);
+        player.setMp(80);
+        player.setLastOnlineAt(LocalDateTime.now().minusHours(1));
+        when(playerMapper.selectById(PLAYER_ID)).thenReturn(player);
+        when(playerMapper.recoverIdleVitals(eq(PLAYER_ID), eq(38), eq(18), eq(192), eq(126), any(LocalDateTime.class), any(LocalDateTime.class)))
+                .thenReturn(1);
+        when(playerEquipmentMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(equipment()));
+        when(itemTemplateMapper.selectBatchIds(any())).thenReturn(List.of(equipmentTemplate()));
+        when(itemEffectExecutionService.equipmentEffect(any())).thenReturn(new EquipmentEffect("WEAPON", 60, 40, 0, 0));
+
+        playerService.profileWithNaturalRecovery(PLAYER_ID);
+
+        assertThat(player.getHp()).isEqualTo(158);
+        assertThat(player.getMp()).isEqualTo(98);
+        verify(playerMapper).recoverIdleVitals(eq(PLAYER_ID), eq(38), eq(18), eq(192), eq(126), any(LocalDateTime.class), any(LocalDateTime.class));
     }
 
     @Test
@@ -392,7 +416,7 @@ class PlayerServiceTest {
 
         assertThat(player.getHp()).isEqualTo(60);
         assertThat(player.getMp()).isEqualTo(10);
-        verify(playerMapper, never()).recoverIdleVitals(any(), any(Integer.class), any(Integer.class), any(), any());
+        verify(playerMapper, never()).recoverIdleVitals(any(), any(Integer.class), any(Integer.class), any(Integer.class), any(Integer.class), any(), any());
     }
 
     private Player idlePlayer() {
@@ -406,6 +430,28 @@ class PlayerServiceTest {
         player.setDefense(8);
         player.setCultivationStatus("IDLE");
         return player;
+    }
+
+    private com.xiuxian.game.player.entity.PlayerEquipment equipment() {
+        com.xiuxian.game.player.entity.PlayerEquipment equipment = new com.xiuxian.game.player.entity.PlayerEquipment();
+        equipment.setId(11L);
+        equipment.setPlayerId(PLAYER_ID);
+        equipment.setSlot("WEAPON");
+        equipment.setItemTemplateId(6101L);
+        equipment.setLevel(1);
+        equipment.setDurability(100);
+        equipment.setMaxDurability(100);
+        equipment.setAffixJson("{}");
+        return equipment;
+    }
+
+    private ItemTemplate equipmentTemplate() {
+        ItemTemplate template = new ItemTemplate();
+        template.setId(6101L);
+        template.setCode("TEST_WEAPON");
+        template.setItemType("EQUIPMENT");
+        template.setEnabled(1);
+        return template;
     }
 
     private Player goldenCorePlayer() {

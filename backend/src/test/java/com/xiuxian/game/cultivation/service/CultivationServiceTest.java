@@ -20,6 +20,8 @@ import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
+import com.xiuxian.game.player.service.EquipmentEffect;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.support.GameConfigStub;
@@ -75,6 +77,10 @@ class CultivationServiceTest {
         when(facilityService.cultivationBonusPercent(PLAYER_ID)).thenReturn(0);
         when(breakthroughRequirementService.materialStatus(eq(PLAYER_ID), any(Player.class))).thenReturn(List.of());
         when(playerSkillMapper.selectList(any())).thenReturn(List.of());
+        when(playerService.effectiveStats(any(Player.class))).thenAnswer(invocation -> {
+            Player player = invocation.getArgument(0);
+            return EffectivePlayerStats.from(player, EquipmentEffect.empty(""), 0);
+        });
     }
 
     @Test
@@ -90,6 +96,8 @@ class CultivationServiceTest {
                 longThat(gain -> gain > 0),
                 eq(0),
                 eq(56),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
@@ -103,6 +111,8 @@ class CultivationServiceTest {
                 longThat(gain -> gain > 0),
                 eq(0),
                 eq(56),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         );
@@ -123,6 +133,8 @@ class CultivationServiceTest {
                 longThat(gain -> gain > 0),
                 eq(60),
                 eq(56),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
@@ -139,6 +151,48 @@ class CultivationServiceTest {
                 longThat(gain -> gain > 0),
                 eq(60),
                 eq(56),
+                eq(120),
+                eq(80),
+                eq(startedAt),
+                any(LocalDateTime.class)
+        );
+    }
+
+    @Test
+    void settleRecoversAgainstEffectiveVitalsFromEquipmentAndPassives() {
+        LocalDateTime startedAt = LocalDateTime.now().minusHours(2).withNano(0);
+        Player player = player(startedAt);
+        player.setHp(120);
+        player.setMp(80);
+        player.setCultivationStatus("CULTIVATING");
+        player.setCultivationStartedAt(startedAt);
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player, player);
+        when(playerService.isInCultivation(player)).thenReturn(true);
+        when(playerService.effectiveStats(player)).thenReturn(new EffectivePlayerStats(120, 180, 80, 120, 18, 8, 0));
+        when(playerMapper.settleCultivation(
+                eq(PLAYER_ID),
+                longThat(gain -> gain > 0),
+                eq(60),
+                eq(40),
+                eq(180),
+                eq(120),
+                eq(startedAt),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
+
+        CultivationStatusResponse response = cultivationService.settle(PLAYER_ID);
+
+        assertThat(response.recoveredHp()).isEqualTo(60);
+        assertThat(response.recoveredMp()).isEqualTo(40);
+        assertThat(player.getHp()).isEqualTo(180);
+        assertThat(player.getMp()).isEqualTo(120);
+        verify(playerMapper).settleCultivation(
+                eq(PLAYER_ID),
+                longThat(gain -> gain > 0),
+                eq(60),
+                eq(40),
+                eq(180),
+                eq(120),
                 eq(startedAt),
                 any(LocalDateTime.class)
         );
@@ -174,6 +228,8 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 eq(60),
                 eq(60),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(1);
@@ -192,6 +248,8 @@ class CultivationServiceTest {
                 eq(PLAYER_ID),
                 eq(60),
                 eq(60),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         );
@@ -211,6 +269,8 @@ class CultivationServiceTest {
                 longThat(gain -> gain > 0),
                 eq(0),
                 anyInt(),
+                eq(120),
+                eq(80),
                 eq(startedAt),
                 any(LocalDateTime.class)
         )).thenReturn(0);

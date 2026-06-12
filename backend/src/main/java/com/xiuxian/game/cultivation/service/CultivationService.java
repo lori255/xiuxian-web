@@ -12,6 +12,7 @@ import com.xiuxian.game.player.entity.PlayerStatusEffect;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.PlayerStatusEffectMapper;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
@@ -80,8 +81,9 @@ public class CultivationService {
         long offlineSeconds = cultivationSeconds(player);
         CultivationRateContext rateContext = cultivationRateContext(player);
         long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
-        int recoveredHp = calculateHpRecovery(player, offlineSeconds);
-        int recoveredMp = calculateMpRecovery(player, offlineSeconds);
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        int recoveredHp = calculateHpRecovery(stats, offlineSeconds);
+        int recoveredMp = calculateMpRecovery(stats, offlineSeconds);
         return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, false, rateContext);
     }
 
@@ -95,8 +97,9 @@ public class CultivationService {
             long offlineSeconds = cultivationSeconds(player);
             CultivationRateContext rateContext = cultivationRateContext(player);
             long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
-            int recoveredHp = calculateHpRecovery(player, offlineSeconds);
-            int recoveredMp = calculateMpRecovery(player, offlineSeconds);
+            EffectivePlayerStats stats = playerService.effectiveStats(player);
+            int recoveredHp = calculateHpRecovery(stats, offlineSeconds);
+            int recoveredMp = calculateMpRecovery(stats, offlineSeconds);
             return toStatusResponse(player, offlineSeconds, gain, recoveredHp, recoveredMp, false, rateContext);
         }
         LocalDateTime startedAt = LocalDateTime.now();
@@ -119,17 +122,18 @@ public class CultivationService {
         long offlineSeconds = cultivationSeconds(player);
         CultivationRateContext rateContext = cultivationRateContext(player);
         long gain = calculateGain(rateContext.ratePerHour(), offlineSeconds);
-        int recoveredHp = calculateHpRecovery(player, offlineSeconds);
-        int recoveredMp = calculateMpRecovery(player, offlineSeconds);
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        int recoveredHp = calculateHpRecovery(stats, offlineSeconds);
+        int recoveredMp = calculateMpRecovery(stats, offlineSeconds);
         LocalDateTime startedAt = player.getCultivationStartedAt();
         LocalDateTime settledAt = LocalDateTime.now();
-        int updated = playerMapper.settleCultivation(playerId, gain, recoveredHp, recoveredMp, startedAt, settledAt);
+        int updated = playerMapper.settleCultivation(playerId, gain, recoveredHp, recoveredMp, stats.maxHp(), stats.maxMp(), startedAt, settledAt);
         if (updated != 1) {
             throw new BusinessException("修炼状态已变化，请重试");
         }
         player.setExp(player.getExp() + gain);
-        player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoveredHp));
-        player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoveredMp));
+        player.setHp(Math.min(stats.maxHp(), player.getHp() + recoveredHp));
+        player.setMp(Math.min(stats.maxMp(), player.getMp() + recoveredMp));
         player.setLastOnlineAt(settledAt);
         player.setCultivationStatus("IDLE");
         player.setCultivationStartedAt(null);
@@ -141,9 +145,10 @@ public class CultivationService {
     public CultivationStatusResponse restStatus(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
         long restSeconds = restingSeconds(player);
-        int recoveredHp = calculateHpRecovery(player, restSeconds,
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        int recoveredHp = calculateHpRecovery(stats, restSeconds,
                 gameConfigService.requiredDouble("cultivation.rest_hp_recovery_ratio_per_hour"));
-        int recoveredMp = calculateMpRecovery(player, restSeconds,
+        int recoveredMp = calculateMpRecovery(stats, restSeconds,
                 gameConfigService.requiredDouble("cultivation.rest_mp_recovery_ratio_per_hour"));
         return toRestStatusResponse(player, restSeconds, recoveredHp, recoveredMp, false);
     }
@@ -175,18 +180,19 @@ public class CultivationService {
             throw new BusinessException("尚未打坐，无需收功");
         }
         long restSeconds = restingSeconds(player);
-        int recoveredHp = calculateHpRecovery(player, restSeconds,
+        EffectivePlayerStats stats = playerService.effectiveStats(player);
+        int recoveredHp = calculateHpRecovery(stats, restSeconds,
                 gameConfigService.requiredDouble("cultivation.rest_hp_recovery_ratio_per_hour"));
-        int recoveredMp = calculateMpRecovery(player, restSeconds,
+        int recoveredMp = calculateMpRecovery(stats, restSeconds,
                 gameConfigService.requiredDouble("cultivation.rest_mp_recovery_ratio_per_hour"));
         LocalDateTime startedAt = player.getCultivationStartedAt();
         LocalDateTime settledAt = LocalDateTime.now();
-        int updated = playerMapper.settleResting(playerId, recoveredHp, recoveredMp, startedAt, settledAt);
+        int updated = playerMapper.settleResting(playerId, recoveredHp, recoveredMp, stats.maxHp(), stats.maxMp(), startedAt, settledAt);
         if (updated != 1) {
             throw new BusinessException("打坐状态已变化，请重试");
         }
-        player.setHp(Math.min(player.getMaxHp(), player.getHp() + recoveredHp));
-        player.setMp(Math.min(player.getMaxMp(), player.getMp() + recoveredMp));
+        player.setHp(Math.min(stats.maxHp(), player.getHp() + recoveredHp));
+        player.setMp(Math.min(stats.maxMp(), player.getMp() + recoveredMp));
         player.setLastOnlineAt(settledAt);
         player.setCultivationStatus("IDLE");
         player.setCultivationStartedAt(null);
@@ -455,17 +461,17 @@ public class CultivationService {
         return Math.max(0, Math.round(ratePerHour * seconds / 3600.0));
     }
 
-    private int calculateHpRecovery(Player player, long seconds) {
-        return calculateHpRecovery(player, seconds,
+    private int calculateHpRecovery(EffectivePlayerStats stats, long seconds) {
+        return calculateHpRecovery(stats, seconds,
                 gameConfigService.requiredDouble("cultivation.hp_recovery_ratio_per_hour"));
     }
 
-    private int calculateHpRecovery(Player player, long seconds, double ratePerHour) {
+    private int calculateHpRecovery(EffectivePlayerStats stats, long seconds, double ratePerHour) {
         if (seconds < 60) {
             return 0;
         }
-        int maxHp = Math.max(1, player.getMaxHp());
-        int currentHp = Math.max(0, player.getHp());
+        int maxHp = Math.max(1, stats.maxHp());
+        int currentHp = Math.max(0, stats.hp());
         int missingHp = Math.max(0, maxHp - currentHp);
         if (missingHp <= 0) {
             return 0;
@@ -474,17 +480,17 @@ public class CultivationService {
         return Math.min(missingHp, Math.max(0, recoveredHp));
     }
 
-    private int calculateMpRecovery(Player player, long seconds) {
-        return calculateMpRecovery(player, seconds,
+    private int calculateMpRecovery(EffectivePlayerStats stats, long seconds) {
+        return calculateMpRecovery(stats, seconds,
                 gameConfigService.requiredDouble("cultivation.mp_recovery_ratio_per_hour"));
     }
 
-    private int calculateMpRecovery(Player player, long seconds, double ratePerHour) {
+    private int calculateMpRecovery(EffectivePlayerStats stats, long seconds, double ratePerHour) {
         if (seconds < 60) {
             return 0;
         }
-        int maxMp = Math.max(1, player.getMaxMp());
-        int currentMp = Math.max(0, player.getMp());
+        int maxMp = Math.max(1, stats.maxMp());
+        int currentMp = Math.max(0, stats.mp());
         int missingMp = Math.max(0, maxMp - currentMp);
         if (missingMp <= 0) {
             return 0;

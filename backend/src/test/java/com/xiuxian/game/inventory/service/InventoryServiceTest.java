@@ -125,6 +125,24 @@ class InventoryServiceTest {
     }
 
     @Test
+    void useItemIsBlockedDuringCultivationOrRestingBeforeConsumingInventory() {
+        Player player = player();
+        player.setCultivationStatus("CULTIVATING");
+        when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1));
+        when(itemTemplateMapper.selectById(6001L)).thenReturn(healPill());
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);
+        when(playerService.isInCultivation(player)).thenReturn(true);
+        when(playerService.realmIndex(anyString())).thenReturn(0);
+
+        assertThatThrownBy(() -> inventoryService.useItem(PLAYER_ID, 6001L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("正在闭关中，暂不能使用物品");
+
+        verify(playerItemMapper, never()).decrementQuantity(anyLong(), anyLong(), anyInt());
+        verify(playerMapper, never()).applyItemEffectStats(anyLong(), anyInt(), anyInt(), anyLong(), anyInt(), anyInt());
+    }
+
+    @Test
     void useItemAppliesPlayerStatsWithAtomicUpdate() {
         ItemTemplate pill = qiPill();
         when(playerItemMapper.selectOne(any())).thenReturn(playerItem(1, 6002L));
