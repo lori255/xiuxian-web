@@ -51,6 +51,21 @@ public interface PlayerMapper extends BaseMapper<Player> {
 
     @Update("""
             UPDATE player
+            SET ban_status = #{banStatus},
+                version = version + 1,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = #{playerId}
+              AND deleted = 0
+              AND version = #{version}
+            """)
+    int updateBanStatus(
+            @Param("playerId") Long playerId,
+            @Param("banStatus") String banStatus,
+            @Param("version") Integer version
+    );
+
+    @Update("""
+            UPDATE player
             SET hp = LEAST(#{maxHp}, hp + #{healHp}),
                 mp = LEAST(#{maxMp}, mp + #{restoreMp}),
                 exp = exp + #{exp},

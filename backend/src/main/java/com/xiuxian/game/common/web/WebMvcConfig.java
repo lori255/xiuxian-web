@@ -33,7 +33,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(adminAccessInterceptor).addPathPatterns("/api/admin/**");
+        registry.addInterceptor(adminAccessInterceptor).addPathPatterns("/api/admin/**", "/api/gm/**");
         registry.addInterceptor(cultivationGuardInterceptor).addPathPatterns("/api/**");
     }
 }

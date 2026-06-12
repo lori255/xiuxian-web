@@ -116,7 +116,8 @@ class WorldMapServiceTest {
                 GameConfigStub.create(),
                 mock(PlayerService.class),
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
-                mapNodeDropRewardService
+                mapNodeDropRewardService,
+                mock(com.xiuxian.game.realm.service.RealmService.class)
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());

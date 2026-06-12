@@ -4,6 +4,9 @@ public record AdminResourceTypeResponse(
         String type,
         String name,
         Integer count,
-        Integer enabledCount
+        Integer enabledCount,
+        Boolean writable,
+        Boolean hasCode,
+        Boolean hasEnabled
 ) {
 }

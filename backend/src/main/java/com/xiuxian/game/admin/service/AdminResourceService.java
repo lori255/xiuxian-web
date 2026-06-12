@@ -66,33 +66,34 @@ public class AdminResourceService {
     ) {
         this.objectMapper = objectMapper;
         this.catalogs = new LinkedHashMap<>();
-        register("items", "物品", itemTemplateMapper, ItemTemplate.class, true, ItemTemplate::getId, ItemTemplate::getCode, ItemTemplate::getName, ItemTemplate::getEnabled,
+        // 参数顺序：type, name, mapper, entityClass, writable, hasCode, hasEnabled, id, code, label, enabled, summary
+        register("items", "物品", itemTemplateMapper, ItemTemplate.class, true, true, true, ItemTemplate::getId, ItemTemplate::getCode, ItemTemplate::getName, ItemTemplate::getEnabled,
                 item -> summary("type", item.getItemType(), "rarity", item.getRarity(), "realm", item.getRealmRequired()));
-        register("skills", "功法", skillMapper, Skill.class, true, Skill::getId, Skill::getCode, Skill::getName, Skill::getEnabled,
+        register("skills", "功法", skillMapper, Skill.class, true, true, true, Skill::getId, Skill::getCode, Skill::getName, Skill::getEnabled,
                 skill -> summary("type", skill.getType(), "element", skill.getElement(), "realm", skill.getRealmRequired()));
-        register("regions", "区域", mapRegionMapper, MapRegion.class, true, MapRegion::getId, MapRegion::getCode, MapRegion::getName, ignored -> 1,
+        register("regions", "区域", mapRegionMapper, MapRegion.class, true, true, false, MapRegion::getId, MapRegion::getCode, MapRegion::getName, ignored -> 1,
                 region -> summary("type", region.getRegionType(), "minRealm", region.getMinRealm(), "risk", region.getRiskLevel()));
-        register("delveEvents", "探幽事件", delveEventTemplateMapper, DelveEventTemplate.class, true, DelveEventTemplate::getId, DelveEventTemplate::getCode, DelveEventTemplate::getName, DelveEventTemplate::getEnabled,
+        register("delveEvents", "探幽事件", delveEventTemplateMapper, DelveEventTemplate.class, true, true, true, DelveEventTemplate::getId, DelveEventTemplate::getCode, DelveEventTemplate::getName, DelveEventTemplate::getEnabled,
                 event -> summary("nodeId", event.getNodeId(), "type", event.getEventType(), "depthBand", event.getDepthBand(), "weight", event.getWeight()));
-        register("npcTemplates", "NPC 模板", npcTemplateMapper, NpcTemplate.class, true, NpcTemplate::getId, NpcTemplate::getCode, NpcTemplate::getName, ignored -> 1,
+        register("npcTemplates", "NPC 模板", npcTemplateMapper, NpcTemplate.class, true, true, false, NpcTemplate::getId, NpcTemplate::getCode, NpcTemplate::getName, ignored -> 1,
                 npc -> summary("type", npc.getNpcType(), "realm", npc.getRealm(), "level", npc.getRealmLevel()));
-        register("dailyTasks", "每日目标", dailyTaskTemplateMapper, DailyTaskTemplate.class, true, DailyTaskTemplate::getId, DailyTaskTemplate::getCode, DailyTaskTemplate::getName, DailyTaskTemplate::getEnabled,
+        register("dailyTasks", "每日目标", dailyTaskTemplateMapper, DailyTaskTemplate.class, true, true, true, DailyTaskTemplate::getId, DailyTaskTemplate::getCode, DailyTaskTemplate::getName, DailyTaskTemplate::getEnabled,
                 task -> summary("type", task.getTaskType(), "target", task.getTargetCount()));
-        register("worldStates", "天象", worldStateTemplateMapper, WorldStateTemplate.class, true, WorldStateTemplate::getId, WorldStateTemplate::getCode, WorldStateTemplate::getName, WorldStateTemplate::getEnabled,
+        register("worldStates", "天象", worldStateTemplateMapper, WorldStateTemplate.class, true, true, true, WorldStateTemplate::getId, WorldStateTemplate::getCode, WorldStateTemplate::getName, WorldStateTemplate::getEnabled,
                 state -> summary("weight", state.getWeight(), "summary", state.getSummary()));
-        register("achievements", "成就", achievementTemplateMapper, AchievementTemplate.class, true, AchievementTemplate::getId, AchievementTemplate::getCode, AchievementTemplate::getName, AchievementTemplate::getEnabled,
+        register("achievements", "成就", achievementTemplateMapper, AchievementTemplate.class, true, true, true, AchievementTemplate::getId, AchievementTemplate::getCode, AchievementTemplate::getName, AchievementTemplate::getEnabled,
                 achievement -> summary("type", achievement.getAchievementType(), "title", achievement.getTitleCode()));
-        register("titles", "称号", titleTemplateMapper, TitleTemplate.class, true, TitleTemplate::getId, TitleTemplate::getCode, TitleTemplate::getName, TitleTemplate::getEnabled,
+        register("titles", "称号", titleTemplateMapper, TitleTemplate.class, true, true, true, TitleTemplate::getId, TitleTemplate::getCode, TitleTemplate::getName, TitleTemplate::getEnabled,
                 title -> summary("rarity", title.getRarity()));
-        register("sectTasks", "宗门任务", sectTaskTemplateMapper, SectTaskTemplate.class, true, SectTaskTemplate::getId, SectTaskTemplate::getCode, SectTaskTemplate::getName, SectTaskTemplate::getEnabled,
+        register("sectTasks", "宗门任务", sectTaskTemplateMapper, SectTaskTemplate.class, true, true, true, SectTaskTemplate::getId, SectTaskTemplate::getCode, SectTaskTemplate::getName, SectTaskTemplate::getEnabled,
                 task -> summary("type", task.getTaskType(), "contribution", task.getContribution()));
-        register("shopItems", "宗门商店", sectShopItemMapper, SectShopItem.class, false, SectShopItem::getId, item -> String.valueOf(item.getId()), item -> "商店物品 " + item.getId(), SectShopItem::getEnabled,
+        register("shopItems", "宗门商店", sectShopItemMapper, SectShopItem.class, false, false, true, SectShopItem::getId, item -> String.valueOf(item.getId()), item -> "商店物品 " + item.getId(), SectShopItem::getEnabled,
                 item -> summary("itemTemplateId", item.getItemTemplateId(), "cost", item.getCostContribution(), "sectLevel", item.getSectLevelRequired()));
-        register("longTasks", "长期派遣", longTaskTemplateMapper, LongTaskTemplate.class, true, LongTaskTemplate::getId, LongTaskTemplate::getCode, LongTaskTemplate::getName, LongTaskTemplate::getEnabled,
+        register("longTasks", "长期派遣", longTaskTemplateMapper, LongTaskTemplate.class, true, true, true, LongTaskTemplate::getId, LongTaskTemplate::getCode, LongTaskTemplate::getName, LongTaskTemplate::getEnabled,
                 task -> summary("type", task.getTaskType(), "durationMinutes", task.getDurationMinutes(), "slot", task.getSlotType()));
-        register("facilities", "设施", facilityTemplateMapper, FacilityTemplate.class, true, FacilityTemplate::getId, FacilityTemplate::getCode, FacilityTemplate::getName, FacilityTemplate::getEnabled,
+        register("facilities", "设施", facilityTemplateMapper, FacilityTemplate.class, true, true, true, FacilityTemplate::getId, FacilityTemplate::getCode, FacilityTemplate::getName, FacilityTemplate::getEnabled,
                 facility -> summary("type", facility.getFacilityType(), "maxLevel", facility.getMaxLevel(), "slots", facility.getBaseSlotCount()));
-        register("facilityTasks", "设施派遣", facilityTaskMapper, FacilityTask.class, false, FacilityTask::getId, task -> task.getFacilityCode() + ":" + task.getLongTaskTemplateCode(), FacilityTask::getLongTaskTemplateCode, FacilityTask::getEnabled,
+        register("facilityTasks", "设施派遣", facilityTaskMapper, FacilityTask.class, false, false, true, FacilityTask::getId, task -> task.getFacilityCode() + ":" + task.getLongTaskTemplateCode(), FacilityTask::getLongTaskTemplateCode, FacilityTask::getEnabled,
                 task -> summary("facility", task.getFacilityCode(), "requiredLevel", task.getRequiredLevel()));
     }
 
@@ -103,11 +104,7 @@ public class AdminResourceService {
     }
 
     public List<AdminResourceResponse> resources(String type) {
-        ResourceCatalog<?> catalog = catalogs.get(type);
-        if (catalog == null) {
-            throw new BusinessException("未知资源类型", "ADMIN_RESOURCE_TYPE_UNKNOWN");
-        }
-        return catalog.resources();
+        return catalog(type).resources();
     }
 
     public AdminResourceResponse create(String type, Map<String, Object> payload) {
@@ -120,6 +117,39 @@ public class AdminResourceService {
 
     public List<AdminResourceTypeResponse> reload() {
         return types();
+    }
+
+    // ---- 供配置工作流（草稿/校验/发布/回滚/diff）复用的只读 / 元数据能力 ----
+
+    /** 按 code 查当前生效实体并转成 Map（用于 diff 的 current、审计 before）；不存在返回 null。 */
+    public Map<String, Object> currentPayload(String type, String code) {
+        return catalog(type).currentPayload(code, objectMapper);
+    }
+
+    /** 仅校验 payload 能转成目标实体且 code 合法（不落库）；失败抛 BusinessException。 */
+    public void validate(String type, String code, Map<String, Object> payload) {
+        catalog(type).validate(code, payload, objectMapper);
+    }
+
+    /** 启用/禁用。仅对真有 enabled 列的类型生效；其余抛 BusinessException。 */
+    public void setEnabled(String type, String code, boolean enabled) {
+        catalog(type).setEnabled(code, enabled, objectMapper);
+    }
+
+    public boolean isWritable(String type) {
+        return catalog(type).writable();
+    }
+
+    public boolean hasCode(String type) {
+        return catalog(type).hasCode();
+    }
+
+    public boolean hasEnabled(String type) {
+        return catalog(type).hasEnabled();
+    }
+
+    public boolean exists(String type) {
+        return catalogs.containsKey(type);
     }
 
     private ResourceCatalog<?> catalog(String type) {
@@ -136,13 +166,15 @@ public class AdminResourceService {
             BaseMapper<T> mapper,
             Class<T> entityClass,
             boolean writable,
+            boolean hasCode,
+            boolean hasEnabled,
             Function<T, Long> id,
             Function<T, String> code,
             Function<T, String> label,
             Function<T, Integer> enabled,
             Function<T, Map<String, Object>> summary
     ) {
-        catalogs.put(type, new ResourceCatalog<>(type, name, mapper, entityClass, writable, id, code, label, enabled, summary));
+        catalogs.put(type, new ResourceCatalog<>(type, name, mapper, entityClass, writable, hasCode, hasEnabled, id, code, label, enabled, summary));
     }
 
     private static Map<String, Object> summary(Object... pairs) {
@@ -162,6 +194,8 @@ public class AdminResourceService {
             BaseMapper<T> mapper,
             Class<T> entityClass,
             boolean writable,
+            boolean hasCode,
+            boolean hasEnabled,
             Function<T, Long> id,
             Function<T, String> code,
             Function<T, String> label,
@@ -171,7 +205,7 @@ public class AdminResourceService {
         AdminResourceTypeResponse typeResponse() {
             List<T> rows = mapper.selectList(null);
             int enabledRows = (int) rows.stream().filter(this::isEnabled).count();
-            return new AdminResourceTypeResponse(type, name, rows.size(), enabledRows);
+            return new AdminResourceTypeResponse(type, name, rows.size(), enabledRows, writable, hasCode, hasEnabled);
         }
 
         List<AdminResourceResponse> resources() {
@@ -182,14 +216,8 @@ public class AdminResourceService {
 
         AdminResourceResponse create(Map<String, Object> payload, ObjectMapper objectMapper) {
             ensureWritable();
-            T entity = objectMapper.convertValue(payload, entityClass);
-            String entityCode = normalizeCode(code.apply(entity));
-            if (entityCode.isBlank()) {
-                throw new BusinessException("资源 code 不能为空", "ADMIN_RESOURCE_CODE_REQUIRED");
-            }
-            if (findByCode(entityCode) != null) {
-                throw new BusinessException("资源 code 已存在", "ADMIN_RESOURCE_DUPLICATE_CODE");
-            }
+            T entity = toEntity(payload, objectMapper);
+            validateNewCode(entity);
             ensureId(entity);
             mapper.insert(entity);
             return toResponse(entity);
@@ -197,24 +225,92 @@ public class AdminResourceService {
 
         AdminResourceResponse update(String pathCode, Map<String, Object> payload, ObjectMapper objectMapper) {
             ensureWritable();
-            String normalizedPathCode = normalizeCode(pathCode);
-            if (normalizedPathCode.isBlank()) {
-                throw new BusinessException("资源 code 不能为空", "ADMIN_RESOURCE_CODE_REQUIRED");
-            }
+            String normalizedPathCode = requireExistingCode(pathCode);
             T existing = findByCode(normalizedPathCode);
-            if (existing == null) {
-                throw new BusinessException("资源不存在", "ADMIN_RESOURCE_NOT_FOUND");
-            }
-            T entity = objectMapper.convertValue(payload, entityClass);
-            String bodyCode = normalizeCode(code.apply(entity));
-            if (!bodyCode.isBlank() && !bodyCode.equals(normalizedPathCode)) {
-                throw new BusinessException("请求体 code 与路径 code 不一致", "ADMIN_RESOURCE_CODE_MISMATCH");
-            }
+            T entity = toEntity(payload, objectMapper);
+            validateBodyCodeMatches(entity, normalizedPathCode);
             setCode(entity, normalizedPathCode);
             setId(entity, id.apply(existing));
             mapper.updateById(entity);
             T updated = findByCode(normalizedPathCode);
             return toResponse(updated == null ? entity : updated);
+        }
+
+        /** 仅校验不落库。code 为 create（不存在）/update（存在）皆可，按是否已存在分别校验。 */
+        void validate(String pathCode, Map<String, Object> payload, ObjectMapper objectMapper) {
+            ensureWritable();
+            String normalizedPathCode = normalizeCode(pathCode);
+            if (normalizedPathCode.isBlank()) {
+                throw new BusinessException("资源 code 不能为空", "ADMIN_RESOURCE_CODE_REQUIRED");
+            }
+            T entity = toEntity(payload, objectMapper);
+            validateBodyCodeMatches(entity, normalizedPathCode);
+            // create 场景（不存在）才查重；update 场景（存在）允许同 code。
+            if (findByCode(normalizedPathCode) == null) {
+                String entityCode = normalizeCode(code.apply(entity));
+                if (!entityCode.isBlank() && findByCode(entityCode) != null) {
+                    throw new BusinessException("资源 code 已存在", "ADMIN_RESOURCE_DUPLICATE_CODE");
+                }
+            }
+        }
+
+        Map<String, Object> currentPayload(String pathCode, ObjectMapper objectMapper) {
+            T existing = findByCode(normalizeCode(pathCode));
+            if (existing == null) {
+                return null;
+            }
+            return objectMapper.convertValue(existing, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+        }
+
+        void setEnabled(String pathCode, boolean value, ObjectMapper objectMapper) {
+            ensureWritable();
+            if (!hasEnabled) {
+                throw new BusinessException("该资源类型不支持启用/禁用", "ADMIN_RESOURCE_NO_ENABLED");
+            }
+            String normalizedPathCode = requireExistingCode(pathCode);
+            T existing = findByCode(normalizedPathCode);
+            Map<String, Object> payload = objectMapper.convertValue(existing, new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+            payload.put("enabled", value ? 1 : 0);
+            T entity = toEntity(payload, objectMapper);
+            setCode(entity, normalizedPathCode);
+            setId(entity, id.apply(existing));
+            mapper.updateById(entity);
+        }
+
+        private T toEntity(Map<String, Object> payload, ObjectMapper objectMapper) {
+            try {
+                return objectMapper.convertValue(payload, entityClass);
+            } catch (IllegalArgumentException e) {
+                throw new BusinessException("配置数据格式不正确：" + rootMessage(e), "ADMIN_RESOURCE_PAYLOAD_INVALID");
+            }
+        }
+
+        private String validateNewCode(T entity) {
+            String entityCode = normalizeCode(code.apply(entity));
+            if (entityCode.isBlank()) {
+                throw new BusinessException("资源 code 不能为空", "ADMIN_RESOURCE_CODE_REQUIRED");
+            }
+            if (findByCode(entityCode) != null) {
+                throw new BusinessException("资源 code 已存在", "ADMIN_RESOURCE_DUPLICATE_CODE");
+            }
+            return entityCode;
+        }
+        private String requireExistingCode(String pathCode) {
+            String normalizedPathCode = normalizeCode(pathCode);
+            if (normalizedPathCode.isBlank()) {
+                throw new BusinessException("资源 code 不能为空", "ADMIN_RESOURCE_CODE_REQUIRED");
+            }
+            if (findByCode(normalizedPathCode) == null) {
+                throw new BusinessException("资源不存在", "ADMIN_RESOURCE_NOT_FOUND");
+            }
+            return normalizedPathCode;
+        }
+
+        private void validateBodyCodeMatches(T entity, String normalizedPathCode) {
+            String bodyCode = normalizeCode(code.apply(entity));
+            if (!bodyCode.isBlank() && !bodyCode.equals(normalizedPathCode)) {
+                throw new BusinessException("请求体 code 与路径 code 不一致", "ADMIN_RESOURCE_CODE_MISMATCH");
+            }
         }
 
         private boolean isEnabled(T row) {
@@ -260,6 +356,14 @@ public class AdminResourceService {
 
         private String normalizeCode(String value) {
             return value == null ? "" : value.trim();
+        }
+
+        private String rootMessage(Throwable e) {
+            Throwable cause = e;
+            while (cause.getCause() != null && cause.getCause() != cause) {
+                cause = cause.getCause();
+            }
+            return cause.getMessage() == null ? e.toString() : cause.getMessage();
         }
     }
 }

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   Bell, CheckCircle2, ChevronDown, Database, HelpCircle, History,
   LayoutDashboard, LogOut, MapPinned, MessageCircle, MoonStar, PackageCheck,
-  RefreshCcw, ShieldCheck, Sparkles, Sun, X,
+  RefreshCcw, ShieldCheck, Sparkles, Sun, Users, X,
   type LucideIcon
 } from '@lucide/vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -51,7 +51,8 @@ const navItems: NavItem[] = [
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/market', '/merchant', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/codex', '/chronicle', '/rankings', '/achievements'] },
-  { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true }
+  { key: 'admin', label: '资源', to: '/admin/resources', icon: Database, paths: ['/admin'], adminOnly: true },
+  { key: 'gm', label: '玩家', to: '/gm/players', icon: Users, paths: ['/gm'], adminOnly: true }
 ]
 
 const subMenus: Record<string, { label: string; to: string }[]> = {

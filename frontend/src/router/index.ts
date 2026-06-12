@@ -26,6 +26,9 @@ const RankingsView = () => import('../views/RankingsView.vue')
 const LongTasksView = () => import('../views/LongTasksView.vue')
 const FacilitiesView = () => import('../views/FacilitiesView.vue')
 const AdminResourcesView = () => import('../views/AdminResourcesView.vue')
+const AuditLogView = () => import('../views/admin/AuditLogView.vue')
+const GmLayout = () => import('../views/gm/GmLayout.vue')
+const GmPlayersView = () => import('../views/gm/GmPlayersView.vue')
 
 const router = createRouter({
   history: createWebHistory(),
@@ -184,6 +187,25 @@ const router = createRouter({
       name: 'admin-resources',
       component: AdminResourcesView,
       meta: { title: '资源目录', requiresAuth: true }
+    },
+    {
+      path: '/admin/audit',
+      name: 'admin-audit',
+      component: AuditLogView,
+      meta: { title: '审计日志', requiresAuth: true }
+    },
+    {
+      path: '/gm',
+      component: GmLayout,
+      meta: { requiresAuth: true },
+      children: [
+        {
+          path: 'players',
+          name: 'gm-players',
+          component: GmPlayersView,
+          meta: { title: 'GM 玩家管理', requiresAuth: true }
+        }
+      ]
     },
     {
       // 探索已并入探幽，旧 /explore 链接统一回到世界地图

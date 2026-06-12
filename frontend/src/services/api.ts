@@ -1191,6 +1191,9 @@ export interface AdminResourceType {
   name: string
   count: number
   enabledCount: number
+  writable: boolean
+  hasCode: boolean
+  hasEnabled: boolean
 }
 
 export interface AdminResource {
@@ -1201,6 +1204,65 @@ export interface AdminResource {
   enabled: boolean
   summary: Record<string, unknown>
 }
+
+export interface ConfigDraft {
+  id: number
+  configType: string
+  configCode: string
+  draftData: string
+  status: string
+  createdBy: number
+  updatedBy: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ConfigVersion {
+  id: number
+  configType: string
+  configCode: string
+  versionNumber: number
+  versionData: string | null
+  operationType: string
+  publishedBy: number
+  publishedAt: string
+}
+
+export interface ConfigDiff {
+  draft: Record<string, unknown> | null
+  current: Record<string, unknown> | null
+}
+
+export interface ConfigValidateResult {
+  valid: boolean
+  errors: string[]
+}
+
+export interface AdminAuditLog {
+  id: number
+  adminUserId: number
+  operationType: string
+  targetType: string
+  targetId: string | null
+  targetCode: string | null
+  requestSummary: string | null
+  beforeData: string | null
+  afterData: string | null
+  result: string
+  errorMessage: string | null
+  ipAddress: string | null
+  userAgent: string | null
+  createdAt: string
+}
+
+export interface PageResult<T> {
+  records: T[]
+  total: number
+  size: number
+  current: number
+  pages: number
+}
+
 
 export interface WorldChronicle {
   id: number
@@ -1479,6 +1541,46 @@ export const api = {
   adminResourceTypes: () => request<AdminResourceType[]>('/api/admin/resources/types'),
   adminResources: (type: string) => request<AdminResource[]>(`/api/admin/resources/${type}`),
   reloadAdminResources: () => request<AdminResourceType[]>('/api/admin/resources/reload', { method: 'POST' }),
+  adminResourceGetDraft: (type: string, code: string) =>
+    request<ConfigDraft>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/draft`, { silent: true }),
+  adminResourceSaveDraft: (type: string, code: string, data: Record<string, unknown>) =>
+    request<ConfigDraft>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/draft`, {
+      method: 'POST',
+      body: JSON.stringify({ data })
+    }),
+  adminResourceValidate: (type: string, code: string, data: Record<string, unknown>) =>
+    request<ConfigValidateResult>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/validate`, {
+      method: 'POST',
+      body: JSON.stringify({ data })
+    }),
+  adminResourcePublish: (type: string, code: string, note: string) =>
+    request<void>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/publish`, {
+      method: 'POST',
+      body: JSON.stringify({ note })
+    }),
+  adminResourceVersions: (type: string, code: string) =>
+    request<ConfigVersion[]>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/versions`),
+  adminResourceVersion: (type: string, code: string, versionNumber: number) =>
+    request<ConfigVersion>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/versions/${versionNumber}`),
+  adminResourceRollback: (type: string, code: string, versionNumber: number) =>
+    request<void>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/versions/${versionNumber}/rollback`, {
+      method: 'POST'
+    }),
+  adminResourceDiff: (type: string, code: string) =>
+    request<ConfigDiff>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/diff`),
+  adminResourceToggleEnabled: (type: string, code: string, enabled: boolean) =>
+    request<void>(`/api/admin/resources/${type}/${encodeURIComponent(code)}/enabled`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled })
+    }),
+  adminAuditLogs: (params: { page?: number; size?: number; operationType?: string; targetType?: string }) => {
+    const search = new URLSearchParams()
+    if (params.page) search.set('page', String(params.page))
+    if (params.size) search.set('size', String(params.size))
+    if (params.operationType) search.set('operationType', params.operationType)
+    if (params.targetType) search.set('targetType', params.targetType)
+    return request<PageResult<AdminAuditLog>>(`/api/admin/audit?${search.toString()}`)
+  },
   me: () => request<PlayerProfile>('/api/player/me'),
   inspectPlayer: (playerId: ApiId | number) => request<PlayerInspect>(`/api/player/${String(playerId)}/inspect`),
   skillCatalog: () => request<Skill[]>('/api/skills'),

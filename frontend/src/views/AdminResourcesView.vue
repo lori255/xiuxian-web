@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { api, type AdminResource, type AdminResourceType } from '../services/api'
+import {
+  api,
+  type AdminResource,
+  type AdminResourceType,
+  type ConfigVersion
+} from '../services/api'
 import SplitLayout from '../components/SplitLayout.vue'
+import Modal from '../components/Modal.vue'
 
 const types = ref<AdminResourceType[]>([])
 const resources = ref<AdminResource[]>([])
@@ -11,11 +17,167 @@ const resourcesLoading = ref(false)
 const error = ref('')
 
 const selectedTypeInfo = computed(() => types.value.find((type) => type.type === selectedType.value) || null)
+const canEdit = computed(() => selectedTypeInfo.value?.writable === true && selectedTypeInfo.value?.hasCode === true)
+const canToggle = computed(() => selectedTypeInfo.value?.writable === true && selectedTypeInfo.value?.hasEnabled === true)
 
 const summaryText = (resource: AdminResource) => {
   const entries = Object.entries(resource.summary || {}).filter(([, value]) => value !== null && value !== undefined && value !== '')
   if (entries.length === 0) return '无摘要'
   return entries.map(([key, value]) => `${key}: ${String(value)}`).join(' / ')
+}
+
+// ---- 编辑 / 草稿 / 校验 / 发布 ----
+const editorOpen = ref(false)
+const editorType = ref('')
+const editorCode = ref('')
+const editorJson = ref('')
+const editorMsg = ref('')
+const editorBusy = ref(false)
+const validateResult = ref<{ valid: boolean; errors: string[] } | null>(null)
+const diffText = ref('')
+
+const openEditor = async (resource: AdminResource) => {
+  editorType.value = selectedType.value
+  editorCode.value = resource.code
+  editorMsg.value = ''
+  validateResult.value = null
+  diffText.value = ''
+  editorBusy.value = true
+  try {
+    // 优先加载已有草稿，否则以当前生效值作为编辑起点
+    let base: Record<string, unknown> | null = null
+    try {
+      const draft = await api.adminResourceGetDraft(selectedType.value, resource.code)
+      base = JSON.parse(draft.draftData)
+      editorMsg.value = '已加载未发布草稿'
+    } catch {
+      const diff = await api.adminResourceDiff(selectedType.value, resource.code)
+      base = diff.current
+    }
+    editorJson.value = JSON.stringify(base ?? {}, null, 2)
+    editorOpen.value = true
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '加载配置失败'
+  } finally {
+    editorBusy.value = false
+  }
+}
+
+const parseEditor = (): Record<string, unknown> | null => {
+  try {
+    return JSON.parse(editorJson.value)
+  } catch {
+    editorMsg.value = 'JSON 格式错误，无法解析'
+    return null
+  }
+}
+
+const saveDraft = async () => {
+  const data = parseEditor()
+  if (!data) return
+  editorBusy.value = true
+  try {
+    await api.adminResourceSaveDraft(editorType.value, editorCode.value, data)
+    editorMsg.value = '草稿已保存'
+  } catch (err) {
+    editorMsg.value = err instanceof Error ? err.message : '保存草稿失败'
+  } finally {
+    editorBusy.value = false
+  }
+}
+
+const doValidate = async () => {
+  const data = parseEditor()
+  if (!data) return
+  editorBusy.value = true
+  try {
+    validateResult.value = await api.adminResourceValidate(editorType.value, editorCode.value, data)
+    editorMsg.value = validateResult.value.valid ? '校验通过' : '校验未通过'
+  } catch (err) {
+    editorMsg.value = err instanceof Error ? err.message : '校验失败'
+  } finally {
+    editorBusy.value = false
+  }
+}
+
+const showDiff = async () => {
+  const data = parseEditor()
+  if (!data) return
+  try {
+    const diff = await api.adminResourceDiff(editorType.value, editorCode.value)
+    const current = diff.current || {}
+    const lines: string[] = []
+    const keys = new Set([...Object.keys(current), ...Object.keys(data)])
+    keys.forEach((k) => {
+      const cur = JSON.stringify((current as Record<string, unknown>)[k])
+      const next = JSON.stringify(data[k])
+      if (cur !== next) lines.push(`${k}: ${cur ?? 'null'} → ${next ?? 'null'}`)
+    })
+    diffText.value = lines.length ? lines.join('\n') : '与当前生效值无差异'
+  } catch (err) {
+    diffText.value = err instanceof Error ? err.message : 'diff 失败'
+  }
+}
+
+const publish = async () => {
+  const data = parseEditor()
+  if (!data) return
+  if (!confirm(`确认发布 ${editorCode.value}？将先保存草稿再发布生效并生成版本。`)) return
+  editorBusy.value = true
+  try {
+    await api.adminResourceSaveDraft(editorType.value, editorCode.value, data)
+    await api.adminResourcePublish(editorType.value, editorCode.value, '后台发布')
+    editorMsg.value = '已发布生效'
+    editorOpen.value = false
+    await loadResources(selectedType.value)
+  } catch (err) {
+    editorMsg.value = err instanceof Error ? err.message : '发布失败'
+  } finally {
+    editorBusy.value = false
+  }
+}
+
+// ---- 版本 / 回滚 ----
+const versionsOpen = ref(false)
+const versionsCode = ref('')
+const versions = ref<ConfigVersion[]>([])
+const versionsBusy = ref(false)
+
+const openVersions = async (resource: AdminResource) => {
+  versionsCode.value = resource.code
+  versionsBusy.value = true
+  versionsOpen.value = true
+  try {
+    versions.value = await api.adminResourceVersions(selectedType.value, resource.code)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '版本加载失败'
+  } finally {
+    versionsBusy.value = false
+  }
+}
+
+const rollback = async (versionNumber: number) => {
+  if (!confirm(`确认回滚到版本 ${versionNumber}？将生成一条新的回滚版本。`)) return
+  versionsBusy.value = true
+  try {
+    await api.adminResourceRollback(selectedType.value, versionsCode.value, versionNumber)
+    versions.value = await api.adminResourceVersions(selectedType.value, versionsCode.value)
+    await loadResources(selectedType.value)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '回滚失败'
+  } finally {
+    versionsBusy.value = false
+  }
+}
+
+// ---- 启停 ----
+const toggleEnabled = async (resource: AdminResource) => {
+  try {
+    await api.adminResourceToggleEnabled(selectedType.value, resource.code, !resource.enabled)
+    await loadResources(selectedType.value)
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '启停失败'
+  }
 }
 
 const loadResources = async (type: string) => {
@@ -95,7 +257,10 @@ onMounted(load)
       <div class="page-section-head">
         <div>
           <h2>{{ selectedTypeInfo?.name || '资源' }}</h2>
-          <span class="text-label">只读预览，用于核对数据库种子和启用状态。</span>
+          <span class="text-label">
+            <template v-if="canEdit">支持草稿 → 校验 → 发布 → 版本 → 回滚，所有写操作均审计。</template>
+            <template v-else>该类型暂为只读（无 code 标识，不支持版本流）。</template>
+          </span>
         </div>
         <button class="btn btn-small btn-ghost" :disabled="loading || resourcesLoading" @click="reload">重载</button>
       </div>
@@ -113,8 +278,15 @@ onMounted(load)
               <span class="tag" :class="resource.enabled ? 'tag-success' : 'tag-danger'">{{ resource.enabled ? '启用' : '停用' }}</span>
             </div>
             <span class="text-label">{{ resource.code }}</span>
+            <span class="text-label">{{ summaryText(resource) }}</span>
           </div>
-          <span class="text-label">{{ summaryText(resource) }}</span>
+          <div class="item-row__actions flex-col gap-1">
+            <button v-if="canEdit" class="btn btn-small btn-primary" @click="openEditor(resource)">编辑</button>
+            <button v-if="canEdit" class="btn btn-small btn-ghost" @click="openVersions(resource)">历史</button>
+            <button v-if="canToggle" class="btn btn-small btn-ghost" @click="toggleEnabled(resource)">
+              {{ resource.enabled ? '禁用' : '启用' }}
+            </button>
+          </div>
         </article>
 
         <div v-if="!resourcesLoading && resources.length === 0" class="state-panel">
@@ -124,4 +296,66 @@ onMounted(load)
       </div>
     </template>
   </SplitLayout>
+
+  <!-- 编辑 / 草稿 / 校验 / 发布 -->
+  <Modal v-model:show="editorOpen" :title="`编辑 ${editorCode}`" tag="配置发布">
+    <div class="flex-col gap-2">
+      <textarea v-model="editorJson" class="config-editor" rows="16" spellcheck="false"></textarea>
+      <p v-if="editorMsg" class="text-label">{{ editorMsg }}</p>
+      <div v-if="validateResult && !validateResult.valid" class="state-panel state-panel--loading">
+        <strong>校验未通过</strong>
+        <span v-for="(e, i) in validateResult.errors" :key="i">{{ e }}</span>
+      </div>
+      <pre v-if="diffText" class="config-diff">{{ diffText }}</pre>
+    </div>
+    <template #footer>
+      <button class="btn btn-small btn-ghost" :disabled="editorBusy" @click="showDiff">查看 diff</button>
+      <button class="btn btn-small btn-ghost" :disabled="editorBusy" @click="doValidate">校验</button>
+      <button class="btn btn-small btn-ghost" :disabled="editorBusy" @click="saveDraft">存草稿</button>
+      <button class="btn btn-small btn-primary" :disabled="editorBusy" @click="publish">发布</button>
+    </template>
+  </Modal>
+
+  <!-- 版本历史 / 回滚 -->
+  <Modal v-model:show="versionsOpen" :title="`版本历史 ${versionsCode}`" tag="可回滚">
+    <div v-if="versionsBusy" class="state-panel"><strong>加载中</strong></div>
+    <div v-else class="flex-col gap-2">
+      <article v-for="v in versions" :key="v.id" class="item-row">
+        <div class="item-row__main">
+          <div class="item-row__title">
+            <span class="text-value">v{{ v.versionNumber }}</span>
+            <span class="tag" :class="v.operationType === 'ROLLBACK' ? 'tag-danger' : 'tag-success'">{{ v.operationType }}</span>
+          </div>
+          <span class="text-label">{{ v.publishedAt }}</span>
+        </div>
+        <button class="btn btn-small btn-ghost" @click="rollback(v.versionNumber)">回滚到此</button>
+      </article>
+      <div v-if="versions.length === 0" class="state-panel"><strong>暂无版本</strong><span>尚未发布过。</span></div>
+    </div>
+  </Modal>
 </template>
+
+<style scoped>
+.item-row__actions {
+  flex-shrink: 0;
+}
+.config-editor {
+  width: 100%;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 8px;
+  border: 1px solid var(--border-color, #ccc);
+  border-radius: 4px;
+  resize: vertical;
+}
+.config-diff {
+  font-family: monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  background: rgba(0, 0, 0, 0.04);
+  padding: 8px;
+  border-radius: 4px;
+  margin: 0;
+}
+</style>

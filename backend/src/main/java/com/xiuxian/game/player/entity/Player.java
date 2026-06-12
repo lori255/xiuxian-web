@@ -15,6 +15,7 @@ public class Player {
     private String username;
     private String passwordHash;
     private String role;
+    private String banStatus;
     private String nickname;
     private String spiritRoot;
     private String realm;
