@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -52,9 +53,13 @@ class WorldBossServiceTest {
     private WorldBossContributionMapper contributionMapper;
     private WorldBossAttackLogMapper attackLogMapper;
     private WorldBossRewardTierMapper rewardTierMapper;
+    private PlayerMapper playerMapper;
     private PlayerService playerService;
     private RewardRuleGrantService rewardRuleGrantService;
     private RewardCostRulePreviewService rulePreviewService;
+    private WorldService worldService;
+    private RealtimeEventService realtimeEventService;
+    private ChatService chatService;
     private WorldBossService worldBossService;
 
     @BeforeEach
@@ -64,8 +69,12 @@ class WorldBossServiceTest {
         contributionMapper = mock(WorldBossContributionMapper.class);
         attackLogMapper = mock(WorldBossAttackLogMapper.class);
         rewardTierMapper = mock(WorldBossRewardTierMapper.class);
+        playerMapper = mock(PlayerMapper.class);
         rewardRuleGrantService = mock(RewardRuleGrantService.class);
         rulePreviewService = mock(RewardCostRulePreviewService.class);
+        worldService = mock(WorldService.class);
+        realtimeEventService = mock(RealtimeEventService.class);
+        chatService = mock(ChatService.class);
         playerService = mock(PlayerService.class);
 
         Player player = new Player();
@@ -78,14 +87,14 @@ class WorldBossServiceTest {
                 spawnMapper,
                 contributionMapper,
                 attackLogMapper,
-                mock(PlayerMapper.class),
+                playerMapper,
                 playerService,
                 rewardRuleGrantService,
                 rulePreviewService,
                 rewardTierMapper,
-                mock(WorldService.class),
-                mock(RealtimeEventService.class),
-                mock(ChatService.class),
+                worldService,
+                realtimeEventService,
+                chatService,
                 GameConfigStub.create()
         );
         when(rewardRuleGrantService.grantWorldBossTier(any(), any(), any(), any()))
@@ -177,6 +186,8 @@ class WorldBossServiceTest {
         when(templateMapper.selectOne(any())).thenReturn(template());
         when(contributionMapper.selectBySpawnAndPlayer(SPAWN_ID, PLAYER_ID)).thenReturn(contribution(300, 0));
         when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of());
+        when(attackLogMapper.insert(any(WorldBossAttackLog.class))).thenReturn(1);
+        when(contributionMapper.addAttackCount(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(1);
         when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4, 5);
 
         WorldBossCurrentResponse response = worldBossService.recordBattleAttempt(PLAYER_ID, startSpec(), "room-1");
@@ -191,18 +202,95 @@ class WorldBossServiceTest {
     }
 
     @Test
+    void recordBattleAttemptIncrementsContributionAttackCountOnce() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(contributionMapper.selectBySpawnAndPlayer(SPAWN_ID, PLAYER_ID)).thenReturn(contribution(300, 1));
+        when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of());
+        when(attackLogMapper.insert(any(WorldBossAttackLog.class))).thenReturn(1);
+        when(contributionMapper.addAttackCount(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(1);
+        when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4, 5);
+
+        worldBossService.recordBattleAttempt(PLAYER_ID, startSpec(), "room-1");
+
+        verify(contributionMapper).addAttackCount(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), any(LocalDateTime.class));
+    }
+
+    @Test
+    void recordBattleAttemptRejectsWhenAttackLogSaveFails() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4);
+        when(attackLogMapper.insert(any(WorldBossAttackLog.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> worldBossService.recordBattleAttempt(PLAYER_ID, startSpec(), "room-1"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("世界 Boss 挑战记录保存失败");
+
+        verify(contributionMapper, never()).addAttackCount(anyLong(), anyLong(), anyLong(), any(LocalDateTime.class));
+    }
+
+    @Test
+    void recordBattleAttemptRejectsWhenContributionAttackCountSaveFails() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(attackLogMapper.countPlayerAttacksBetween(eq(PLAYER_ID), any(LocalDateTime.class), any(LocalDateTime.class))).thenReturn(4);
+        when(attackLogMapper.insert(any(WorldBossAttackLog.class))).thenReturn(1);
+        when(contributionMapper.addAttackCount(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), any(LocalDateTime.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> worldBossService.recordBattleAttempt(PLAYER_ID, startSpec(), "room-1"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("世界 Boss 贡献记录保存失败");
+    }
+
+    @Test
     void recordBattleDamageAddsContributionBeforeBossIsDefeated() {
         WorldBossSpawn spawn = spawn();
         when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
         when(templateMapper.selectOne(any())).thenReturn(template());
         when(attackLogMapper.addBattleDamage("room-1", 1200, 78800)).thenReturn(1);
         when(spawnMapper.updateById(any(WorldBossSpawn.class))).thenReturn(1);
+        when(contributionMapper.addContributionDamage(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class))).thenReturn(1);
 
         WorldBossService.BattleContributionResult result = worldBossService.recordBattleDamage(PLAYER_ID, SPAWN_ID, "room-1", 1200);
 
         assertThat(result.damage()).isEqualTo(1200);
         assertThat(result.remainingHp()).isEqualTo(78800);
-        verify(contributionMapper).addContribution(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class));
+        verify(contributionMapper).addContributionDamage(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class));
+    }
+
+    @Test
+    void recordBattleDamageAddsDamageWithoutIncreasingAttackCount() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(attackLogMapper.addBattleDamage("room-1", 1200, 78800)).thenReturn(1);
+        when(spawnMapper.updateById(any(WorldBossSpawn.class))).thenReturn(1);
+        when(contributionMapper.addContributionDamage(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class))).thenReturn(1);
+
+        worldBossService.recordBattleDamage(PLAYER_ID, SPAWN_ID, "room-1", 1200);
+
+        verify(contributionMapper).addContributionDamage(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class));
+        verify(contributionMapper, never()).addAttackCount(anyLong(), anyLong(), anyLong(), any(LocalDateTime.class));
+    }
+
+    @Test
+    void recordBattleDamageRejectsWhenContributionDamageSaveFails() {
+        WorldBossSpawn spawn = spawn();
+        when(spawnMapper.selectByIdForUpdate(SPAWN_ID)).thenReturn(spawn);
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(attackLogMapper.addBattleDamage("room-1", 1200, 78800)).thenReturn(1);
+        when(spawnMapper.updateById(any(WorldBossSpawn.class))).thenReturn(1);
+        when(contributionMapper.addContributionDamage(anyLong(), eq(SPAWN_ID), eq(PLAYER_ID), eq(1200L), any(LocalDateTime.class))).thenReturn(0);
+
+        assertThatThrownBy(() -> worldBossService.recordBattleDamage(PLAYER_ID, SPAWN_ID, "room-1", 1200))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("世界 Boss 贡献记录保存失败");
+
+        verify(realtimeEventService, never()).broadcast(any(), any(), any());
     }
 
     @Test
@@ -218,7 +306,44 @@ class WorldBossServiceTest {
         assertThat(result.damage()).isZero();
         assertThat(result.message()).contains("Boss 已被击退");
         verify(attackLogMapper, never()).addBattleDamage(any(), anyLong(), anyLong());
-        verify(contributionMapper, never()).addContribution(anyLong(), anyLong(), anyLong(), anyLong(), any(LocalDateTime.class));
+        verify(contributionMapper, never()).addContributionDamage(anyLong(), anyLong(), anyLong(), anyLong(), any(LocalDateTime.class));
+    }
+
+    @Test
+    void currentDoesNotShowZeroDamageRowsOnContributionRank() {
+        WorldBossContribution zero = contribution(0, 1);
+        zero.setPlayerId(2L);
+        WorldBossContribution positive = contribution(200, 1);
+        positive.setPlayerId(3L);
+        Player ranked = new Player();
+        ranked.setId(3L);
+        ranked.setNickname("破阵客");
+        when(spawnMapper.selectActiveForUpdate(any(LocalDateTime.class))).thenReturn(spawn());
+        when(templateMapper.selectOne(any())).thenReturn(template());
+        when(contributionMapper.selectBySpawnAndPlayer(SPAWN_ID, PLAYER_ID)).thenReturn(null);
+        when(contributionMapper.selectTop(SPAWN_ID, 10)).thenReturn(List.of(zero, positive));
+        when(playerMapper.selectById(3L)).thenReturn(ranked);
+
+        WorldBossCurrentResponse response = worldBossService.current(PLAYER_ID);
+
+        assertThat(response.topContributions())
+                .extracting(contribution -> contribution.playerId())
+                .containsExactly(3L);
+    }
+
+    @Test
+    void currentBroadcastsNaschantSoulBossAsNascentRealmWhenSpawning() {
+        WorldBossTemplate template = naschantSoulTemplate();
+        when(spawnMapper.selectActiveForUpdate(any(LocalDateTime.class))).thenReturn(null);
+        when(templateMapper.selectList(any())).thenReturn(List.of(template));
+        when(spawnMapper.selectList(any())).thenReturn(List.of());
+        when(spawnMapper.insert(any(WorldBossSpawn.class))).thenReturn(1);
+        when(templateMapper.selectOne(any())).thenReturn(template);
+        when(contributionMapper.selectTop(anyLong(), eq(10))).thenReturn(List.of());
+
+        worldBossService.current(PLAYER_ID);
+
+        verify(chatService).broadcastSystem(contains("（元婴）"));
     }
 
     private WorldBossSpawn spawn() {
@@ -241,6 +366,17 @@ class WorldBossServiceTest {
         template.setRealm("QI_REFINING");
         template.setAttackCooldownSeconds(60);
         template.setNpcTemplateId(12001L);
+        return template;
+    }
+
+    private WorldBossTemplate naschantSoulTemplate() {
+        WorldBossTemplate template = template();
+        template.setCode("NETHER_ABYSS_KING");
+        template.setName("冥渊鬼皇");
+        template.setRealm("NASCHANT_SOUL");
+        template.setMaxHp(1_080_000L);
+        template.setDurationHours(72);
+        template.setNpcTemplateId(12003L);
         return template;
     }
 

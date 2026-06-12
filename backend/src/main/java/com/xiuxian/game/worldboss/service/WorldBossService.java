@@ -145,7 +145,14 @@ public class WorldBossService {
         log.setBossRemainingHp(active.getRemainingHp());
         log.setSettled(0);
         log.setCreatedAt(now);
-        attackLogMapper.insert(log);
+        int inserted = attackLogMapper.insert(log);
+        if (inserted != 1) {
+            throw new BusinessException("世界 Boss 挑战记录保存失败", "WORLD_BOSS_ATTACK_LOG_SAVE_FAILED");
+        }
+        int counted = contributionMapper.addAttackCount(IdWorker.getId(), active.getId(), playerId, now);
+        if (counted < 1) {
+            throw new BusinessException("世界 Boss 贡献记录保存失败", "WORLD_BOSS_CONTRIBUTION_SAVE_FAILED");
+        }
         return buildCurrent(playerId, active);
     }
 
@@ -184,7 +191,10 @@ public class WorldBossService {
         if (updated != 1) {
             throw new BusinessException("世界 Boss 状态保存失败", "WORLD_BOSS_SAVE_FAILED");
         }
-        contributionMapper.addContribution(IdWorker.getId(), spawn.getId(), playerId, actualDamage, now);
+        int contributed = contributionMapper.addContributionDamage(IdWorker.getId(), spawn.getId(), playerId, actualDamage, now);
+        if (contributed < 1) {
+            throw new BusinessException("世界 Boss 贡献记录保存失败", "WORLD_BOSS_CONTRIBUTION_SAVE_FAILED");
+        }
         if (remainingHp == 0) {
             recordBossDefeated(player, template, actualDamage, spawn);
             realtimeEventService.broadcast(RealtimeEventService.WORLD_BOSS_UPDATED, String.valueOf(spawn.getId()), template.getName() + "已被击退");
@@ -314,7 +324,9 @@ public class WorldBossService {
     }
 
     private List<WorldBossContributionResponse> topContributions(WorldBossSpawn spawn) {
-        List<WorldBossContribution> rows = contributionMapper.selectTop(spawn.getId(), topLimit());
+        List<WorldBossContribution> rows = contributionMapper.selectTop(spawn.getId(), topLimit()).stream()
+                .filter(row -> safeLong(row.getDamage()) > 0)
+                .toList();
         Map<Long, String> names = new HashMap<>();
         for (WorldBossContribution row : rows) {
             Player player = playerMapper.selectById(row.getPlayerId());
@@ -438,6 +450,7 @@ public class WorldBossService {
             case "QI_REFINING" -> "练气";
             case "FOUNDATION" -> "筑基";
             case "GOLDEN_CORE" -> "金丹";
+            case "NASCHANT_SOUL" -> "元婴";
             case "NASCENT_SOUL" -> "元婴";
             default -> "未知";
         };

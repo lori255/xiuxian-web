@@ -1,5 +1,6 @@
 package com.xiuxian.game.battle.service;
 
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.drop.mapper.DropRuleMapper;
 import com.xiuxian.game.drop.model.DropRollContext;
 import com.xiuxian.game.drop.model.DropRollResult;
@@ -121,10 +122,14 @@ public class BattleNpcDropRewardService {
         BigDecimal multiplier = worldState == null || worldState.battleRewardMultiplier() == null
                 ? BigDecimal.ONE
                 : worldState.battleRewardMultiplier();
-        return BigDecimal.valueOf(value)
-                .multiply(multiplier)
-                .setScale(0, RoundingMode.HALF_UP)
-                .intValueExact();
+        try {
+            return BigDecimal.valueOf(value)
+                    .multiply(multiplier)
+                    .setScale(0, RoundingMode.HALF_UP)
+                    .intValueExact();
+        } catch (ArithmeticException exception) {
+            throw new BusinessException("战斗奖励数值配置过大", "BATTLE_REWARD_TOO_LARGE");
+        }
     }
 
     private RewardGrantTargetCommand baseTarget(NpcTemplate npcTemplate, String targetType, String targetCode, int quantity) {

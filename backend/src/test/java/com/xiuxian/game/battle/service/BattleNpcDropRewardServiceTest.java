@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.drop.mapper.DropRuleMapper;
 import com.xiuxian.game.drop.model.DropRollItemResult;
 import com.xiuxian.game.drop.model.DropRollResult;
@@ -166,6 +167,18 @@ class BattleNpcDropRewardServiceTest {
         verify(rewardGrantExecutor).grant(any(RewardGrantCommand.class));
     }
 
+    @Test
+    void oversizedBattleRewardMultiplierFailsAsBusinessException() {
+        when(dropRuleMapper.countEnabledRulesByOwner("NPC", 3001L)).thenReturn(0);
+        when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
+
+        assertThatThrownBy(() -> service.grantWithDropRules(42L, npc(), worldState(BigDecimal.valueOf(Integer.MAX_VALUE))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("战斗奖励数值配置过大");
+
+        verify(rewardGrantExecutor, never()).grant(any());
+    }
+
     private NpcTemplate npc() {
         NpcTemplate npc = new NpcTemplate();
         npc.setId(3001L);
@@ -176,13 +189,17 @@ class BattleNpcDropRewardServiceTest {
     }
 
     private WorldStateResponse worldState() {
+        return worldState(BigDecimal.valueOf(1.125));
+    }
+
+    private WorldStateResponse worldState(BigDecimal battleRewardMultiplier) {
         return new WorldStateResponse(
                 LocalDate.now(),
                 "BEAST_RESTLESS",
                 "妖兽躁动",
                 "战斗收益提升。",
                 BigDecimal.ONE,
-                BigDecimal.valueOf(1.125),
+                battleRewardMultiplier,
                 BigDecimal.ONE,
                 BigDecimal.ONE,
                 BigDecimal.valueOf(1.25),

@@ -42,14 +42,30 @@ public interface WorldBossContributionMapper extends BaseMapper<WorldBossContrib
             INSERT INTO world_boss_contribution
                 (id, spawn_id, player_id, damage, attack_count, last_attack_at, reward_claimed, created_at, updated_at)
             VALUES
-                (#{id}, #{spawnId}, #{playerId}, #{damage}, 1, #{attackedAt}, 0, #{attackedAt}, #{attackedAt})
+                (#{id}, #{spawnId}, #{playerId}, 0, 1, #{attackedAt}, 0, #{attackedAt}, #{attackedAt})
             ON DUPLICATE KEY UPDATE
-                damage = damage + VALUES(damage),
                 attack_count = attack_count + 1,
                 last_attack_at = VALUES(last_attack_at),
                 updated_at = VALUES(updated_at)
             """)
-    int addContribution(
+    int addAttackCount(
+            @Param("id") Long id,
+            @Param("spawnId") Long spawnId,
+            @Param("playerId") Long playerId,
+            @Param("attackedAt") LocalDateTime attackedAt
+    );
+
+    @Insert("""
+            INSERT INTO world_boss_contribution
+                (id, spawn_id, player_id, damage, attack_count, last_attack_at, reward_claimed, created_at, updated_at)
+            VALUES
+                (#{id}, #{spawnId}, #{playerId}, #{damage}, 1, #{attackedAt}, 0, #{attackedAt}, #{attackedAt})
+            ON DUPLICATE KEY UPDATE
+                damage = damage + VALUES(damage),
+                last_attack_at = VALUES(last_attack_at),
+                updated_at = VALUES(updated_at)
+            """)
+    int addContributionDamage(
             @Param("id") Long id,
             @Param("spawnId") Long spawnId,
             @Param("playerId") Long playerId,
