@@ -29,12 +29,16 @@ import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.material.service.MaterialCapResult;
+import com.xiuxian.game.material.service.MaterialCapService;
+import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
+import com.xiuxian.game.world.entity.PlayerDelveMilestone;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.PlayerTeleportLog;
@@ -43,6 +47,7 @@ import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
+import com.xiuxian.game.world.mapper.PlayerDelveMilestoneMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.PlayerTeleportLogMapper;
@@ -75,6 +80,9 @@ class WorldMapServiceTest {
     private PlayerExplorationStateMapper playerExplorationStateMapper;
     private SectResourcePointService sectResourcePointService;
     private GameConfigService gameConfigService;
+    private MaterialCapService materialCapService;
+    private AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
+    private PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
     private WorldMapService service;
 
     @BeforeEach
@@ -95,6 +103,9 @@ class WorldMapServiceTest {
         playerActionLogMapper = mock(PlayerActionLogMapper.class);
         playerExplorationStateMapper = mock(PlayerExplorationStateMapper.class);
         sectResourcePointService = mock(SectResourcePointService.class);
+        materialCapService = mock(MaterialCapService.class);
+        auxiliaryMaterialRewardService = mock(AuxiliaryMaterialRewardService.class);
+        playerDelveMilestoneMapper = mock(PlayerDelveMilestoneMapper.class);
         gameConfigService = GameConfigStub.create();
         service = new WorldMapService(
                 mapNodeMapper,
@@ -125,7 +136,11 @@ class WorldMapServiceTest {
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 mapNodeDropRewardService,
                 mock(com.xiuxian.game.realm.service.RealmService.class),
-                mock(com.xiuxian.game.drop.mapper.DropRuleMapper.class)
+                mock(com.xiuxian.game.drop.mapper.DropRuleMapper.class),
+                null,
+                materialCapService,
+                auxiliaryMaterialRewardService,
+                playerDelveMilestoneMapper
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
@@ -146,6 +161,8 @@ class WorldMapServiceTest {
         when(mapNodeDropRewardService.grantWithDropRules(any(), any(MapNode.class), any(), any(), anyInt()))
                 .thenReturn(new MapNodeDropRewardResult(new RewardSummary(14, 0, List.of("凝露草 x2"), List.of("获得修为 14", "获得物品 凝露草 x2"))));
         when(sectResourcePointService.registerFromWorldAction(any(), any(), any(), any())).thenReturn(List.of());
+        when(materialCapService.tryGrantAuxiliary(anyLong(), anyInt()))
+                .thenReturn(new MaterialCapResult("2026-W24", 1, 0, 0, List.of("获得灵纹辅料 x1")));
     }
 
     @Test
@@ -284,6 +301,23 @@ class WorldMapServiceTest {
 
         verify(playerExplorationStateMapper, never()).update(org.mockito.ArgumentMatchers.isNull(), any(UpdateWrapper.class));
         verify(playerNodeDiscoveryMapper).upsertDiscovery(eq(PLAYER_ID), eq(15001L), eq("EXPLORED"), eq(3), eq("DELVE"));
+    }
+
+    @Test
+    void delveDepthThreeMilestoneGrantsOnce() {
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
+        when(playerDelveMilestoneMapper.insert(any(PlayerDelveMilestone.class))).thenReturn(1);
+        when(directRewardGrantService.grant(eq(PLAYER_ID), eq("DELVE_MILESTONE"), any(), any(), eq(0L), eq(45L), any()))
+                .thenReturn(new RewardSummary(0, 45, List.of(), List.of("获得灵石 45")));
+        when(auxiliaryMaterialRewardService.grantAuxiliaryMaterials(eq(PLAYER_ID), eq("DELVE_MILESTONE"), any(), any(), eq(1)))
+                .thenReturn(new RewardSummary(0, 0, List.of("金纹石 x1"), List.of("获得物品 金纹石 x1")));
+
+        NodeWorldMapResponse response = service.delveDeeper(PLAYER_ID, 2);
+
+        assertThat(response.messages()).anyMatch(message -> message.contains("探幽里程碑"));
+        verify(playerDelveMilestoneMapper).insert(any(PlayerDelveMilestone.class));
+        verify(materialCapService).tryGrantAuxiliary(eq(PLAYER_ID), eq(1));
+        verify(auxiliaryMaterialRewardService).grantAuxiliaryMaterials(eq(PLAYER_ID), eq("DELVE_MILESTONE"), any(), any(), eq(1));
     }
 
     @Test

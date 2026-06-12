@@ -41,6 +41,7 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.support.GameConfigStub;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.lang.reflect.Method;
@@ -136,6 +137,7 @@ class BattleServiceStartTest {
                 cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
+                mock(SkyPhenomenonService.class),
                 mock(org.springframework.context.ApplicationEventPublisher.class),
                 redisTemplate,
                 messagingTemplate,

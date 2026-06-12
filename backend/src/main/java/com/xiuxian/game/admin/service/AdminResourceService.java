@@ -31,6 +31,10 @@ import com.xiuxian.game.sect.entity.SectShopItem;
 import com.xiuxian.game.sect.entity.SectTaskTemplate;
 import com.xiuxian.game.sect.mapper.SectShopItemMapper;
 import com.xiuxian.game.sect.mapper.SectTaskTemplateMapper;
+import com.xiuxian.game.sky.entity.SkyPhenomenonTemplate;
+import com.xiuxian.game.sky.mapper.SkyPhenomenonTemplateMapper;
+import com.xiuxian.game.tower.entity.TowerModifierTemplate;
+import com.xiuxian.game.tower.mapper.TowerModifierTemplateMapper;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.entity.WorldStateTemplate;
 import com.xiuxian.game.world.mapper.MapRegionMapper;
@@ -62,6 +66,8 @@ public class AdminResourceService {
             LongTaskTemplateMapper longTaskTemplateMapper,
             FacilityTemplateMapper facilityTemplateMapper,
             FacilityTaskMapper facilityTaskMapper,
+            SkyPhenomenonTemplateMapper skyPhenomenonTemplateMapper,
+            TowerModifierTemplateMapper towerModifierTemplateMapper,
             ObjectMapper objectMapper
     ) {
         this.objectMapper = objectMapper;
@@ -81,6 +87,10 @@ public class AdminResourceService {
                 task -> summary("type", task.getTaskType(), "target", task.getTargetCount()));
         register("worldStates", "天象", worldStateTemplateMapper, WorldStateTemplate.class, true, true, true, WorldStateTemplate::getId, WorldStateTemplate::getCode, WorldStateTemplate::getName, WorldStateTemplate::getEnabled,
                 state -> summary("weight", state.getWeight(), "summary", state.getSummary()));
+        register("skyPhenomena", "天象灵潮", skyPhenomenonTemplateMapper, SkyPhenomenonTemplate.class, true, true, true, SkyPhenomenonTemplate::getId, SkyPhenomenonTemplate::getCode, SkyPhenomenonTemplate::getName, SkyPhenomenonTemplate::getEnabled,
+                sky -> summary("weight", sky.getWeight(), "description", sky.getDescription()));
+        register("towerModifiers", "试炼塔词条", towerModifierTemplateMapper, TowerModifierTemplate.class, true, true, true, TowerModifierTemplate::getId, TowerModifierTemplate::getCode, TowerModifierTemplate::getName, TowerModifierTemplate::getEnabled,
+                modifier -> summary("weight", modifier.getWeight(), "description", modifier.getDescription()));
         register("achievements", "成就", achievementTemplateMapper, AchievementTemplate.class, true, true, true, AchievementTemplate::getId, AchievementTemplate::getCode, AchievementTemplate::getName, AchievementTemplate::getEnabled,
                 achievement -> summary("type", achievement.getAchievementType(), "title", achievement.getTitleCode()));
         register("titles", "称号", titleTemplateMapper, TitleTemplate.class, true, true, true, TitleTemplate::getId, TitleTemplate::getCode, TitleTemplate::getName, TitleTemplate::getEnabled,

@@ -15,8 +15,12 @@ import com.xiuxian.game.ranking.dto.RankingEntryResponse;
 import com.xiuxian.game.ranking.dto.RankingMetricRow;
 import com.xiuxian.game.ranking.dto.RankingResponse;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
+import com.xiuxian.game.tower.entity.PlayerTowerProgress;
+import com.xiuxian.game.tower.mapper.PlayerTowerProgressMapper;
+import java.time.LocalDate;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.WeekFields;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -35,6 +39,7 @@ public class RankingService {
     private final BattleRecordMapper battleRecordMapper;
     private final PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper;
     private final SectMemberMapper sectMemberMapper;
+    private final PlayerTowerProgressMapper playerTowerProgressMapper;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
@@ -45,6 +50,7 @@ public class RankingService {
             BattleRecordMapper battleRecordMapper,
             PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
             SectMemberMapper sectMemberMapper,
+            PlayerTowerProgressMapper playerTowerProgressMapper,
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService
@@ -54,6 +60,7 @@ public class RankingService {
         this.battleRecordMapper = battleRecordMapper;
         this.playerNodeDiscoveryMapper = playerNodeDiscoveryMapper;
         this.sectMemberMapper = sectMemberMapper;
+        this.playerTowerProgressMapper = playerTowerProgressMapper;
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
@@ -112,6 +119,7 @@ public class RankingService {
             case BATTLE -> battleRecordMapper.topBattleWins(limit());
             case EXPLORE -> playerNodeDiscoveryMapper.topConquered(limit());
             case SECT -> sectMemberMapper.topContribution(limit());
+            case TOWER -> towerRows();
             default -> List.of();
         };
         List<RankingEntryResponse> entries = new ArrayList<>();
@@ -132,6 +140,23 @@ public class RankingService {
             }
         }
         return rerank(entries);
+    }
+
+    private List<RankingMetricRow> towerRows() {
+        if (playerTowerProgressMapper == null) {
+            return List.of();
+        }
+        return playerTowerProgressMapper.topByWeek(currentWeekKey(), limit()).stream()
+                .map(this::toTowerMetricRow)
+                .toList();
+    }
+
+    private RankingMetricRow toTowerMetricRow(PlayerTowerProgress progress) {
+        return new RankingMetricRow(
+                progress.getPlayerId(),
+                (long) Math.max(0, progress.getHighestFloor() == null ? 0 : progress.getHighestFloor()),
+                progress.getUpdatedAt()
+        );
     }
 
     private List<RankingEntryResponse> rerank(List<RankingEntryResponse> entries) {
@@ -224,7 +249,8 @@ public class RankingService {
                 .thenComparing(Comparator.comparing(RankingEntryResponse::powerScore).reversed())),
         BATTLE("battle", "战斗榜", true, "胜场", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
         EXPLORE("explore", "探幽榜", true, "征服地标", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
-        SECT("sect", "宗门贡献榜", true, "贡献", Comparator.comparing(RankingEntryResponse::metricValue).reversed());
+        SECT("sect", "宗门贡献榜", true, "贡献", Comparator.comparing(RankingEntryResponse::metricValue).reversed()),
+        TOWER("tower", "试炼塔榜", true, "最高层", Comparator.comparing(RankingEntryResponse::metricValue).reversed());
 
         private final String type;
         private final String title;
@@ -291,5 +317,11 @@ public class RankingService {
                 default -> 0;
             };
         }
+    }
+
+    private String currentWeekKey() {
+        LocalDate today = LocalDate.now();
+        WeekFields fields = WeekFields.ISO;
+        return "%04d-W%02d".formatted(today.get(fields.weekBasedYear()), today.get(fields.weekOfWeekBasedYear()));
     }
 }

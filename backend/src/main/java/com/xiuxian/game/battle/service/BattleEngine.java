@@ -27,7 +27,7 @@ final class BattleEngine {
 
     private static Map<String, SkillEffectHandler> effectHandlers() {
         Map<String, SkillEffectHandler> handlers = new HashMap<>();
-        handlers.put("DAMAGE", context -> damageEffect(context.attacker(), context.defender(), context.skill(), context.value(), context.stance(), context.affinity(), context.suppression()));
+        handlers.put("DAMAGE", context -> damageEffect(context.attacker(), context.defender(), context.skill(), context.value(), context.stance(), context.affinity(), context.suppression(), context.elementDamageModifiers()));
         handlers.put("HEAL", context -> healEffect(context.attacker(), context.defender(), context.value(), context.affinity()));
         handlers.put("SHIELD", context -> shieldEffect(context.attacker(), context.defender(), context.value(), context.duration(), context.affinity()));
         handlers.put("CONTROL", context -> controlEffect(context.attacker(), context.defender(), context.effect(), context.duration(), context.prefix()));
@@ -55,11 +55,20 @@ final class BattleEngine {
         return resolveRound(room, playerSkill, npcSkill, List.of(), npcSkillLevel, stance, defenderStance, playerTimeout, roundSeconds, suppression);
     }
 
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
+        return resolveRound(room, playerSkill, npcSkill, List.of(), npcSkillLevel, stance, defenderStance, playerTimeout, roundSeconds, suppression, elementDamageModifiers);
+    }
+
     static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, List<SkillEffect> npcEffects, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression) {
+        return resolveRound(room, playerSkill, npcSkill, npcEffects, npcSkillLevel, stance, defenderStance, playerTimeout, roundSeconds, suppression, List.of());
+    }
+
+    static BattleRoom resolveRound(BattleRoom room, PlayerSkillAction playerSkill, Skill npcSkill, List<SkillEffect> npcEffects, int npcSkillLevel, String stance, String defenderStance, boolean playerTimeout, long roundSeconds, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         List<String> logs = new ArrayList<>(room.battleLog());
         BattleFighter player = room.player();
         BattleFighter npc = room.npc();
         BattleStats stats = BattleStats.from(room.stats());
+        List<ElementDamageModifier> activeElementDamageModifiers = activeElementDamageModifiers(elementDamageModifiers);
         String normalizedStance = normalizeStance(stance);
         String normalizedDefenderStance = normalizeStance(defenderStance);
         if (Boolean.TRUE.equals(room.pvp()) && !playerTimeout) {
@@ -73,7 +82,7 @@ final class BattleEngine {
         } else if (player.hasBuff("SILENCE")) {
             logs.add("第 " + room.roundNumber() + " 回合：" + player.name() + " 被封禁压制，未能施展技能");
         } else {
-            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), playerSkill.effects(), normalizedStance, playerSkill.level(), suppression);
+            RoundResult playerResult = applySkill(player, npc, playerSkill.skill(), playerSkill.effects(), normalizedStance, playerSkill.level(), suppression, activeElementDamageModifiers);
             player = playerResult.attacker();
             npc = playerResult.defender();
             stats = stats.recordPlayerAction(playerResult.damage(), playerResult.healing(), playerResult.mpCost(), room.roundNumber());
@@ -89,7 +98,7 @@ final class BattleEngine {
             logs.add("第 " + room.roundNumber() + " 回合：" + npc.name() + " 被封禁压制，未能施展技能");
         } else if (npc.hp() > 0 && npcSkill != null) {
             String npcActionStance = Boolean.TRUE.equals(room.pvp()) ? normalizedDefenderStance : "BALANCED";
-            RoundResult npcResult = applySkill(npc, player, npcSkill, npcEffects, npcActionStance, Math.max(1, npcSkillLevel), suppression);
+            RoundResult npcResult = applySkill(npc, player, npcSkill, npcEffects, npcActionStance, Math.max(1, npcSkillLevel), suppression, activeElementDamageModifiers);
             npc = npcResult.attacker();
             player = npcResult.defender();
             npcUsedSkill = true;
@@ -204,15 +213,15 @@ final class BattleEngine {
         return room.version() == null ? 0 : room.version();
     }
 
-    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression) {
+    private static RoundResult applySkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         List<SkillEffect> activeEffects = activeEffects(effects);
         if (!activeEffects.isEmpty()) {
-            return applyConfiguredSkill(attacker, defender, skill, activeEffects, stance, level, suppression);
+            return applyConfiguredSkill(attacker, defender, skill, activeEffects, stance, level, suppression, elementDamageModifiers);
         }
-        return applyLegacySkill(attacker, defender, skill, stance, level, suppression);
+        return applyLegacySkill(attacker, defender, skill, stance, level, suppression, elementDamageModifiers);
     }
 
-    private static RoundResult applyConfiguredSkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression) {
+    private static RoundResult applyConfiguredSkill(BattleFighter attacker, BattleFighter defender, Skill skill, List<SkillEffect> effects, String stance, int level, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         RootAffinity affinity = rootAffinity(attacker, skill);
         int mpCost = adjustedMpCost(skill, affinity);
         BattleFighter nextAttacker = attacker.withHpMp(attacker.hp(), Math.max(0, attacker.mp() - mpCost));
@@ -224,7 +233,7 @@ final class BattleEngine {
             if (!effectRolls(effect, nextAttacker, nextDefender, suppression)) {
                 continue;
             }
-            EffectResult result = applyEffect(nextAttacker, nextDefender, skill, effect, stance, level, affinity, suppression);
+            EffectResult result = applyEffect(nextAttacker, nextDefender, skill, effect, stance, level, affinity, suppression, elementDamageModifiers);
             nextAttacker = result.attacker();
             nextDefender = result.defender();
             totalDamage += result.damage();
@@ -242,7 +251,7 @@ final class BattleEngine {
         return new RoundResult(nextAttacker, nextDefender, totalDamage, totalHealing, mpCost, String.join("，", messages));
     }
 
-    private static EffectResult applyEffect(BattleFighter attacker, BattleFighter defender, Skill skill, SkillEffect effect, String stance, int level, RootAffinity affinity, LevelSuppression suppression) {
+    private static EffectResult applyEffect(BattleFighter attacker, BattleFighter defender, Skill skill, SkillEffect effect, String stance, int level, RootAffinity affinity, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         String type = normalize(effect.getEffectType());
         int value = effectValue(effect, level);
         int duration = effectDuration(effect, level);
@@ -253,10 +262,10 @@ final class BattleEngine {
         if (handler == null) {
             return new EffectResult(attacker, defender, 0, 0, "");
         }
-        return handler.apply(new SkillEffectContext(attacker, defender, skill, effect, stance, level, affinity, suppression, adjustment.value(), adjustment.duration(), adjustment.prefix()));
+        return handler.apply(new SkillEffectContext(attacker, defender, skill, effect, stance, level, affinity, suppression, elementDamageModifiers, adjustment.value(), adjustment.duration(), adjustment.prefix()));
     }
 
-    private static RoundResult applyLegacySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression) {
+    private static RoundResult applyLegacySkill(BattleFighter attacker, BattleFighter defender, Skill skill, String stance, int level, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         RootAffinity affinity = rootAffinity(attacker, skill);
         int mpCost = adjustedMpCost(skill, affinity);
         int nextMp = Math.max(0, attacker.mp() - mpCost);
@@ -296,6 +305,9 @@ final class BattleEngine {
         damage = applyAffinity(elemental.damage(), affinity);
         prefix.append(elemental.prefix());
         prefix.append(affinity.prefix());
+        ElementDamageResult elementDamageResult = applyElementDamageModifiers(skill, damage, elementDamageModifiers);
+        damage = elementDamageResult.damage();
+        prefix.append(elementDamageResult.prefix());
         SuppressionResult suppressionResult = suppression.adjust(attacker, defender, damage);
         damage = suppressionResult.damage();
         prefix.append(suppressionResult.prefix());
@@ -303,7 +315,7 @@ final class BattleEngine {
         return new RoundResult(nextAttacker, nextDefender, damage, 0, mpCost, prefix + "造成 " + damage + " 点影响");
     }
 
-    private static EffectResult damageEffect(BattleFighter attacker, BattleFighter defender, Skill skill, int skillDamage, String stance, RootAffinity affinity, LevelSuppression suppression) {
+    private static EffectResult damageEffect(BattleFighter attacker, BattleFighter defender, Skill skill, int skillDamage, String stance, RootAffinity affinity, LevelSuppression suppression, List<ElementDamageModifier> elementDamageModifiers) {
         int shieldReduction = shieldReduction(defender);
         int damage = Math.max(1, effectiveAttack(attacker) + Math.max(0, skillDamage) - effectiveDefense(defender) - shieldReduction);
         StringBuilder prefix = new StringBuilder();
@@ -328,6 +340,9 @@ final class BattleEngine {
         damage = applyAffinity(elemental.damage(), affinity);
         prefix.append(elemental.prefix());
         prefix.append(affinity.prefix());
+        ElementDamageResult elementDamageResult = applyElementDamageModifiers(skill, damage, elementDamageModifiers);
+        damage = elementDamageResult.damage();
+        prefix.append(elementDamageResult.prefix());
         SuppressionResult suppressionResult = suppression.adjust(attacker, defender, damage);
         damage = suppressionResult.damage();
         prefix.append(suppressionResult.prefix());
@@ -426,6 +441,35 @@ final class BattleEngine {
             return value;
         }
         return Math.max(1, Math.round(value * (1.0f + affinity.percent() / 100.0f)));
+    }
+
+    private static ElementDamageResult applyElementDamageModifiers(Skill skill, int damage, List<ElementDamageModifier> modifiers) {
+        if (damage <= 0 || modifiers == null || modifiers.isEmpty()) {
+            return new ElementDamageResult(Math.max(1, damage), "");
+        }
+        String skillElement = normalize(skill == null ? null : skill.getElement());
+        if (skillElement.isBlank()) {
+            return new ElementDamageResult(damage, "");
+        }
+        int percent = modifiers.stream()
+                .filter(modifier -> normalize(modifier.element()).equals(skillElement))
+                .mapToInt(ElementDamageModifier::percent)
+                .sum();
+        if (percent == 0) {
+            return new ElementDamageResult(damage, "");
+        }
+        int adjusted = Math.max(1, Math.round(damage * (1.0f + percent / 100.0f)));
+        return new ElementDamageResult(adjusted, "天象灵潮，");
+    }
+
+    private static List<ElementDamageModifier> activeElementDamageModifiers(List<ElementDamageModifier> modifiers) {
+        if (modifiers == null || modifiers.isEmpty()) {
+            return List.of();
+        }
+        return modifiers.stream()
+                .filter(modifier -> !normalize(modifier.element()).isBlank())
+                .filter(modifier -> modifier.percent() != 0)
+                .toList();
     }
 
     private static DamageModifier applyRootOutgoingModifier(BattleFighter attacker, int damage) {
@@ -764,6 +808,12 @@ final class BattleEngine {
     private record DamageModifier(int damage, String prefix) {
     }
 
+    record ElementDamageModifier(String element, int percent) {
+    }
+
+    private record ElementDamageResult(int damage, String prefix) {
+    }
+
     private record SkillEffectContext(
             BattleFighter attacker,
             BattleFighter defender,
@@ -773,6 +823,7 @@ final class BattleEngine {
             int level,
             RootAffinity affinity,
             LevelSuppression suppression,
+            List<ElementDamageModifier> elementDamageModifiers,
             int value,
             int duration,
             String prefix

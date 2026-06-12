@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction } from '../services/api'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type SkyPhenomenonToday } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -13,6 +13,7 @@ import { resultActionRoute } from '../utils/resultRoute'
 const router = useRouter()
 const route = useRoute()
 const world = ref<NodeWorldMap | null>(null)
+const skyPhenomenon = ref<SkyPhenomenonToday | null>(null)
 const loading = ref(false)
 const traveling = ref<ApiId | null>(null)
 const acting = ref('')
@@ -399,6 +400,14 @@ const worldHeaderChips = computed(() => {
   if (selectedNode.value?.resourceTags.length) chips.push(selectedNode.value.resourceTags[0])
   return chips.slice(0, 5)
 })
+const skyNames = computed(() => {
+  const names = skyPhenomenon.value?.phenomena.map(item => item.name) || []
+  return names.length ? names.join(' · ') : '天象未明'
+})
+const skyEffectText = computed(() => {
+  const effects = skyPhenomenon.value?.phenomena.flatMap(item => item.effectSummaries) || []
+  return effects.length ? effects.join(' · ') : '暂无可见天象效果'
+})
 
 function formatTravelDuration(seconds: number) {
   const safeSeconds = Math.max(0, Math.floor(seconds || 0))
@@ -413,7 +422,12 @@ const load = async () => {
   error.value = ''
   notice.value = ''
   try {
-    world.value = await api.nodeWorldMap()
+    const [worldMap, sky] = await Promise.all([
+      api.nodeWorldMap(),
+      api.skyPhenomenonToday()
+    ])
+    world.value = worldMap
+    skyPhenomenon.value = sky
     applyRouteNodeFocus()
     resultCard.value = world.value.resultCard
     log.value.unshift(...world.value.messages)
@@ -659,6 +673,14 @@ onBeforeUnmount(() => {
     <section class="node-map-panel">
       <div v-if="error" class="error-banner">{{ error }}</div>
       <div v-if="notice" class="info-banner">{{ notice }}</div>
+
+      <div v-if="skyPhenomenon" class="world-sky-banner">
+        <span>天象</span>
+        <div>
+          <strong>{{ skyNames }}</strong>
+          <small>{{ skyEffectText }}</small>
+        </div>
+      </div>
 
       <div v-if="activeTraveling" class="travel-status-banner" aria-live="polite">
         <Route :size="18" />
@@ -916,6 +938,48 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.world-sky-banner {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
+}
+
+.world-sky-banner > span {
+  display: grid;
+  width: 40px;
+  height: 32px;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  color: var(--color-warning);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.world-sky-banner > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.world-sky-banner strong,
+.world-sky-banner small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.world-sky-banner small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
 .node-depth-bar {
   display: flex;
   gap: 4px;

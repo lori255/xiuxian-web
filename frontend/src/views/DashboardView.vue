@@ -10,6 +10,7 @@ import {
   type LongTaskList,
   type PlayerLongTask,
   type PlayerProfile,
+  type SkyPhenomenonToday,
   type TimelineRecord,
   type WorldChronicle,
   type WorldState
@@ -34,6 +35,7 @@ const goals = playerStore.todayGoals
 
 const cultivation = ref<CultivationStatus | null>(null)
 const worldState = ref<WorldState | null>(null)
+const skyPhenomenon = ref<SkyPhenomenonToday | null>(null)
 const facilityOverview = ref<FacilityOverview | null>(null)
 const longTasks = ref<LongTaskList>({ templates: [], tasks: [] })
 const chronicles = ref<WorldChronicle[]>([])
@@ -84,11 +86,12 @@ const load = async () => {
   if (!authStore.token) { await router.push('/login'); return }
   isLoading.value = true
   try {
-    const [profile, cultivationStatus, todayGoals, todayWorldState, worldChronicles, objectiveList, facilitiesData, longTaskData] = await Promise.all([
+    const [profile, cultivationStatus, todayGoals, todayWorldState, todaySky, worldChronicles, objectiveList, facilitiesData, longTaskData] = await Promise.all([
       playerStore.refreshPlayer(true),
       api.cultivationStatus(),
       playerStore.refreshTodayGoals(true),
       api.worldToday(),
+      api.skyPhenomenonToday(),
       api.worldChronicle(3),
       api.gameObjectives(),
       api.facilities(),
@@ -98,6 +101,7 @@ const load = async () => {
     cultivation.value = cultivationStatus
     playerStore.setTodayGoals(todayGoals)
     worldState.value = todayWorldState
+    skyPhenomenon.value = todaySky
     facilityOverview.value = facilitiesData
     longTasks.value = longTaskData
     chronicles.value = worldChronicles
@@ -214,6 +218,14 @@ const multiplierLabel = (v: number) => {
 const worldBuffsText = computed(() => {
   if (!worldState.value) return ''
   return `闭关${multiplierLabel(worldState.value.cultivationRateMultiplier)} · 战斗${multiplierLabel(worldState.value.battleRewardMultiplier)} · 探索${multiplierLabel(worldState.value.explorationRewardMultiplier)}`
+})
+const skyNames = computed(() => {
+  const names = skyPhenomenon.value?.phenomena.map(item => item.name) || []
+  return names.length ? names.join(' · ') : worldState.value?.name || '天象未明'
+})
+const skyEffectText = computed(() => {
+  const effects = skyPhenomenon.value?.phenomena.flatMap(item => item.effectSummaries) || []
+  return effects.length ? effects.join(' · ') : worldState.value?.summary || ''
 })
 
 const commandTitle = computed(() => {
@@ -339,8 +351,8 @@ onUnmounted(() => {
         <span class="world-state-icon">天</span>
         <div class="world-state-copy">
           <span class="section-label">今日天象</span>
-          <strong>{{ worldState.name }}</strong>
-          <small>{{ worldState.summary }}</small>
+          <strong>{{ skyNames }}</strong>
+          <small>{{ skyEffectText }}</small>
         </div>
         <div class="world-state-buffs">{{ worldBuffsText }}</div>
       </section>

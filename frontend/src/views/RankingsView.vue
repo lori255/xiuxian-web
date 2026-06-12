@@ -12,7 +12,8 @@ const rankingTypes = [
   { key: 'exp', label: '修为榜' },
   { key: 'battle', label: '战斗榜' },
   { key: 'explore', label: '探幽榜' },
-  { key: 'sect', label: '宗门榜' }
+  { key: 'sect', label: '宗门榜' },
+  { key: 'tower', label: '试炼塔榜' }
 ]
 
 const activeType = ref('power')

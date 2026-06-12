@@ -13,10 +13,15 @@ import com.xiuxian.game.exploration.entity.PlayerExplorationState;
 import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
+import com.xiuxian.game.material.service.MaterialCapResult;
+import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.meta.service.GameConfigService;
+import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
@@ -37,6 +42,7 @@ import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
 import com.xiuxian.game.world.entity.PlayerNodeDelve;
+import com.xiuxian.game.world.entity.PlayerDelveMilestone;
 import com.xiuxian.game.world.entity.PlayerNodeDiscovery;
 import com.xiuxian.game.world.entity.PlayerPosition;
 import com.xiuxian.game.world.entity.PlayerTeleportLog;
@@ -49,6 +55,7 @@ import com.xiuxian.game.world.mapper.MapNodeNpcEncounterMapper;
 import com.xiuxian.game.world.mapper.MapRouteMapper;
 import com.xiuxian.game.world.mapper.DelveEventTemplateMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDelveMapper;
+import com.xiuxian.game.world.mapper.PlayerDelveMilestoneMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import com.xiuxian.game.world.mapper.PlayerTeleportLogMapper;
@@ -69,6 +76,7 @@ import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -106,6 +114,10 @@ public class WorldMapService {
     private final MapNodeDropRewardService mapNodeDropRewardService;
     private final com.xiuxian.game.realm.service.RealmService realmService;
     private final com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper;
+    private final SkyPhenomenonService skyPhenomenonService;
+    private final MaterialCapService materialCapService;
+    private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
+    private final PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -138,6 +150,92 @@ public class WorldMapService {
             com.xiuxian.game.realm.service.RealmService realmService,
             com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper
     ) {
+        this(mapNodeMapper, mapNodeResourceTagMapper, mapNodeEncounterTagMapper, mapNodeGatherDropProvider,
+                mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
+                delveChoiceParser, itemTemplateMapper, playerPositionMapper, playerTeleportLogMapper, playerMapper,
+                mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
+                explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
+                objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
+                realmService, dropRuleMapper, null, null, null, null);
+    }
+
+    @Autowired
+    public WorldMapService(
+            MapNodeMapper mapNodeMapper,
+            MapNodeResourceTagMapper mapNodeResourceTagMapper,
+            MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
+            MapNodeGatherDropProvider mapNodeGatherDropProvider,
+            MapRouteMapper mapRouteMapper,
+            PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
+            PlayerNodeDelveMapper playerNodeDelveMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
+            DelveChoiceParser delveChoiceParser,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerPositionMapper playerPositionMapper,
+            PlayerTeleportLogMapper playerTeleportLogMapper,
+            PlayerMapper playerMapper,
+            MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
+            WorldService worldService,
+            GoalService goalService,
+            DirectRewardGrantService directRewardGrantService,
+            PlayerActionLogMapper playerActionLogMapper,
+            ExplorationAttemptService explorationAttemptService,
+            PlayerIntelService playerIntelService,
+            SectResourcePointService sectResourcePointService,
+            CultivationPathService cultivationPathService,
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService,
+            PlayerService playerService,
+            RealtimeEventService realtimeEventService,
+            MapNodeDropRewardService mapNodeDropRewardService,
+            com.xiuxian.game.realm.service.RealmService realmService,
+            com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper,
+            SkyPhenomenonService skyPhenomenonService
+    ) {
+        this(mapNodeMapper, mapNodeResourceTagMapper, mapNodeEncounterTagMapper, mapNodeGatherDropProvider,
+                mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
+                delveChoiceParser, itemTemplateMapper, playerPositionMapper, playerTeleportLogMapper, playerMapper,
+                mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
+                explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
+                objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
+                realmService, dropRuleMapper, skyPhenomenonService, null, null, null);
+    }
+
+    public WorldMapService(
+            MapNodeMapper mapNodeMapper,
+            MapNodeResourceTagMapper mapNodeResourceTagMapper,
+            MapNodeEncounterTagMapper mapNodeEncounterTagMapper,
+            MapNodeGatherDropProvider mapNodeGatherDropProvider,
+            MapRouteMapper mapRouteMapper,
+            PlayerNodeDiscoveryMapper playerNodeDiscoveryMapper,
+            PlayerNodeDelveMapper playerNodeDelveMapper,
+            DelveEventTemplateMapper delveEventTemplateMapper,
+            DelveChoiceParser delveChoiceParser,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerPositionMapper playerPositionMapper,
+            PlayerTeleportLogMapper playerTeleportLogMapper,
+            PlayerMapper playerMapper,
+            MapNodeNpcEncounterMapper mapNodeNpcEncounterMapper,
+            WorldService worldService,
+            GoalService goalService,
+            DirectRewardGrantService directRewardGrantService,
+            PlayerActionLogMapper playerActionLogMapper,
+            ExplorationAttemptService explorationAttemptService,
+            PlayerIntelService playerIntelService,
+            SectResourcePointService sectResourcePointService,
+            CultivationPathService cultivationPathService,
+            ObjectMapper objectMapper,
+            GameConfigService gameConfigService,
+            PlayerService playerService,
+            RealtimeEventService realtimeEventService,
+            MapNodeDropRewardService mapNodeDropRewardService,
+            com.xiuxian.game.realm.service.RealmService realmService,
+            com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper,
+            SkyPhenomenonService skyPhenomenonService,
+            MaterialCapService materialCapService,
+            AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
+            PlayerDelveMilestoneMapper playerDelveMilestoneMapper
+    ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
         this.mapNodeEncounterTagMapper = mapNodeEncounterTagMapper;
@@ -167,6 +265,10 @@ public class WorldMapService {
         this.mapNodeDropRewardService = mapNodeDropRewardService;
         this.realmService = realmService;
         this.dropRuleMapper = dropRuleMapper;
+        this.skyPhenomenonService = skyPhenomenonService;
+        this.materialCapService = materialCapService;
+        this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
+        this.playerDelveMilestoneMapper = playerDelveMilestoneMapper;
     }
 
     @Transactional
@@ -456,12 +558,14 @@ public class WorldMapService {
             applySetback(delve, node, player);
             persistDelve(delve);
             persistDelveProgress(delve, node);
+            messages.addAll(grantDelveMilestones(delve.getPlayerId(), node, delve.getCurrentDepth(), delve.getMaxDepth()));
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
             StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
             applyStep(delve, node, player, step);
             persistDelve(delve);
             persistDelveProgress(delve, node);
+            messages.addAll(grantDelveMilestones(delve.getPlayerId(), node, delve.getCurrentDepth(), delve.getMaxDepth()));
             messages.add(step.title() + "：" + step.detail());
         }
         return buildNodeMap(playerId, position, node, messages, null);
@@ -531,6 +635,7 @@ public class WorldMapService {
         delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
         persistDelve(delve);
         persistDelveProgress(delve, node);
+        messages.addAll(grantDelveMilestones(playerId, node, delve.getCurrentDepth(), delve.getMaxDepth()));
         return buildNodeMap(playerId, position, node, messages, null);
     }
 
@@ -609,6 +714,7 @@ public class WorldMapService {
             messages.add("此次探幽空手而归。");
         }
         playerNodeDiscoveryMapper.upsertDiscovery(delve.getPlayerId(), node.getId(), "EXPLORED", Math.max(1, delve.getCurrentDepth()), "DELVE");
+        messages.addAll(grantDelveMilestones(delve.getPlayerId(), node, delve.getCurrentDepth(), delve.getMaxDepth()));
         goalService.recordAction(delve.getPlayerId(), "EXPLORE", 1, delveDetail(delve, node, status));
         delve.setStatus(status);
         delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
@@ -648,7 +754,7 @@ public class WorldMapService {
      * 已使用过的事件会被过滤，避免同一探索中重复遇到相同事件。
      */
     private DelveEventTemplate rollComplexEvent(MapNode node, int depth, PlayerNodeDelve delve) {
-        int chance = Math.max(0, Math.min(100, gameConfigService.intValue("world.delve.complex_event_chance", 30)));
+        int chance = Math.max(0, Math.min(100, gameConfigService.intValue("world.delve.complex_event_chance", 30) + skyPercent("DELVE_COMPLEX_EVENT")));
         int minDepth = gameConfigService.intValue("world.delve.complex_event_min_depth", 1);
         if (chance <= 0 || depth < minDepth) {
             return null;
@@ -768,10 +874,76 @@ public class WorldMapService {
         int realmDiff = playerRealmOrder - nodeDanger;
         int riskPerDiff = gameConfigService.intValue("delve.risk_per_realm_diff", 5);
         int adjustment = realmDiff * riskPerDiff;
-        int finalRisk = baseRisk - adjustment;
+        int finalRisk = baseRisk - adjustment + skyPercent("DELVE_RISK");
         int minRisk = gameConfigService.intValue("delve.risk_min", 5);
         int maxRisk = gameConfigService.intValue("delve.risk_max", 95);
         return Math.max(minRisk, Math.min(maxRisk, finalRisk));
+    }
+
+    private int skyPercent(String type) {
+        if (skyPhenomenonService == null) {
+            return 0;
+        }
+        int total = 0;
+        for (SkyPhenomenonEffect effect : skyPhenomenonService.activeEffects(type)) {
+            total += effect.percent() == null ? 0 : effect.percent();
+        }
+        return total;
+    }
+
+    private List<String> grantDelveMilestones(Long playerId, MapNode node, int currentDepth, int maxDepth) {
+        if (playerDelveMilestoneMapper == null || materialCapService == null) {
+            return List.of();
+        }
+        List<String> messages = new ArrayList<>();
+        if (currentDepth >= 3) {
+            messages.addAll(grantDelveMilestone(playerId, node, "DEPTH_3", 45L, 1));
+        }
+        if (currentDepth >= maxDepth) {
+            messages.addAll(grantDelveMilestone(playerId, node, "FULL_DEPTH", 120L, 2));
+        }
+        return messages;
+    }
+
+    private List<String> grantDelveMilestone(Long playerId, MapNode node, String milestoneType, long stones, int auxiliaryCount) {
+        try {
+            PlayerDelveMilestone milestone = new PlayerDelveMilestone();
+            milestone.setId(IdWorker.getId());
+            milestone.setPlayerId(playerId);
+            milestone.setNodeId(node.getId());
+            milestone.setMilestoneType(milestoneType);
+            milestone.setClaimedAt(LocalDateTime.now());
+            playerDelveMilestoneMapper.insert(milestone);
+            RewardSummary reward = directRewardGrantService.grant(
+                    playerId,
+                    "DELVE_MILESTONE",
+                    node.getId() + ":" + milestoneType,
+                    "Delve milestone",
+                    0,
+                    stones,
+                    List.of()
+            );
+            MaterialCapResult material = materialCapService.tryGrantAuxiliary(playerId, auxiliaryCount);
+            RewardSummary itemReward = auxiliaryMaterialRewardService == null
+                    ? new RewardSummary(0L, 0L, List.of(), List.of())
+                    : auxiliaryMaterialRewardService.grantAuxiliaryMaterials(playerId, "DELVE_MILESTONE",
+                            node.getId() + ":" + milestoneType, "Delve milestone auxiliary", material.grantedCount());
+            if (itemReward == null) {
+                itemReward = new RewardSummary(0L, 0L, List.of(), List.of());
+            }
+            List<String> messages = new ArrayList<>();
+            messages.add("探幽里程碑：" + nodeDisplayName(node) + " " + milestoneLabel(milestoneType));
+            messages.addAll(reward.messages());
+            messages.addAll(material.messages());
+            messages.addAll(itemReward.messages());
+            return messages;
+        } catch (org.springframework.dao.DuplicateKeyException ignored) {
+            return List.of();
+        }
+    }
+
+    private String milestoneLabel(String milestoneType) {
+        return "FULL_DEPTH".equals(milestoneType) ? "探明全层" : "抵达第 3 层";
     }
 
     private NodeDelveResponse toCurrentDelveResponse(Long playerId, MapNode node) {

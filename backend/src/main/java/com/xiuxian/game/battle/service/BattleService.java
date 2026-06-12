@@ -50,6 +50,7 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import com.xiuxian.game.worldboss.service.WorldBossService;
@@ -100,6 +101,7 @@ public class BattleService {
     private final CultivationPathService cultivationPathService;
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
+    private final SkyPhenomenonService skyPhenomenonService;
     private final ApplicationEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
     private final SimpMessagingTemplate messagingTemplate;
@@ -132,6 +134,7 @@ public class BattleService {
             CultivationPathService cultivationPathService,
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
+            SkyPhenomenonService skyPhenomenonService,
             ApplicationEventPublisher eventPublisher,
             StringRedisTemplate redisTemplate,
             SimpMessagingTemplate messagingTemplate,
@@ -162,6 +165,7 @@ public class BattleService {
         this.cultivationPathService = cultivationPathService;
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
+        this.skyPhenomenonService = skyPhenomenonService;
         this.eventPublisher = eventPublisher;
         this.redisTemplate = redisTemplate;
         this.messagingTemplate = messagingTemplate;
@@ -740,7 +744,8 @@ public class BattleService {
                 room.pendingDefenderStance() == null || room.pendingDefenderStance().isBlank() ? "BALANCED" : room.pendingDefenderStance(),
                 attackerSkill == null,
                 roundSeconds,
-                levelSuppression()
+                levelSuppression(),
+                elementDamageModifiers()
         );
         saveResolvedRoom(previousRoom, nextRoom);
         return applyFinishedPlayerBattleEffects(nextRoom);
@@ -859,13 +864,24 @@ public class BattleService {
         List<Skill> npcSkillList = npcSkills(npcTemplate);
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
         BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level(), playerSkill.effects());
-        return BattleEngine.resolveRound(room, action, npcSkill, skillEffects(npcSkill), 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression());
+        return BattleEngine.resolveRound(room, action, npcSkill, skillEffects(npcSkill), 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression(), elementDamageModifiers());
     }
 
     private BattleEngine.LevelSuppression levelSuppression() {
         return new BattleEngine.LevelSuppression(
                 gameConfigService.intValue("battle.level_suppression.per_level_percent", 6),
                 gameConfigService.intValue("battle.level_suppression.max_percent", 85));
+    }
+
+    private List<BattleEngine.ElementDamageModifier> elementDamageModifiers() {
+        if (skyPhenomenonService == null) {
+            return List.of();
+        }
+        return skyPhenomenonService.activeEffects("BATTLE_ELEMENT_DAMAGE").stream()
+                .filter(effect -> effect.percent() != null)
+                .filter(effect -> effect.element() != null && !effect.element().isBlank())
+                .map(effect -> new BattleEngine.ElementDamageModifier(effect.element(), effect.percent()))
+                .toList();
     }
 
     private BattleRoom applyFinishedBattleEffects(Long playerId, BattleRoom room, NpcTemplate npcTemplate) {

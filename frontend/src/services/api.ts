@@ -1339,6 +1339,63 @@ export interface WorldState {
   generatedAt: string
 }
 
+export interface SkyPhenomenonSummary {
+  code: string
+  name: string
+  description: string
+  effectSummaries: string[]
+}
+
+export interface SkyPhenomenonToday {
+  activeDate: string
+  phenomena: SkyPhenomenonSummary[]
+}
+
+export interface TowerProgress {
+  weekKey: string
+  highestFloor: number
+  previousHighestFloor: number
+  sweepUsed: boolean
+  weeklyRewardClaimed: boolean
+}
+
+export interface TowerModifier {
+  code: string
+  name: string
+  description: string
+}
+
+export interface TowerStatus {
+  progress: TowerProgress
+  nextFloor: number
+  sweepTargetFloor: number
+  weeklyAuxiliaryEstimate: number
+  modifiers: TowerModifier[]
+}
+
+export interface TowerChallenge {
+  success: boolean
+  progress: TowerProgress
+  spiritStone: number
+  messages: string[]
+}
+
+export interface TowerWeeklyReward {
+  progress: TowerProgress
+  auxiliaryGranted: number
+  auxiliaryConverted: number
+  spiritStone: number
+  messages: string[]
+}
+
+export interface TowerRankingEntry {
+  rank: number
+  playerId: ApiId
+  nickname: string
+  highestFloor: number
+  updatedAt: string
+}
+
 export interface WorldBossContribution {
   playerId: number
   nickname: string
@@ -1784,6 +1841,7 @@ export const api = {
   rewardHistory: () => request<RewardRecord[]>('/api/rewards/history'),
   ranking: (type: string) => request<Ranking>(`/api/rankings/${type}`),
   worldToday: () => request<WorldState>('/api/world/today'),
+  skyPhenomenonToday: () => request<SkyPhenomenonToday>('/api/world/sky-phenomenon/today'),
   refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
   currentWorldBoss: () => request<WorldBossCurrent>('/api/world-boss/current', { cache: 'no-store' }),
@@ -1816,6 +1874,11 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ expectedDepth, choiceCode })
   }),
+  towerStatus: () => request<TowerStatus>('/api/tower/status', { cache: 'no-store' }),
+  towerChallenge: () => request<TowerChallenge>('/api/tower/challenge', { method: 'POST' }),
+  towerSweep: () => request<TowerStatus>('/api/tower/sweep', { method: 'POST' }),
+  towerClaimWeekly: () => request<TowerWeeklyReward>('/api/tower/claim-weekly', { method: 'POST' }),
+  towerRanking: () => request<TowerRankingEntry[]>('/api/tower/ranking', { cache: 'no-store' }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

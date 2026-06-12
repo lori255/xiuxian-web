@@ -10,10 +10,13 @@ import com.xiuxian.game.drop.model.DropRollItemResult;
 import com.xiuxian.game.drop.model.DropRollResult;
 import com.xiuxian.game.drop.model.DropRuleMode;
 import com.xiuxian.game.drop.random.DropRandomSource;
+import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -26,11 +29,18 @@ public class DropService {
     private final DropRuleMapper dropRuleMapper;
     private final DropRuleItemMapper dropRuleItemMapper;
     private final DropRandomSource defaultRandomSource;
+    private final SkyPhenomenonService skyPhenomenonService;
 
     public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource) {
+        this(dropRuleMapper, dropRuleItemMapper, defaultRandomSource, null);
+    }
+
+    @Autowired
+    public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource, SkyPhenomenonService skyPhenomenonService) {
         this.dropRuleMapper = dropRuleMapper;
         this.dropRuleItemMapper = dropRuleItemMapper;
         this.defaultRandomSource = defaultRandomSource;
+        this.skyPhenomenonService = skyPhenomenonService;
     }
 
     public DropRollResult roll(String ownerType, Long ownerId, DropRollContext context) {
@@ -76,7 +86,7 @@ public class DropService {
     private List<DropRollItemResult> rollIndependent(DropRule rule, List<DropRuleItem> items, DropRandomSource random) {
         List<DropRollItemResult> rewards = new ArrayList<>();
         for (DropRuleItem item : items) {
-            BigDecimal probability = item.getProbability() == null ? BigDecimal.ONE : item.getProbability();
+            BigDecimal probability = adjustedProbability(item);
             validateProbability(rule, item, probability);
             if (probability.compareTo(BigDecimal.ZERO) == 0) {
                 continue;
@@ -87,6 +97,41 @@ public class DropService {
             rewards.add(toResult(rule, item, DropRuleMode.INDEPENDENT, random));
         }
         return rewards;
+    }
+
+    private BigDecimal adjustedProbability(DropRuleItem item) {
+        BigDecimal probability = item.getProbability() == null ? BigDecimal.ONE : item.getProbability();
+        int percent = skyDropRatePercent(item);
+        if (percent == 0) {
+            return probability;
+        }
+        BigDecimal multiplier = BigDecimal.valueOf(100L + percent).movePointLeft(2);
+        return probability.multiply(multiplier).min(BigDecimal.ONE).max(BigDecimal.ZERO);
+    }
+
+    private int skyDropRatePercent(DropRuleItem item) {
+        if (skyPhenomenonService == null) {
+            return 0;
+        }
+        int total = 0;
+        for (SkyPhenomenonEffect effect : skyPhenomenonService.activeEffects("DROP_RATE")) {
+            if (matchesDropTag(effect.itemTag(), item)) {
+                total += effect.percent() == null ? 0 : effect.percent();
+            }
+        }
+        return total;
+    }
+
+    private boolean matchesDropTag(String itemTag, DropRuleItem item) {
+        String tag = normalize(itemTag);
+        if (tag.isBlank()) {
+            return false;
+        }
+        if ("ALL".equals(tag)) {
+            return true;
+        }
+        String code = normalize(item == null ? null : item.getTargetCode());
+        return !code.isBlank() && code.contains(tag);
     }
 
     private void validateProbability(DropRule rule, DropRuleItem item, BigDecimal probability) {
@@ -185,5 +230,9 @@ public class DropService {
             return null;
         }
         return context.dropChannel().trim().toUpperCase();
+    }
+
+    private String normalize(String value) {
+        return value == null ? "" : value.trim().toUpperCase();
     }
 }

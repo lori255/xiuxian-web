@@ -12,6 +12,8 @@ import com.xiuxian.game.drop.model.DropRollContext;
 import com.xiuxian.game.drop.model.DropRollItemResult;
 import com.xiuxian.game.drop.model.DropRollResult;
 import com.xiuxian.game.drop.random.DropRandomSource;
+import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.util.ArrayDeque;
@@ -80,6 +82,22 @@ class DropServiceTest {
         DropRuleItem hit = item(201L, 101L, "ITEM", 6101L, "IRONWOOD_SWORD", "0.250000", null, 1, 1, 1);
         DropRuleItem miss = item(202L, 101L, "ITEM", 6102L, "BONE_BLADE", "0.250000", null, 1, 1, 1);
         DropService service = service(List.of(rule), Map.of(101L, List.of(hit, miss)), random().doubles(0.10, 0.30));
+
+        DropRollResult result = service.roll("NPC", 3001L, DropRollContext.empty());
+
+        assertThat(result.rewards())
+                .extracting(DropRollItemResult::targetCode)
+                .containsExactly("IRONWOOD_SWORD");
+    }
+
+    @Test
+    void independentProbabilityAppliesActiveAllDropRateSkyEffect() {
+        DropRule rule = rule(101L, "NPC", 3001L, "WILD_WOLF_DEMON", "INDEPENDENT", 1, 1, 1);
+        DropRuleItem item = item(201L, 101L, "ITEM", 6101L, "IRONWOOD_SWORD", "0.200000", null, 1, 1, 1);
+        SkyPhenomenonService skyPhenomenonService = org.mockito.Mockito.mock(SkyPhenomenonService.class);
+        org.mockito.Mockito.when(skyPhenomenonService.activeEffects("DROP_RATE"))
+                .thenReturn(List.of(new SkyPhenomenonEffect("SPIRIT_FOG", "DROP_RATE", "", "", "ALL", 15, null)));
+        DropService service = new DropService(dropRuleMapper(List.of(rule)), dropRuleItemMapper(Map.of(101L, List.of(item))), random().doubles(0.22), skyPhenomenonService);
 
         DropRollResult result = service.roll("NPC", 3001L, DropRollContext.empty());
 

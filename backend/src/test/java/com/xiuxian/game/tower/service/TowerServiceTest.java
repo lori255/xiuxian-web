@@ -1,0 +1,152 @@
+package com.xiuxian.game.tower.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.material.service.MaterialCapResult;
+import com.xiuxian.game.material.service.MaterialCapService;
+import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
+import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.service.EffectivePlayerStats;
+import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.reward.service.DirectRewardGrantService;
+import com.xiuxian.game.support.GameConfigStub;
+import com.xiuxian.game.tower.entity.PlayerTowerProgress;
+import com.xiuxian.game.tower.entity.TowerModifierTemplate;
+import com.xiuxian.game.tower.mapper.PlayerTowerProgressMapper;
+import com.xiuxian.game.tower.mapper.TowerModifierTemplateMapper;
+import com.xiuxian.game.tower.mapper.TowerWeekMapper;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+@SuppressWarnings("unchecked")
+class TowerServiceTest {
+
+    private PlayerTowerProgressMapper progressMapper;
+    private MaterialCapService materialCapService;
+    private AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
+    private DirectRewardGrantService directRewardGrantService;
+    private TowerService service;
+
+    @BeforeEach
+    void setUp() {
+        progressMapper = mock(PlayerTowerProgressMapper.class);
+        materialCapService = mock(MaterialCapService.class);
+        auxiliaryMaterialRewardService = mock(AuxiliaryMaterialRewardService.class);
+        directRewardGrantService = mock(DirectRewardGrantService.class);
+        PlayerService playerService = mock(PlayerService.class);
+        TowerModifierTemplateMapper modifierMapper = mock(TowerModifierTemplateMapper.class);
+        TowerWeekMapper weekMapper = mock(TowerWeekMapper.class);
+        when(playerService.requirePlayer(1L)).thenReturn(player());
+        when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(500, 500, 200, 200, 260, 80, 1000));
+        when(modifierMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(modifier()));
+        when(directRewardGrantService.grant(any(), any(), any(), any(), any(Long.class), any(Long.class), any()))
+                .thenReturn(new RewardSummary(0, 20, List.of(), List.of("获得灵石 20")));
+        service = new TowerService(
+                progressMapper,
+                weekMapper,
+                modifierMapper,
+                playerService,
+                directRewardGrantService,
+                materialCapService,
+                auxiliaryMaterialRewardService,
+                GameConfigStub.create(),
+                Clock.fixed(Instant.parse("2026-06-12T08:00:00Z"), ZoneOffset.UTC)
+        );
+    }
+
+    @Test
+    void successfulChallengeAdvancesHighestFloorAndGrantsFirstClearStones() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(0, false, false));
+
+        TowerChallengeResponse response = service.challenge(1L);
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.progress().highestFloor()).isEqualTo(1);
+        assertThat(response.messages()).contains("通过心魔塔第 1 层");
+        verify(progressMapper).updateById(any(PlayerTowerProgress.class));
+    }
+
+    @Test
+    void failedChallengeKeepsHighestFloor() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(30, false, false));
+
+        TowerChallengeResponse response = service.challenge(1L);
+
+        assertThat(response.success()).isFalse();
+        assertThat(response.progress().highestFloor()).isEqualTo(30);
+        assertThat(response.messages()).contains("心魔塔第 31 层挑战失败，可继续重试。");
+    }
+
+    @Test
+    void weeklyClaimUsesMaterialCapAndMarksClaimed() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(26, false, false));
+        when(materialCapService.tryGrantAuxiliary(1L, 5)).thenReturn(new MaterialCapResult("2026-W24", 5, 0, 0, List.of("获得灵纹辅料 x5")));
+        when(auxiliaryMaterialRewardService.grantAuxiliaryMaterials(1L, "TOWER_WEEKLY", "2026-W24", "Tower weekly auxiliary", 5))
+                .thenReturn(new RewardSummary(0, 0, List.of("金纹石 x1", "木纹砂 x1", "水纹珠 x1", "火纹晶 x1", "土纹璞 x1"), List.of("获得物品 金纹石 x1")));
+
+        TowerWeeklyRewardResponse response = service.claimWeekly(1L);
+
+        assertThat(response.auxiliaryGranted()).isEqualTo(5);
+        assertThat(response.messages()).contains("获得灵纹辅料 x5");
+        verify(auxiliaryMaterialRewardService).grantAuxiliaryMaterials(1L, "TOWER_WEEKLY", "2026-W24", "Tower weekly auxiliary", 5);
+        verify(progressMapper).updateById(any(PlayerTowerProgress.class));
+    }
+
+    @Test
+    void weeklyClaimRejectsDuplicateClaim() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(10, false, true));
+
+        assertThatThrownBy(() -> service.claimWeekly(1L)).hasMessageContaining("本周试炼塔奖励已领取");
+    }
+
+    private PlayerTowerProgress progress(int floor, boolean sweepUsed, boolean rewardClaimed) {
+        PlayerTowerProgress progress = new PlayerTowerProgress();
+        progress.setId(1L);
+        progress.setPlayerId(1L);
+        progress.setWeekKey("2026-W24");
+        progress.setHighestFloor(floor);
+        progress.setPreviousHighestFloor(20);
+        progress.setSweepUsed(sweepUsed ? 1 : 0);
+        progress.setWeeklyRewardClaimed(rewardClaimed ? 1 : 0);
+        return progress;
+    }
+
+    private Player player() {
+        Player player = new Player();
+        player.setId(1L);
+        player.setNickname("测试修士");
+        player.setRealm("FOUNDATION");
+        player.setRealmLevel(5);
+        player.setHp(500);
+        player.setMaxHp(500);
+        player.setMp(200);
+        player.setMaxMp(200);
+        player.setAttack(260);
+        player.setDefense(80);
+        player.setDeleted(0);
+        return player;
+    }
+
+    private TowerModifierTemplate modifier() {
+        TowerModifierTemplate modifier = new TowerModifierTemplate();
+        modifier.setId(1L);
+        modifier.setCode("MIND_FLAME");
+        modifier.setName("心火上涌");
+        modifier.setDescription("敌方攻击提高。");
+        modifier.setEffectJson("{\"enemyAttackPercent\":10}");
+        modifier.setWeight(100);
+        modifier.setEnabled(1);
+        return modifier;
+    }
+}

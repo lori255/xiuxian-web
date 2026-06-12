@@ -17,6 +17,8 @@ import com.xiuxian.game.ranking.dto.RankingMetricRow;
 import com.xiuxian.game.ranking.dto.RankingResponse;
 import com.xiuxian.game.sect.mapper.SectMemberMapper;
 import com.xiuxian.game.support.GameConfigStub;
+import com.xiuxian.game.tower.entity.PlayerTowerProgress;
+import com.xiuxian.game.tower.mapper.PlayerTowerProgressMapper;
 import com.xiuxian.game.world.mapper.PlayerNodeDiscoveryMapper;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -29,6 +31,7 @@ class RankingServiceTest {
     private PlayerMapper playerMapper;
     private PlayerService playerService;
     private SectMemberMapper sectMemberMapper;
+    private PlayerTowerProgressMapper playerTowerProgressMapper;
     private RankingService service;
 
     @BeforeEach
@@ -36,12 +39,14 @@ class RankingServiceTest {
         playerMapper = mock(PlayerMapper.class);
         playerService = mock(PlayerService.class);
         sectMemberMapper = mock(SectMemberMapper.class);
+        playerTowerProgressMapper = mock(PlayerTowerProgressMapper.class);
         service = new RankingService(
                 playerMapper,
                 playerService,
                 mock(BattleRecordMapper.class),
                 mock(PlayerNodeDiscoveryMapper.class),
                 sectMemberMapper,
+                playerTowerProgressMapper,
                 mock(StringRedisTemplate.class),
                 new ObjectMapper(),
                 GameConfigStub.create()
@@ -80,6 +85,22 @@ class RankingServiceTest {
                 .containsExactly(2L);
     }
 
+    @Test
+    void towerRankingUsesCurrentWeekProgressRows() {
+        Player climber = player(2L, "登塔者", "FOUNDATION", 1, 100L);
+        when(playerTowerProgressMapper.topByWeek(any(), anyInt())).thenReturn(List.of(towerProgress(2L, 18)));
+        when(playerMapper.selectBatchIds(any())).thenReturn(List.of(climber));
+
+        RankingResponse response = service.ranking("tower");
+
+        assertThat(response.title()).isEqualTo("试炼塔榜");
+        assertThat(response.entries())
+                .extracting(entry -> entry.playerId())
+                .containsExactly(2L);
+        assertThat(response.entries().get(0).metricValue()).isEqualTo(18L);
+        assertThat(response.entries().get(0).metricLabel()).isEqualTo("最高层");
+    }
+
     private Player player(Long id, String nickname, String realm, int realmLevel, long exp) {
         Player player = new Player();
         player.setId(id);
@@ -91,5 +112,13 @@ class RankingServiceTest {
         player.setUpdatedAt(LocalDateTime.now());
         player.setDeleted(0);
         return player;
+    }
+
+    private PlayerTowerProgress towerProgress(Long playerId, int floor) {
+        PlayerTowerProgress progress = new PlayerTowerProgress();
+        progress.setPlayerId(playerId);
+        progress.setHighestFloor(floor);
+        progress.setUpdatedAt(LocalDateTime.of(2026, 6, 12, 8, 0));
+        return progress;
     }
 }

@@ -18,6 +18,8 @@ import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.player.service.SpiritRootProfile;
+import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import com.xiuxian.game.profession.dto.CraftResponse;
 import com.xiuxian.game.profession.dto.ProfessionOverviewResponse;
 import com.xiuxian.game.profession.dto.ProfessionResponse;
@@ -45,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,6 +70,7 @@ public class ProfessionService {
     private final GoalService goalService;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
+    private final SkyPhenomenonService skyPhenomenonService;
 
     public ProfessionService(
             ProfessionTemplateMapper professionTemplateMapper,
@@ -85,6 +89,30 @@ public class ProfessionService {
             RealtimeEventService realtimeEventService,
             GameConfigService gameConfigService
     ) {
+        this(professionTemplateMapper, playerProfessionMapper, recipeTemplateMapper, recipeInputMapper, recipeOutputMapper,
+                craftSessionMapper, itemTemplateMapper, playerItemMapper, playerService, inventoryService,
+                itemCatalogSourceService, objectMapper, goalService, realtimeEventService, gameConfigService, null);
+    }
+
+    @Autowired
+    public ProfessionService(
+            ProfessionTemplateMapper professionTemplateMapper,
+            PlayerProfessionMapper playerProfessionMapper,
+            RecipeTemplateMapper recipeTemplateMapper,
+            RecipeInputMapper recipeInputMapper,
+            RecipeOutputMapper recipeOutputMapper,
+            CraftSessionMapper craftSessionMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerItemMapper playerItemMapper,
+            PlayerService playerService,
+            InventoryService inventoryService,
+            ItemCatalogSourceService itemCatalogSourceService,
+            ObjectMapper objectMapper,
+            GoalService goalService,
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService,
+            SkyPhenomenonService skyPhenomenonService
+    ) {
         this.professionTemplateMapper = professionTemplateMapper;
         this.playerProfessionMapper = playerProfessionMapper;
         this.recipeTemplateMapper = recipeTemplateMapper;
@@ -100,6 +128,7 @@ public class ProfessionService {
         this.goalService = goalService;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
+        this.skyPhenomenonService = skyPhenomenonService;
     }
 
     public ProfessionOverviewResponse overview(Long playerId) {
@@ -264,9 +293,10 @@ public class ProfessionService {
                 throw new BusinessException((template == null ? requirement.code() : template.getName()) + "数量不足");
             }
         }
+        int skyOutputBonus = craftOutputBonus(recipe.getProfessionCode());
         for (ItemQuantity output : outputs) {
             ItemTemplate template = itemByCode.get(output.code());
-            playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), output.quantity(), "BOUND");
+            playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), output.quantity() + skyOutputBonus, "BOUND");
         }
         long baseProfessionExp = professionExp(recipe);
         long rootProfessionExp = spiritRootProfessionExpBonus(player, baseProfessionExp);
@@ -275,11 +305,17 @@ public class ProfessionService {
         if (professionExp > 0) {
             levelResult = applyProfessionExpAndLevel(playerId, recipe.getProfessionCode(), level, normalizeExp(playerProfession == null ? null : playerProfession.getExp()), professionExp);
         }
-        recordCraftSession(playerId, recipe, requirements, outputs, professionExp);
+        List<ItemQuantity> actualOutputs = skyOutputBonus <= 0 ? outputs : outputs.stream()
+                .map(output -> new ItemQuantity(output.code(), output.quantity() + skyOutputBonus))
+                .toList();
+        recordCraftSession(playerId, recipe, requirements, actualOutputs, professionExp);
         goalService.recordAction(playerId, "PROFESSION_CRAFT", 1, JsonText.of("recipeCode", recipe.getCode()));
         notifyPlayer(playerId);
 
-        List<String> messages = craftMessages(recipe, outputs, baseProfessionExp, rootProfessionExp, itemByCode, profession.getName(), levelResult);
+        List<String> messages = craftMessages(recipe, actualOutputs, baseProfessionExp, rootProfessionExp, itemByCode, profession.getName(), levelResult);
+        if (skyOutputBonus > 0) {
+            messages.add("天象灵潮助炉：每种产物额外 +" + skyOutputBonus);
+        }
         List<InventoryItemResponse> inventory = inventoryService.list(playerId);
         return new CraftResponse(overview(playerId), inventory, messages);
     }
@@ -589,6 +625,20 @@ public class ProfessionService {
 
     private long professionExp(RecipeTemplate recipe) {
         return Math.max(0L, recipe.getProfessionExp() == null ? 0L : recipe.getProfessionExp());
+    }
+
+    private int craftOutputBonus(String professionCode) {
+        if (skyPhenomenonService == null) {
+            return 0;
+        }
+        int bonus = 0;
+        for (SkyPhenomenonEffect effect : skyPhenomenonService.activeEffects("CRAFT_OUTPUT_BONUS")) {
+            if (effect.professionCode() == null || effect.professionCode().isBlank()
+                    || effect.professionCode().equalsIgnoreCase(professionCode)) {
+                bonus += effect.extraCount() == null ? 0 : Math.max(0, effect.extraCount());
+            }
+        }
+        return Math.min(1, bonus);
     }
 
     private List<String> parseTags(String json) {

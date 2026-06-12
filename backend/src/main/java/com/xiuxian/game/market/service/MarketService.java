@@ -39,12 +39,15 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.ranking.service.RankingService;
 import com.xiuxian.game.realtime.dto.RealtimeEventResponse;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
+import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
+import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -70,6 +73,7 @@ public class MarketService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
+    private final SkyPhenomenonService skyPhenomenonService;
 
     public MarketService(
             MarketListingMapper listingMapper,
@@ -89,6 +93,32 @@ public class MarketService {
             RealtimeEventService realtimeEventService,
             GameConfigService gameConfigService
     ) {
+        this(listingMapper, tradeRecordMapper, buyOrderMapper, buyOrderTradeRecordMapper, playerItemMapper,
+                itemTemplateMapper, playerMapper, playerService, inventoryService, itemCatalogSourceService,
+                itemPresentationService, itemEffectExecutionService, rankingService, messagingTemplate,
+                realtimeEventService, gameConfigService, null);
+    }
+
+    @Autowired
+    public MarketService(
+            MarketListingMapper listingMapper,
+            MarketTradeRecordMapper tradeRecordMapper,
+            MarketBuyOrderMapper buyOrderMapper,
+            MarketBuyOrderTradeRecordMapper buyOrderTradeRecordMapper,
+            PlayerItemMapper playerItemMapper,
+            ItemTemplateMapper itemTemplateMapper,
+            PlayerMapper playerMapper,
+            PlayerService playerService,
+            InventoryService inventoryService,
+            ItemCatalogSourceService itemCatalogSourceService,
+            ItemPresentationService itemPresentationService,
+            ItemEffectExecutionService itemEffectExecutionService,
+            RankingService rankingService,
+            SimpMessagingTemplate messagingTemplate,
+            RealtimeEventService realtimeEventService,
+            GameConfigService gameConfigService,
+            SkyPhenomenonService skyPhenomenonService
+    ) {
         this.listingMapper = listingMapper;
         this.tradeRecordMapper = tradeRecordMapper;
         this.buyOrderMapper = buyOrderMapper;
@@ -105,6 +135,7 @@ public class MarketService {
         this.messagingTemplate = messagingTemplate;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
+        this.skyPhenomenonService = skyPhenomenonService;
     }
 
     private int listLimit() {
@@ -519,7 +550,12 @@ public class MarketService {
         if (seller != null && realmIndex(seller.getRealm()) - realmIndex(buyer.getRealm()) >= 2) {
             taxRate += 8;
         }
-        return Math.min(35, taxRate);
+        if (skyPhenomenonService != null) {
+            for (SkyPhenomenonEffect effect : skyPhenomenonService.activeEffects("MARKET_FEE")) {
+                taxRate += effect.percent() == null ? 0 : effect.percent();
+            }
+        }
+        return Math.max(0, Math.min(35, taxRate));
     }
 
     private long totalPrice(MarketListing listing) {

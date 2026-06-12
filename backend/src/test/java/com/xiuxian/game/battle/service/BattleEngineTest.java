@@ -148,6 +148,27 @@ class BattleEngineTest {
     }
 
     @Test
+    void skyElementDamageModifierBoostsMatchingElementSkill() {
+        Skill fireBlade = skill(1009L, "离火剑气", "ATTACK", "FIRE", 20, 0, 1);
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(playerWithRoot("WOOD"), npc(120)),
+                new BattleEngine.PlayerSkillAction(fireBlade, 1),
+                null,
+                1,
+                "BALANCED",
+                "BALANCED",
+                false,
+                30,
+                BattleEngine.LevelSuppression.NONE,
+                List.of(new BattleEngine.ElementDamageModifier("FIRE", 10))
+        );
+
+        assertThat(next.npc().hp()).isEqualTo(80);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("天象灵潮"));
+    }
+
+    @Test
     void spiritRootAffinityStrengthensMatchingElementShield() {
         Skill earthGuard = skill(1008L, "厚土守势", "DEFENSE", "EARTH", 0, 0, 1);
         Skill bite = skill(1007L, "撕咬", "ATTACK", "BEAST", 20, 0, 1);
