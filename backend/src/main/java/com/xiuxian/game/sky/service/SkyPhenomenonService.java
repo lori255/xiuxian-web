@@ -203,9 +203,9 @@ public class SkyPhenomenonService {
     private String effectSummary(SkyPhenomenonEffect effect) {
         String value = effect.percent() == null ? "" : (effect.percent() > 0 ? "+" : "") + effect.percent() + "%";
         return switch (normalize(effect.type())) {
-            case "BATTLE_ELEMENT_DAMAGE" -> effect.element() + "系伤害" + value;
-            case "CRAFT_OUTPUT_BONUS" -> effect.professionCode() + "产出+" + (effect.extraCount() == null ? 0 : effect.extraCount());
-            case "DROP_RATE" -> effect.itemTag() + "掉落" + value;
+            case "BATTLE_ELEMENT_DAMAGE" -> elementLabel(effect.element()) + "系伤害" + value;
+            case "CRAFT_OUTPUT_BONUS" -> professionLabel(effect.professionCode()) + "产出+" + (effect.extraCount() == null ? 0 : effect.extraCount());
+            case "DROP_RATE" -> dropTagLabel(effect.itemTag()) + "掉落" + value;
             case "DELVE_RISK" -> "探幽风险" + value;
             case "DELVE_COMPLEX_EVENT" -> "探幽事件" + value;
             case "MARKET_FEE" -> "坊市手续费" + value;
@@ -215,5 +215,37 @@ public class SkyPhenomenonService {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase();
+    }
+
+    private String elementLabel(String element) {
+        return switch (normalize(element)) {
+            case "METAL" -> "金";
+            case "WOOD" -> "木";
+            case "WATER" -> "水";
+            case "FIRE" -> "火";
+            case "EARTH" -> "土";
+            case "WIND" -> "风";
+            case "ICE" -> "冰";
+            case "THUNDER" -> "雷";
+            default -> element == null ? "" : element;
+        };
+    }
+
+    private String professionLabel(String professionCode) {
+        return switch (normalize(professionCode)) {
+            case "ALCHEMY" -> "炼丹";
+            case "ARTIFACT" -> "炼器";
+            case "TALISMAN" -> "制符";
+            default -> professionCode == null ? "" : professionCode;
+        };
+    }
+
+    private String dropTagLabel(String itemTag) {
+        return switch (normalize(itemTag)) {
+            case "ALL" -> "全部";
+            case "HERB" -> "草药";
+            case "ORE" -> "矿料";
+            default -> itemTag == null ? "" : itemTag;
+        };
     }
 }

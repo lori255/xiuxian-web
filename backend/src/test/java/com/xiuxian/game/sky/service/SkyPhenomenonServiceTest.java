@@ -85,6 +85,48 @@ class SkyPhenomenonServiceTest {
         assertThat(service.activeEffects("MARKET_FEE")).isEmpty();
     }
 
+    @Test
+    void localizesElementNameInEffectSummary() {
+        when(dailyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(active("EARTH_QUAKE")));
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(
+                "EARTH_QUAKE",
+                "厚土震荡",
+                "[{\"type\":\"BATTLE_ELEMENT_DAMAGE\",\"element\":\"EARTH\",\"percent\":10}]"
+        )));
+
+        var summary = service.today().phenomena().get(0);
+
+        assertThat(summary.effectSummaries()).containsExactly("土系伤害+10%");
+    }
+
+    @Test
+    void localizesProfessionNameInCraftBonusSummary() {
+        when(dailyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(active("FIRE_TIDE")));
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(
+                "FIRE_TIDE",
+                "火灵潮",
+                "[{\"type\":\"CRAFT_OUTPUT_BONUS\",\"professionCode\":\"ALCHEMY\",\"extraCount\":1}]"
+        )));
+
+        var summary = service.today().phenomena().get(0);
+
+        assertThat(summary.effectSummaries()).containsExactly("炼丹产出+1");
+    }
+
+    @Test
+    void localizesDropTagInDropRateSummary() {
+        when(dailyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(active("EARTH_VEIN_QUAKE")));
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(template(
+                "EARTH_VEIN_QUAKE",
+                "地脉震动",
+                "[{\"type\":\"DROP_RATE\",\"itemTag\":\"ORE\",\"percent\":15}]"
+        )));
+
+        var summary = service.today().phenomena().get(0);
+
+        assertThat(summary.effectSummaries()).containsExactly("矿料掉落+15%");
+    }
+
     private WorldSkyPhenomenon active(String code) {
         WorldSkyPhenomenon active = new WorldSkyPhenomenon();
         active.setId(1L);
