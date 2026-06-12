@@ -2,6 +2,8 @@ package com.xiuxian.game.achievement.service;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +26,8 @@ import com.xiuxian.game.world.service.WorldService;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.dao.DuplicateKeyException;
 
 class AchievementServiceTest {
 
@@ -62,6 +66,72 @@ class AchievementServiceTest {
                 new ObjectMapper(),
                 mock(RealtimeEventService.class)
         );
+    }
+
+    @Test
+    void recordActionAdvancesExistingAchievementWithAtomicIncrement() {
+        AchievementTemplate template = repeatExploreAchievement();
+        PlayerAchievement existing = playerAchievement(template.getCode(), 1, 0);
+        PlayerAchievement completed = playerAchievement(template.getCode(), 3, 1);
+        when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerAchievementMapper.selectOne(any())).thenReturn(existing, completed);
+        when(playerAchievementMapper.incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any()))
+                .thenReturn(1);
+
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 2, "{\"event\":\"REPEAT_EXPLORE\"}");
+
+        verify(playerAchievementMapper).incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any());
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
+        verify(worldService).recordChronicle(eq(PLAYER_ID), eq("ACHIEVEMENT"), eq("青云达成成就：三探青林"), any(), any());
+    }
+
+    @Test
+    void recordActionRetriesAtomicIncrementWhenConcurrentInsertWins() {
+        AchievementTemplate template = repeatExploreAchievement();
+        PlayerAchievement completed = playerAchievement(template.getCode(), 3, 1);
+        when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerAchievementMapper.selectOne(any())).thenReturn(null, completed);
+        doThrow(new DuplicateKeyException("duplicate")).when(playerAchievementMapper).insert(any(PlayerAchievement.class));
+        when(playerAchievementMapper.incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any()))
+                .thenReturn(1);
+
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 2, "{\"event\":\"REPEAT_EXPLORE\"}");
+
+        verify(playerAchievementMapper).incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any());
+        verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
+    }
+
+    @Test
+    void recordActionDoesNotGrantRewardWhenConcurrentInsertAlreadyCompleted() {
+        AchievementTemplate template = repeatExploreAchievement();
+        when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerAchievementMapper.selectOne(any())).thenReturn(null);
+        doThrow(new DuplicateKeyException("duplicate")).when(playerAchievementMapper).insert(any(PlayerAchievement.class));
+        when(playerAchievementMapper.incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any()))
+                .thenReturn(0);
+
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 2, "{\"event\":\"REPEAT_EXPLORE\"}");
+
+        verify(playerAchievementMapper).incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any());
+        verify(rewardRuleGrantService, never()).grantAchievement(eq(PLAYER_ID), any(AchievementTemplate.class));
+    }
+
+    @Test
+    void recordActionReadsProgressBeforeGrantingCompletionAfterAtomicIncrement() {
+        AchievementTemplate template = repeatExploreAchievement();
+        PlayerAchievement existing = playerAchievement(template.getCode(), 1, 0);
+        PlayerAchievement completed = playerAchievement(template.getCode(), 3, 1);
+        when(achievementTemplateMapper.selectList(any())).thenReturn(List.of(template));
+        when(playerAchievementMapper.selectOne(any())).thenReturn(existing, completed);
+        when(playerAchievementMapper.incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any()))
+                .thenReturn(1);
+
+        achievementService.recordAction(PLAYER_ID, "EXPLORE", 2, "{\"event\":\"REPEAT_EXPLORE\"}");
+
+        InOrder inOrder = inOrder(playerAchievementMapper, rewardRuleGrantService);
+        inOrder.verify(playerAchievementMapper).incrementProgress(eq(PLAYER_ID), eq(template.getCode()), eq(2), eq(3), any());
+        inOrder.verify(playerAchievementMapper).selectOne(any());
+        inOrder.verify(rewardRuleGrantService).grantAchievement(PLAYER_ID, template);
     }
 
     @Test
@@ -1941,5 +2011,27 @@ class AchievementServiceTest {
         template.setTitleCode("CORE_PATTERN_REFLOW_KEEPER");
         template.setEnabled(1);
         return template;
+    }
+
+    private AchievementTemplate repeatExploreAchievement() {
+        AchievementTemplate template = new AchievementTemplate();
+        template.setId(9001L);
+        template.setCode("REPEAT_EXPLORE_3");
+        template.setName("三探青林");
+        template.setAchievementType("EXPLORE");
+        template.setConditionJson("{\"actionType\":\"EXPLORE\",\"targetCount\":3,\"detail\":{\"event\":\"REPEAT_EXPLORE\"}}");
+        template.setTitleCode("REPEAT_EXPLORER");
+        template.setEnabled(1);
+        return template;
+    }
+
+    private PlayerAchievement playerAchievement(String achievementCode, int progress, int completed) {
+        PlayerAchievement achievement = new PlayerAchievement();
+        achievement.setId(9101L + progress + completed);
+        achievement.setPlayerId(PLAYER_ID);
+        achievement.setAchievementCode(achievementCode);
+        achievement.setProgress(progress);
+        achievement.setCompleted(completed);
+        return achievement;
     }
 }

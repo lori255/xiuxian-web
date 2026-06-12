@@ -425,12 +425,25 @@ public class GameObjectiveService {
                     String.valueOf(order.getId()),
                     template.getName(),
                     "响应求购：" + template.getName(),
-                    "坊市有人求购 " + template.getName() + " x" + order.getQuantity() + "，总价 " + (order.getUnitPrice() * order.getQuantity()) + " 灵石。",
+                    "坊市有人求购 " + template.getName() + " x" + order.getQuantity() + "，" + buyOrderTotalText(order) + "。",
                     order.getIntentText() == null || order.getIntentText().isBlank() ? "来自玩家求购" : "求购意图：" + order.getIntentText(),
                     "产地：" + itemCatalogSourceService.summaryFrom(sourcesByCode.getOrDefault(template.getCode(), List.of())),
                     "/market",
                     priority--
             ));
+        }
+    }
+
+    private String buyOrderTotalText(MarketBuyOrder order) {
+        long unitPrice = order.getUnitPrice() == null ? 0L : order.getUnitPrice();
+        int quantity = order.getQuantity() == null ? 0 : order.getQuantity();
+        if (unitPrice <= 0 || quantity <= 0) {
+            return "总价异常";
+        }
+        try {
+            return "总价 " + Math.multiplyExact(unitPrice, (long) quantity) + " 灵石";
+        } catch (ArithmeticException exception) {
+            return "总价超过可显示上限";
         }
     }
 

@@ -162,6 +162,23 @@ class GameObjectiveServiceTest {
     }
 
     @Test
+    void listDoesNotOverflowMarketBuyOrderTotalText() {
+        MarketBuyOrder order = buyOrder();
+        order.setQuantity(Integer.MAX_VALUE);
+        order.setUnitPrice(Long.MAX_VALUE);
+        when(marketBuyOrderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(order));
+        when(itemTemplateMapper.selectBatchIds(any())).thenReturn(List.of(material()));
+
+        List<GameObjectiveResponse> objectives = service.list(PLAYER_ID);
+
+        assertThat(objectives).anySatisfy(objective -> {
+            assertThat(objective.objectiveType()).isEqualTo("MARKET_BUY_ORDER");
+            assertThat(objective.description()).contains("总价超过可显示上限");
+            assertThat(objective.description()).doesNotContain("-" + Long.MAX_VALUE);
+        });
+    }
+
+    @Test
     void listAddsGoldenCoreStageObjectiveWhenNoSecretRealmIsRunning() {
         Player player = goldenCorePlayer();
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player);

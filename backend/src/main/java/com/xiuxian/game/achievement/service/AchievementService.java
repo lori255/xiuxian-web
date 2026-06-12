@@ -1,7 +1,6 @@
 package com.xiuxian.game.achievement.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,13 +23,13 @@ import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import com.xiuxian.game.reward.service.RewardRuleGrantService;
 import com.xiuxian.game.world.service.WorldService;
+import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
-import com.xiuxian.game.inventory.dto.ItemCatalogSourceResponse;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -147,17 +146,15 @@ public class AchievementService {
     }
 
     private void advanceAchievement(Player player, AchievementTemplate template, AchievementCondition condition, int value) {
-        PlayerAchievement existing = playerAchievementMapper.selectOne(new LambdaQueryWrapper<PlayerAchievement>()
-                .eq(PlayerAchievement::getPlayerId, player.getId())
-                .eq(PlayerAchievement::getAchievementCode, template.getCode())
-                .last("LIMIT 1"));
-        if (existing != null && Integer.valueOf(1).equals(existing.getCompleted())) {
+        PlayerAchievement existing = findAchievement(player.getId(), template.getCode());
+        if (completed(existing)) {
             return;
         }
-        int nextProgress = Math.min(condition.targetCount(), (existing == null ? 0 : Math.max(0, existing.getProgress())) + value);
+        int increment = Math.max(1, value);
+        int targetCount = condition.targetCount();
+        int nextProgress = Math.min(targetCount, (existing == null ? 0 : Math.max(0, existing.getProgress())) + increment);
         boolean completed = nextProgress >= condition.targetCount();
         LocalDateTime completedAt = completed ? LocalDateTime.now() : null;
-        boolean progressChanged;
         if (existing == null) {
             PlayerAchievement achievement = new PlayerAchievement();
             achievement.setId(IdWorker.getId());
@@ -168,21 +165,42 @@ public class AchievementService {
             achievement.setCompletedAt(completedAt);
             try {
                 playerAchievementMapper.insert(achievement);
-                progressChanged = true;
+                if (completed) {
+                    completeAchievement(player, template);
+                }
+                return;
             } catch (DuplicateKeyException exception) {
+                PlayerAchievement advanced = incrementExistingAchievement(player.getId(), template.getCode(), increment, targetCount);
+                if (completed(advanced)) {
+                    completeAchievement(player, template);
+                }
                 return;
             }
-        } else {
-            progressChanged = playerAchievementMapper.update(null, new LambdaUpdateWrapper<PlayerAchievement>()
-                    .eq(PlayerAchievement::getId, existing.getId())
-                    .eq(PlayerAchievement::getCompleted, 0)
-                    .set(PlayerAchievement::getProgress, nextProgress)
-                    .set(PlayerAchievement::getCompleted, completed ? 1 : 0)
-                    .set(completed, PlayerAchievement::getCompletedAt, completedAt)) == 1;
         }
-        if (progressChanged && completed) {
+
+        PlayerAchievement advanced = incrementExistingAchievement(player.getId(), template.getCode(), increment, targetCount);
+        if (completed(advanced)) {
             completeAchievement(player, template);
         }
+    }
+
+    private PlayerAchievement incrementExistingAchievement(Long playerId, String achievementCode, int value, int targetCount) {
+        int updated = playerAchievementMapper.incrementProgress(playerId, achievementCode, value, targetCount, LocalDateTime.now());
+        if (updated != 1) {
+            return null;
+        }
+        return findAchievement(playerId, achievementCode);
+    }
+
+    private PlayerAchievement findAchievement(Long playerId, String achievementCode) {
+        return playerAchievementMapper.selectOne(new LambdaQueryWrapper<PlayerAchievement>()
+                .eq(PlayerAchievement::getPlayerId, playerId)
+                .eq(PlayerAchievement::getAchievementCode, achievementCode)
+                .last("LIMIT 1"));
+    }
+
+    private boolean completed(PlayerAchievement achievement) {
+        return achievement != null && Integer.valueOf(1).equals(achievement.getCompleted());
     }
 
     private void completeAchievement(Player player, AchievementTemplate template) {
