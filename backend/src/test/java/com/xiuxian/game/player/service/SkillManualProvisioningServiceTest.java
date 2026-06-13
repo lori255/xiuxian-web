@@ -259,6 +259,27 @@ class SkillManualProvisioningServiceTest {
         verify(cacheManager, never()).getCache(any());
     }
 
+    @Test
+    void skipsNatalSkillsBecauseTheyAreUnlockedByNatalArtifactForge() {
+        Skill natalSkill = skill(980203L, "NATAL_FURNACE_SKILL", "丹火护心", "SUPPORT", "FIRE", "QI_REFINING", 1);
+        natalSkill.setPathType("NATAL");
+        when(skillMapper.selectList(any())).thenReturn(List.of(natalSkill));
+
+        SkillManualProvisioningService.ProvisionStats stats = service.provisionAll();
+
+        assertThat(stats.skillsSeen()).isZero();
+        assertThat(stats.changed()).isFalse();
+        verifyNoInteractions(itemTemplateMapper);
+        verifyNoInteractions(skillManualMapper);
+        verifyNoInteractions(sectShopItemMapper);
+        verifyNoInteractions(merchantTemplateMapper);
+        verifyNoInteractions(merchantOfferTemplateMapper);
+        verifyNoInteractions(mapNodeMapper);
+        verifyNoInteractions(dropRuleMapper);
+        verifyNoInteractions(dropRuleItemMapper);
+        verify(cacheManager, never()).getCache(any());
+    }
+
     private Skill skill(Long id, String code, String name, String type, String element, String realm, Integer enabled) {
         Skill skill = new Skill();
         skill.setId(id);

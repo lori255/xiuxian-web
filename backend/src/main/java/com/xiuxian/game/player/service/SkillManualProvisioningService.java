@@ -569,7 +569,12 @@ public class SkillManualProvisioningService {
     private boolean autoProvisionSkill(Skill skill) {
         return skill != null
                 && Integer.valueOf(1).equals(skill.getEnabled())
-                && !"BEAST".equals(skill.getElement());
+                && !"BEAST".equals(normalize(skill.getElement()))
+                && !"NATAL".equals(normalize(skill.getPathType()));
+    }
+
+    private String normalize(String value) {
+        return value == null ? "" : value.trim().toUpperCase();
     }
 
     private String realmRequired(Skill skill) {

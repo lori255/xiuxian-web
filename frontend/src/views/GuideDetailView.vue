@@ -70,6 +70,46 @@ const itemSourceRows = [
   { item: '镇灵符', type: '副业/宗门', source: '制符副业绘制，或宗门商店兑换。' }
 ]
 
+const dropRuleCards = [
+  { title: '普通探幽', rate: '物品总概率约 57.27%', text: '深入时可能遇到采集、线索、空手或奇遇；只有采集和奇遇给材料。单物品地标就是该材料 57.27%，双物品地标按权重拆分。' },
+  { title: '搜索玉简', rate: '每次搜索必抽 1 本', text: '普通探幽不会掉功法玉简，搜索才会进入功法玉简池；当前只有外门山坡、断碑遗迹、金丹照影台有玉简池。' },
+  { title: '秘境奖励', rate: '对应层 100%', text: '秘境步骤和首通奖励是固定发放，不是随机爆率；能通到对应层或首次结算，就拿对应奖励。' },
+  { title: '核心奖励', rate: '分地标类型', text: '资源型核心直接给核心秘藏；核心守关战胜利后按守关敌人的独立掉落结算，多个物品会各自独立判定。' }
+]
+
+const delveDropRows = [
+  { place: '大多数单物品地标', drop: '当地材料', rate: '57.27%', note: '如凝露草、黑铁矿、水灵贝、遗迹剑片、炎骨片、咸灵墨、丹光碎片等。' },
+  { place: '星陨海、虚空相关双物品地标', drop: '主材料', rate: '35.80%', note: '主材料通常是凝露草或水灵贝，取决于地标。' },
+  { place: '星陨海、虚空相关双物品地标', drop: '虚渊魂晶', rate: '21.48%', note: '来自双物品池的副产物，普通层命中物品时再按权重抽中。' },
+  { place: '复杂事件', drop: '事件选项奖励', rate: '先 50% 触发事件', note: '触发后还要看事件权重、你的选择和选择成功率；成功后才并入暂存收获。' }
+]
+
+const skillManualDropRows = [
+  { place: '外门山坡', pool: '练气与基础玉简池', rate: '单本约 2.33%' },
+  { place: '断碑遗迹', pool: '筑基与遗迹玉简池', rate: '单本约 3.23%' },
+  { place: '金丹照影台', pool: '金丹、元婴与高阶玉简池', rate: '单本约 1.75%' }
+]
+
+const secretRealmDropRows = [
+  { realm: '灵圃小境', drops: '凝露草、凝气丹；首通清灵丹' },
+  { realm: '断碑剑境', drops: '遗迹剑片；首通遗迹剑片' },
+  { realm: '灵矿心窟', drops: '黑铁矿；首通黑铁矿斧' },
+  { realm: '清溪水府', drops: '水灵贝；首通溪云履、玄冰灵核' },
+  { realm: '炎骨窟', drops: '炎骨片、雷劫髓；首通炎骨甲、无垢玉髓' },
+  { realm: '灰烬熔窟', drops: '灰骨粉、焦骨板、灰骨护脉散、炉心灰晶；首通烬刃戒、焦骨臂甲、炉心灰晶' },
+  { realm: '金丹照影台', drops: '丹光碎片、造化灵液、五行本源；首通丹光符坠、天髓晶、混沌源核' },
+  { realm: '虚渊星墟', drops: '虚渊魂晶、元婴·神魂符、元婴养魂丹；首通元婴·踏星靴、虚渊魂晶' }
+]
+
+const coreDropRows = [
+  { enemy: '资源型核心', drops: '青云坊咸灵墨、外门山坡/临时洞府凝露草、百草灵田凝露草、断碑遗迹遗迹剑片、黑石矿脉黑铁矿：贯通核心时 100%' },
+  { enemy: '礁壳水魅 / 潮舟劫修 / 遗迹剑影 / 黑石矿卫', drops: '水灵贝 32% 或咸灵墨 30% / 水灵贝 28% / 遗迹剑片 28% / 黑铁矿 42%，对应装备 6%~10%' },
+  { enemy: '炎骨兽 / 焦骨巡卫 / 灰骨猎修', drops: '炎骨片 36%，焦骨板 26%，灰骨粉 34%，炎骨片 28%，对应装备 6%' },
+  { enemy: '丹纹守影 / 寒宫玄卫 / 雷羽鹏 / 云炉守阵傀 / 风雷天门守将', drops: '丹光碎片 28%~40%，丹纹护符或金丹装备 4%，丹药 5%~8%' },
+  { enemy: '星砂巨蟒 / 坠星残魂 / 鬼渡夺魄修', drops: '丹光碎片 30%~34%，金丹装备 4%，金丹丹药 7%~8%' },
+  { enemy: '星门虚影 / 虚潮巨兽 / 冥河骨将 / 黄泉怨灵 / 冥君残识', drops: '虚渊魂晶 30%~45%，元婴装备 2%~4%，元婴丹药 6%~8%' }
+]
+
 const sections: DetailSection[] = [
   {
     id: 'spirit-root',
@@ -168,6 +208,20 @@ const sections: DetailSection[] = [
       '奇遇：低概率的大额秘藏，灵石和材料一次性给得更厚。',
       '空手或遇挫：偶尔只是更深一层，或散落部分暂存收获，但都会推进探明度。',
       '秘境守关战同样按入口地标的威胁度提升守将等级与属性，低境界硬闯高危秘境会非常吃力，量力而行。'
+    ]
+  },
+  {
+    id: 'drop-rules',
+    title: '掉落规则速查',
+    eyebrow: '爆率与入口',
+    icon: ScrollText,
+    summary: '掉落先看玩法入口：探幽给地标材料，搜索给功法玉简，秘境给固定奖励，核心守关按敌人独立掉落。',
+    points: [
+      '普通探幽不会掉功法玉简；想刷玉简，要在有玉简池的地标使用「搜索」。',
+      '普通探幽普通层物品总概率约 57.27%，再按当地材料池权重拆成具体物品概率。',
+      '同一地标当天反复探幽只降低数量收益，不改变命中哪类事件的基础概率。',
+      '复杂事件先按当前 50% 基础率触发，再由事件、选项和成功率决定额外物品，不适合按单一固定爆率理解。',
+      '秘境步骤和首通奖励是固定发放，核心守关战胜利后按守关敌人的独立掉落结算。'
     ]
   },
   {
@@ -352,6 +406,81 @@ const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBa
               </article>
             </div>
 
+            <div v-if="section.id === 'drop-rules'" class="drop-rule-block">
+              <div class="drop-rule-cards">
+                <article v-for="row in dropRuleCards" :key="row.title" class="drop-rule-card">
+                  <span class="text-label">{{ row.rate }}</span>
+                  <h3>{{ row.title }}</h3>
+                  <p>{{ row.text }}</p>
+                </article>
+              </div>
+
+              <div class="drop-rule-panel">
+                <div class="drop-rule-panel__head">
+                  <strong>普通探幽</strong>
+                  <span>每个普通层先抽事件类型，再抽当地物品池。</span>
+                </div>
+                <div class="drop-rule-table-wrap">
+                  <table class="drop-rule-table">
+                    <thead>
+                      <tr>
+                        <th>地点类型</th>
+                        <th>物品</th>
+                        <th>单层概率</th>
+                        <th>说明</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="row in delveDropRows" :key="`${row.place}-${row.drop}`">
+                        <td>{{ row.place }}</td>
+                        <td>{{ row.drop }}</td>
+                        <td>{{ row.rate }}</td>
+                        <td>{{ row.note }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="drop-rule-grid">
+                <article class="drop-rule-panel">
+                  <div class="drop-rule-panel__head">
+                    <strong>功法玉简</strong>
+                    <span>使用「搜索」，不是「探幽」。</span>
+                  </div>
+                  <div class="mini-row" v-for="row in skillManualDropRows" :key="row.place">
+                    <strong>{{ row.place }}</strong>
+                    <span>{{ row.pool }}</span>
+                    <em>{{ row.rate }}</em>
+                  </div>
+                </article>
+
+                <article class="drop-rule-panel">
+                  <div class="drop-rule-panel__head">
+                    <strong>秘境固定奖励</strong>
+                    <span>到层即发，首通另发一次。</span>
+                  </div>
+                  <div class="mini-row mini-row--stacked" v-for="row in secretRealmDropRows" :key="row.realm">
+                    <strong>{{ row.realm }}</strong>
+                    <span>{{ row.drops }}</span>
+                  </div>
+                </article>
+              </div>
+
+              <div class="drop-rule-panel">
+                <div class="drop-rule-panel__head">
+                  <strong>核心守关掉落</strong>
+                  <span>核心守关胜利后，各物品独立判定；资源型核心直接给对应秘藏。</span>
+                </div>
+                <div class="core-drop-list">
+                  <article v-for="row in coreDropRows" :key="row.enemy">
+                    <strong>{{ row.enemy }}</strong>
+                    <p>{{ row.drops }}</p>
+                  </article>
+                </div>
+              </div>
+            </div>
+
             <div v-if="section.id === 'item-sources'" class="source-guide-block">
               <div class="source-guide-head">
                 <BookOpen :size="17" />
@@ -481,6 +610,133 @@ const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBa
 
 .source-guide-card strong {
   color: var(--color-text);
+}
+
+.drop-rule-block {
+  display: grid;
+  gap: 10px;
+}
+
+.drop-rule-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.drop-rule-card,
+.drop-rule-panel,
+.core-drop-list article {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.drop-rule-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+
+.drop-rule-card h3,
+.drop-rule-panel strong,
+.core-drop-list strong {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.drop-rule-card p,
+.drop-rule-panel span,
+.mini-row em,
+.core-drop-list p {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.drop-rule-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+}
+
+.drop-rule-panel__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.drop-rule-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.drop-rule-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  color: var(--color-text);
+  font-size: 13px;
+}
+
+.drop-rule-table th,
+.drop-rule-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.drop-rule-table th {
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.drop-rule-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.drop-rule-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 10px;
+}
+
+.mini-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px;
+  border-radius: 7px;
+  background: var(--color-surface-muted);
+}
+
+.mini-row--stacked {
+  grid-template-columns: 92px minmax(0, 1fr);
+}
+
+.mini-row em {
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.core-drop-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.core-drop-list article {
+  display: grid;
+  gap: 5px;
+  padding: 9px;
+}
+
+.core-drop-list p {
+  margin: 0;
 }
 
 .detail-hero h1,
@@ -710,6 +966,22 @@ const cultivationText = (root: SpiritRootGuide) => `练气 +${root.cultivationBa
 
   .change-grid {
     grid-template-columns: 1fr;
+  }
+
+  .drop-rule-cards,
+  .drop-rule-grid,
+  .core-drop-list {
+    grid-template-columns: 1fr;
+  }
+
+  .drop-rule-panel__head,
+  .mini-row,
+  .mini-row--stacked {
+    grid-template-columns: 1fr;
+  }
+
+  .drop-rule-panel__head {
+    display: grid;
   }
 }
 </style>
