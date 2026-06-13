@@ -75,6 +75,7 @@ public class AdminResourceService {
             com.xiuxian.game.natal.mapper.NatalArtifactTemplateMapper natalArtifactTemplateMapper,
             com.xiuxian.game.natal.mapper.NatalForgeStageRuleMapper natalForgeStageRuleMapper,
             com.xiuxian.game.pet.mapper.PetTemplateMapper petTemplateMapper,
+            com.xiuxian.game.auction.mapper.AuctionPoolItemMapper auctionPoolItemMapper,
             ObjectMapper objectMapper
     ) {
         this.objectMapper = objectMapper;
@@ -121,6 +122,9 @@ public class AdminResourceService {
         register("pets", "灵宠", petTemplateMapper, com.xiuxian.game.pet.entity.PetTemplate.class, true, true, true,
                 com.xiuxian.game.pet.entity.PetTemplate::getId, com.xiuxian.game.pet.entity.PetTemplate::getCode, com.xiuxian.game.pet.entity.PetTemplate::getName, com.xiuxian.game.pet.entity.PetTemplate::getEnabled,
                 pet -> summary("element", pet.getElement(), "rarity", pet.getRarity()));
+        register("auctionPool", "拍卖池", auctionPoolItemMapper, com.xiuxian.game.auction.entity.AuctionPoolItem.class, true, false, true,
+                com.xiuxian.game.auction.entity.AuctionPoolItem::getId, item -> String.valueOf(item.getId()), item -> "拍品 " + item.getId(), com.xiuxian.game.auction.entity.AuctionPoolItem::getEnabled,
+                item -> summary("itemTemplateId", item.getItemTemplateId(), "startPrice", item.getStartPrice(), "weight", item.getWeight()));
     }
 
     public List<AdminResourceTypeResponse> types() {

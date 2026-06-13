@@ -1455,6 +1455,21 @@ export interface PetView {
   skills: string[]
 }
 
+export interface AuctionLot {
+  lotId: string
+  itemName: string
+  rarity: string | null
+  quantity: number
+  startPrice: number
+  currentBid: number | null
+  currentBidderId: string | null
+  currentBidderName: string | null
+  viewerLeading: boolean
+  minNextBid: number
+  endsAt: string
+  status: string
+}
+
 export interface RaidTeam {
   id: string
   name: string
@@ -2039,6 +2054,8 @@ export const api = {
   petRename: (petId: string, nickname: string) => request<PetView>('/api/pet/rename', { method: 'POST', body: JSON.stringify({ petId, nickname }) }),
   petRerollSkill: (petId: string) => request<PetView>('/api/pet/reroll-skill', { method: 'POST', body: JSON.stringify({ petId }) }),
   petRelease: (petId: string) => request<void>('/api/pet/release', { method: 'POST', body: JSON.stringify({ petId }) }),
+  auctionCurrent: () => request<AuctionLot[]>('/api/auction/current', { cache: 'no-store' }),
+  auctionBid: (lotId: string, amount: number) => request<AuctionLot>('/api/auction/bid', { method: 'POST', body: JSON.stringify({ lotId, amount }) }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',
