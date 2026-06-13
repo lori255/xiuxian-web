@@ -14,6 +14,13 @@ class DelveArchetypeRegistryTest {
         return new DelveArchetypeRegistry(List.of(steady), GameConfigStub.create());
     }
 
+    private DelveArchetypeRegistry fullRegistry() {
+        var cfg = GameConfigStub.create();
+        return new DelveArchetypeRegistry(List.of(
+                new SteadyArchetype(cfg), new JackpotArchetype(cfg),
+                new SetCollectArchetype(cfg), new MilestoneArchetype(cfg), new DynamicArchetype(cfg)), cfg);
+    }
+
     private MapNode node(String nodeType, String archetypeCode) {
         MapNode n = new MapNode();
         n.setId(1L);
@@ -36,5 +43,18 @@ class DelveArchetypeRegistryTest {
     @Test
     void unknownNodeTypeUsesDefault() {
         assertThat(steadyOnly().resolve(node("UNKNOWN_TYPE", null)).code()).isEqualTo("STEADY");
+    }
+
+    @Test
+    void nodeTypeMapsToConfiguredArchetypes() {
+        assertThat(fullRegistry().resolve(node("FOREST", null)).code()).isEqualTo("JACKPOT");
+        assertThat(fullRegistry().resolve(node("RUINS", null)).code()).isEqualTo("SET_COLLECT");
+        assertThat(fullRegistry().resolve(node("SKY_CITY", null)).code()).isEqualTo("MILESTONE");
+        assertThat(fullRegistry().resolve(node("HERB_FIELD", null)).code()).isEqualTo("STEADY");
+    }
+
+    @Test
+    void explicitOverrideStillWinsInFullRegistry() {
+        assertThat(fullRegistry().resolve(node("FOREST", "DYNAMIC")).code()).isEqualTo("DYNAMIC");
     }
 }
