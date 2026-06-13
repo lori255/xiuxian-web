@@ -9,6 +9,8 @@ public record MapNodeResponse(
         String name,
         String nodeType,
         String nodeTypeName,
+        String archetype,
+        String archetypeLabel,
         String continentName,
         String zoneName,
         Integer dangerLevel,

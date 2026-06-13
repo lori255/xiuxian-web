@@ -42,6 +42,7 @@ import com.xiuxian.game.world.service.delve.DelveArchetype;
 import com.xiuxian.game.world.service.delve.DelveArchetypeRegistry;
 import com.xiuxian.game.world.service.delve.DelveContext;
 import com.xiuxian.game.world.service.delve.DelveDrop;
+import com.xiuxian.game.world.service.delve.DelveModifier;
 import com.xiuxian.game.world.service.delve.DelveStepResult;
 import com.xiuxian.game.world.service.delve.SteadyArchetype;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
@@ -131,6 +132,9 @@ public class WorldMapService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private DelveArchetypeRegistry delveArchetypeRegistry;
     private SteadyArchetype fallbackSteady;
+    // 探幽地形规则修饰链:Spring 自动收集所有 DelveModifier Bean;可空(无修饰则为 null)。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.util.List<DelveModifier> delveModifiers;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -760,7 +764,16 @@ public class WorldMapService {
     }
 
     private StepReward rollDelveEvent(MapNode node, int depth, int yieldPercent) {
-        return toStepReward(resolveArchetype(node).rollStep(buildDelveContext(node, depth, yieldPercent)));
+        DelveContext ctx = buildDelveContext(node, depth, yieldPercent);
+        DelveStepResult result = resolveArchetype(node).rollStep(ctx);
+        if (delveModifiers != null) {
+            for (DelveModifier modifier : delveModifiers) {
+                if (modifier.appliesTo(ctx)) {
+                    result = modifier.apply(result, ctx);
+                }
+            }
+        }
+        return toStepReward(result);
     }
 
     /** 解析当前节点的产出原型；注册表缺失（部分单测无 Spring 容器）时回退默认 STEADY = 现网行为。 */
@@ -1440,6 +1453,8 @@ public class WorldMapService {
                 node.getName(),
                 node.getNodeType(),
                 nodeTypeName(node.getNodeType()),
+                resolveArchetype(node).code(),
+                com.xiuxian.game.world.service.delve.DelveArchetypeLabels.labelOf(resolveArchetype(node).code()),
                 node.getContinentName(),
                 node.getZoneName(),
                 nodeRisk(node),
