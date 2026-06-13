@@ -54,8 +54,6 @@ game:
   battle:
     round-seconds: 10
     room-ttl-minutes: 30
-  cultivation:
-    offline-settlement-max-hours: 24
   jwt:
     issuer: xiuxian-game
     secret: ${JWT_SECRET}

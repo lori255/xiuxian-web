@@ -25,7 +25,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +45,6 @@ public class CultivationService {
     private final BreakthroughRequirementService breakthroughRequirementService;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
-    private final long maxOfflineHours;
 
     public CultivationService(
             PlayerService playerService,
@@ -59,8 +57,7 @@ public class CultivationService {
             FacilityService facilityService,
             BreakthroughRequirementService breakthroughRequirementService,
             RealtimeEventService realtimeEventService,
-            GameConfigService gameConfigService,
-            @Value("${game.cultivation.offline-settlement-max-hours}") long maxOfflineHours
+            GameConfigService gameConfigService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -73,7 +70,11 @@ public class CultivationService {
         this.breakthroughRequirementService = breakthroughRequirementService;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
-        this.maxOfflineHours = maxOfflineHours;
+    }
+
+    /** 闭关/打坐离线结算的最长时长（小时），超过不再累计。走 game_config 可热调，默认 10。 */
+    private long maxOfflineHours() {
+        return gameConfigService.longValue("cultivation.offline_settlement_max_hours", 10);
     }
 
     public CultivationStatusResponse status(Long playerId) {
@@ -205,7 +206,7 @@ public class CultivationService {
             return 0;
         }
         long seconds = Duration.between(player.getCultivationStartedAt(), LocalDateTime.now()).toSeconds();
-        return Math.max(0, Math.min(seconds, maxOfflineHours * 3600));
+        return Math.max(0, Math.min(seconds, maxOfflineHours() * 3600));
     }
 
     private CultivationStatusResponse toRestStatusResponse(Player player, long restSeconds, int recoveredHp, int recoveredMp, boolean settled) {
@@ -450,7 +451,7 @@ public class CultivationService {
             return 0;
         }
         long seconds = Duration.between(player.getCultivationStartedAt(), LocalDateTime.now()).toSeconds();
-        return Math.max(0, Math.min(seconds, maxOfflineHours * 3600));
+        return Math.max(0, Math.min(seconds, maxOfflineHours() * 3600));
     }
 
     private long calculateGain(Player player, long seconds) {

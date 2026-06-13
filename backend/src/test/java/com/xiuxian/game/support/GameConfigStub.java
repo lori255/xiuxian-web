@@ -30,6 +30,7 @@ public final class GameConfigStub {
         values.put("equipment.max_level", "10");
         values.put("player.natural_hp_recovery_ratio_per_hour", "0.20");
         values.put("player.natural_mp_recovery_ratio_per_hour", "0.15");
+        values.put("cultivation.offline_settlement_max_hours", "10");
         values.put("cultivation.hp_recovery_ratio_per_hour", "0.50");
         values.put("cultivation.mp_recovery_ratio_per_hour", "0.35");
         values.put("cultivation.rest_hp_recovery_ratio_per_hour", "2.00");
