@@ -34,7 +34,6 @@ import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
@@ -79,7 +78,6 @@ class BattleServiceStartTest {
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
     private SimpMessagingTemplate messagingTemplate;
-    private CultivationPathService cultivationPathService;
     private BattleService battleService;
 
     @SuppressWarnings("unchecked")
@@ -104,13 +102,10 @@ class BattleServiceStartTest {
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
-        cultivationPathService = mock(CultivationPathService.class);
-
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(120, 120, 80, 80, 18, 8, 236));
         when(npcService.requireTemplate(NPC_ID)).thenReturn(npc());
-        when(cultivationPathService.battlePreparationHints(PLAYER_ID)).thenReturn(List.of());
         when(playerMapper.updateBattleVitals(eq(PLAYER_ID), any(Integer.class), any(Integer.class))).thenReturn(1);
         when(playerSkillMapper.selectList(any())).thenReturn(List.of());
 
@@ -135,7 +130,6 @@ class BattleServiceStartTest {
                 worldService,
                 worldMapService,
                 mock(com.xiuxian.game.worldboss.service.WorldBossService.class),
-                cultivationPathService,
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
                 mock(SkyPhenomenonService.class),

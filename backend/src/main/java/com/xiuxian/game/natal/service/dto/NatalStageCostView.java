@@ -13,7 +13,7 @@ public record NatalStageCostView(
         int spiritStoneCost,
         boolean failRefundHalf,
         boolean pityReady,
-        boolean pathLevelAllows,
+        boolean stageCapAllows,
         int ownedMain,
         int ownedAux,
         long ownedSpiritStone

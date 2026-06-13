@@ -12,7 +12,6 @@ public class NatalArtifactTemplate {
     private Long id;
     private String code;
     private String name;
-    private String pathCode;
     private String description;
     private String perStageBonusJson;
     private String milestonePercentJson;

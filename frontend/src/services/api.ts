@@ -257,22 +257,6 @@ export interface Title {
   acquiredAt: string | null
 }
 
-export interface CultivationPath {
-  pathCode: string
-  pathName: string
-  description: string
-  level: number
-  exp: number
-  selected: boolean
-  selectable: boolean
-  lockedReason: string
-  bonuses: string[]
-  explorationBonuses: string[]
-  recommendedSkillPaths: string[]
-  nextNode: string
-  selectedAt: string | null
-}
-
 export interface Achievement {
   code: string
   name: string
@@ -1394,10 +1378,17 @@ export interface NatalStageCost {
   spiritStoneCost: number
   failRefundHalf: boolean
   pityReady: boolean
-  pathLevelAllows: boolean
+  stageCapAllows: boolean
   ownedMain: number
   ownedAux: number
   ownedSpiritStone: number
+}
+
+export interface NatalArtifactOption {
+  artifactCode: string
+  name: string
+  description: string
+  current: boolean
 }
 
 export interface NatalArtifactStatus {
@@ -1416,10 +1407,9 @@ export interface NatalArtifactStatus {
   defenseBonus: number
   milestonePercent: number
   preferredAuxCodes: string[]
-  pathLevel: number
-  unlockPathLevel: number
   embryoCount: number
   canAwaken: boolean
+  availableArtifacts: NatalArtifactOption[]
   nextStageCost: NatalStageCost | null
 }
 
@@ -1852,11 +1842,6 @@ export const api = {
     method: 'POST',
     body: JSON.stringify({ skillId })
   }),
-  cultivationPaths: () => request<CultivationPath[]>('/api/paths'),
-  selectCultivationPath: (pathCode: string) => request<CultivationPath[]>('/api/paths/select', {
-    method: 'POST',
-    body: JSON.stringify({ pathCode })
-  }),
   cultivationStatus: () => request<CultivationStatus>('/api/cultivation/status'),
   startCultivation: () => request<CultivationStatus>('/api/cultivation/start', { method: 'POST' }),
   settleCultivation: () => request<CultivationStatus>('/api/cultivation/settle', { method: 'POST' }),
@@ -2023,9 +2008,15 @@ export const api = {
   towerClaimWeekly: () => request<TowerWeeklyReward>('/api/tower/claim-weekly', { method: 'POST' }),
   towerRanking: () => request<TowerRankingEntry[]>('/api/tower/ranking', { cache: 'no-store' }),
   natalArtifact: () => request<NatalArtifactStatus>('/api/natal-artifact', { cache: 'no-store' }),
-  natalAwaken: () => request<NatalArtifactStatus>('/api/natal-artifact/awaken', { method: 'POST' }),
+  natalAwaken: (artifactCode: string) => request<NatalArtifactStatus>('/api/natal-artifact/awaken', {
+    method: 'POST',
+    body: JSON.stringify({ artifactCode })
+  }),
   natalForge: () => request<NatalForgeResult>('/api/natal-artifact/forge', { method: 'POST' }),
-  natalReforge: () => request<NatalArtifactStatus>('/api/natal-artifact/reforge', { method: 'POST' }),
+  natalReforge: (artifactCode: string) => request<NatalArtifactStatus>('/api/natal-artifact/reforge', {
+    method: 'POST',
+    body: JSON.stringify({ artifactCode })
+  }),
   raidCreateTeam: (name: string, role: string) => request<RaidTeam>('/api/raid/team/create', { method: 'POST', body: JSON.stringify({ name, role }) }),
   raidJoinTeam: (teamId: string, role: string) => request<RaidTeamMember>('/api/raid/team/join', { method: 'POST', body: JSON.stringify({ teamId, role }) }),
   raidSetPuppet: (borrowedPlayerId: string, role: string) => request<RaidTeamMember>('/api/raid/team/set-puppet', { method: 'POST', body: JSON.stringify({ borrowedPlayerId, role }) }),

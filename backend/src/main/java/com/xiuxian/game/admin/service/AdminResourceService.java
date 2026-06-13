@@ -114,7 +114,7 @@ public class AdminResourceService {
                 task -> summary("facility", task.getFacilityCode(), "requiredLevel", task.getRequiredLevel()));
         register("natalArtifacts", "本命法宝", natalArtifactTemplateMapper, com.xiuxian.game.natal.entity.NatalArtifactTemplate.class, true, true, true,
                 com.xiuxian.game.natal.entity.NatalArtifactTemplate::getId, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getCode, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getName, com.xiuxian.game.natal.entity.NatalArtifactTemplate::getEnabled,
-                artifact -> summary("path", artifact.getPathCode()));
+                artifact -> summary("description", artifact.getDescription()));
         register("natalForgeRules", "本命锻造阶规则", natalForgeStageRuleMapper, com.xiuxian.game.natal.entity.NatalForgeStageRule.class, true, false, false,
                 rule -> rule.getStage() == null ? null : rule.getStage().longValue(), rule -> String.valueOf(rule.getStage()), rule -> "第 " + rule.getStage() + " 阶", ignored -> 1,
                 rule -> summary("success", rule.getSuccessPercent(), "main", rule.getMainMaterialCount(), "aux", rule.getAuxMaterialCount(), "stone", rule.getSpiritStoneCost()));

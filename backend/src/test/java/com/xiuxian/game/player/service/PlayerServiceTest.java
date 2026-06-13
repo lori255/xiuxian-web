@@ -15,8 +15,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
 import com.xiuxian.game.achievement.mapper.TitleTemplateMapper;
-import com.xiuxian.game.player.mapper.PlayerPathMapper;
-import com.xiuxian.game.player.mapper.PathTemplateMapper;
 import com.xiuxian.game.effect.service.ItemEffectExecutionService;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
@@ -98,8 +96,6 @@ class PlayerServiceTest {
                 itemEffectExecutionService,
                 playerTitleMapper,
                 mock(TitleTemplateMapper.class),
-                mock(PlayerPathMapper.class),
-                mock(PathTemplateMapper.class),
                 new ObjectMapper(),
                 GameConfigStub.create(),
                 realmService,

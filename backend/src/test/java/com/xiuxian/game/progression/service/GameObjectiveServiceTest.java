@@ -27,7 +27,6 @@ import com.xiuxian.game.market.mapper.MarketBuyOrderMapper;
 import com.xiuxian.game.market.mapper.MarketListingMapper;
 import com.xiuxian.game.player.dto.SkillResponse;
 import com.xiuxian.game.player.entity.Player;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.dto.ProfessionOverviewResponse;
 import com.xiuxian.game.profession.dto.RecipeMaterialResponse;
@@ -43,7 +42,6 @@ import com.xiuxian.game.world.mapper.PlayerPositionMapper;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -66,7 +64,6 @@ class GameObjectiveServiceTest {
     private BattleRecordMapper battleRecordMapper;
     private PlayerLongTaskMapper playerLongTaskMapper;
     private PlayerAchievementMapper playerAchievementMapper;
-    private CultivationPathService cultivationPathService;
     private ProfessionService professionService;
     private GameObjectiveService service;
 
@@ -85,9 +82,8 @@ class GameObjectiveServiceTest {
         battleRecordMapper = mock(BattleRecordMapper.class);
         playerLongTaskMapper = mock(PlayerLongTaskMapper.class);
         playerAchievementMapper = mock(PlayerAchievementMapper.class);
-        cultivationPathService = mock(CultivationPathService.class);
         professionService = mock(ProfessionService.class);
-        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, mapNodeMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, cultivationPathService, professionService, mock(ItemCatalogSourceService.class));
+        service = new GameObjectiveService(playerService, goalService, playerIntelService, playerEventChainMapper, playerSecretRunMapper, playerPositionMapper, mapNodeMapper, itemTemplateMapper, marketListingMapper, marketBuyOrderMapper, battleRecordMapper, playerLongTaskMapper, playerAchievementMapper, professionService, mock(ItemCatalogSourceService.class));
         Player player = new Player();
         player.setId(PLAYER_ID);
         player.setNickname("测试修士");
@@ -97,7 +93,6 @@ class GameObjectiveServiceTest {
         when(goalService.recommendations(PLAYER_ID)).thenReturn(new RecommendationResponse("EXPLORE", "前往当前地块", "查看脚下地块。", "/world"));
         when(itemTemplateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
         when(marketBuyOrderMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
-        when(cultivationPathService.current(PLAYER_ID)).thenReturn(Optional.empty());
         when(professionService.overview(PLAYER_ID)).thenReturn(new ProfessionOverviewResponse(List.of(), List.of()));
         when(playerService.skillCatalog(PLAYER_ID)).thenReturn(List.of());
     }
@@ -807,7 +802,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.sourceId()).isEqualTo("MINE_SWORD_TRIAL_DOSSIER");
             assertThat(objective.title()).isEqualTo("整理矿槽试剑卷宗");
             assertThat(objective.description()).contains("宗门复核", "青云坊", "筑基材料");
-            assertThat(objective.routeTarget()).isEqualTo("/explore?chainCode=MINE_SWORD_TRIAL_DOSSIER&sourceType=CULTIVATION_PATH&sourceName=%E8%AF%95%E5%89%91%E5%BD%92%E5%AE%97%E5%90%8E%E7%BB%AD");
+            assertThat(objective.routeTarget()).isEqualTo("/explore?chainCode=MINE_SWORD_TRIAL_DOSSIER&sourceType=EVENT_CHAIN&sourceName=%E8%AF%95%E5%89%91%E5%BD%92%E5%AE%97%E5%90%8E%E7%BB%AD");
             assertThat(objective.priority()).isEqualTo(82);
         });
     }
@@ -1359,7 +1354,7 @@ class GameObjectiveServiceTest {
             assertThat(objective.description()).contains("守影定纹", "潮灵墨", "丹光碎片");
             assertThat(objective.reason()).isEqualTo("来自守影定纹后续");
             assertThat(objective.routeTarget())
-                    .isEqualTo("/explore?chainCode=CORE_PATTERN_CORRIDOR&sourceType=CULTIVATION_PATH&sourceName=%E5%AE%88%E5%BD%B1%E5%AE%9A%E7%BA%B9%E5%90%8E%E7%BB%AD");
+                    .isEqualTo("/explore?chainCode=CORE_PATTERN_CORRIDOR&sourceType=EVENT_CHAIN&sourceName=%E5%AE%88%E5%BD%B1%E5%AE%9A%E7%BA%B9%E5%90%8E%E7%BB%AD");
             assertThat(objective.priority()).isEqualTo(84);
         });
     }

@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test:contracts": "node src/views/ItemCodexView.contract.test.cjs && node src/views/RankingsView.contract.test.cjs && node src/views/ChatView.contract.test.cjs && node src/views/BattleView.contract.test.cjs && node src/services/http.contract.test.cjs && node src/composables/useAsyncAction.contract.test.cjs"
+    "test:contracts": "node src/views/ItemCodexView.contract.test.cjs && node src/views/RankingsView.contract.test.cjs && node src/views/ChatView.contract.test.cjs && node src/views/BattleView.contract.test.cjs && node src/views/NatalArtifactView.contract.test.cjs && node src/services/http.contract.test.cjs && node src/composables/useAsyncAction.contract.test.cjs"
   },
   "dependencies": {
     "@lucide/vue": "^1.17.0",

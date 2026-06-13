@@ -20,7 +20,6 @@ final class GameObjectivePresentation {
             case "BATTLE", "ENCOUNTER" -> "战斗目标";
             case "BATTLE_HELP" -> "求援目标";
             case "EVENT_CHAIN" -> "事件链";
-            case "SELECT_PATH", "PATH_GROWTH" -> "路线目标";
             case "LEARN_SKILL" -> "功法目标";
             case "RESOURCE", "MARKET_DEMAND", "MARKET_BUY_ORDER" -> "资源目标";
             case "PROFESSION_CRAFT", "PROFESSION_MATERIAL" -> "副业目标";

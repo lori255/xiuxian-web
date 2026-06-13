@@ -45,7 +45,6 @@ import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillEffectMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
@@ -100,7 +99,6 @@ public class BattleService {
     private final WorldService worldService;
     private final WorldMapService worldMapService;
     private final WorldBossService worldBossService;
-    private final CultivationPathService cultivationPathService;
     private final ChatPresenceService chatPresenceService;
     private final RealtimeEventService realtimeEventService;
     private final SkyPhenomenonService skyPhenomenonService;
@@ -134,7 +132,6 @@ public class BattleService {
             WorldService worldService,
             WorldMapService worldMapService,
             WorldBossService worldBossService,
-            CultivationPathService cultivationPathService,
             ChatPresenceService chatPresenceService,
             RealtimeEventService realtimeEventService,
             SkyPhenomenonService skyPhenomenonService,
@@ -166,7 +163,6 @@ public class BattleService {
         this.worldService = worldService;
         this.worldMapService = worldMapService;
         this.worldBossService = worldBossService;
-        this.cultivationPathService = cultivationPathService;
         this.chatPresenceService = chatPresenceService;
         this.realtimeEventService = realtimeEventService;
         this.skyPhenomenonService = skyPhenomenonService;
@@ -425,7 +421,6 @@ public class BattleService {
         if (npc.getMaxMp() > stats.maxMp()) {
             hints.add("对方灵力更充足，避免拖入持久战。");
         }
-        hints.addAll(cultivationPathService.battlePreparationHints(player.getId()));
         String normalizedSourceType = normalizeSourceType(sourceType);
         return new BattlePrepareResponse(
                 npc.getId(),
@@ -1236,11 +1231,11 @@ public class BattleService {
                         List.of(new BattleFollowUpAction("SECT", victory ? "回报宗门" : "宗门求援", "回到宗门页查看公共目标、贡献和求援。", "/sect", sourceType))
                 );
             }
-            case "CULTIVATION_PATH", "REALM_TRIAL" -> {
+            case "REALM_TRIAL" -> {
                 goalService.recordAction(playerId, "BATTLE", 1, detail);
                 yield new BattleSourceOutcome(
-                        List.of(victory ? "路线试炼：战斗条件已达成，等待试炼系统消费。" : "路线试炼：失败已记录，可调整功法和补给后重试。"),
-                        List.of(new BattleFollowUpAction("CHARACTER", "查看路线", "回到角色页查看路线和试炼准备。", "/character", sourceType))
+                        List.of(victory ? "境界试炼：战斗条件已达成，等待试炼系统消费。" : "境界试炼：失败已记录，可调整功法和补给后重试。"),
+                        List.of(new BattleFollowUpAction("CHARACTER", "查看角色", "回到角色页查看境界和试炼准备。", "/character", sourceType))
                 );
             }
             case "WORLD_TILE", "WORLD_NODE", "WORLD_NODE_CORE" -> {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Flame, Hammer, RotateCcw, Sparkles } from '@lucide/vue'
-import { api, type NatalArtifactStatus, type NatalForgeResult } from '../services/api'
+import { api, type NatalArtifactOption, type NatalArtifactStatus, type NatalForgeResult } from '../services/api'
 import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
 
 const status = ref<NatalArtifactStatus | null>(null)
@@ -9,36 +9,67 @@ const loading = ref(false)
 const acting = ref('')
 const error = ref('')
 const lastForge = ref<NatalForgeResult | null>(null)
+const selectedAwakenArtifactCode = ref('')
+const selectedReforgeArtifactCode = ref('')
 
 const awakened = computed(() => Boolean(status.value?.awakened))
 const dormant = computed(() => Boolean(status.value?.dormant))
 const cost = computed(() => status.value?.nextStageCost || null)
 const atMaxStage = computed(() => Boolean(status.value && status.value.stage >= 10))
+const artifactOptions = computed(() => status.value?.availableArtifacts || [])
 
 const canForge = computed(() => {
   const c = cost.value
   if (!c || !awakened.value || dormant.value) return false
-  return c.pathLevelAllows
+  return c.stageCapAllows
     && c.ownedMain >= c.mainMaterialCount
     && c.ownedAux >= c.auxMaterialCount
     && c.ownedSpiritStone >= c.spiritStoneCost
 })
 
+const canAwakenSelection = computed(() => Boolean(status.value?.canAwaken && selectedAwakenArtifactCode.value))
+
+const canReforgeSelection = computed(() => {
+  if (!awakened.value || !selectedReforgeArtifactCode.value) return false
+  if (dormant.value) return true
+  return selectedReforgeArtifactCode.value !== status.value?.artifactCode
+})
+
 const forgeBlockReason = computed(() => {
   const c = cost.value
   if (!c) return ''
-  if (!c.pathLevelAllows) return `路线等级不足，需达到 ${c.targetStage * 3} 级`
+  if (!c.stageCapAllows) return `境界不足，当前境界最多淬至 ${status.value?.stageCap ?? 0} 阶`
   if (c.ownedMain < c.mainMaterialCount) return `主材不足（${c.ownedMain}/${c.mainMaterialCount}）`
   if (c.ownedAux < c.auxMaterialCount) return `偏好灵纹不足（${c.ownedAux}/${c.auxMaterialCount}）`
   if (c.ownedSpiritStone < c.spiritStoneCost) return `灵石不足（${c.ownedSpiritStone}/${c.spiritStoneCost}）`
   return ''
 })
 
+const ensureSelections = () => {
+  const options = artifactOptions.value
+  if (!options.length) {
+    selectedAwakenArtifactCode.value = ''
+    selectedReforgeArtifactCode.value = ''
+    return
+  }
+  if (!awakened.value && !options.some(option => option.artifactCode === selectedAwakenArtifactCode.value)) {
+    selectedAwakenArtifactCode.value = options[0].artifactCode
+  }
+  const current = status.value?.artifactCode
+  const preferredReforge = dormant.value
+    ? options.find(option => option.artifactCode === current) || options[0]
+    : options.find(option => option.artifactCode !== current) || options[0]
+  if (!options.some(option => option.artifactCode === selectedReforgeArtifactCode.value)) {
+    selectedReforgeArtifactCode.value = preferredReforge.artifactCode
+  }
+}
+
 const load = async () => {
   loading.value = true
   error.value = ''
   try {
     status.value = await api.natalArtifact()
+    ensureSelections()
   } catch (err) {
     error.value = err instanceof Error ? err.message : '本命法宝加载失败'
   } finally {
@@ -58,6 +89,7 @@ const runAction = async (key: string, action: () => Promise<unknown>) => {
     } else {
       status.value = result as NatalArtifactStatus
     }
+    ensureSelections()
     emitXiuxianEvent(xiuxianEvents.inventoryUpdated)
     emitXiuxianEvent(xiuxianEvents.playerUpdated)
   } catch (err) {
@@ -67,9 +99,23 @@ const runAction = async (key: string, action: () => Promise<unknown>) => {
   }
 }
 
-const awaken = () => runAction('awaken', () => api.natalAwaken())
+const selectAwakenArtifact = (option: NatalArtifactOption) => {
+  selectedAwakenArtifactCode.value = option.artifactCode
+}
+
+const selectReforgeArtifact = (option: NatalArtifactOption) => {
+  selectedReforgeArtifactCode.value = option.artifactCode
+}
+
+const awaken = () => {
+  if (!selectedAwakenArtifactCode.value) return
+  return runAction('awaken', () => api.natalAwaken(selectedAwakenArtifactCode.value))
+}
 const forge = () => runAction('forge', () => api.natalForge())
-const reforge = () => runAction('reforge', () => api.natalReforge())
+const reforge = () => {
+  if (!selectedReforgeArtifactCode.value) return
+  return runAction('reforge', () => api.natalReforge(selectedReforgeArtifactCode.value))
+}
 
 onMounted(load)
 </script>
@@ -81,7 +127,7 @@ onMounted(load)
         <Sparkles :size="20" />
         <h1>本命法宝</h1>
       </div>
-      <p class="subtitle">与修行路线同生的本命之器，概率淬炼、八至十二周成型，是修士的总进度线。</p>
+      <p class="subtitle">长期绑定的本命之器，认主时选择方向，后续通过淬炼与重铸推进。</p>
     </header>
 
     <p v-if="error" class="banner error">{{ error }}</p>
@@ -90,15 +136,28 @@ onMounted(load)
     <!-- 未认主 -->
     <section v-if="status && !awakened" class="card">
       <h2>尚未认主</h2>
-      <p class="muted">{{ status.description || '寻得本命法宝胚后，可由修行路线 6 级以上者认主，凝成专属本命法宝。' }}</p>
+      <p class="muted">持有法宝胚后，可直接选择一件本命法宝认主。认主后长期绑定，后续改换需要重铸本源。</p>
+      <div v-if="artifactOptions.length" class="option-grid">
+        <button
+          v-for="option in artifactOptions"
+          :key="option.artifactCode"
+          type="button"
+          class="artifact-option"
+          :class="{ selected: selectedAwakenArtifactCode === option.artifactCode }"
+          @click="selectAwakenArtifact(option)"
+        >
+          <span>{{ option.name }}</span>
+          <small>{{ option.description }}</small>
+        </button>
+      </div>
       <ul class="cond">
-        <li>修行路线等级：{{ status.pathLevel }} / {{ status.unlockPathLevel }}</li>
         <li>持有法宝胚：{{ status.embryoCount }}</li>
+        <li>可选本命法宝：{{ artifactOptions.length }}</li>
       </ul>
-      <button class="primary" :disabled="!status.canAwaken || acting === 'awaken'" @click="awaken">
+      <button class="primary" :disabled="!canAwakenSelection || acting === 'awaken'" @click="awaken">
         {{ acting === 'awaken' ? '认主中…' : '认主本命法宝' }}
       </button>
-      <p v-if="!status.canAwaken" class="muted small">认主条件：路线达 {{ status.unlockPathLevel }} 级且持有法宝胚。法宝胚可在世界 Boss 主力档首次达成时获得。</p>
+      <p v-if="!status.canAwaken" class="muted small">认主条件：持有法宝胚，并且存在已开放的本命法宝。法宝胚可在世界 Boss 主力档首次达成时获得。</p>
     </section>
 
     <!-- 已认主 -->
@@ -122,7 +181,7 @@ onMounted(load)
           <div><span>防御</span><b>+{{ status.defenseBonus }}</b></div>
           <div><span>里程碑</span><b>全属性 +{{ status.milestonePercent }}%</b></div>
         </div>
-        <p v-if="dormant" class="banner warn">法宝处于休眠状态（已更换修行路线），加成与本命技能暂不生效。切回原路线唤醒，或重铸本源转为当前路线法宝。</p>
+        <p v-if="dormant" class="banner warn">法宝处于休眠状态，加成与本命技能暂不生效。可通过重铸本源唤醒，或改换为新的本命法宝。</p>
       </section>
 
       <!-- 锻造 -->
@@ -172,12 +231,26 @@ onMounted(load)
       </section>
 
       <!-- 重铸 -->
-      <section v-if="dormant" class="card">
+      <section v-if="artifactOptions.length" class="card">
         <h2><RotateCcw :size="18" /> 重铸本源</h2>
-        <p class="muted">消耗灵石与主材，将休眠法宝转为当前路线法宝，阶数按七成保留。</p>
-        <button class="ghost" :disabled="acting === 'reforge'" @click="reforge">
+        <p class="muted">消耗灵石与主材，将当前法宝转为所选本命法宝，阶数按七成保留并清空失败保底。休眠法宝可借重铸唤醒。</p>
+        <div class="option-grid">
+          <button
+            v-for="option in artifactOptions"
+            :key="option.artifactCode"
+            type="button"
+            class="artifact-option"
+            :class="{ selected: selectedReforgeArtifactCode === option.artifactCode, current: option.current }"
+            @click="selectReforgeArtifact(option)"
+          >
+            <span>{{ option.name }}<em v-if="option.current">当前</em></span>
+            <small>{{ option.description }}</small>
+          </button>
+        </div>
+        <button class="ghost" :disabled="!canReforgeSelection || acting === 'reforge'" @click="reforge">
           {{ acting === 'reforge' ? '重铸中…' : '重铸本源' }}
         </button>
+        <p v-if="!canReforgeSelection" class="muted small">请选择不同的本命法宝；休眠状态下可选择当前法宝进行唤醒重铸。</p>
       </section>
     </template>
   </div>
@@ -191,11 +264,18 @@ onMounted(load)
 .banner { padding: 10px 12px; border-radius: 8px; background: rgba(120,120,140,0.12); font-size: 13px; }
 .banner.error { background: rgba(220,80,80,0.15); color: #d65; }
 .banner.warn { background: rgba(220,160,60,0.15); color: #c90; }
-.card { border: 1px solid rgba(140,140,160,0.18); border-radius: 12px; padding: 16px; background: var(--surface, rgba(255,255,255,0.02)); display: flex; flex-direction: column; gap: 10px; }
+.card { border: 1px solid rgba(140,140,160,0.18); border-radius: 8px; padding: 16px; background: var(--surface, rgba(255,255,255,0.02)); display: flex; flex-direction: column; gap: 10px; }
 .card h2 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px; }
 .muted { color: var(--text-muted, #8a8f98); font-size: 13px; }
 .small { font-size: 12px; }
 .cond { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.artifact-option { min-height: 88px; padding: 10px; border: 1px solid rgba(140,140,160,0.18); border-radius: 8px; background: rgba(120,120,140,0.08); color: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; }
+.artifact-option.selected { border-color: rgba(224,180,80,0.75); background: rgba(224,180,80,0.16); }
+.artifact-option.current { border-style: dashed; }
+.artifact-option span { display: flex; align-items: center; gap: 6px; font-weight: 700; line-height: 1.25; }
+.artifact-option small { color: var(--text-muted, #8a8f98); line-height: 1.45; }
+.artifact-option em { padding: 2px 6px; border-radius: 999px; background: rgba(120,120,140,0.16); font-size: 11px; font-style: normal; font-weight: 600; color: #d4a843; }
 .artifact-head { display: flex; align-items: flex-start; gap: 10px; }
 .artifact-head h2 { font-size: 17px; }
 .artifact-head > div { flex: 1; }

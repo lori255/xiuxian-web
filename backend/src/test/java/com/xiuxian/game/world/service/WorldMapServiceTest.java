@@ -22,7 +22,6 @@ import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.mapper.PlayerActionLogMapper;
 import com.xiuxian.game.progression.service.GoalService;
@@ -140,7 +139,6 @@ class WorldMapServiceTest {
                 new ExplorationAttemptService(playerExplorationStateMapper, GameConfigStub.create()),
                 mock(PlayerIntelService.class),
                 sectResourcePointService,
-                mock(CultivationPathService.class),
                 new ObjectMapper(),
                 gameConfigService,
                 mock(PlayerService.class),

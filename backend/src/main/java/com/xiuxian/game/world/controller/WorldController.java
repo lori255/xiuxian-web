@@ -5,6 +5,7 @@ import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.common.web.ForbiddenException;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
+import com.xiuxian.game.world.dto.DelveBoonRequest;
 import com.xiuxian.game.world.dto.DelveChooseRequest;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TeleportNodeRequest;
@@ -89,6 +90,11 @@ public class WorldController {
                 playerId,
                 request == null ? null : request.expectedDepth(),
                 request == null ? null : request.choiceCode()));
+    }
+
+    @PostMapping("/delve/boon")
+    public ApiResponse<NodeWorldMapResponse> chooseBoon(@CurrentPlayerId Long playerId, @RequestBody DelveBoonRequest request) {
+        return ApiResponse.ok(worldMapService.chooseBoon(playerId, request == null ? null : request.boonCode()));
     }
 
     @GetMapping("/today")

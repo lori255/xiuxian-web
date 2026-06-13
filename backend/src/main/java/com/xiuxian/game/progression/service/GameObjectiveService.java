@@ -22,7 +22,6 @@ import com.xiuxian.game.market.mapper.MarketListingMapper;
 import com.xiuxian.game.battle.model.BattleRecord;
 import com.xiuxian.game.battle.mapper.BattleRecordMapper;
 import com.xiuxian.game.player.entity.Player;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.profession.dto.ProfessionOverviewResponse;
 import com.xiuxian.game.profession.dto.RecipeMaterialResponse;
@@ -62,7 +61,6 @@ public class GameObjectiveService {
     private final BattleRecordMapper battleRecordMapper;
     private final PlayerLongTaskMapper playerLongTaskMapper;
     private final PlayerAchievementMapper playerAchievementMapper;
-    private final CultivationPathService cultivationPathService;
     private final ProfessionService professionService;
     private final ItemCatalogSourceService itemCatalogSourceService;
 
@@ -80,7 +78,6 @@ public class GameObjectiveService {
             BattleRecordMapper battleRecordMapper,
             PlayerLongTaskMapper playerLongTaskMapper,
             PlayerAchievementMapper playerAchievementMapper,
-            CultivationPathService cultivationPathService,
             ProfessionService professionService,
             ItemCatalogSourceService itemCatalogSourceService
     ) {
@@ -97,7 +94,6 @@ public class GameObjectiveService {
         this.battleRecordMapper = battleRecordMapper;
         this.playerLongTaskMapper = playerLongTaskMapper;
         this.playerAchievementMapper = playerAchievementMapper;
-        this.cultivationPathService = cultivationPathService;
         this.professionService = professionService;
         this.itemCatalogSourceService = itemCatalogSourceService;
     }
@@ -106,7 +102,6 @@ public class GameObjectiveService {
         Player player = playerService.requirePlayer(playerId);
         List<GameObjectiveResponse> objectives = new ArrayList<>();
         appendPrimaryRecommendation(playerId, player, objectives);
-        appendPathObjectives(player, objectives);
         appendWorldObjective(playerId, objectives);
         appendSecretRealmObjective(playerId, objectives);
         appendRealmStageObjectives(player, objectives);
@@ -140,39 +135,6 @@ public class GameObjectiveService {
                 .sorted(Comparator.comparing(GameObjectiveResponse::priority).reversed())
                 .limit(10)
                 .toList();
-    }
-
-    private void appendPathObjectives(Player player, List<GameObjectiveResponse> objectives) {
-        cultivationPathService.current(player.getId()).ifPresentOrElse(path -> objectives.add(new GameObjectiveResponse(
-                "PATH_GROWTH",
-                "路线目标",
-                "CULTIVATION_PATH",
-                path.pathCode(),
-                path.pathName(),
-                "路线修行：" + path.pathName(),
-                path.nextNode(),
-                "来自当前修行路线",
-                path.explorationBonuses().isEmpty() ? "按路线偏好行动" : path.explorationBonuses().get(0),
-                "/world",
-                83
-        )), () -> {
-            if (!cultivationPathService.canSelectPath(player)) {
-                return;
-            }
-            objectives.add(new GameObjectiveResponse(
-                    "SELECT_PATH",
-                    "路线目标",
-                    "CULTIVATION_PATH",
-                    "",
-                    "修行路线",
-                    "选择修行路线",
-                    "已达到练气 3 层，可以在角色页选择剑修、体修、丹修或法修。",
-                    "来自境界成长",
-                    "选择后暂不开放重修",
-                    "/character",
-                    88
-            ));
-        });
     }
 
     private void appendPrimaryRecommendation(Long playerId, Player player, List<GameObjectiveResponse> objectives) {
@@ -550,7 +512,7 @@ public class GameObjectiveService {
         if (hasBattleVictory(playerId, 3014L)) {
             return;
         }
-        String sourceType = "CULTIVATION_PATH";
+        String sourceType = "WORLD_NODE";
         String sourceName = "丹纹护身后续";
         objectives.add(new GameObjectiveResponse(
                 "CORE_PATTERN_WARDEN",
@@ -670,7 +632,7 @@ public class GameObjectiveService {
         if (hasBattleVictory(playerId, 3015L)) {
             return;
         }
-        String sourceType = "CULTIVATION_PATH";
+        String sourceType = "WORLD_NODE";
         String sourceName = "温锋初淬后续";
         objectives.add(new GameObjectiveResponse(
                 "MINE_SWORD_TRIAL_SHADE",
@@ -761,7 +723,7 @@ public class GameObjectiveService {
         if (completed != null) {
             return;
         }
-        String sourceType = "CULTIVATION_PATH";
+        String sourceType = "EVENT_CHAIN";
         String sourceName = "试剑归宗后续";
         objectives.add(new GameObjectiveResponse(
                 "MINE_SWORD_TRIAL_DOSSIER",
@@ -1095,7 +1057,7 @@ public class GameObjectiveService {
         if (completed != null) {
             return;
         }
-        String sourceType = "CULTIVATION_PATH";
+        String sourceType = "EVENT_CHAIN";
         String sourceName = "守影定纹后续";
         objectives.add(new GameObjectiveResponse(
                 "CORE_PATTERN_CORRIDOR",

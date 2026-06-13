@@ -34,4 +34,12 @@ public class PlayerNodeDelve {
     private LocalDateTime startedAt;
     private LocalDateTime updatedAt;
     private LocalDateTime expiresAt;
+    /** 本次探幽会话随机种子（startDelve 时生成，保证刷新不重 roll 词条/岔路）。 */
+    private Long sessionSeed;
+    /** 本层已选岔路：SAFE/RISK/EVENT；为空表示未选路。需 ALWAYS 以便逐层清空重选。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String currentRoute;
+    /** 本次探幽已选词条标记数组（code@depth），仅会话内生效，收手/过期清空。需 ALWAYS。 */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String boonsJson;
 }

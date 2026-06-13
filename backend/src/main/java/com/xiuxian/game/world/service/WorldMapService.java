@@ -24,10 +24,8 @@ import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
 import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
 import com.xiuxian.game.sky.service.SkyPhenomenonService;
-import com.xiuxian.game.player.dto.CultivationPathResponse;
 import com.xiuxian.game.player.entity.Player;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.service.CultivationPathService;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.dto.GameResultCardResponse;
 import com.xiuxian.game.progression.entity.PlayerActionLog;
@@ -108,7 +106,6 @@ public class WorldMapService {
     private final ExplorationAttemptService explorationAttemptService;
     private final PlayerIntelService playerIntelService;
     private final SectResourcePointService sectResourcePointService;
-    private final CultivationPathService cultivationPathService;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
     private final PlayerService playerService;
@@ -121,6 +118,9 @@ public class WorldMapService {
     private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
     private final NpcTemplateMapper npcTemplateMapper;
+    // 探幽词条服务：可空字段注入，避免改动 WorldMapService 既有多构造器签名（及其测试桩）。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DelveBoonService delveBoonService;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -144,7 +144,6 @@ public class WorldMapService {
             ExplorationAttemptService explorationAttemptService,
             PlayerIntelService playerIntelService,
             SectResourcePointService sectResourcePointService,
-            CultivationPathService cultivationPathService,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             PlayerService playerService,
@@ -157,7 +156,7 @@ public class WorldMapService {
                 mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
                 delveChoiceParser, itemTemplateMapper, playerPositionMapper, playerTeleportLogMapper, playerMapper,
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
-                explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
+                explorationAttemptService, playerIntelService, sectResourcePointService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
                 realmService, dropRuleMapper, null, null, null, null, null);
     }
@@ -185,7 +184,6 @@ public class WorldMapService {
             ExplorationAttemptService explorationAttemptService,
             PlayerIntelService playerIntelService,
             SectResourcePointService sectResourcePointService,
-            CultivationPathService cultivationPathService,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             PlayerService playerService,
@@ -200,7 +198,7 @@ public class WorldMapService {
                 mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
                 delveChoiceParser, itemTemplateMapper, playerPositionMapper, playerTeleportLogMapper, playerMapper,
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
-                explorationAttemptService, playerIntelService, sectResourcePointService, cultivationPathService,
+                explorationAttemptService, playerIntelService, sectResourcePointService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
                 realmService, dropRuleMapper, skyPhenomenonService, null, null, null, npcTemplateMapper);
     }
@@ -227,7 +225,6 @@ public class WorldMapService {
             ExplorationAttemptService explorationAttemptService,
             PlayerIntelService playerIntelService,
             SectResourcePointService sectResourcePointService,
-            CultivationPathService cultivationPathService,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
             PlayerService playerService,
@@ -262,7 +259,6 @@ public class WorldMapService {
         this.explorationAttemptService = explorationAttemptService;
         this.playerIntelService = playerIntelService;
         this.sectResourcePointService = sectResourcePointService;
-        this.cultivationPathService = cultivationPathService;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
         this.playerService = playerService;
@@ -476,6 +472,20 @@ public class WorldMapService {
 
     // ===== 地标探幽（push-your-luck）=====
 
+    /** 在词条层选择一个探幽词条（仅本次会话生效）。 */
+    @Transactional
+    public NodeWorldMapResponse chooseBoon(Long playerId, String boonCode) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        PlayerNodeDelve delve = requireActiveDelve(playerId);
+        if (delveBoonService == null) {
+            throw new BusinessException("探幽词条暂未开放");
+        }
+        delveBoonService.chooseBoon(delve, boonCode);
+        return buildNodeMap(playerId, position, node, List.of("已择取探幽词条，本次探幽生效。"), null);
+    }
+
     @Transactional
     public NodeWorldMapResponse startDelve(Long playerId) {
         PlayerPosition position = ensurePlayerPosition(playerId);
@@ -501,6 +511,7 @@ public class WorldMapService {
         delve.setYieldPercent(yield);
         delve.setPendingHaulJson(writeHaul(DelveHaul.empty()));
         delve.setStateJson("{}");
+        delve.setSessionSeed(ThreadLocalRandom.current().nextLong());
         delve.setStartedAt(now);
         delve.setExpiresAt(now.plusMinutes(gameConfigService.requiredPositiveInt("world.delve.ttl_minutes")));
         // 第一层为安全甜头，不掷挫折
@@ -560,14 +571,14 @@ public class WorldMapService {
         // 未命中复杂事件：按原有逻辑走 进核心 / 遇挫 / 简单事件。
         if (nextDepth >= delve.getMaxDepth()) {
             messages.addAll(enterCore(delve, node));
-        } else if (ThreadLocalRandom.current().nextInt(100) < delve.getRiskPercent()) {
+        } else if (ThreadLocalRandom.current().nextInt(100) < (delve.getRiskPercent() == null ? 0 : delve.getRiskPercent())) {
             applySetback(delve, node, player);
             persistDelve(delve);
             persistDelveProgress(delve, node);
             messages.addAll(grantDelveMilestones(delve.getPlayerId(), node, delve.getCurrentDepth(), delve.getMaxDepth()));
             messages.add(readState(delve, "lastEventTitle") + "：" + readState(delve, "lastEventDetail"));
         } else {
-            StepReward step = rollDelveEvent(node, nextDepth, delve.getYieldPercent());
+            StepReward step = rollDelveEvent(node, nextDepth, boonAdjustedYield(delve));
             applyStep(delve, node, player, step);
             persistDelve(delve);
             persistDelveProgress(delve, node);
@@ -689,16 +700,27 @@ public class WorldMapService {
     private void applyStep(PlayerNodeDelve delve, MapNode node, Player player, StepReward step) {
         delve.setPendingHaulJson(writeHaul(mergeHaul(readHaul(delve), step.exp(), step.spiritStone(), step.items())));
         delve.setCurrentDepth(delve.getCurrentDepth() + 1);
-        delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
+        delve.setRiskPercent(boonAdjustedRisk(delve, computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth())));
         writeState(delve, step.title(), step.detail());
     }
 
     private void applySetback(PlayerNodeDelve delve, MapNode node, Player player) {
-        delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
-                gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
+        double keepRatio = gameConfigService.requiredDouble("world.delve.setback_keep_ratio");
+        // 探幽词条：「踏雪无痕」遇挫必保全；其余词条按 setbackKeepPercent 抬高保留率（上限 1.0）。
+        if (delveBoonService != null) {
+            if (delveBoonService.hasSetbackImmune(delve)) {
+                keepRatio = 1.0;
+            } else {
+                keepRatio = Math.min(1.0, keepRatio + delveBoonService.aggregateSetbackKeepPercent(delve) / 100.0);
+            }
+        }
+        delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve), keepRatio)));
         delve.setCurrentDepth(delve.getCurrentDepth() + 1);
-        delve.setRiskPercent(computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth()));
-        writeState(delve, "狼狈", "你在第 " + delve.getCurrentDepth() + " 层遇袭，散落了部分暂存收获。");
+        delve.setRiskPercent(boonAdjustedRisk(delve, computeDelveRisk(node, player, delve.getCurrentDepth() + 1, delve.getMaxDepth())));
+        String detail = keepRatio >= 1.0
+                ? "你在第 " + delve.getCurrentDepth() + " 层遇袭，幸而词条护持，收获无损。"
+                : "你在第 " + delve.getCurrentDepth() + " 层遇袭，散落了部分暂存收获。";
+        writeState(delve, "狼狈", detail);
     }
 
     private List<String> settleDelve(PlayerNodeDelve delve, MapNode node, String status) {
@@ -881,8 +903,24 @@ public class WorldMapService {
         return Math.max(minRisk, Math.min(maxRisk, finalRisk));
     }
 
-    private int skyPercent(String type) {
-        if (skyPhenomenonService == null) {
+    /** 探幽词条对产出的修正：基础（今日衰减）+ 词条聚合 yieldPercent。 */
+    private int boonAdjustedYield(PlayerNodeDelve delve) {
+        int base = delve.getYieldPercent() == null ? 100 : delve.getYieldPercent();
+        if (delveBoonService == null) {
+            return base;
+        }
+        return base + delveBoonService.aggregateYieldPercent(delve);
+    }
+
+    /** 探幽词条对风险增量的修正：基础风险 + 词条聚合 riskFlat（负为降低，下限 0）。 */
+    private int boonAdjustedRisk(PlayerNodeDelve delve, int baseRisk) {
+        if (delveBoonService == null) {
+            return baseRisk;
+        }
+        return Math.max(0, baseRisk + delveBoonService.aggregateRiskFlat(delve));
+    }
+
+    private int skyPercent(String type) {        if (skyPhenomenonService == null) {
             return 0;
         }
         int total = 0;
@@ -1335,7 +1373,6 @@ public class WorldMapService {
     }
 
     private NodeWorldMapResponse buildNodeMap(Long playerId, PlayerPosition position, MapNode currentNode, List<String> messages, GameResultCardResponse resultCard) {
-        CultivationPathResponse currentPath = cultivationPathService.current(playerId).orElse(null);
         Map<Long, PlayerNodeDiscovery> discoveryByNode = nodeDiscoveryByNode(playerId);
         List<MapRoute> routes = enabledRoutesFrom(currentNode.getId());
         Map<Long, MapRoute> routeByTarget = new HashMap<>();
@@ -1354,14 +1391,14 @@ public class WorldMapService {
                         || routeByTarget.containsKey(node.getId()))
                 .toList();
         List<MapNodeResponse> responses = nodes.stream()
-                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, currentPath, playerId, currentNode, teleportCostsByNode))
+                .map(node -> toNodeResponse(node, discoveryByNode.get(node.getId()), routeByTarget.get(node.getId()), node.getId().equals(currentNode.getId()), player, playerId, currentNode, teleportCostsByNode))
                 .toList();
         List<String> continents = responses.stream().map(MapNodeResponse::continentName).distinct().toList();
         List<String> zones = responses.stream().map(MapNodeResponse::zoneName).distinct().toList();
         MapNodeResponse currentResponse = responses.stream()
                 .filter(MapNodeResponse::current)
                 .findFirst()
-                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, currentPath, playerId, currentNode, teleportCostsByNode));
+                .orElseGet(() -> toNodeResponse(currentNode, discoveryByNode.get(currentNode.getId()), null, true, player, playerId, currentNode, teleportCostsByNode));
         TravelStatus travelStatus = travelStatus(position);
         return new NodeWorldMapResponse(
                 currentResponse,
@@ -1379,7 +1416,7 @@ public class WorldMapService {
         );
     }
 
-    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, CultivationPathResponse currentPath, Long playerId, MapNode currentNode, Map<Long, Integer> teleportCostsByNode) {
+    private MapNodeResponse toNodeResponse(MapNode node, PlayerNodeDiscovery discovery, MapRoute route, boolean current, Player player, Long playerId, MapNode currentNode, Map<Long, Integer> teleportCostsByNode) {
         String disabledReason = routeDisabledReason(route, player);
         boolean reachable = current || (route != null && disabledReason.isBlank());
         String discoveryLevel = discovery != null ? discovery.getDiscoveryLevel() : (current ? "EXPLORED" : "DISCOVERED");
@@ -1423,7 +1460,7 @@ public class WorldMapService {
                 route == null ? 0 : route.getSpiritStoneCost(),
                 Integer.valueOf(1).equals(node.getHasTeleport()),
                 teleportCost,
-                current ? nodeActions(node, currentPath, actedActionCodesTodayAtNode(playerId, node.getId())) : List.of()
+                current ? nodeActions(node, actedActionCodesTodayAtNode(playerId, node.getId())) : List.of()
         );
     }
 
@@ -1661,33 +1698,33 @@ public class WorldMapService {
         return parts;
     }
 
-    private List<NodeActionResponse> nodeActions(MapNode node, CultivationPathResponse currentPath, Set<String> completedActionCodes) {
+    private List<NodeActionResponse> nodeActions(MapNode node, Set<String> completedActionCodes) {
         List<String> resourceTags = resourceTags(node);
         List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
         List<String> encounterTags = encounterTags(node);
         int riskLevel = nodeRisk(node);
         List<NodeActionResponse> actions = new ArrayList<>();
-        actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceDrops.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceDrops.stream().map(ResourceDrop::itemName).distinct().toList()), nodeRouteHint(node), "", !resourceDrops.isEmpty(), resourceDrops.isEmpty() ? "此地暂未配置采集产物" : "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "SEARCH", "搜索", "寻找隐藏事件、秘境入口或过路 NPC。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", "可能触发事件链", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "BREAK_ARRAY", "破阵", "尝试破解遗迹、秘境或灵脉阵纹，优先打开非战斗入口。", riskLabel(riskLevel), riskLevel, "消耗灵力或符箓", canBreakArray(node) ? "可能开启秘境、遗迹或隐藏通路" : "暂无明显阵纹", nodeRouteHint(node), canBreakArray(node) ? nodeRouteTarget(node) : "", canBreakArray(node), canBreakArray(node) ? "" : "此地没有可破解阵纹", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "IDENTIFY_HERB", "辨药", "辨认草脉药性，提升材料品质判断，并可能形成炼丹或坊市情报。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "消耗少量时间", canIdentifyHerb(node, resourceTags) ? "可能获得药性情报" : "暂无可辨药材", nodeRouteHint(node), "/market", canIdentifyHerb(node, resourceTags), canIdentifyHerb(node, resourceTags) ? "" : "此地暂无可辨认药材", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "NEGOTIATE", "交涉", "与城镇、商旅或守地修士交涉，可能转为交易、委托或避免战斗。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "可能消耗灵石或声望", canNegotiate(node) ? "可能获得交易和委托线索" : "暂无可交涉对象", nodeRouteHint(node), canNegotiate(node) ? "/market" : "", canNegotiate(node), canNegotiate(node) ? "" : "此地没有稳定交涉对象", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "CAMP", "扎营", "整理伤势、记录地标和补给情况，为下一次探索或战斗做准备。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", "获得少量修为并记录地点日志", nodeRouteHint(node), "", true, "", currentPath, completedActionCodes));
-        actions.add(nodeActionResponse(node, "REGISTER", "登记", "把资源点、敌踪或入口整理成宗门/社交/市场可消费的情报。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", canRegister(node, resourceTags, encounterTags) ? "登记后可进入宗门、情报或行情循环" : "暂无可登记发现", nodeRouteHint(node), "/sect", canRegister(node, resourceTags, encounterTags), canRegister(node, resourceTags, encounterTags) ? "" : "此地暂无可登记发现", currentPath, completedActionCodes));
+        actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceDrops.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceDrops.stream().map(ResourceDrop::itemName).distinct().toList()), nodeRouteHint(node), "", !resourceDrops.isEmpty(), resourceDrops.isEmpty() ? "此地暂未配置采集产物" : "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "SEARCH", "搜索", "寻找隐藏事件、秘境入口或过路 NPC。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", "可能触发事件链", nodeRouteHint(node), "", true, "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "BREAK_ARRAY", "破阵", "尝试破解遗迹、秘境或灵脉阵纹，优先打开非战斗入口。", riskLabel(riskLevel), riskLevel, "消耗灵力或符箓", canBreakArray(node) ? "可能开启秘境、遗迹或隐藏通路" : "暂无明显阵纹", nodeRouteHint(node), canBreakArray(node) ? nodeRouteTarget(node) : "", canBreakArray(node), canBreakArray(node) ? "" : "此地没有可破解阵纹", completedActionCodes));
+        actions.add(nodeActionResponse(node, "IDENTIFY_HERB", "辨药", "辨认草脉药性，提升材料品质判断，并可能形成炼丹或坊市情报。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "消耗少量时间", canIdentifyHerb(node, resourceTags) ? "可能获得药性情报" : "暂无可辨药材", nodeRouteHint(node), "/market", canIdentifyHerb(node, resourceTags), canIdentifyHerb(node, resourceTags) ? "" : "此地暂无可辨认药材", completedActionCodes));
+        actions.add(nodeActionResponse(node, "NEGOTIATE", "交涉", "与城镇、商旅或守地修士交涉，可能转为交易、委托或避免战斗。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "可能消耗灵石或声望", canNegotiate(node) ? "可能获得交易和委托线索" : "暂无可交涉对象", nodeRouteHint(node), canNegotiate(node) ? "/market" : "", canNegotiate(node), canNegotiate(node) ? "" : "此地没有稳定交涉对象", completedActionCodes));
+        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "CAMP", "扎营", "整理伤势、记录地标和补给情况，为下一次探索或战斗做准备。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", "获得少量修为并记录地点日志", nodeRouteHint(node), "", true, "", completedActionCodes));
+        actions.add(nodeActionResponse(node, "REGISTER", "登记", "把资源点、敌踪或入口整理成宗门/社交/市场可消费的情报。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", canRegister(node, resourceTags, encounterTags) ? "登记后可进入宗门、情报或行情循环" : "暂无可登记发现", nodeRouteHint(node), "/sect", canRegister(node, resourceTags, encounterTags), canRegister(node, resourceTags, encounterTags) ? "" : "此地暂无可登记发现", completedActionCodes));
         if (isEnterableNode(node)) {
-            actions.add(nodeActionResponse(node, "ENTER_LOCATION", "进入地点", "进入" + nodeDisplayName(node) + "，可能开启秘境、城镇功能或宗门委托。", riskLabel(riskLevel), riskLevel, "视地点而定", nodeTypeName(node.getNodeType()), nodeRouteHint(node), nodeRouteTarget(node), true, "", currentPath, completedActionCodes));
+            actions.add(nodeActionResponse(node, "ENTER_LOCATION", "进入地点", "进入" + nodeDisplayName(node) + "，可能开启秘境、城镇功能或宗门委托。", riskLabel(riskLevel), riskLevel, "视地点而定", nodeTypeName(node.getNodeType()), nodeRouteHint(node), nodeRouteTarget(node), true, "", completedActionCodes));
         }
         return actions;
     }
 
-    private NodeActionResponse nodeActionResponse(MapNode node, String code, String name, String description, String riskLabel, Integer riskLevel, String costText, String rewardHint, String routeHint, String routeTarget, Boolean enabled, String disabledReason, CultivationPathResponse currentPath, Set<String> completedActionCodes) {
+    private NodeActionResponse nodeActionResponse(MapNode node, String code, String name, String description, String riskLabel, Integer riskLevel, String costText, String rewardHint, String routeHint, String routeTarget, Boolean enabled, String disabledReason, Set<String> completedActionCodes) {
         String repeatedReason = completedActionCodes.contains(code) ? repeatedActionMessage(code) : "";
         boolean actionEnabled = Boolean.TRUE.equals(enabled) && repeatedReason.isBlank();
         String actionDisabledReason = repeatedReason.isBlank() ? (disabledReason == null ? "" : disabledReason) : repeatedReason;
-        return new NodeActionResponse(code, name, description, riskLabel, riskLevel, costText, rewardHint, routeHint, routeTarget, actionEnabled, actionDisabledReason, nodePreparationHints(node, code, currentPath), nodeLinkedSystems(node, code), nodeFailureRisks(node, code), nodeFollowUpRoutes(actionCodeOrDefault(code), routeTarget));
+        return new NodeActionResponse(code, name, description, riskLabel, riskLevel, costText, rewardHint, routeHint, routeTarget, actionEnabled, actionDisabledReason, nodePreparationHints(node, code), nodeLinkedSystems(node, code), nodeFailureRisks(node, code), nodeFollowUpRoutes(actionCodeOrDefault(code), routeTarget));
     }
 
     private String actionCodeOrDefault(String code) {
@@ -1943,7 +1980,7 @@ public class WorldMapService {
         }
     }
 
-    private List<String> nodePreparationHints(MapNode node, String actionCode, CultivationPathResponse currentPath) {
+    private List<String> nodePreparationHints(MapNode node, String actionCode) {
         List<String> hints = new ArrayList<>();
         switch (actionCode) {
             case "SCOUT" -> hints.addAll(List.of("带罗盘或地图残片可提高线索质量", "优先确认敌踪，再决定是否挑战"));
@@ -1960,7 +1997,6 @@ public class WorldMapService {
             default -> hints.add("按当前状态行动");
         }
         if (nodeRisk(node) >= 5) hints.add("当前地点风险较高，建议准备恢复丹药");
-        hints.addAll(cultivationPathService.worldActionHints(currentPath, actionCode));
         return hints;
     }
 

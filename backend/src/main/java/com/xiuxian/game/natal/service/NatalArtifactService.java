@@ -21,14 +21,13 @@ import com.xiuxian.game.natal.mapper.NatalForgeLogMapper;
 import com.xiuxian.game.natal.mapper.NatalForgeStageRuleMapper;
 import com.xiuxian.game.natal.mapper.PlayerNatalArtifactMapper;
 import com.xiuxian.game.natal.service.dto.NatalArtifactStatusResponse;
+import com.xiuxian.game.natal.service.dto.NatalArtifactOptionResponse;
 import com.xiuxian.game.natal.service.dto.NatalForgeResultResponse;
 import com.xiuxian.game.natal.service.dto.NatalStageCostView;
 import com.xiuxian.game.player.entity.Player;
-import com.xiuxian.game.player.entity.PlayerPath;
 import com.xiuxian.game.player.entity.PlayerSkill;
 import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerMapper;
-import com.xiuxian.game.player.mapper.PlayerPathMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
 import com.xiuxian.game.player.mapper.SkillMapper;
 import com.xiuxian.game.player.service.PlayerService;
@@ -49,13 +48,13 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>核心规则（详见 docs/superpowers/specs/2026-06-12-phase2-natal-artifact-design.md）：</p>
  * <ul>
- *   <li>认主：路线等级 ≥ natal.unlock_path_level，消耗 1 个法宝胚，按当前路线生成对应法宝；
+ *   <li>认主：消耗 1 个法宝胚，由玩家选择一件本命法宝长期绑定；
  *       stage=0 给出每阶固定值 50% 的「胚体加成」（在 effectiveStats 中 stage<=0 不计，故此处 0 阶不加成，
  *       认主当场提示，淬至 1 阶起生效——与设计「认主当场有感」用赠送提示表达，数值上 1 阶即满额）。</li>
  *   <li>锻造：按 natal_forge_stage_rule 表消耗主材/辅料/灵石，概率升阶；失败不掉阶；
  *       fail_streak ≥ natal.pity_threshold 时必成；7 阶起失败返还半数主材与半数灵石（辅料不返还）。</li>
- *   <li>阶数上限 = 路线等级 ÷ natal.stage_per_path_level（向下取整）。</li>
- *   <li>换路线 → 法宝休眠（dormant=1）；切回唤醒；重铸本源转新路线，阶数 ×reforge_keep_percent%。</li>
+ *   <li>阶数上限只受玩家境界影响：练气 2，筑基 4，金丹 7，元婴及以上 10。</li>
+ *   <li>重铸本源显式选择新法宝，阶数 ×reforge_keep_percent%；休眠法宝可通过重铸唤醒。</li>
  * </ul>
  */
 @Service
@@ -67,7 +66,6 @@ public class NatalArtifactService {
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
-    private final PlayerPathMapper playerPathMapper;
     private final PlayerSkillMapper playerSkillMapper;
     private final SkillMapper skillMapper;
     private final PlayerItemMapper playerItemMapper;
@@ -86,7 +84,6 @@ public class NatalArtifactService {
     public NatalArtifactService(
             PlayerService playerService,
             PlayerMapper playerMapper,
-            PlayerPathMapper playerPathMapper,
             PlayerSkillMapper playerSkillMapper,
             SkillMapper skillMapper,
             PlayerItemMapper playerItemMapper,
@@ -104,7 +101,6 @@ public class NatalArtifactService {
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
-        this.playerPathMapper = playerPathMapper;
         this.playerSkillMapper = playerSkillMapper;
         this.skillMapper = skillMapper;
         this.playerItemMapper = playerItemMapper;
@@ -126,24 +122,20 @@ public class NatalArtifactService {
     public NatalArtifactStatusResponse status(Long playerId) {
         Player player = playerService.requirePlayer(playerId);
         PlayerNatalArtifact owned = playerArtifactMapper.selectById(playerId);
-        PlayerPath path = playerPathMapper.selectById(playerId);
-        int pathLevel = path == null || path.getLevel() == null ? 0 : Math.max(0, path.getLevel());
-        int unlockLevel = gameConfigService.intValue("natal.unlock_path_level", 6);
-        int stagePerLevel = Math.max(1, gameConfigService.intValue("natal.stage_per_path_level", 3));
         int pityThreshold = Math.max(1, gameConfigService.intValue("natal.pity_threshold", 2));
-        int stageCap = Math.min(MAX_STAGE, pathLevel / stagePerLevel);
+        int stageCap = stageCapFor(player);
 
         int embryoCount = ownedItemQuantity(playerId, EMBRYO_CODE);
         int mainCount = ownedItemQuantity(playerId, MAIN_MATERIAL_CODE);
+        String currentArtifactCode = owned == null ? null : owned.getArtifactCode();
+        List<NatalArtifactOptionResponse> availableArtifacts = availableArtifacts(currentArtifactCode);
 
         if (owned == null) {
-            boolean canAwaken = path != null && pathLevel >= unlockLevel && embryoCount > 0;
+            boolean canAwaken = embryoCount > 0 && !availableArtifacts.isEmpty();
             return NatalArtifactStatusResponse.notAwakened(
-                    path == null ? null : path.getPathCode(),
-                    pathLevel,
-                    unlockLevel,
                     embryoCount,
-                    canAwaken);
+                    canAwaken,
+                    availableArtifacts);
         }
 
         NatalArtifactTemplate template = requireTemplate(owned.getArtifactCode());
@@ -189,40 +181,26 @@ public class NatalArtifactService {
                 perStage.defense() * Math.max(0, stage),
                 accumulatedMilestonePercent(template.getMilestonePercentJson(), stage),
                 preferredAuxCodes(template),
-                pathLevel,
+                embryoCount,
+                availableArtifacts,
                 nextCost);
     }
 
     // ===== 认主 =====
 
     @Transactional
-    public NatalArtifactStatusResponse awaken(Long playerId) {
+    public NatalArtifactStatusResponse awaken(Long playerId, String artifactCode) {
         Player player = playerService.requirePlayer(playerId);
-        withLock(playerId, () -> doAwaken(player));
+        withLock(playerId, () -> doAwaken(player, artifactCode));
         return status(playerId);
     }
 
-    private void doAwaken(Player player) {
+    private void doAwaken(Player player, String artifactCode) {
         Long playerId = player.getId();
         if (playerArtifactMapper.selectById(playerId) != null) {
             throw new BusinessException("已认主本命法宝，不可重复认主");
         }
-        PlayerPath path = playerPathMapper.selectById(playerId);
-        if (path == null || path.getPathCode() == null) {
-            throw new BusinessException("尚未选择修行路线，无法认主本命法宝");
-        }
-        int unlockLevel = gameConfigService.intValue("natal.unlock_path_level", 6);
-        int pathLevel = path.getLevel() == null ? 0 : path.getLevel();
-        if (pathLevel < unlockLevel) {
-            throw new BusinessException("修行路线需达到 " + unlockLevel + " 级方可认主本命法宝");
-        }
-        NatalArtifactTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<NatalArtifactTemplate>()
-                .eq(NatalArtifactTemplate::getPathCode, path.getPathCode())
-                .eq(NatalArtifactTemplate::getEnabled, 1)
-                .last("LIMIT 1"));
-        if (template == null) {
-            throw new BusinessException("当前修行路线暂无对应本命法宝");
-        }
+        NatalArtifactTemplate template = requireEnabledTemplate(artifactCode);
         consumeItem(playerId, EMBRYO_CODE, 1, "法宝胚不足，无法认主");
 
         PlayerNatalArtifact owned = new PlayerNatalArtifact();
@@ -263,7 +241,7 @@ public class NatalArtifactService {
             throw new BusinessException("尚未认主本命法宝");
         }
         if (Integer.valueOf(1).equals(owned.getDormant())) {
-            throw new BusinessException("本命法宝处于休眠状态，请先切回原路线或重铸本源");
+            throw new BusinessException("本命法宝处于休眠状态，请先重铸本源");
         }
         int stage = owned.getStage() == null ? 0 : owned.getStage();
         if (stage >= MAX_STAGE) {
@@ -271,12 +249,9 @@ public class NatalArtifactService {
         }
         int targetStage = stage + 1;
 
-        PlayerPath path = playerPathMapper.selectById(playerId);
-        int pathLevel = path == null || path.getLevel() == null ? 0 : path.getLevel();
-        int stagePerLevel = Math.max(1, gameConfigService.intValue("natal.stage_per_path_level", 3));
-        int stageCap = Math.min(MAX_STAGE, pathLevel / stagePerLevel);
+        int stageCap = stageCapFor(player);
         if (targetStage > stageCap) {
-            throw new BusinessException("修行路线等级不足，需达到 " + (targetStage * stagePerLevel) + " 级方可淬至 " + targetStage + " 阶");
+            throw new BusinessException("境界不足，当前境界本命法宝最多淬至 " + stageCap + " 阶");
         }
 
         NatalForgeStageRule rule = stageRuleMapper.selectById(targetStage);
@@ -357,31 +332,21 @@ public class NatalArtifactService {
     // ===== 重铸本源 =====
 
     @Transactional
-    public NatalArtifactStatusResponse reforge(Long playerId) {
+    public NatalArtifactStatusResponse reforge(Long playerId, String artifactCode) {
         Player player = playerService.requirePlayer(playerId);
-        withLock(playerId, () -> doReforge(player));
+        withLock(playerId, () -> doReforge(player, artifactCode));
         return status(playerId);
     }
 
-    private void doReforge(Player player) {
+    private void doReforge(Player player, String artifactCode) {
         Long playerId = player.getId();
         PlayerNatalArtifact owned = playerArtifactMapper.selectById(playerId);
         if (owned == null) {
             throw new BusinessException("尚未认主本命法宝");
         }
-        PlayerPath path = playerPathMapper.selectById(playerId);
-        if (path == null || path.getPathCode() == null) {
-            throw new BusinessException("尚未选择修行路线");
-        }
-        NatalArtifactTemplate target = templateMapper.selectOne(new LambdaQueryWrapper<NatalArtifactTemplate>()
-                .eq(NatalArtifactTemplate::getPathCode, path.getPathCode())
-                .eq(NatalArtifactTemplate::getEnabled, 1)
-                .last("LIMIT 1"));
-        if (target == null) {
-            throw new BusinessException("当前修行路线暂无对应本命法宝");
-        }
+        NatalArtifactTemplate target = requireEnabledTemplate(artifactCode);
         if (target.getCode().equals(owned.getArtifactCode()) && !Integer.valueOf(1).equals(owned.getDormant())) {
-            throw new BusinessException("本命法宝已契合当前路线，无需重铸");
+            throw new BusinessException("已绑定该本命法宝，无需重铸");
         }
         long stoneCost = Math.max(0, gameConfigService.intValue("natal.reforge_stone_cost", 5000));
         int mainCost = Math.max(0, gameConfigService.intValue("natal.reforge_main_material", 10));
@@ -408,32 +373,6 @@ public class NatalArtifactService {
         playerArtifactMapper.updateById(owned);
         applyStageSkills(playerId, target, newStage);
 
-        capVitals(playerId);
-        notifyChanged(playerId);
-    }
-
-    /**
-     * 换路线后维护休眠状态：法宝路线与当前路线一致则唤醒，否则休眠。供 PlayerService 在切换路线后调用。
-     */
-    @Transactional
-    public void syncDormancyWithPath(Long playerId, String currentPathCode) {
-        PlayerNatalArtifact owned = playerArtifactMapper.selectById(playerId);
-        if (owned == null) {
-            return;
-        }
-        NatalArtifactTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<NatalArtifactTemplate>()
-                .eq(NatalArtifactTemplate::getCode, owned.getArtifactCode())
-                .last("LIMIT 1"));
-        if (template == null) {
-            return;
-        }
-        boolean shouldBeDormant = currentPathCode == null || !currentPathCode.equals(template.getPathCode());
-        boolean currentlyDormant = Integer.valueOf(1).equals(owned.getDormant());
-        if (shouldBeDormant == currentlyDormant) {
-            return;
-        }
-        owned.setDormant(shouldBeDormant ? 1 : 0);
-        playerArtifactMapper.updateById(owned);
         capVitals(playerId);
         notifyChanged(playerId);
     }
@@ -721,6 +660,47 @@ public class NatalArtifactService {
             throw new BusinessException("本命法宝模板缺失：" + code);
         }
         return template;
+    }
+
+    private NatalArtifactTemplate requireEnabledTemplate(String code) {
+        if (code == null || code.isBlank()) {
+            throw new BusinessException("请选择本命法宝");
+        }
+        NatalArtifactTemplate template = templateMapper.selectOne(new LambdaQueryWrapper<NatalArtifactTemplate>()
+                .eq(NatalArtifactTemplate::getCode, code.trim().toUpperCase())
+                .eq(NatalArtifactTemplate::getEnabled, 1)
+                .last("LIMIT 1"));
+        if (template == null) {
+            throw new BusinessException("本命法宝不存在或未开放");
+        }
+        return template;
+    }
+
+    private List<NatalArtifactOptionResponse> availableArtifacts(String currentArtifactCode) {
+        List<NatalArtifactTemplate> templates = templateMapper.selectList(new LambdaQueryWrapper<NatalArtifactTemplate>()
+                .eq(NatalArtifactTemplate::getEnabled, 1)
+                .orderByAsc(NatalArtifactTemplate::getId));
+        if (templates == null || templates.isEmpty()) {
+            return List.of();
+        }
+        return templates.stream()
+                .map(template -> new NatalArtifactOptionResponse(
+                        template.getCode(),
+                        template.getName(),
+                        template.getDescription(),
+                        template.getCode() != null && template.getCode().equals(currentArtifactCode)))
+                .toList();
+    }
+
+    private int stageCapFor(Player player) {
+        String realm = player == null || player.getRealm() == null ? "" : player.getRealm();
+        return switch (realm) {
+            case "QI_REFINING" -> 2;
+            case "FOUNDATION" -> 4;
+            case "GOLDEN_CORE" -> 7;
+            case "NASCHANT_SOUL", "NASCENT_SOUL" -> 10;
+            default -> 10;
+        };
     }
 
     private void capVitals(Long playerId) {
