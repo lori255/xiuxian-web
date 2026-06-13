@@ -1099,7 +1099,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  width: 100%;
+  min-width: 0;
   text-align: left;
+  white-space: normal;
 }
 
 .delve-event__label {
@@ -1107,8 +1110,10 @@ onBeforeUnmount(() => {
 }
 
 .delve-event__meta {
+  max-width: 100%;
   font-size: 12px;
   opacity: 0.85;
+  overflow-wrap: anywhere;
 }
 
 .delve-risk-bar {

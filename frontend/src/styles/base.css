@@ -695,8 +695,9 @@
 }
 
 .node-detail-panel--summary {
-  align-self: start;
+  align-self: stretch;
   gap: 10px;
+  height: 100%;
 }
 
 .node-map-filters {
