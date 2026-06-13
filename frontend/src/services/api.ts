@@ -375,6 +375,16 @@ export interface BattleFighter {
   buffs: string[]
 }
 
+export interface BattleUnit {
+  unitId: string
+  side: 'ALLY' | 'ENEMY' | string
+  slotIndex: number
+  controller: 'PLAYER' | 'PUPPET' | 'NPC' | string
+  playerId: ApiId | null
+  npcTemplateId: ApiId | null
+  fighter: BattleFighter
+}
+
 export interface BattleRoom {
   roomId: string
   version: number
@@ -393,8 +403,10 @@ export interface BattleRoom {
   status: 'ACTIVE' | 'FINISHED'
   roundNumber: number
   turnDeadline: string
-  player: BattleFighter
-  npc: BattleFighter
+  units: BattleUnit[]
+  schemaVersion: number | null
+  player?: BattleFighter
+  npc?: BattleFighter
   supplies: BattleSupply[]
   playerCooldowns: Record<string, number>
   npcCooldowns: Record<string, number>

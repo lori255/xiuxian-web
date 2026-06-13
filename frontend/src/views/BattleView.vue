@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { api, authStore, type BattlePrepare, type BattleRoom, type GameResultCard, type InventoryItem, type NodeWorldMap, type Skill } from '../services/api'
+import { api, authStore, type BattleFighter, type BattlePrepare, type BattleRoom, type GameResultCard, type InventoryItem, type NodeWorldMap, type Skill } from '../services/api'
 import { subscribeBattle } from '../services/battleSocket'
 import { usePlayerStore } from '../stores/player'
 import { formatElement, formatRealmWithLevel, formatStatus } from '../utils/format'
@@ -68,7 +68,28 @@ const currentBattlePlayerId = computed(() => String(player.value?.id ?? ''))
 const isPvpRoom = computed(() => Boolean(room.value?.pvp))
 const isWorldBossRoom = computed(() => room.value?.sourceType === 'WORLD_BOSS')
 const isDefenderSide = computed(() => Boolean(room.value?.pvp && String(room.value.defenderPlayerId ?? '') === currentBattlePlayerId.value))
-const participantFighter = computed(() => isDefenderSide.value ? room.value?.npc : room.value?.player)
+
+const fallbackFighter = (side: 'ALLY' | 'ENEMY'): BattleFighter => ({
+  id: side,
+  name: side === 'ALLY' ? '我方' : '对手',
+  type: side === 'ALLY' ? 'PLAYER' : 'NPC',
+  refId: '',
+  spiritRoot: '',
+  realm: 'QI_REFINING',
+  realmLevel: 1,
+  hp: 0,
+  maxHp: 0,
+  mp: 0,
+  maxMp: 0,
+  attack: 0,
+  defense: 0,
+  buffs: []
+})
+const unitFighter = (side: 'ALLY' | 'ENEMY') => room.value?.units?.find((unit) => unit.side === side)?.fighter || null
+const battlePlayer = computed(() => unitFighter('ALLY') || room.value?.player || fallbackFighter('ALLY'))
+const battleNpc = computed(() => unitFighter('ENEMY') || room.value?.npc || fallbackFighter('ENEMY'))
+const opponentName = computed(() => battleNpc.value.name)
+const participantFighter = computed(() => isDefenderSide.value ? battleNpc.value : battlePlayer.value)
 const participantCooldowns = computed(() => isDefenderSide.value ? room.value?.npcCooldowns : room.value?.playerCooldowns)
 const hasSubmittedPvpAction = computed(() => {
   if (!room.value?.pvp || room.value.status !== 'ACTIVE') return false
@@ -126,7 +147,7 @@ const battleResultOutcome = computed(() => {
     return {
       title: '切磋平局',
       tone: 'warning' as const,
-      subtitle: `与 ${room.value.npc.name} 平分秋色`
+      subtitle: `与 ${opponentName.value} 平分秋色`
     }
   }
   const won = String(room.value.winnerId ?? '') === currentBattlePlayerId.value
@@ -134,8 +155,8 @@ const battleResultOutcome = computed(() => {
     title: pvp ? (won ? '切磋占优' : '切磋失利') : (won ? '斗法获胜' : '斗法失利'),
     tone: won ? 'success' as const : 'danger' as const,
     subtitle: pvp
-      ? (won ? `胜过 ${room.value.npc.name}` : `不敌 ${room.value.npc.name}`)
-      : (won ? `击败 ${room.value.npc.name}` : `败退于 ${room.value.npc.name}`)
+      ? (won ? `胜过 ${opponentName.value}` : `不敌 ${opponentName.value}`)
+      : (won ? `击败 ${opponentName.value}` : `败退于 ${opponentName.value}`)
   }
 })
 
@@ -224,7 +245,7 @@ const battleResultCard = computed<GameResultCard | null>(() => {
     severity: won ? 'IMPORTANT' : 'RISK',
     sourceType: room.value.sourceType || 'BATTLE',
     sourceId: room.value.sourceId || room.value.roomId,
-    sourceName: room.value.sourceName || room.value.npc.name,
+    sourceName: room.value.sourceName || opponentName.value,
     routeTarget: worldBoss ? '/world-boss' : (pvp ? '/records' : '/inventory'),
     highlights: [
       `输出 ${room.value.summary.totalDamageDealt}`,
@@ -236,7 +257,7 @@ const battleResultCard = computed<GameResultCard | null>(() => {
     nextRoutes: battleNextActions.value.map((action) => action.routeTarget),
     effects: {
       winnerId: room.value.winnerId,
-      npcName: room.value.npc.name,
+      npcName: opponentName.value,
       rewards: battleRewards.value,
       totalDamageDealt: room.value.summary.totalDamageDealt,
       totalDamageTaken: room.value.summary.totalDamageTaken
@@ -310,7 +331,7 @@ const battleLogItems = computed(() => (room.value?.battleLog ?? []).map((log, in
     tag = '护身'
   } else if (damageMatch) {
     kind = 'damage'
-    tag = log.includes(room.value?.player.name ?? '') ? '出招' : '受击'
+    tag = log.includes(battlePlayer.value.name) ? '出招' : '受击'
     amount = `-${damageMatch[1]}`
   }
 
@@ -599,24 +620,24 @@ onBeforeUnmount(() => {
       <!-- 战斗头部状态栏 -->
       <div class="battle-room-header">
         <div class="battle-room-side battle-room-side--player">
-          <span class="text-value text-primary">{{ room.player.name }} <span class="text-label">({{ formatRealmWithLevel(room.player.realm, room.player.realmLevel) }})</span></span>
+          <span class="text-value text-primary">{{ battlePlayer.name }} <span class="text-label">({{ formatRealmWithLevel(battlePlayer.realm, battlePlayer.realmLevel) }})</span></span>
           <div class="battle-vital-stack">
-            <div class="battle-vital battle-vital--hp" :title="`血量 ${room.player.hp}/${room.player.maxHp}`">
+            <div class="battle-vital battle-vital--hp" :title="`血量 ${battlePlayer.hp}/${battlePlayer.maxHp}`">
               <div class="battle-vital__head">
                 <span>血量</span>
-                <strong>{{ room.player.hp }}/{{ room.player.maxHp }}</strong>
+                <strong>{{ battlePlayer.hp }}/{{ battlePlayer.maxHp }}</strong>
               </div>
               <div class="battle-vital__track">
-                <span :style="{ width: `${resourcePercent(room.player.hp, room.player.maxHp)}%` }"></span>
+                <span :style="{ width: `${resourcePercent(battlePlayer.hp, battlePlayer.maxHp)}%` }"></span>
               </div>
             </div>
-            <div class="battle-vital battle-vital--mp" :title="`灵力 ${room.player.mp}/${room.player.maxMp}`">
+            <div class="battle-vital battle-vital--mp" :title="`灵力 ${battlePlayer.mp}/${battlePlayer.maxMp}`">
               <div class="battle-vital__head">
                 <span>灵力</span>
-                <strong>{{ room.player.mp }}/{{ room.player.maxMp }}</strong>
+                <strong>{{ battlePlayer.mp }}/{{ battlePlayer.maxMp }}</strong>
               </div>
               <div class="battle-vital__track">
-                <span :style="{ width: `${resourcePercent(room.player.mp, room.player.maxMp)}%` }"></span>
+                <span :style="{ width: `${resourcePercent(battlePlayer.mp, battlePlayer.maxMp)}%` }"></span>
               </div>
             </div>
           </div>
@@ -634,24 +655,24 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="battle-room-side battle-room-side--npc">
-          <span class="text-value text-danger">{{ room.npc.name }} <span class="text-label">({{ formatRealmWithLevel(room.npc.realm, room.npc.realmLevel) }})</span></span>
+          <span class="text-value text-danger">{{ battleNpc.name }} <span class="text-label">({{ formatRealmWithLevel(battleNpc.realm, battleNpc.realmLevel) }})</span></span>
           <div class="battle-vital-stack">
-            <div class="battle-vital battle-vital--hp" :title="`血量 ${room.npc.hp}/${room.npc.maxHp}`">
+            <div class="battle-vital battle-vital--hp" :title="`血量 ${battleNpc.hp}/${battleNpc.maxHp}`">
               <div class="battle-vital__head">
                 <span>血量</span>
-                <strong>{{ room.npc.hp }}/{{ room.npc.maxHp }}</strong>
+                <strong>{{ battleNpc.hp }}/{{ battleNpc.maxHp }}</strong>
               </div>
               <div class="battle-vital__track">
-                <span :style="{ width: `${resourcePercent(room.npc.hp, room.npc.maxHp)}%` }"></span>
+                <span :style="{ width: `${resourcePercent(battleNpc.hp, battleNpc.maxHp)}%` }"></span>
               </div>
             </div>
-            <div class="battle-vital battle-vital--mp" :title="`灵力 ${room.npc.mp}/${room.npc.maxMp}`">
+            <div class="battle-vital battle-vital--mp" :title="`灵力 ${battleNpc.mp}/${battleNpc.maxMp}`">
               <div class="battle-vital__head">
                 <span>灵力</span>
-                <strong>{{ room.npc.mp }}/{{ room.npc.maxMp }}</strong>
+                <strong>{{ battleNpc.mp }}/{{ battleNpc.maxMp }}</strong>
               </div>
               <div class="battle-vital__track">
-                <span :style="{ width: `${resourcePercent(room.npc.mp, room.npc.maxMp)}%` }"></span>
+                <span :style="{ width: `${resourcePercent(battleNpc.mp, battleNpc.maxMp)}%` }"></span>
               </div>
             </div>
           </div>

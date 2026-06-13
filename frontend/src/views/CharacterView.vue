@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { api, type CultivationPath, type Equipment, type SpiritRootHistory, type SpiritRootOptions, type Title } from '../services/api'
+import { api, type Equipment, type SpiritRootHistory, type SpiritRootOptions, type Title } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRarity, formatRealmWithLevel, formatSkillPath, formatSources, formatSpiritRoot, formatStatusEffectDescription } from '../utils/format'
+import { formatElement, formatRarity, formatRealmWithLevel, formatSources, formatSpiritRoot, formatStatusEffectDescription } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -12,7 +12,6 @@ import InfoRow from '../components/InfoRow.vue'
 const playerStore = usePlayerStore()
 const player = playerStore.player
 const titles = ref<Title[]>([])
-const cultivationPaths = ref<CultivationPath[]>([])
 const error = ref('')
 
 type CharacterTab = 'equipment' | 'skills' | 'achievements' | 'spirit-root'
@@ -37,8 +36,6 @@ const equipmentSlots = ['WEAPON', 'ARMOR', 'TALISMAN', 'BOOTS']
 const equippedTitle = computed(() => titles.value.find((title) => title.equipped) ?? null)
 const acquiredTitleCount = computed(() => titles.value.filter((t) => t.acquired).length)
 const inCultivation = computed(() => player.value?.cultivationStatus === 'CULTIVATING')
-const currentPath = computed(() => cultivationPaths.value.find((path) => path.selected) || null)
-const pathUnlockText = computed(() => cultivationPaths.value.find((path) => path.lockedReason)?.lockedReason || '练气 3 层后开启')
 const equippedSkillCount = computed(() => player.value?.skills.filter((skill) => skill.equipped).length || 0)
 const learnedSkillCount = computed(() => player.value?.skills.filter((skill) => skill.learned).length || 0)
 const activeSkillCount = computed(() => player.value?.skills.filter((skill) => skill.equipped && skill.type !== 'PASSIVE').length || 0)
@@ -48,7 +45,6 @@ const spiritRootAffinityText = computed(() => {
   if (!effect?.affinityElements?.length) return '暂无元素亲和'
   return `${effect.affinityElements.map(formatElement).join('、')} +${effect.elementDamagePercent}%`
 })
-const recommendedSkillPaths = computed(() => currentPath.value?.recommendedSkillPaths || [])
 const missingEquipmentSlots = computed(() => equipmentSlots.filter((slot) => !(player.value?.equipment || []).some((eq) => eq.slot === slot)))
 const upgradeableEquipmentCount = computed(() => player.value?.equipment.filter((eq) => eq.upgradeSpiritStoneCost > 0).length || 0)
 const expGap = computed(() => Math.max(0, (player.value?.nextBreakthroughExp || 0) - (player.value?.exp || 0)))
@@ -151,12 +147,11 @@ const unequip = async (id: number) => {
 
 const load = async () => {
   try {
-    const [profile, tits, paths, options, history] = await Promise.all([
-      playerStore.refreshPlayer(), api.titles(), api.cultivationPaths(), api.spiritRootOptions(), api.spiritRootHistory()
+    const [profile, tits, options, history] = await Promise.all([
+      playerStore.refreshPlayer(), api.titles(), api.spiritRootOptions(), api.spiritRootHistory()
     ])
     playerStore.setPlayer(profile)
     titles.value = tits
-    cultivationPaths.value = paths
     spiritRootOptions.value = options
     spiritRootHistory.value = history
   } catch (err) { error.value = errorMessage(err, '角色加载失败') }
@@ -169,14 +164,6 @@ const queueRefresh = () => {
     refreshQueued = false
     void load()
   }, 120)
-}
-
-const selectPath = async (code: string) => {
-  try {
-    cultivationPaths.value = await api.selectCultivationPath(code)
-  } catch (err) {
-    error.value = errorMessage(err, '路线选择失败')
-  }
 }
 
 const changeSpiritRoot = async (targetRoot: string) => {
@@ -235,28 +222,13 @@ onUnmounted(() => {
         <hr />
 
         <div class="flex-col gap-2">
-          <span class="text-label">修行路线</span>
+          <span class="text-label">本命法宝</span>
           <div class="flex-row items-center justify-between gap-2">
-            <strong class="text-value">{{ currentPath ? `${currentPath.pathName} Lv.${currentPath.level}` : '未定路线' }}</strong>
-            <span class="tag">{{ currentPath ? '已定道途' : pathUnlockText }}</span>
+            <strong class="text-value">认主、淬炼、重铸</strong>
+            <span class="tag tag-primary">长期养成</span>
           </div>
-          <span class="text-label">{{ currentPath ? currentPath.nextNode : '路线会影响目标推荐和功法搭配。' }}</span>
-          <div v-if="currentPath" class="flex-row gap-2 flex-wrap">
-            <span v-for="bonus in currentPath.bonuses.slice(0, 2)" :key="bonus" class="tag tag-primary">{{ bonus }}</span>
-          </div>
-          <div v-else class="flex-row gap-2 flex-wrap">
-            <button
-              v-for="path in cultivationPaths"
-              :key="path.pathCode"
-              type="button"
-              class="btn btn-small"
-              :class="path.selectable ? 'btn-primary' : 'btn-ghost'"
-              :disabled="!path.selectable"
-              :title="path.lockedReason || path.description"
-              @click="selectPath(path.pathCode)">
-              {{ path.pathName }}
-            </button>
-          </div>
+          <span class="text-label">本命槽独立于四件装备，主材、灵纹和灵石都在这里沉淀。</span>
+          <RouterLink class="btn btn-small btn-primary" to="/natal-artifact">前往本命法宝</RouterLink>
         </div>
 
         <hr />
@@ -336,9 +308,9 @@ onUnmounted(() => {
             </div>
             <div class="character-summary-grid">
               <div class="character-summary-card">
-                <span class="text-label">当前道途</span>
-                <strong>{{ currentPath ? currentPath.pathName : '未定路线' }}</strong>
-                <small>{{ currentPath ? currentPath.nextNode : pathUnlockText }}</small>
+                <span class="text-label">本命法宝</span>
+                <strong>独立本命槽</strong>
+                <small>认主、概率淬炼与休眠重铸统一在本命页处理。</small>
               </div>
               <div class="character-summary-card">
                 <span class="text-label">已学 / 已装配</span>
@@ -346,14 +318,14 @@ onUnmounted(() => {
                 <small>主动 {{ activeSkillCount }} 门，被动 {{ passiveSkillCount }} 门。</small>
               </div>
               <div class="character-summary-card">
-                <span class="text-label">路线关联</span>
-                <strong>{{ recommendedSkillPaths.length ? '有推荐功法方向' : '暂无路线限定' }}</strong>
-                <small>{{ recommendedSkillPaths.length ? recommendedSkillPaths.map(formatSkillPath).join(' / ') : '去功法页按当前道途整理构筑。' }}</small>
+                <span class="text-label">构筑关联</span>
+                <strong>功法与本命分槽成长</strong>
+                <small>功法页处理技能装配，本命页处理法宝属性和本命技能。</small>
               </div>
             </div>
             <div class="character-summary-links">
+              <RouterLink class="btn btn-small btn-ghost" to="/natal-artifact">去本命法宝</RouterLink>
               <RouterLink class="btn btn-small btn-ghost" to="/world?intent=ENCOUNTER">去世界处理敌踪</RouterLink>
-              <RouterLink class="btn btn-small btn-ghost" to="/world">去世界检验</RouterLink>
             </div>
           </div>
 
