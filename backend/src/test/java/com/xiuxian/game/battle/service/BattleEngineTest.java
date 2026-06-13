@@ -54,6 +54,23 @@ class BattleEngineTest {
     }
 
     @Test
+    void timeoutStillAllowsNpcBasicStrikeToDealDamageWithoutMp() {
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player(), npc(80)),
+                null,
+                skill(-1L, "普通攻击", "ATTACK", "BEAST", 0, 0, 0),
+                "BALANCED",
+                true,
+                30
+        );
+
+        assertThat(next.status()).isEqualTo("ACTIVE");
+        assertThat(next.player().hp()).isEqualTo(85);
+        assertThat(next.npc().mp()).isEqualTo(20);
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("灰鬃狼妖 使用 普通攻击", "造成 15 点影响"));
+    }
+
+    @Test
     void finishingRoundSetsWinnerAndDoesNotTickBuffs() {
         BattleRoom next = BattleEngine.resolveRound(
                 room(player().withBuff("CHARGED", 2), npc(20)),

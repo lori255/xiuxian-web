@@ -1574,7 +1574,13 @@ public class BattleService {
     private List<Skill> npcSkills(NpcTemplate npcTemplate) {
         List<Skill> skills = npcSkillMapper.selectSkillsByNpc(npcTemplate.getId());
         if (skills.isEmpty()) {
-            Skill fallback = skillMapper.selectById(1007L);
+            Skill fallback = skillMapper.selectOne(new LambdaQueryWrapper<Skill>()
+                    .eq(Skill::getCode, "BASIC_STRIKE")
+                    .eq(Skill::getEnabled, 1)
+                    .last("LIMIT 1"));
+            if (fallback == null) {
+                fallback = skillMapper.selectById(1007L);
+            }
             if (fallback == null) {
                 fallback = skillMapper.selectById(1001L);
             }

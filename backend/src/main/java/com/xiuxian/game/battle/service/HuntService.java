@@ -252,16 +252,13 @@ public class HuntService {
             BattleRoom room, BattleUnit unit, Map<String, List<PlayerSkillContext>> skillsByUnit) {
         BattleFighter fighter = unit.fighter();
         if (BattleUnit.CONTROLLER_NPC.equals(unit.controller())) {
-            // NPC：简单普攻（用一个隐式攻击技，复用模板攻击力）。这里取该 NPC 第一条可用玩家式技能不可得，
-            // 故构造一个最小攻击 Skill：伤害=0（纯攻防差），单体敌方。
-            Skill basic = npcBasicSkill(unit);
             return new MultiUnitBattleEngine.UnitAction(
-                    unit.unitId(), basic, 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
+                    unit.unitId(), basicStrike(), 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
         }
         List<PlayerSkillContext> skills = skillsByUnit.getOrDefault(unit.unitId(), List.of());
         if (skills.isEmpty()) {
             return new MultiUnitBattleEngine.UnitAction(
-                    unit.unitId(), npcBasicSkill(unit), 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
+                    unit.unitId(), basicStrike(), 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
         }
         // 护持：若有治疗技且队友血量 <40%，优先治疗血量最低的队友。
         PlayerSkillContext heal = skills.stream()
@@ -290,7 +287,7 @@ public class HuntService {
         if (attack == null) {
             // MP 不足时普攻
             return new MultiUnitBattleEngine.UnitAction(
-                    unit.unitId(), npcBasicSkill(unit), 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
+                    unit.unitId(), basicStrike(), 1, List.of(), "SINGLE_ENEMY", "BALANCED", null);
         }
         BattleUnit target = room.enemies().stream()
                 .filter(BattleUnit::alive)
@@ -301,18 +298,18 @@ public class HuntService {
                 normalizeScope(attack.skill().getTargetScope()), "BALANCED", target == null ? null : target.unitId());
     }
 
-    private Skill npcBasicSkill(BattleUnit unit) {
-        Skill s = new Skill();
-        s.setId(-1L);
-        s.setCode("BASIC_STRIKE");
-        s.setName("普通攻击");
-        s.setType("ATTACK");
-        s.setElement("BEAST");
-        s.setDamage(0);
-        s.setMpCost(0);
-        s.setCooldown(0);
-        s.setTargetScope("SINGLE_ENEMY");
-        return s;
+    private Skill basicStrike() {
+        Skill skill = new Skill();
+        skill.setId(-1L);
+        skill.setCode("BASIC_STRIKE");
+        skill.setName("普通攻击");
+        skill.setType("ATTACK");
+        skill.setElement("BEAST");
+        skill.setDamage(0);
+        skill.setMpCost(0);
+        skill.setCooldown(0);
+        skill.setTargetScope("SINGLE_ENEMY");
+        return skill;
     }
 
     // ===== 技能加载 =====

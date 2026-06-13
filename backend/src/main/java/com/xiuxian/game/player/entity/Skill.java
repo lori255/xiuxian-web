@@ -25,6 +25,7 @@ public class Skill {
     private Long upgradeExpBase;
     private Long upgradeSpiritStoneBase;
     private Integer enabled;
+    private String availabilityScope;
     private String description;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

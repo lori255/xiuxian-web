@@ -24,15 +24,23 @@ public interface NpcSkillMapper extends BaseMapper<NpcSkill> {
     List<NpcSkill> selectByNpcTemplateId(@Param("npcTemplateId") Long npcTemplateId);
 
     /**
-     * 按 NPC 模板 ID 查询其技能（JOIN skill 表，按 ordinal 保序）。
-     * 直接返回 Skill 对象列表供 BattleService 使用。
+     * 按 NPC 模板 ID 查询其技能。
+     * 结果包含：
+     * 1. npc_skill 中显式配置的技能；
+     * 2. availability_scope 为 NPC_SHARED / GLOBAL_SHARED 的公共技能。
+     * 显式配置技能始终排在前面，公共技能排在后面，避免公共兜底技抢占模板专属招式。
      */
     @Select("""
             SELECT s.*
-            FROM npc_skill ns
-            JOIN skill s ON ns.skill_id = s.id
-            WHERE ns.npc_template_id = #{npcTemplateId}
-            ORDER BY ns.ordinal ASC
+            FROM skill s
+            LEFT JOIN npc_skill ns
+              ON ns.skill_id = s.id
+             AND ns.npc_template_id = #{npcTemplateId}
+            WHERE ns.id IS NOT NULL
+               OR s.availability_scope IN ('NPC_SHARED', 'GLOBAL_SHARED')
+            ORDER BY CASE WHEN ns.id IS NULL THEN 1 ELSE 0 END ASC,
+                     COALESCE(ns.ordinal, 2147483647) ASC,
+                     s.id ASC
             """)
     List<Skill> selectSkillsByNpc(@Param("npcTemplateId") Long npcTemplateId);
 }

@@ -29,6 +29,7 @@ import com.xiuxian.game.npc.entity.NpcTemplate;
 import com.xiuxian.game.npc.service.NpcDecisionService;
 import com.xiuxian.game.npc.service.NpcService;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.entity.Skill;
 import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.mapper.PlayerEquipmentMapper;
 import com.xiuxian.game.player.mapper.PlayerSkillMapper;
@@ -62,6 +63,7 @@ class BattleServiceStartTest {
     private PlayerService playerService;
     private PlayerMapper playerMapper;
     private NpcService npcService;
+    private NpcDecisionService npcDecisionService;
     private PlayerEquipmentMapper playerEquipmentMapper;
     private PlayerItemMapper playerItemMapper;
     private ItemTemplateMapper itemTemplateMapper;
@@ -86,6 +88,7 @@ class BattleServiceStartTest {
         playerService = mock(PlayerService.class);
         playerMapper = mock(PlayerMapper.class);
         npcService = mock(NpcService.class);
+        npcDecisionService = mock(NpcDecisionService.class);
         playerEquipmentMapper = mock(PlayerEquipmentMapper.class);
         playerItemMapper = mock(PlayerItemMapper.class);
         itemTemplateMapper = mock(ItemTemplateMapper.class);
@@ -120,7 +123,7 @@ class BattleServiceStartTest {
                 skillMapper,
                 skillEffectMapper,
                 npcService,
-                mock(NpcDecisionService.class),
+                npcDecisionService,
                 mock(com.xiuxian.game.npc.mapper.NpcSkillMapper.class),
                 battleRecordMapper,
                 battleRoomStateMapper,
@@ -305,6 +308,50 @@ class BattleServiceStartTest {
         assertThat(response.npcTemplateId()).isEqualTo(NPC_ID);
         assertThat(response.realmText()).contains("7 层");
         assertThat(response.npcPowerScore()).isEqualTo(1888);
+    }
+
+    @Test
+    void chooseAffordableNpcSkillFallsBackToConfiguredBasicStrikeWhenDecisionPickIsNotAffordable() throws Exception {
+        BattleRoom room = BattleRoom.singleUnit(
+                "room-basic",
+                0,
+                PLAYER_ID,
+                NPC_ID,
+                null,
+                false,
+                false,
+                null,
+                "",
+                null,
+                "",
+                "WORLD_NODE_CORE",
+                "16304",
+                "星鲸骨湾",
+                "ACTIVE",
+                1,
+                java.time.Instant.now().plusSeconds(30),
+                new BattleFighter("player:" + PLAYER_ID, "测试修士", "PLAYER", PLAYER_ID, "WOOD", "QI_REFINING", 1, 120, 120, 80, 80, 18, 8, List.of()),
+                new BattleFighter("npc:" + NPC_ID, "星砂巨蟒", "NPC", NPC_ID, "", "QI_REFINING", 1, 580, 580, 0, 180, 42, 18, List.of()),
+                List.of(),
+                java.util.Map.of(),
+                java.util.Map.of(),
+                null,
+                null,
+                null,
+                List.of("战斗开始")
+        );
+        Skill expensive = npcSkill(1008L, "吞砂术", 30);
+        Skill basicStrike = npcSkill(1099L, "普通攻击", 0);
+        basicStrike.setCode("BASIC_STRIKE");
+        when(npcDecisionService.chooseSkill(room.npc(), room.player(), List.of(expensive, basicStrike))).thenReturn(expensive);
+
+        Method method = BattleService.class.getDeclaredMethod("chooseAffordableNpcSkill", BattleRoom.class, List.class);
+        method.setAccessible(true);
+        Skill chosen = (Skill) method.invoke(battleService, room, List.of(expensive, basicStrike));
+
+        assertThat(chosen.getCode()).isEqualTo("BASIC_STRIKE");
+        assertThat(chosen.getName()).isEqualTo("普通攻击");
+        assertThat(chosen.getMpCost()).isZero();
     }
 
     @Test
@@ -503,6 +550,20 @@ class BattleServiceStartTest {
         item.setQuantity(1);
         item.setBindStatus("BOUND");
         return item;
+    }
+
+    private Skill npcSkill(Long id, String name, int mpCost) {
+        Skill skill = new Skill();
+        skill.setId(id);
+        skill.setCode("NPC_" + id);
+        skill.setName(name);
+        skill.setType("ATTACK");
+        skill.setElement("BEAST");
+        skill.setDamage(20);
+        skill.setMpCost(mpCost);
+        skill.setCooldown(1);
+        skill.setTargetScope("SINGLE_ENEMY");
+        return skill;
     }
 
     private BattleRoom finishedRoom(String sourceType, String sourceId, String sourceName, Long winnerId) {

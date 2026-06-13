@@ -166,6 +166,20 @@ public class CoopBattleResolver {
                 scope(attack.skill()), "BALANCED", target == null ? null : target.unitId());
     }
 
+    private Skill basicStrike() {
+        Skill skill = new Skill();
+        skill.setId(-1L);
+        skill.setCode("BASIC_STRIKE");
+        skill.setName("普通攻击");
+        skill.setType("ATTACK");
+        skill.setElement("BEAST");
+        skill.setDamage(0);
+        skill.setMpCost(0);
+        skill.setCooldown(0);
+        skill.setTargetScope("SINGLE_ENEMY");
+        return skill;
+    }
+
     /** 加载玩家已装配的非被动技能（含本命技能，equipped=1）。 */
     public List<PlayerSkillContext> loadEquippedSkills(Long playerId) {
         List<PlayerSkill> equipped = playerSkillMapper.selectList(new LambdaQueryWrapper<PlayerSkill>()
@@ -194,20 +208,6 @@ public class CoopBattleResolver {
         }
         return skillEffectMapper.selectList(new LambdaQueryWrapper<SkillEffect>()
                 .eq(SkillEffect::getSkillId, skill.getId()));
-    }
-
-    private Skill basicStrike() {
-        Skill s = new Skill();
-        s.setId(-1L);
-        s.setCode("BASIC_STRIKE");
-        s.setName("普通攻击");
-        s.setType("ATTACK");
-        s.setElement("BEAST");
-        s.setDamage(0);
-        s.setMpCost(0);
-        s.setCooldown(0);
-        s.setTargetScope("SINGLE_ENEMY");
-        return s;
     }
 
     private double ratio(BattleFighter f) {
