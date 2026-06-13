@@ -970,7 +970,9 @@ watch(() => route.path, () => {
   grid-row: 2;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  /* 兜底滚动：自然增高的页面（无内部滚动区）超出可视高度时整页可滚，避免被裁剪。 */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .notification-layer {

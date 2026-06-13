@@ -393,6 +393,7 @@ const quickLinks = [
   display: grid;
   height: 100%;
   min-height: 0;
+  overflow-y: auto;
   gap: 12px;
 }
 
