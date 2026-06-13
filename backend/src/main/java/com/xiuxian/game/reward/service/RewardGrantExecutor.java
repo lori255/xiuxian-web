@@ -46,6 +46,9 @@ public class RewardGrantExecutor {
     private final ObjectMapper objectMapper;
     private final RankingService rankingService;
     private final RealtimeEventService realtimeEventService;
+    // 万物志埋点：可空字段注入，避免改 RewardGrantExecutor 构造器签名（及其测试桩）。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.xiuxian.game.spiritcodex.service.SpiritCodexService spiritCodexService;
 
     public RewardGrantExecutor(
             PlayerService playerService,
@@ -158,6 +161,10 @@ public class RewardGrantExecutor {
         int updated = playerItemMapper.upsertQuantity(IdWorker.getId(), playerId, template.getId(), target.quantity(), bindType);
         if (updated < 1) {
             throw new BusinessException("奖励物品发放失败");
+        }
+        // 万物志埋点：首次获得物品解锁该物品图鉴条目（幂等，已解锁忽略）。
+        if (spiritCodexService != null) {
+            spiritCodexService.unlock(playerId, "ITEM", template.getCode());
         }
         return new GrantedItem(template.getCode(), template.getId(), template.getName(), target.quantity(), bindType, target);
     }

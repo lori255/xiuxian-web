@@ -1470,6 +1470,21 @@ export interface AuctionLot {
   status: string
 }
 
+export interface CodexTypeProgress {
+  codexType: string
+  name: string
+  unlocked: number
+  total: number
+  percent: number
+}
+
+export interface CodexOverview {
+  overallPercent: number
+  totalUnlocked: number
+  totalAll: number
+  types: CodexTypeProgress[]
+}
+
 export interface RaidTeam {
   id: string
   name: string
@@ -2056,6 +2071,8 @@ export const api = {
   petRelease: (petId: string) => request<void>('/api/pet/release', { method: 'POST', body: JSON.stringify({ petId }) }),
   auctionCurrent: () => request<AuctionLot[]>('/api/auction/current', { cache: 'no-store' }),
   auctionBid: (lotId: string, amount: number) => request<AuctionLot>('/api/auction/bid', { method: 'POST', body: JSON.stringify({ lotId, amount }) }),
+  codexOverview: () => request<CodexOverview>('/api/spirit-codex/overview', { cache: 'no-store' }),
+  codexUnlocked: (type: string) => request<string[]>(`/api/spirit-codex/${type}`, { cache: 'no-store' }),
   longTasks: () => request<LongTaskList>('/api/long-tasks'),
   startLongTask: (templateCode: string, durationTier?: string) => request<LongTaskAction>('/api/long-tasks/start', {
     method: 'POST',

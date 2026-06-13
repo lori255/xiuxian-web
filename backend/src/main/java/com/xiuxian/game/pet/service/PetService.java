@@ -50,6 +50,9 @@ public class PetService {
     private final GameConfigService gameConfigService;
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
+    // 万物志埋点服务：可空字段注入，避免改 PetService 构造器签名（及其测试桩）。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.xiuxian.game.spiritcodex.service.SpiritCodexService spiritCodexService;
 
     public PetService(
             PetTemplateMapper petTemplateMapper,
@@ -150,6 +153,10 @@ public class PetService {
         pet.setActive(0);
         pet.setCapturedAt(LocalDateTime.now());
         playerPetMapper.insert(pet);
+        // 万物志埋点：收服灵宠解锁该灵宠图鉴条目。
+        if (spiritCodexService != null) {
+            spiritCodexService.unlock(playerId, "PET", template.getCode());
+        }
         return new CaptureResult(true, pet.getId(), chance, ropeConsumed, used + 1, dailyLimit,
                 "成功降服 " + template.getName() + "！已收入兽栏。");
     }
