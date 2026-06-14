@@ -22,15 +22,14 @@ public class DynamicArchetype implements DelveArchetype {
 
     @Override
     public int yieldPercent(int delvesDoneToday) {
-        List<Integer> curve = config.requiredIntList("world.delve.dynamic.yield");
-        return curve.get(Math.min(Math.max(0, delvesDoneToday), curve.size() - 1));
+        return DelveMath.curveAt(config.requiredIntList("world.delve.dynamic.yield"), delvesDoneToday);
     }
 
     @Override
     public DelveStepResult rollStep(DelveContext ctx) {
         int depth = ctx.depth();
         int bonusCap = config.intValue("world.delve.dynamic.sky_bonus_percent", 20);
-        int skyBonus = Math.max(0, Math.min(bonusCap, ctx.skyComplexEventPercent()));
+        int skyBonus = Math.max(0, Math.min(bonusCap, ctx.skyYieldBonusPercent()));
         int effYield = ctx.yieldPercent() + skyBonus;
         if (ctx.hasDrops() && ThreadLocalRandom.current().nextInt(100) < 55) {
             DelveDrop gather = DelveMath.weightedPick(ctx.drops());

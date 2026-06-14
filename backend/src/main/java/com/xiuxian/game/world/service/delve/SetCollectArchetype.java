@@ -22,8 +22,7 @@ public class SetCollectArchetype implements DelveArchetype {
 
     @Override
     public int yieldPercent(int delvesDoneToday) {
-        List<Integer> curve = config.requiredIntList("world.delve.set_collect.yield");
-        return curve.get(Math.min(Math.max(0, delvesDoneToday), curve.size() - 1));
+        return DelveMath.curveAt(config.requiredIntList("world.delve.set_collect.yield"), delvesDoneToday);
     }
 
     @Override

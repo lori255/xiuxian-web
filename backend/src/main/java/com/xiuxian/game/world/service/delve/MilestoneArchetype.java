@@ -21,8 +21,7 @@ public class MilestoneArchetype implements DelveArchetype {
 
     @Override
     public int yieldPercent(int delvesDoneToday) {
-        List<Integer> curve = config.requiredIntList("world.delve.milestone.yield");
-        return curve.get(Math.min(Math.max(0, delvesDoneToday), curve.size() - 1));
+        return DelveMath.curveAt(config.requiredIntList("world.delve.milestone.yield"), delvesDoneToday);
     }
 
     @Override

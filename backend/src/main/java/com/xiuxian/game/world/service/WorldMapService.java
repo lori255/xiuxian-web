@@ -792,7 +792,7 @@ public class WorldMapService {
                 .map(d -> new DelveDrop(d.itemCode(), d.itemName(), d.weight()))
                 .toList();
         return new DelveContext(node, nodeDisplayName(node), depth, nodeMaxDepth(node), yieldPercent, drops, 0,
-                skyPercent("DELVE_COMPLEX_EVENT"));
+                skyPercent("DELVE_YIELD"));
     }
 
     private StepReward toStepReward(DelveStepResult result) {

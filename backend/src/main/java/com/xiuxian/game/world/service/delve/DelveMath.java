@@ -17,6 +17,11 @@ public final class DelveMath {
         return (int) Math.round(value * yieldPercent / 100.0);
     }
 
+    /** 从衰减曲线按"今日已探次数"(0 基)取值,越界裁剪到首尾;曲线非空(requiredIntList 保证)。 */
+    public static int curveAt(List<Integer> curve, int index) {
+        return curve.get(Math.min(Math.max(0, index), curve.size() - 1));
+    }
+
     /** 按 weight 加权抽取;总权重 <= 0 时回退首个(与 WorldMapService.selectWeightedDrop 一致)。 */
     public static DelveDrop weightedPick(List<DelveDrop> drops) {
         int total = drops.stream().mapToInt(DelveDrop::weight).sum();
