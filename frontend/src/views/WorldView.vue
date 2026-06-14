@@ -147,18 +147,6 @@ const nodesByZone = computed(() => {
   }
   return groups
 })
-const selectedRegionText = computed(() => {
-  const continent = selectedContinent.value === '全部' ? '全部大洲' : selectedContinent.value
-  const zone = selectedZone.value === '全部' ? '全部地界' : selectedZone.value
-  return `${continent} · ${zone}`
-})
-const destinationSummary = computed(() => {
-  const nodes = filteredNodes.value
-  const reachable = nodes.filter((node) => node.reachable && !node.current).length
-  const current = nodes.find((node) => node.current)
-  const travel = activeTraveling.value ? ` · 赶往 ${activeTravelDestinationName.value}` : ''
-  return `${nodes.length} 处地标 · ${reachable} 条可行路线${current ? ` · 当前 ${current.name}` : ''}${travel}`
-})
 const selectedNodeContext = computed(() => {
   const node = selectedNode.value
   if (!node) return '选择一个地标查看可做事项'
@@ -339,48 +327,6 @@ const locationLoopDescription = computed(() => {
   if (!node.current) return node.reachable ? `抵达后会按 ${node.name} 的资源、敌踪和风险给出主行动。` : node.disabledReason || '需要先发现或打通路线。'
   if (!primaryLocationAction.value) return '可查看高级地块行动，或换一个资源/敌踪更明确的地标。'
   return primaryLocationAction.value.description
-})
-
-const worldCommandTitle = computed(() => {
-  const node = selectedNode.value
-  if (resultCard.value) return resultCard.value.title
-  if (activeTraveling.value) return `赶往 ${activeTravelDestinationName.value}`
-  if (loading.value) return '观测世界地标'
-  if (!node) return '先选择一个地标'
-  if (!node.current) return node.reachable ? `前往 ${node.name}` : `${node.name} 路线未明`
-  if (activeDelve.value) return `探幽 · 第 ${activeDelve.value.currentDepth} / ${activeDelve.value.maxDepth} 层`
-  if (requestedWorldAction.value) return requestedWorldAction.value.label
-  return `在 ${node.name} 探幽`
-})
-
-const worldCommandDescription = computed(() => {
-  const node = selectedNode.value
-  if (resultCard.value) return resultCard.value.summary
-  if (activeTraveling.value) return `你仍在${currentNode.value?.name || '当前位置'}，到达前不能再次前往或执行地标行动。尚余 ${formatTravelDuration(travelRemainingSeconds.value)}。`
-  if (!node) return '世界页只负责定点和转入；抵达地标后再进入探索、斗法、秘境、坊市或宗门。'
-  if (!node.current) {
-    return node.reachable
-      ? `${travelText(node)} 后接入 ${node.nodeTypeName} 的主行动。`
-      : node.disabledReason || '需要先发现路线或从相邻地标推进。'
-  }
-  if (activeDelve.value) {
-    const current = activeDelve.value
-    return current.atCore
-      ? `已抵达核心边缘，下一步可${current.coreLabel}。`
-      : `本层：${current.lastEventDetail || '继续深入'}。下一步风险 ${current.riskPercent}%，可继续深入或收手结算。`
-  }
-  if (requestedWorldAction.value) return requestedWorldAction.value.description
-  return '在此地探幽：每深入一层都有更高的风险与收获，随时可收手落袋；探明到底可冲击核心。'
-})
-
-const worldCommandMeta = computed(() => {
-  const node = selectedNode.value
-  if (resultCard.value) return resultCard.value.resultTypeName
-  if (activeTraveling.value) return '赶路中'
-  if (!node) return '世界'
-  if (!node.current) return node.reachable ? '赶路' : '未连通'
-  if (activeDelve.value) return activeDelve.value.atCore ? '核心' : `风险 ${activeDelve.value.riskPercent}%`
-  return '探幽'
 })
 
 const worldResultActionRoute = computed(() => {
@@ -673,9 +619,12 @@ onBeforeUnmount(() => {
         <span class="text-label">大千世界</span>
         <h2>{{ worldHeaderRegion }}</h2>
       </div>
-      <div class="world-compact-header__command">
-        <strong>{{ worldCommandTitle }}</strong>
-        <small>{{ worldCommandDescription }}</small>
+      <div v-if="skyPhenomenon" class="world-compact-header__sky" :title="skyEffectText">
+        <span class="text-label">天象</span>
+        <div>
+          <strong>{{ skyNames }}</strong>
+          <small>{{ skyEffectText }}</small>
+        </div>
       </div>
       <div class="world-compact-header__chips">
         <span v-for="chip in worldHeaderChips" :key="chip" class="tag">{{ chip }}</span>
@@ -700,14 +649,6 @@ onBeforeUnmount(() => {
       <div v-if="error" class="error-banner">{{ error }}</div>
       <div v-if="notice" class="info-banner">{{ notice }}</div>
 
-      <div v-if="skyPhenomenon" class="world-sky-banner">
-        <span>天象</span>
-        <div>
-          <strong>{{ skyNames }}</strong>
-          <small>{{ skyEffectText }}</small>
-        </div>
-      </div>
-
       <div v-if="activeTraveling" class="travel-status-banner" aria-live="polite">
         <Route :size="18" />
         <div>
@@ -725,12 +666,7 @@ onBeforeUnmount(() => {
         <button class="btn btn-small btn-primary" type="button" @click="activeDrawer = 'actions'">查看地标行动</button>
       </MaterialIntentStrip>
 
-      <div class="node-map-control">
-        <div>
-          <span class="text-label">目的地范围</span>
-          <strong>{{ selectedRegionText }}</strong>
-          <small>{{ destinationSummary }}</small>
-        </div>
+      <div class="node-map-toolbar">
         <label class="node-map-select">
           <span class="text-label">大洲</span>
           <select v-model="selectedContinent" aria-label="选择大洲">
@@ -743,6 +679,20 @@ onBeforeUnmount(() => {
             <option v-for="zone in zones" :key="zone" :value="zone">{{ zone }}</option>
           </select>
         </label>
+        <div v-if="recommendedNodes.length > 1" class="node-map-toolbar__recommend">
+          <span class="text-label">今日推荐</span>
+          <button
+            v-for="node in recommendedNodes"
+            :key="`rec-${node.id}`"
+            type="button"
+            class="delve-recommend__chip"
+            :data-archetype="node.archetype"
+            :title="`${node.archetypeLabel} · ${node.name}`"
+            @click="selectedNodeId = node.id">
+            <strong>{{ node.archetypeLabel }}</strong>
+            <small>{{ node.name }}</small>
+          </button>
+        </div>
       </div>
 
       <div class="node-map-board" aria-label="世界地标">
@@ -783,21 +733,6 @@ onBeforeUnmount(() => {
     </section>
 
     <section class="node-detail-panel node-detail-panel--summary">
-      <div v-if="recommendedNodes.length > 1" class="delve-recommend">
-        <span class="text-label">今日推荐 · 换图换刷法</span>
-        <div class="delve-recommend__list">
-          <button
-            v-for="node in recommendedNodes"
-            :key="`rec-${node.id}`"
-            type="button"
-            class="delve-recommend__chip"
-            :data-archetype="node.archetype"
-            @click="selectedNodeId = node.id">
-            <strong>{{ node.archetypeLabel }}</strong>
-            <small>{{ node.name }}</small>
-          </button>
-        </div>
-      </div>
       <header class="section-header">
         <div>
           <span class="text-label">地标决策</span>
@@ -1009,21 +944,12 @@ onBeforeUnmount(() => {
   color: var(--text-secondary, #555);
   background: rgba(120, 120, 120, 0.08);
 }
-.delve-recommend {
-  margin-bottom: 12px;
-}
-.delve-recommend__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 6px;
-}
 .delve-recommend__chip {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 6px 10px;
+  padding: 5px 9px;
   border: 1px solid rgba(120, 120, 120, 0.25);
   border-left: 3px solid #6b7280;
   border-radius: 8px;
@@ -1042,47 +968,6 @@ onBeforeUnmount(() => {
 .delve-recommend__chip[data-archetype='SET_COLLECT'] { border-left-color: #1c7ed6; }
 .delve-recommend__chip[data-archetype='MILESTONE'] { border-left-color: #7048e8; }
 .delve-recommend__chip[data-archetype='DYNAMIC'] { border-left-color: #0ca678; }
-.world-sky-banner {
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-warning) 28%, var(--color-border));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--color-warning) 9%, var(--color-surface));
-}
-
-.world-sky-banner > span {
-  display: grid;
-  width: 40px;
-  height: 32px;
-  place-items: center;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
-  color: var(--color-warning);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.world-sky-banner > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.world-sky-banner strong,
-.world-sky-banner small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.world-sky-banner small {
-  color: var(--color-muted);
-  font-size: 12px;
-}
 
 .node-depth-bar {
   display: flex;
