@@ -95,6 +95,16 @@ const requestedLocationIntent = computed<LocationIntent | null>(() => {
   return routeWorldIntent.value
 })
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
+
+// 产出原型说明:让玩家一眼明白"这张图适合刷什么、怎么刷"。
+const ARCHETYPE_HINTS: Record<string, string> = {
+  STEADY: '稳产管饱：低风险、量大稳定，缺基础材料就来这里，但当日重复探幽收益会明显递减。',
+  JACKPOT: '搏稀有：越深越险，多数层只有小额保底，但有低概率爆出稀有材料与大笔灵石；当日衰减平缓，适合搏一把。',
+  SET_COLLECT: '集碎片：稳定掉落残卷碎片，攒够即可兑换成套大件（功法/图纸/丹方），毕业后可转图。',
+  MILESTONE: '进度打卡：逐层产出克制，核心首通给一次性大奖与门票，重复价值低。',
+  DYNAMIC: '灵机波动：当日天象顺时整体产出抬升，看准好天再来收益最高。',
+}
+const archetypeHint = computed(() => ARCHETYPE_HINTS[selectedNode.value?.archetype || ''] || '')
 const continents = computed(() => ['全部', ...(world.value?.continents || [])])
 const zones = computed(() => {
   const nodes = world.value?.nodes || []
@@ -742,7 +752,10 @@ onBeforeUnmount(() => {
               </span>
               <span class="map-node-card__body">
                 <strong>{{ node.name }}</strong>
-                <small>{{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}</small>
+                <small>
+                  {{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}
+                  <em v-if="node.archetypeLabel" class="archetype-tag" :data-archetype="node.archetype">{{ node.archetypeLabel }}</em>
+                </small>
                 <small>灵气 {{ node.spiritDensity }} · {{ travelText(node) }}</small>
                 <small v-if="node.current || node.exploreDepth > 0">{{ node.conquered ? '已征服' : node.fullyExplored ? '已探明 · 可深入核心' : `探明 ${node.exploreDepth}/${node.maxDepth}` }}</small>
               </span>
@@ -761,6 +774,7 @@ onBeforeUnmount(() => {
           <small class="text-label">{{ selectedNodeContext }}</small>
         </div>
         <span v-if="selectedNode" class="tag">{{ selectedNode.nodeTypeName }}</span>
+        <span v-if="selectedNode?.archetypeLabel" class="tag archetype-tag" :data-archetype="selectedNode.archetype">{{ selectedNode.archetypeLabel }}</span>
       </header>
 
       <div v-if="selectedNode" class="node-summary-card">
@@ -778,6 +792,7 @@ onBeforeUnmount(() => {
           <span v-for="tag in selectedNode.encounterTags.slice(0, 2)" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
           <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
         </div>
+        <p v-if="archetypeHint" class="node-archetype-hint">{{ archetypeHint }}</p>
       </div>
 
       <div v-if="coreEntryReady" class="node-core-entry" :class="{ 'is-conquered': selectedNode?.conquered }">
@@ -938,6 +953,31 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.archetype-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.6;
+  color: #fff;
+  background: #6b7280;
+}
+.archetype-tag[data-archetype='STEADY'] { background: #2f9e44; }
+.archetype-tag[data-archetype='JACKPOT'] { background: #e8590c; }
+.archetype-tag[data-archetype='SET_COLLECT'] { background: #1c7ed6; }
+.archetype-tag[data-archetype='MILESTONE'] { background: #7048e8; }
+.archetype-tag[data-archetype='DYNAMIC'] { background: #0ca678; }
+.node-archetype-hint {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary, #555);
+  background: rgba(120, 120, 120, 0.08);
+}
 .world-sky-banner {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr);
