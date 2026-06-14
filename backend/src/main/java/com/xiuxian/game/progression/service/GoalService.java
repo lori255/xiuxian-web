@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.service.AchievementService;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.common.util.GameTime;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.entity.PlayerItem;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -112,7 +113,7 @@ public class GoalService {
                 .eq("id", task.getId())
                 .eq("player_id", playerId)
                 .eq("task_code", taskCode)
-                .eq("task_date", LocalDate.now())
+                .eq("task_date", GameTime.today())
                 .eq("claimed", 0)
                 .ge("progress", template.getTargetCount())
                 .set("claimed", 1));
@@ -141,7 +142,7 @@ public class GoalService {
 
         List<PlayerDailyTask> tasks = playerDailyTaskMapper.selectList(new LambdaQueryWrapper<PlayerDailyTask>()
                 .eq(PlayerDailyTask::getPlayerId, playerId)
-                .eq(PlayerDailyTask::getTaskDate, LocalDate.now()));
+                .eq(PlayerDailyTask::getTaskDate, GameTime.today()));
         if (tasks == null || tasks.isEmpty()) {
             achievementService.recordAction(playerId, actionType, Math.max(1, value), detailJson);
             realtimeEventService.sendToPlayer(playerId, RealtimeEventService.GOALS_UPDATED);
@@ -237,7 +238,7 @@ public class GoalService {
     }
 
     private List<DailyTaskResponse> ensureTodayTasks(Player player) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = GameTime.today();
         Long playerId = player.getId();
         List<DailyTaskTemplate> templates = taskTemplateMapper.selectList(new LambdaQueryWrapper<DailyTaskTemplate>()
                 .eq(DailyTaskTemplate::getEnabled, 1)
@@ -424,7 +425,7 @@ public class GoalService {
         PlayerDailyTask task = playerDailyTaskMapper.selectOne(new LambdaQueryWrapper<PlayerDailyTask>()
                 .eq(PlayerDailyTask::getPlayerId, playerId)
                 .eq(PlayerDailyTask::getTaskCode, taskCode)
-                .eq(PlayerDailyTask::getTaskDate, LocalDate.now()));
+                .eq(PlayerDailyTask::getTaskDate, GameTime.today()));
         if (task == null) {
             throw new BusinessException("今日目标不存在");
         }

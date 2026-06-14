@@ -1225,7 +1225,11 @@ public class BattleService {
                 );
             }
             case "SECT_EVENT", "SECT_GOAL" -> {
-                goalService.recordAction(playerId, "SECT_CONTRIBUTION", victory ? 2 : 1, detail);
+                // 注：宗门战斗暂不记录 SECT_CONTRIBUTION action，因为：
+                // 1. 当前无基于此的成就/日常目标
+                // 2. 战斗传计数(1-2)，但 SECT_CONTRIBUTION 的其他来源（宗门任务）传贡献点数(50-70)，单位不一致
+                // 3. 战斗不实际发放贡献资源（不调 addContribution），记录进度会造成成就进度与真实贡献脱节
+                // 若未来需要"完成 N 次宗门战斗"目标，应引入单独的 action type（如 SECT_BATTLE_DUTY）
                 yield new BattleSourceOutcome(
                         List.of(victory ? "宗门：战果已登记为清剿或护送进度。" : "宗门：失利已登记为求援和敌情强度。"),
                         List.of(new BattleFollowUpAction("SECT", victory ? "回报宗门" : "宗门求援", "回到宗门页查看公共目标、贡献和求援。", "/sect", sourceType))

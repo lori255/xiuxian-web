@@ -300,8 +300,10 @@ public class RewardCostRulePreviewService {
             return Map.of();
         }
         Map<String, String> names = new HashMap<>();
+        // 与 RewardGrantExecutor.grantItem 一致：只查询 enabled=1 的物品，避免预览显示已禁用物品
         for (ItemTemplate template : itemTemplateMapper.selectList(new LambdaQueryWrapper<ItemTemplate>()
-                .in(ItemTemplate::getCode, codes))) {
+                .in(ItemTemplate::getCode, codes)
+                .eq(ItemTemplate::getEnabled, 1))) {
             if (template.getCode() != null && template.getName() != null) {
                 names.put(template.getCode(), template.getName());
             }

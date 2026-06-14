@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.common.util.GameTime;
 import com.xiuxian.game.cost.model.CostConsumeSummary;
 import com.xiuxian.game.cost.service.CostRuleConsumeService;
 import com.xiuxian.game.effect.service.ItemEffectExecutionService;
@@ -252,7 +253,7 @@ public class SectService {
         List<SectTaskTemplate> templates = taskTemplateMapper.selectList(new LambdaQueryWrapper<SectTaskTemplate>()
                         .eq(SectTaskTemplate::getEnabled, 1)
                         .orderByAsc(SectTaskTemplate::getId));
-        Set<String> completedCodes = completedTaskCodes(playerId, LocalDate.now());
+        Set<String> completedCodes = completedTaskCodes(playerId, GameTime.today());
         List<String> taskCodes = templates.stream().map(SectTaskTemplate::getCode).toList();
         Map<String, List<RulePreviewItem>> costByCode = rulePreviewService.costPreviewByOwnerCodes("SECT_TASK", taskCodes);
         Map<String, List<RulePreviewItem>> rewardByCode = rulePreviewService.rewardPreviewByOwnerCodes("SECT_TASK", taskCodes);
@@ -456,7 +457,7 @@ public class SectService {
     }
 
     private void markTaskCompleted(Long playerId, Long sectId, String taskCode) {
-        Set<String> completedCodes = completedTaskCodes(playerId, LocalDate.now());
+        Set<String> completedCodes = completedTaskCodes(playerId, GameTime.today());
         if (completedCodes.contains(taskCode)) {
             throw new BusinessException("今日已完成该宗门任务");
         }
@@ -469,7 +470,7 @@ public class SectService {
         record.setPlayerId(playerId);
         record.setSectId(sectId);
         record.setTaskCode(taskCode);
-        record.setTaskDate(LocalDate.now());
+        record.setTaskDate(GameTime.today());
         record.setCompletedAt(LocalDateTime.now());
         try {
             playerSectTaskMapper.insert(record);
@@ -649,7 +650,7 @@ public class SectService {
         List<SectShopItem> remaining = candidates.stream()
                 .sorted(Comparator.comparing(item -> templateMap.get(item.getItemTemplateId()).getCode()))
                 .collect(Collectors.toCollection(ArrayList::new));
-        Random random = new Random(Objects.hash("sect-shop", LocalDate.now(), sectLevelRequired, groupKey));
+        Random random = new Random(Objects.hash("sect-shop", GameTime.today(), sectLevelRequired, groupKey));
         List<SectShopItem> selected = new ArrayList<>();
         while (!remaining.isEmpty() && selected.size() < limit) {
             SectShopItem selectedItem = selectWeightedItem(remaining, templateMap, random);
@@ -809,7 +810,7 @@ public class SectService {
     }
 
     private LocalDate currentWeekStart() {
-        return LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return GameTime.thisWeekMonday();
     }
 
     private CostConsumeSummary consumeTaskCost(Long playerId, SectTaskTemplate task) {
