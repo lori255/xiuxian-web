@@ -89,6 +89,17 @@ class SeedDataValidationTest {
         });
     }
 
+    @Test
+    void goldenCoreNinthLayerBreakthroughUsesGoldenCorePill() throws Exception {
+        String pillCoverage = Files.readString(Path.of("src/main/resources/db/migration/V28__pill_realm_coverage.sql"));
+        String breakthroughFix = Files.readString(Path.of("src/main/resources/db/migration/V112__fix_golden_core_breakthrough_requirement.sql"));
+
+        assertThat(pillCoverage).contains("'CORE_BREAKTHROUGH_PILL', '金丹破境丹'");
+        assertThat(breakthroughFix).contains("CORE_BREAKTHROUGH_PILL");
+        assertThat(breakthroughFix).contains("GOLDEN_CORE");
+        assertThat(breakthroughFix).contains("MINOR_MERIDIAN_PILL");
+    }
+
     @org.junit.jupiter.api.Disabled("种子数据已迁移到Flyway脚本，data.sql不再存在")
     @Test
     void seedDataReferencesKnownSkillsItemsAndEffects() throws Exception {
