@@ -14,7 +14,6 @@ VALUES
     ('world.delve.milestone.yield', '100,60,40,40,40', '进度原型当日衰减曲线', 1),
     ('world.delve.dynamic.yield', '100,90,80,70,70', '灵机波动原型当日衰减曲线', 1),
     ('world.delve.dynamic.sky_bonus_percent', '20', '灵机波动原型天象顺时产出加成上限(%)', 1),
-    ('world.delve.set_collect.yield', '100,90,80,70,70', '集碎片原型当日衰减曲线', 1),
-    ('world.delve.set_collect.fragment_weekly_cap', '30', '集碎片原型碎片本周获取上限', 1),
+    ('world.delve.set_collect.yield', '100,90,80,70,70', '集碎片原型当日衰减曲线(递减以促轮换)', 1),
     ('world.delve.mine.cave_in_percent', '18', '矿洞塌方修饰触发概率(%)', 1)
 ON DUPLICATE KEY UPDATE description = VALUES(description), enabled = VALUES(enabled);

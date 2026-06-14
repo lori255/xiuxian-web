@@ -77,7 +77,6 @@ public final class GameConfigStub {
         values.put("world.delve.dynamic.yield", "100,90,80,70,70");
         values.put("world.delve.dynamic.sky_bonus_percent", "20");
         values.put("world.delve.set_collect.yield", "100,90,80,70,70");
-        values.put("world.delve.set_collect.fragment_weekly_cap", "30");
         values.put("world.delve.mine.cave_in_percent", "18");
         values.put("delve.same_realm_base_risk", "30");
         values.put("delve.depth_risk_step", "3");
