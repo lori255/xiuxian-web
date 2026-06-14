@@ -105,6 +105,22 @@ const ARCHETYPE_HINTS: Record<string, string> = {
   DYNAMIC: '灵机波动：当日天象顺时整体产出抬升，看准好天再来收益最高。',
 }
 const archetypeHint = computed(() => ARCHETYPE_HINTS[selectedNode.value?.archetype || ''] || '')
+
+// 今日推荐:在当前可达(可前往或当前位置)的可探幽地标里,挑出原型各异的若干张,
+// 直接引导玩家"换图就是换刷法",对抗只盯着一张图反复刷。
+const recommendedNodes = computed(() => {
+  const nodes = world.value?.nodes || []
+  const candidates = nodes.filter((node) => (node.current || node.reachable) && !!node.archetypeLabel)
+  const seen = new Set<string>()
+  const picks: typeof candidates = []
+  for (const node of candidates) {
+    if (seen.has(node.archetype)) continue
+    seen.add(node.archetype)
+    picks.push(node)
+    if (picks.length >= 3) break
+  }
+  return picks
+})
 const continents = computed(() => ['全部', ...(world.value?.continents || [])])
 const zones = computed(() => {
   const nodes = world.value?.nodes || []
@@ -767,6 +783,21 @@ onBeforeUnmount(() => {
     </section>
 
     <section class="node-detail-panel node-detail-panel--summary">
+      <div v-if="recommendedNodes.length > 1" class="delve-recommend">
+        <span class="text-label">今日推荐 · 换图换刷法</span>
+        <div class="delve-recommend__list">
+          <button
+            v-for="node in recommendedNodes"
+            :key="`rec-${node.id}`"
+            type="button"
+            class="delve-recommend__chip"
+            :data-archetype="node.archetype"
+            @click="selectedNodeId = node.id">
+            <strong>{{ node.archetypeLabel }}</strong>
+            <small>{{ node.name }}</small>
+          </button>
+        </div>
+      </div>
       <header class="section-header">
         <div>
           <span class="text-label">地标决策</span>
@@ -978,6 +1009,39 @@ onBeforeUnmount(() => {
   color: var(--text-secondary, #555);
   background: rgba(120, 120, 120, 0.08);
 }
+.delve-recommend {
+  margin-bottom: 12px;
+}
+.delve-recommend__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.delve-recommend__chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 10px;
+  border: 1px solid rgba(120, 120, 120, 0.25);
+  border-left: 3px solid #6b7280;
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  cursor: pointer;
+}
+.delve-recommend__chip strong {
+  font-size: 12px;
+}
+.delve-recommend__chip small {
+  font-size: 11px;
+  color: var(--text-secondary, #666);
+}
+.delve-recommend__chip[data-archetype='STEADY'] { border-left-color: #2f9e44; }
+.delve-recommend__chip[data-archetype='JACKPOT'] { border-left-color: #e8590c; }
+.delve-recommend__chip[data-archetype='SET_COLLECT'] { border-left-color: #1c7ed6; }
+.delve-recommend__chip[data-archetype='MILESTONE'] { border-left-color: #7048e8; }
+.delve-recommend__chip[data-archetype='DYNAMIC'] { border-left-color: #0ca678; }
 .world-sky-banner {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr);
