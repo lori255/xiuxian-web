@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 class ExpandedContinentMapDataTest {
 
     private static final Path RELEASE_BASELINE = Path.of("src/main/resources/db/migration/V1__release_baseline.sql");
+    private static final Path MAP_DROP_TUNING = Path.of("src/main/resources/db/migration/V113__align_map_drop_archetypes.sql");
     private static final Pattern NODE_ROW = Pattern.compile(
             "\\((\\d+), '([^']+)', (\\d+), (?:NULL|\\d+), '([^']+)', '([^']+)', '([^']*)', '([^']+)', '([^']+)', (\\d+), (\\d+),"
     );
@@ -102,6 +103,44 @@ class ExpandedContinentMapDataTest {
         assertThat(sql).doesNotContain("'STORMLIGHT_GATE_NODE', 'WORLD_NODE_CORE', 3016");
     }
 
+    @Test
+    void mapDropTuningKeepsArchetypeDropsConcrete() throws IOException {
+        String sql = Files.readString(MAP_DROP_TUNING);
+
+        List<DropFixSeed> fixes = dropFixSeeds(sql);
+
+        assertThat(fixes).filteredOn(fix -> fix.archetypeCode().equals("SET_COLLECT"))
+                .extracting(DropFixSeed::nodeCode)
+                .containsExactlyInAnyOrder(
+                        "DROWNED_BELL_REEF_NODE",
+                        "TIDE_KING_SHRINE_NODE",
+                        "SILVER_SAND_BELT_NODE",
+                        "FALLEN_MAST_RUINS_NODE",
+                        "BROKEN_STAR_GATE_NODE",
+                        "YELLOW_SPRING_GATE_NODE"
+                );
+        assertThat(fixes).filteredOn(fix -> fix.archetypeCode().equals("SET_COLLECT"))
+                .allSatisfy(fix -> {
+                    assertThat(fix.priority()).isEqualTo(1);
+                    assertThat(fix.itemCode()).isNotIn("SPIRIT_HERB", "BLACK_IRON_ORE", "WATER_SPIRIT_SHELL");
+                });
+
+        assertThat(fixes).filteredOn(fix -> fix.archetypeCode().equals("JACKPOT"))
+                .extracting(DropFixSeed::nodeCode)
+                .contains(
+                        "MIST_FOREST_NODE",
+                        "FROST_MOSS_VALLEY_NODE",
+                        "EARTHFIRE_FORGE_NODE",
+                        "THUNDER_TRIAL_ALTAR_NODE",
+                        "KING_OF_GHOSTS_TERRACE_NODE"
+                );
+        assertThat(fixes).filteredOn(fix -> fix.archetypeCode().equals("JACKPOT"))
+                .allSatisfy(fix -> {
+                    assertThat(fix.priority()).isGreaterThanOrEqualTo(2);
+                    assertThat(fix.weight()).isBetween(1, 30);
+                });
+    }
+
     private static void assertRoute(List<RouteSeed> routes, long fromNodeId, long toNodeId, String minRealm, int seconds, int cost) {
         assertThat(routes).filteredOn(route -> route.fromNodeId() == fromNodeId && route.toNodeId() == toNodeId)
                 .singleElement()
@@ -158,6 +197,26 @@ class ExpandedContinentMapDataTest {
         return new ArrayList<>(rows.values());
     }
 
+    private static List<DropFixSeed> dropFixSeeds(String sql) {
+        Pattern pattern = Pattern.compile(
+                "SELECT '([^']+)', '([^']+)', '([^']+)', (\\d+), (\\d+), (\\d+), (\\d+)"
+        );
+        Matcher matcher = pattern.matcher(sql);
+        List<DropFixSeed> rows = new ArrayList<>();
+        while (matcher.find()) {
+            rows.add(new DropFixSeed(
+                    matcher.group(1),
+                    matcher.group(2),
+                    matcher.group(3),
+                    Integer.parseInt(matcher.group(4)),
+                    Integer.parseInt(matcher.group(5)),
+                    Integer.parseInt(matcher.group(6)),
+                    Integer.parseInt(matcher.group(7))
+            ));
+        }
+        return rows.stream().distinct().toList();
+    }
+
     private record NodeSeed(
             long id,
             String code,
@@ -179,6 +238,17 @@ class ExpandedContinentMapDataTest {
             int travelSeconds,
             int spiritStoneCost,
             String minRealm
+    ) {
+    }
+
+    private record DropFixSeed(
+            String archetypeCode,
+            String nodeCode,
+            String itemCode,
+            int weight,
+            int priority,
+            int quantityMin,
+            int quantityMax
     ) {
     }
 }

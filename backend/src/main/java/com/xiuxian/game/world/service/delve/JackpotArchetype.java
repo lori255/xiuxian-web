@@ -31,7 +31,7 @@ public class JackpotArchetype implements DelveArchetype {
         int yield = ctx.yieldPercent();
         int rareChance = config.intValue("world.delve.jackpot.rare_chance_percent", 8) + depth * 2;
         if (ctx.hasDrops() && ThreadLocalRandom.current().nextInt(100) < rareChance) {
-            DelveDrop gather = DelveMath.weightedPick(ctx.drops());
+            DelveDrop gather = rareSlot(ctx.drops());
             long stone = DelveMath.scale(config.intValue("world.delve.jackpot.rare_stone_per_depth", 30) * (long) depth, yield);
             int qty = Math.max(1, DelveMath.scale(2 + depth / 2, yield));
             return DelveStepResult.of("天降横财", "第 " + depth + " 层险中得宝：灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
@@ -62,5 +62,12 @@ public class JackpotArchetype implements DelveArchetype {
         return DelveStepResult.of("凶地夺宝", "你击破" + ctx.nodeDisplayName() + "最深处守御，获灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
                 DelveMath.scale(40L + depth * 8L, yield), stone,
                 List.of(new DelveStepItem(gather.itemCode(), gather.itemName(), qty)));
+    }
+
+    private DelveDrop rareSlot(List<DelveDrop> drops) {
+        if (drops.size() <= 1) {
+            return DelveMath.weightedPick(drops);
+        }
+        return DelveMath.weightedPick(drops.subList(1, drops.size()));
     }
 }

@@ -28,3 +28,28 @@ if (!eventChoiceRule) {
 if (!/white-space:\s*normal/.test(eventChoiceRule[0])) {
   throw new Error('Delve event choice buttons must allow wrapping instead of inheriting .btn nowrap behavior.')
 }
+
+if (!/activeDrawer\s*=\s*ref<[^>]*'drops'/.test(viewSource)) {
+  throw new Error('WorldView should open map node drops through a secondary drawer state instead of inline rendering.')
+}
+
+if (!/openNodeDrops/.test(viewSource) || !/api\.nodeDrops/.test(viewSource)) {
+  throw new Error('WorldView should load selected node drops on demand when the secondary menu is opened.')
+}
+
+if (!/SideDrawer[\s\S]*activeDrawer === 'drops'/.test(viewSource)) {
+  throw new Error('WorldView should render node drops in a SideDrawer secondary menu.')
+}
+
+const skyRule = baseCss.match(/\.world-compact-header__sky\s*\{[^}]*\}/)
+if (!skyRule) {
+  throw new Error('base.css must style .world-compact-header__sky.')
+}
+
+if (/border-radius:/.test(skyRule[0]) || /border:\s*1px\s+solid/.test(skyRule[0])) {
+  throw new Error('world-compact-header__sky should blend into the compact header instead of rendering as a rounded mini-card.')
+}
+
+if (!/border-left:\s*2px\s+solid/.test(skyRule[0]) || !/background:\s*transparent/.test(skyRule[0])) {
+  throw new Error('world-compact-header__sky should use a lightweight status accent inside the header.')
+}

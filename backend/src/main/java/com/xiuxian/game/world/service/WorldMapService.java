@@ -297,6 +297,22 @@ public class WorldMapService {
         return buildNodeMap(playerId, position, currentNode, settlementMessage.map(List::of).orElseGet(List::of), null);
     }
 
+    public List<NodeDropResponse> nodeDrops(Long nodeId) {
+        MapNode node = requireNode(nodeId);
+        List<ResourceDrop> drops = nodeResourceDrops(node);
+        int totalWeight = drops.stream()
+                .mapToInt(ResourceDrop::weight)
+                .filter(weight -> weight > 0)
+                .sum();
+        return drops.stream()
+                .map(drop -> new NodeDropResponse(
+                        drop.itemCode(),
+                        drop.itemName(),
+                        totalWeight <= 0 ? 0 : Math.max(1, Math.round(drop.weight() * 100.0f / totalWeight))
+                ))
+                .toList();
+    }
+
     @Transactional
     public NodeWorldMapResponse travel(Long playerId, Long nodeId) {
         PlayerPosition position = ensurePlayerPosition(playerId);
@@ -686,28 +702,6 @@ public class WorldMapService {
         messages.addAll(settleDelve(delve, node, "BANKED"));
         persistDelve(delve);
         return buildNodeMap(playerId, position, node, messages, null);
-    }
-
-    /** 地标可采集掉落物清单（供前端"掉落物"二级菜单按需加载）。chancePercent 按 GATHER 权重折算。 */
-    @Transactional(readOnly = true)
-    public List<NodeDropResponse> nodeDrops(Long nodeId) {
-        MapNode node = mapNodeMapper.selectById(nodeId);
-        if (node == null) {
-            throw new BusinessException("地标不存在", "WORLD_NODE_NOT_FOUND");
-        }
-        List<MapNodeGatherDropProvider.GatherDrop> drops = mapNodeGatherDropProvider.enabledGatherDrops(nodeId);
-        if (drops.isEmpty()) {
-            return List.of();
-        }
-        int totalWeight = drops.stream().mapToInt(MapNodeGatherDropProvider.GatherDrop::weight).sum();
-        List<NodeDropResponse> result = new ArrayList<>();
-        for (MapNodeGatherDropProvider.GatherDrop drop : drops) {
-            int chancePercent = totalWeight > 0
-                    ? (int) Math.round(drop.weight() * 100.0 / totalWeight)
-                    : (int) Math.round(100.0 / drops.size());
-            result.add(new NodeDropResponse(drop.itemCode(), drop.itemName(), chancePercent));
-        }
-        return result;
     }
 
     private List<String> enterCore(PlayerNodeDelve delve, MapNode node) {

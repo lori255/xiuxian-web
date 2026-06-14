@@ -7,8 +7,8 @@ import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
 import com.xiuxian.game.world.dto.DelveBoonRequest;
 import com.xiuxian.game.world.dto.DelveChooseRequest;
-import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeDropResponse;
+import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TeleportNodeRequest;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
 import com.xiuxian.game.world.dto.WorldActionRequest;
@@ -20,7 +20,6 @@ import com.xiuxian.game.world.service.WorldMapService;
 import com.xiuxian.game.world.service.WorldService;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,8 +50,8 @@ public class WorldController {
         return ApiResponse.ok(worldMapService.nodeMap(playerId));
     }
 
-    @GetMapping("/node/{nodeId}/drops")
-    public ApiResponse<List<NodeDropResponse>> nodeDrops(@CurrentPlayerId Long playerId, @PathVariable Long nodeId) {
+    @GetMapping("/node-drops")
+    public ApiResponse<List<NodeDropResponse>> nodeDrops(@RequestParam Long nodeId) {
         return ApiResponse.ok(worldMapService.nodeDrops(nodeId));
     }
 

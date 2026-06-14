@@ -805,6 +805,7 @@ class WorldMapServiceTest {
 
     @Test
     void nodeDropsComputesChancePercentFromWeights() {
+        when(mapNodeMapper.selectById(15001L)).thenReturn(battleNode(15001L, "TEST_NODE", 2001L, "测试地标", "MINE", 2, "[]"));
         when(mapNodeGatherDropProvider.enabledGatherDrops(15001L)).thenReturn(List.of(
                 new MapNodeGatherDropProvider.GatherDrop("BLACK_IRON", "黑铁矿", 1, 70),
                 new MapNodeGatherDropProvider.GatherDrop("SCRAP", "炼器残料", 1, 30)));
@@ -818,6 +819,8 @@ class WorldMapServiceTest {
 
     @Test
     void nodeDropsReturnsEmptyWhenNoGatherDrops() {
+        when(mapNodeMapper.selectById(15002L)).thenReturn(battleNode(15002L, "EMPTY_NODE", 2001L, "空地标", "FOREST", 1, "[]"));
+
         assertThat(service.nodeDrops(15002L)).isEmpty();
     }
 }

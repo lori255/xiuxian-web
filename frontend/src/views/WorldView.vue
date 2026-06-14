@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeDrop, type NodeWorldMap, type NodeAction, type SkyPhenomenonToday } from '../services/api'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type NodeDrop, type SkyPhenomenonToday } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -196,7 +196,6 @@ const runDelve = async (op: () => Promise<NodeWorldMap>, fallback: string) => {
 
 const beginDelve = () => runDelve(() => api.startDelve(), '探幽失败')
 
-// 打开"掉落物"二级菜单：按需拉取选中地标的可采集掉落清单。
 const openNodeDrops = async (node: MapNode | null) => {
   if (!node) return
   selectedNodeId.value = node.id
@@ -206,8 +205,8 @@ const openNodeDrops = async (node: MapNode | null) => {
   nodeDropsLoading.value = true
   try {
     nodeDrops.value = await api.nodeDrops(node.id)
-  } catch (e) {
-    nodeDropsError.value = e instanceof Error ? e.message : '掉落物加载失败'
+  } catch (err) {
+    nodeDropsError.value = err instanceof Error ? err.message : '掉落物加载失败'
   } finally {
     nodeDropsLoading.value = false
   }
@@ -781,7 +780,7 @@ onBeforeUnmount(() => {
         <p v-if="archetypeHint" class="node-archetype-hint">{{ archetypeHint }}</p>
         <button class="btn btn-small btn-ghost node-drops-trigger" type="button" @click="openNodeDrops(selectedNode)">
           <Sprout :size="14" />
-          查看掉落物
+          掉落物
         </button>
       </div>
 
@@ -941,7 +940,7 @@ onBeforeUnmount(() => {
 
     <SideDrawer :show="activeDrawer === 'drops'" :title="`${selectedNode?.name || '地标'} · 掉落物`" eyebrow="可采集产出" @close="activeDrawer = ''">
       <div class="node-drops">
-        <p v-if="nodeDropsLoading" class="text-label">加载中…</p>
+        <p v-if="nodeDropsLoading" class="text-label">加载中...</p>
         <p v-else-if="nodeDropsError" class="error-banner">{{ nodeDropsError }}</p>
         <p v-else-if="!nodeDrops.length" class="text-label">此地暂无可采集掉落物。</p>
         <ul v-else class="node-drops__list">
@@ -950,7 +949,7 @@ onBeforeUnmount(() => {
             <span class="node-drops__chance">{{ drop.chancePercent }}%</span>
           </li>
         </ul>
-        <p class="text-label node-drops__hint">于该地标探幽或采集时按上述权重随机产出。</p>
+        <p class="text-label node-drops__hint">探幽或采集时按权重随机产出，实际收益受地标原型、深度和天象影响。</p>
       </div>
     </SideDrawer>
     </div>
@@ -983,9 +982,11 @@ onBeforeUnmount(() => {
   color: var(--text-secondary, #555);
   background: rgba(120, 120, 120, 0.08);
 }
+
 .node-drops-trigger {
   margin-top: 10px;
 }
+
 .node-drops__list {
   display: flex;
   flex-direction: column;
@@ -994,29 +995,38 @@ onBeforeUnmount(() => {
   padding: 0;
   list-style: none;
 }
+
 .node-drops__item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 12px;
-  border: 0.5px solid var(--color-border);
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
   background: var(--color-surface);
 }
+
 .node-drops__name {
-  font-size: 13px;
+  min-width: 0;
+  overflow: hidden;
   color: var(--color-text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
 .node-drops__chance {
   flex: none;
+  color: var(--color-primary);
   font-size: 12px;
   font-weight: 700;
-  color: var(--color-primary);
 }
+
 .node-drops__hint {
   margin-top: 10px;
 }
+
 .delve-recommend__chip {
   display: flex;
   flex-direction: column;
