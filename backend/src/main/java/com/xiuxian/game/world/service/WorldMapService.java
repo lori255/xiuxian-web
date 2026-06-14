@@ -34,6 +34,7 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.MapNodeResponse;
+import com.xiuxian.game.world.dto.NodeDropChannelResponse;
 import com.xiuxian.game.world.dto.NodeDropResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
@@ -126,6 +127,11 @@ public class WorldMapService {
     private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
     private final NpcTemplateMapper npcTemplateMapper;
+    private final com.xiuxian.game.drop.mapper.DropRuleItemMapper dropRuleItemMapper;
+    private final com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper secretRealmTemplateMapper;
+    private final com.xiuxian.game.exploration.service.SecretRealmEntranceMatcher secretRealmEntranceMatcher;
+    private final com.xiuxian.game.reward.service.SecretRealmStepRewardRuleProvider secretRealmStepRewardRuleProvider;
+    private final com.xiuxian.game.reward.service.SecretRealmFirstClearRewardRuleProvider secretRealmFirstClearRewardRuleProvider;
     // 探幽词条服务：可空字段注入，避免改动 WorldMapService 既有多构造器签名（及其测试桩）。
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private DelveBoonService delveBoonService;
@@ -173,7 +179,8 @@ public class WorldMapService {
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
                 explorationAttemptService, playerIntelService, sectResourcePointService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
-                realmService, dropRuleMapper, null, null, null, null, null);
+                realmService, dropRuleMapper, null, null, null, null, null,
+                null, null, null, null, null);
     }
 
     @Autowired
@@ -207,7 +214,12 @@ public class WorldMapService {
             com.xiuxian.game.realm.service.RealmService realmService,
             com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper,
             SkyPhenomenonService skyPhenomenonService,
-            NpcTemplateMapper npcTemplateMapper
+            NpcTemplateMapper npcTemplateMapper,
+            com.xiuxian.game.drop.mapper.DropRuleItemMapper dropRuleItemMapper,
+            com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper secretRealmTemplateMapper,
+            com.xiuxian.game.exploration.service.SecretRealmEntranceMatcher secretRealmEntranceMatcher,
+            com.xiuxian.game.reward.service.SecretRealmStepRewardRuleProvider secretRealmStepRewardRuleProvider,
+            com.xiuxian.game.reward.service.SecretRealmFirstClearRewardRuleProvider secretRealmFirstClearRewardRuleProvider
     ) {
         this(mapNodeMapper, mapNodeResourceTagMapper, mapNodeEncounterTagMapper, mapNodeGatherDropProvider,
                 mapRouteMapper, playerNodeDiscoveryMapper, playerNodeDelveMapper, delveEventTemplateMapper,
@@ -215,7 +227,9 @@ public class WorldMapService {
                 mapNodeNpcEncounterMapper, worldService, goalService, directRewardGrantService, playerActionLogMapper,
                 explorationAttemptService, playerIntelService, sectResourcePointService,
                 objectMapper, gameConfigService, playerService, realtimeEventService, mapNodeDropRewardService,
-                realmService, dropRuleMapper, skyPhenomenonService, null, null, null, npcTemplateMapper);
+                realmService, dropRuleMapper, skyPhenomenonService, null, null, null, npcTemplateMapper,
+                dropRuleItemMapper, secretRealmTemplateMapper, secretRealmEntranceMatcher,
+                secretRealmStepRewardRuleProvider, secretRealmFirstClearRewardRuleProvider);
     }
 
     public WorldMapService(
@@ -251,7 +265,12 @@ public class WorldMapService {
             MaterialCapService materialCapService,
             AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
             PlayerDelveMilestoneMapper playerDelveMilestoneMapper,
-            NpcTemplateMapper npcTemplateMapper
+            NpcTemplateMapper npcTemplateMapper,
+            com.xiuxian.game.drop.mapper.DropRuleItemMapper dropRuleItemMapper,
+            com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper secretRealmTemplateMapper,
+            com.xiuxian.game.exploration.service.SecretRealmEntranceMatcher secretRealmEntranceMatcher,
+            com.xiuxian.game.reward.service.SecretRealmStepRewardRuleProvider secretRealmStepRewardRuleProvider,
+            com.xiuxian.game.reward.service.SecretRealmFirstClearRewardRuleProvider secretRealmFirstClearRewardRuleProvider
     ) {
         this.mapNodeMapper = mapNodeMapper;
         this.mapNodeResourceTagMapper = mapNodeResourceTagMapper;
@@ -286,6 +305,11 @@ public class WorldMapService {
         this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
         this.playerDelveMilestoneMapper = playerDelveMilestoneMapper;
         this.npcTemplateMapper = npcTemplateMapper;
+        this.dropRuleItemMapper = dropRuleItemMapper;
+        this.secretRealmTemplateMapper = secretRealmTemplateMapper;
+        this.secretRealmEntranceMatcher = secretRealmEntranceMatcher;
+        this.secretRealmStepRewardRuleProvider = secretRealmStepRewardRuleProvider;
+        this.secretRealmFirstClearRewardRuleProvider = secretRealmFirstClearRewardRuleProvider;
     }
 
     @Transactional
@@ -297,20 +321,109 @@ public class WorldMapService {
         return buildNodeMap(playerId, position, currentNode, settlementMessage.map(List::of).orElseGet(List::of), null);
     }
 
-    public List<NodeDropResponse> nodeDrops(Long nodeId) {
+    public List<NodeDropChannelResponse> nodeDrops(Long nodeId) {
         MapNode node = requireNode(nodeId);
-        List<ResourceDrop> drops = nodeResourceDrops(node);
-        int totalWeight = drops.stream()
-                .mapToInt(ResourceDrop::weight)
-                .filter(weight -> weight > 0)
-                .sum();
-        return drops.stream()
-                .map(drop -> new NodeDropResponse(
-                        drop.itemCode(),
-                        drop.itemName(),
-                        totalWeight <= 0 ? 0 : Math.max(1, Math.round(drop.weight() * 100.0f / totalWeight))
-                ))
-                .toList();
+        return nodeDropChannelService().channelsFor(node);
+    }
+
+    private NodeDropChannelService nodeDropChannelService() {
+        return new NodeDropChannelService(
+                nodeId -> mapNodeGatherDropProvider.enabledGatherDrops(nodeId).stream()
+                        .map(d -> new NodeDropChannelService.PoolDrop(d.itemCode(), d.itemName(), d.weight()))
+                        .toList(),
+                nodeId -> channelItemDrops("MAP_NODE", nodeId, "SKILL_MANUAL"),
+                new NodeDropChannelService.NpcBattleDropPort() {
+                    @Override public List<NodeDropResponse> coreDrops(Long nodeId) { return coreNpcDrops(nodeId); }
+                    @Override public List<NodeDropResponse> encounterDrops(Long nodeId) { return encounterNpcDrops(nodeId); }
+                },
+                this::secretRealmDropsForNode
+        );
+    }
+
+    /** 读 owner/channel 下所有 enabled 掉落项，按 weight 归一化为百分比。物品名来自 item_template。 */
+    private List<NodeDropResponse> channelItemDrops(String ownerType, Long ownerId, String channel) {
+        List<NodeDropChannelService.PoolDrop> pool = new ArrayList<>();
+        for (com.xiuxian.game.drop.entity.DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel(ownerType, ownerId, channel)) {
+            for (com.xiuxian.game.drop.entity.DropRuleItem item : dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId())) {
+                if (!"ITEM".equals(item.getTargetType()) || item.getTargetCode() == null || item.getTargetCode().isBlank()) continue;
+                int weight = item.getWeight() == null ? 0 : item.getWeight();
+                pool.add(new NodeDropChannelService.PoolDrop(item.getTargetCode(), itemName(item.getTargetCode()), Math.max(0, weight)));
+            }
+        }
+        return NodeDropChannelService.normalizeByWeight(pool);
+    }
+
+    /** NPC 战斗掉落：probability 非空取独立概率，否则按规则内 weight 归一化；多 NPC/规则合并取较高概率。 */
+    private List<NodeDropResponse> npcBattleDrops(List<Long> npcIds) {
+        Map<String, NodeDropResponse> byCode = new LinkedHashMap<>();
+        for (Long npcId : npcIds) {
+            for (com.xiuxian.game.drop.entity.DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel("NPC", npcId, "BATTLE")) {
+                List<com.xiuxian.game.drop.entity.DropRuleItem> items = dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId());
+                int weightTotal = items.stream().filter(i -> i.getProbability() == null)
+                        .mapToInt(i -> i.getWeight() == null ? 0 : Math.max(0, i.getWeight())).sum();
+                for (com.xiuxian.game.drop.entity.DropRuleItem item : items) {
+                    if (!"ITEM".equals(item.getTargetType()) || item.getTargetCode() == null || item.getTargetCode().isBlank()) continue;
+                    int chance;
+                    if (item.getProbability() != null) {
+                        chance = Math.max(1, Math.round(item.getProbability().floatValue() * 100));
+                    } else {
+                        int w = item.getWeight() == null ? 0 : Math.max(0, item.getWeight());
+                        if (w <= 0) continue;
+                        chance = weightTotal <= 0 ? 1 : Math.max(1, Math.round(w * 100.0f / weightTotal));
+                    }
+                    String code = item.getTargetCode();
+                    NodeDropResponse existing = byCode.get(code);
+                    if (existing == null || chance > existing.chancePercent()) {
+                        byCode.put(code, new NodeDropResponse(code, itemName(code), chance));
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(byCode.values());
+    }
+
+    private List<NodeDropResponse> coreNpcDrops(Long nodeId) {
+        List<Long> coreIds = npcEncounters(nodeId, "WORLD_NODE_CORE").stream()
+                .map(MapNodeNpcEncounter::getNpcTemplateId).distinct().toList();
+        if (coreIds.isEmpty()) {
+            return List.of(); // 核心回退普通敌踪 -> 合并到 ENCOUNTER
+        }
+        return npcBattleDrops(coreIds);
+    }
+
+    private List<NodeDropResponse> encounterNpcDrops(Long nodeId) {
+        List<Long> ids = npcEncounters(nodeId, "WORLD_NODE").stream()
+                .map(MapNodeNpcEncounter::getNpcTemplateId).distinct().toList();
+        return npcBattleDrops(ids);
+    }
+
+    private List<NodeDropResponse> secretRealmDropsForNode(MapNode node) {
+        Map<String, NodeDropResponse> byCode = new LinkedHashMap<>();
+        for (com.xiuxian.game.exploration.entity.SecretRealmTemplate template :
+                secretRealmTemplateMapper.selectList(new LambdaQueryWrapper<com.xiuxian.game.exploration.entity.SecretRealmTemplate>()
+                        .eq(com.xiuxian.game.exploration.entity.SecretRealmTemplate::getEnabled, 1))) {
+            if (!secretRealmEntranceMatcher.matches(template, node)) continue;
+            List<com.xiuxian.game.reward.model.RewardGrantTargetCommand> targets = new ArrayList<>();
+            int stepCount = template.getStepCount() == null ? 0 : template.getStepCount();
+            for (int step = 1; step <= stepCount; step++) {
+                targets.addAll(secretRealmStepRewardRuleProvider.targetsForStep(template, step));
+            }
+            targets.addAll(secretRealmFirstClearRewardRuleProvider.targetsForFirstClear(template));
+            for (com.xiuxian.game.reward.model.RewardGrantTargetCommand t : targets) {
+                if (!"ITEM".equals(t.targetType()) || t.targetCode() == null || t.targetCode().isBlank()) continue;
+                byCode.putIfAbsent(t.targetCode(), new NodeDropResponse(t.targetCode(), itemName(t.targetCode()), 100));
+            }
+        }
+        return new ArrayList<>(byCode.values());
+    }
+
+    private String itemName(String code) {
+        ItemTemplate tpl = itemTemplateMapper.selectOne(
+                new LambdaQueryWrapper<ItemTemplate>()
+                        .eq(ItemTemplate::getCode, code)
+                        .eq(ItemTemplate::getEnabled, 1)
+                        .last("LIMIT 1"));
+        return tpl == null || tpl.getName() == null ? code : tpl.getName();
     }
 
     @Transactional

@@ -86,6 +86,9 @@ class WorldMapServiceTest {
     private AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private PlayerDelveMilestoneMapper playerDelveMilestoneMapper;
     private NpcTemplateMapper npcTemplateMapper;
+    private com.xiuxian.game.drop.mapper.DropRuleMapper dropRuleMapper;
+    private com.xiuxian.game.drop.mapper.DropRuleItemMapper dropRuleItemMapper;
+    private com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper secretRealmTemplateMapper;
     private com.xiuxian.game.realm.service.RealmService realmService;
     private WorldMapService service;
 
@@ -111,6 +114,12 @@ class WorldMapServiceTest {
         auxiliaryMaterialRewardService = mock(AuxiliaryMaterialRewardService.class);
         playerDelveMilestoneMapper = mock(PlayerDelveMilestoneMapper.class);
         npcTemplateMapper = mock(NpcTemplateMapper.class);
+        dropRuleMapper = mock(com.xiuxian.game.drop.mapper.DropRuleMapper.class);
+        dropRuleItemMapper = mock(com.xiuxian.game.drop.mapper.DropRuleItemMapper.class);
+        secretRealmTemplateMapper = mock(com.xiuxian.game.exploration.mapper.SecretRealmTemplateMapper.class);
+        when(dropRuleMapper.selectEnabledRulesByOwnerAndChannel(any(), any(), any())).thenReturn(List.of());
+        when(dropRuleItemMapper.selectEnabledItemsByRuleId(anyLong())).thenReturn(List.of());
+        when(secretRealmTemplateMapper.selectList(any())).thenReturn(List.of());
         realmService = mock(com.xiuxian.game.realm.service.RealmService.class);
         when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
         when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
@@ -145,12 +154,17 @@ class WorldMapServiceTest {
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
                 mapNodeDropRewardService,
                 realmService,
-                mock(com.xiuxian.game.drop.mapper.DropRuleMapper.class),
+                dropRuleMapper,
                 null,
                 materialCapService,
                 auxiliaryMaterialRewardService,
                 playerDelveMilestoneMapper,
-                npcTemplateMapper
+                npcTemplateMapper,
+                dropRuleItemMapper,
+                secretRealmTemplateMapper,
+                new com.xiuxian.game.exploration.service.SecretRealmEntranceMatcher(new ObjectMapper()),
+                mock(com.xiuxian.game.reward.service.SecretRealmStepRewardRuleProvider.class),
+                mock(com.xiuxian.game.reward.service.SecretRealmFirstClearRewardRuleProvider.class)
         );
         when(playerPositionMapper.selectById(PLAYER_ID)).thenReturn(position(15001L));
         when(mapNodeMapper.selectById(15001L)).thenReturn(herbNode());
@@ -810,11 +824,12 @@ class WorldMapServiceTest {
                 new MapNodeGatherDropProvider.GatherDrop("BLACK_IRON", "黑铁矿", 1, 70),
                 new MapNodeGatherDropProvider.GatherDrop("SCRAP", "炼器残料", 1, 30)));
 
-        var drops = service.nodeDrops(15001L);
+        var channels = service.nodeDrops(15001L);
 
-        assertThat(drops).extracting("itemName").containsExactly("黑铁矿", "炼器残料");
-        assertThat(drops.get(0).chancePercent()).isEqualTo(70);
-        assertThat(drops.get(1).chancePercent()).isEqualTo(30);
+        var gather = channels.stream().filter(c -> c.channel().equals("GATHER")).findFirst().orElseThrow();
+        assertThat(gather.items()).extracting("itemName").containsExactly("黑铁矿", "炼器残料");
+        assertThat(gather.items().get(0).chancePercent()).isEqualTo(70);
+        assertThat(gather.items().get(1).chancePercent()).isEqualTo(30);
     }
 
     @Test

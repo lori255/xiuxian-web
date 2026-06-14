@@ -5,7 +5,7 @@ import com.xiuxian.game.common.web.ApiResponse;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
 import com.xiuxian.game.world.dto.DelveBoonRequest;
 import com.xiuxian.game.world.dto.DelveChooseRequest;
-import com.xiuxian.game.world.dto.NodeDropResponse;
+import com.xiuxian.game.world.dto.NodeDropChannelResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TeleportNodeRequest;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
@@ -47,7 +47,7 @@ public class WorldController {
     }
 
     @GetMapping("/node-drops")
-    public ApiResponse<List<NodeDropResponse>> nodeDrops(@RequestParam Long nodeId) {
+    public ApiResponse<List<NodeDropChannelResponse>> nodeDrops(@RequestParam Long nodeId) {
         return ApiResponse.ok(worldMapService.nodeDrops(nodeId));
     }
 
