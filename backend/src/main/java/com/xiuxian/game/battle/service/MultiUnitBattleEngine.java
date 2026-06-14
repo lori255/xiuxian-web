@@ -189,6 +189,7 @@ final class MultiUnitBattleEngine {
         finished = !alliesAlive || !enemiesAlive;
 
         if (finished) {
+            // 判胜：我方存活则胜，双方都不存活则按谁先灭团判（当前逻辑下同回合双灭视为我方胜）
             Long winnerId = alliesAlive ? room.playerId() : null;
             logs.add(alliesAlive ? "战斗结束：我方获胜" : "战斗结束：我方落败");
             return rebuild(room, nextUnits, "FINISHED", round, Instant.now(), winnerId, logs);

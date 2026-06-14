@@ -138,7 +138,9 @@ final class BattleEngine {
         }
 
         if (player.hp() <= 0 || npc.hp() <= 0) {
-            Long winnerId = player.hp() > 0 ? room.playerId() : (npc.hp() > 0 && Boolean.TRUE.equals(room.pvp()) ? room.defenderPlayerId() : null);
+            // 决定胜者：敌方死亡则玩家赢（即使玩家同时归零，击杀者优先）；否则玩家败。
+            Long winnerId = npc.hp() <= 0 ? room.playerId()
+                : (player.hp() > 0 && Boolean.TRUE.equals(room.pvp()) ? room.defenderPlayerId() : null);
             logs.add(winnerId != null ? "战斗结束：" + (winnerId.equals(room.playerId()) ? player.name() : npc.name()) + " 获胜" : "战斗结束：" + player.name() + " 战败");
             return BattleRoom.singleUnit(
                     room.roomId(),

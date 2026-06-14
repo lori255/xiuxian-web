@@ -236,13 +236,18 @@ public class AuctionService {
         String itemName = item == null ? "拍品" : item.getName();
         if (fresh.getCurrentBidderId() != null && fresh.getCurrentBid() != null) {
             // 成交：物品发给领先者；冻结的灵石销毁（回收，不退）。
+            // 先用 CAS 更新状态，仅成功者发放奖励，防止并发重复发奖。
+            LocalDateTime settledAt = LocalDateTime.now();
+            int updated = lotMapper.markSettledIfBidding(fresh.getId(), settledAt);
+            if (updated != 1) {
+                // 已被其他事务结算，跳过。
+                return;
+            }
+            // CAS 成功，本事务独占发奖权。
             if (item != null) {
                 playerItemMapper.upsertQuantity(IdWorker.getId(), fresh.getCurrentBidderId(),
                         item.getId(), Math.max(1, fresh.getQuantity()), "BOUND");
             }
-            fresh.setStatus("SETTLED");
-            fresh.setSettledAt(LocalDateTime.now());
-            lotMapper.updateById(fresh);
             Player winner = playerMapper.selectById(fresh.getCurrentBidderId());
             String nickname = winner == null ? "一位修士" : winner.getNickname();
             chatService.broadcastSystem("【拍卖落槌】" + nickname + " 以 " + fresh.getCurrentBid()

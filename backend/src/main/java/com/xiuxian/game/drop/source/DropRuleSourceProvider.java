@@ -54,14 +54,29 @@ public class DropRuleSourceProvider {
     }
 
     private ItemSourceVO toMapNodeSource(DropRuleItemMapper.MapNodeItemDropSourceRow row) {
+        // 根据 drop_channel 区分获取途径：GATHER=采集/探幽，SKILL_MANUAL=搜索
+        String channel = row.dropChannel();
+        String detail;
+        String intent;
+        String ctaLabel;
+        if ("SKILL_MANUAL".equals(channel)) {
+            detail = "搜索可获得功法玉简 " + row.targetName();
+            intent = "/world?nodeId=" + row.ownerId() + "&intent=SEARCH";
+            ctaLabel = "前往搜索";
+        } else {
+            // GATHER 或 null（兼容旧数据，默认视为 GATHER）
+            detail = "采集/探幽可获得 " + row.targetName();
+            intent = "/world?nodeId=" + row.ownerId() + "&intent=RESOURCE";
+            ctaLabel = "前往地点";
+        }
         return assembler.source(
                 "MAP_NODE_DROP",
                 row.ownerId(),
                 row.ownerCode(),
                 row.ownerName(),
-                "采集/探幽可获得 " + row.targetName(),
-                "/world?nodeId=" + row.ownerId() + "&intent=RESOURCE",
-                "前往地点",
+                detail,
+                intent,
+                ctaLabel,
                 List.of("地图"),
                 20,
                 "DROP_RULE"

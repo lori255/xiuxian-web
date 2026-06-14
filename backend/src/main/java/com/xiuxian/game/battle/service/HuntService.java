@@ -195,7 +195,15 @@ public class HuntService {
             round++;
         }
 
-        boolean victory = room.winnerId() != null && room.winnerId().equals(playerId);
+        // 回合上限后：若未决出胜负，按剩余总 HP 判胜
+        boolean victory;
+        if (room.winnerId() != null) {
+            victory = room.winnerId().equals(playerId);
+        } else {
+            long allyHp = room.allies().stream().filter(BattleUnit::alive).mapToLong(u -> u.fighter().hp()).sum();
+            long enemyHp = room.enemies().stream().filter(BattleUnit::alive).mapToLong(u -> u.fighter().hp()).sum();
+            victory = allyHp > enemyHp;
+        }
 
         // ===== 结算奖励 =====
         List<String> rewardMessages = new ArrayList<>();

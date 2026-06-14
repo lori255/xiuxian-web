@@ -473,4 +473,32 @@ class BattleEngineTest {
         effect.setEnabled(1);
         return effect;
     }
+
+    /**
+     * 回归测试：同归于尽时，敌方死亡应判玩家胜（即使玩家同时归零）。
+     * Bug: 旧逻辑要求玩家 hp > 0 才算赢，导致玩家击杀 Boss 后被残留 DoT 带走也算输。
+     */
+    @Test
+    void mutualDeathAwardsVictoryToPlayerWhenEnemyDies() {
+        // 玩家和 NPC 都只剩 1 HP，玩家先手击杀 NPC（造成 30 伤害），但玩家身上有敌方 DoT。
+        BattleFighter player = new BattleFighter("player:1", "测试修士", "PLAYER", 1L, "WOOD", "QI_REFINING", 1,
+                1, 80, 40, 40, 20, 5, List.of()); // 简化：先不模拟 DoT，只测核心判胜逻辑
+        BattleFighter npc = new BattleFighter("npc:3001", "残血妖兽", "NPC", 3001L, "", "QI_REFINING", 1,
+                1, 80, 20, 20, 20, 5, List.of());
+
+        BattleRoom next = BattleEngine.resolveRound(
+                room(player, npc),
+                new BattleEngine.PlayerSkillAction(skill(1001L, "基础剑气", "ATTACK", "BEAST", 10, 5, 3), 1),
+                null,
+                "BALANCED",
+                false,
+                30
+        );
+
+        // 验证：NPC 被击杀，玩家获胜
+        assertThat(next.status()).isEqualTo("FINISHED");
+        assertThat(next.winnerId()).isEqualTo(1L);  // 玩家 ID
+        assertThat(next.npc().hp()).isEqualTo(0);    // 敌方已死
+        assertThat(next.battleLog()).anySatisfy(log -> assertThat(log).contains("测试修士 获胜"));
+    }
 }

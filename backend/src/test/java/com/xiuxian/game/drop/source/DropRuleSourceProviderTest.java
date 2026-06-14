@@ -37,7 +37,7 @@ class DropRuleSourceProviderTest {
     @Test
     void returnsMapNodeItemSourcesFromDropRules() {
         DropRuleItemMapper mapper = mapper(List.of(), List.of(
-                new DropRuleItemMapper.MapNodeItemDropSourceRow(9101L, 1103L, "MIST_FOREST_NODE", "迷雾林", "SPIRIT_HERB", "灵草", 1, 2, 100)
+                new DropRuleItemMapper.MapNodeItemDropSourceRow(9101L, 1103L, "MIST_FOREST_NODE", "迷雾林", "GATHER", "SPIRIT_HERB", "灵草", 1, 2, 100)
         ));
         DropRuleSourceProvider provider = new DropRuleSourceProvider(mapper, assembler());
         ItemTemplate item = new ItemTemplate();

@@ -116,7 +116,15 @@ public class CoopBattleResolver {
             room = MultiUnitBattleEngine.resolveRound(room, actions, 30, aoePercent, suppression, List.of());
             round++;
         }
-        boolean allyWon = room.winnerId() != null && room.winnerId().equals(leaderPlayerId);
+        // 回合上限后：若未决出胜负，按剩余总 HP 判胜（HP 高的一方胜）
+        boolean allyWon;
+        if (room.winnerId() != null) {
+            allyWon = room.winnerId().equals(leaderPlayerId);
+        } else {
+            long allyHp = room.allies().stream().filter(BattleUnit::alive).mapToLong(u -> u.fighter().hp()).sum();
+            long enemyHp = room.enemies().stream().filter(BattleUnit::alive).mapToLong(u -> u.fighter().hp()).sum();
+            allyWon = allyHp > enemyHp;
+        }
         return new CoopBattleResult(room, allyWon, room.roundNumber() == null ? round : room.roundNumber());
     }
 
