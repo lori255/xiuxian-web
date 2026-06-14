@@ -83,41 +83,6 @@ public class WorldService {
         return toStateResponse(daily, template);
     }
 
-    @Transactional
-    public WorldStateResponse refreshToday(Long operatorPlayerId) {
-        LocalDate today = LocalDate.now();
-        WorldStateDaily existing = worldStateDailyMapper.selectOne(new LambdaQueryWrapper<WorldStateDaily>()
-                .eq(WorldStateDaily::getStateDate, today)
-                .eq(WorldStateDaily::getGroupScope, GLOBAL_SCOPE)
-                .last("LIMIT 1"));
-        String previousCode = existing == null ? null : existing.getStateCode();
-        WorldStateTemplate template = pickRefreshTemplate(previousCode);
-        LocalDateTime now = LocalDateTime.now();
-
-        WorldStateDaily daily = existing == null ? new WorldStateDaily() : existing;
-        if (existing == null) {
-            daily.setId(IdWorker.getId());
-            daily.setStateDate(today);
-            daily.setGroupScope(GLOBAL_SCOPE);
-        }
-        daily.setStateCode(template.getCode());
-        daily.setGeneratedAt(now);
-        if (existing == null) {
-            worldStateDailyMapper.insert(daily);
-        } else {
-            worldStateDailyMapper.updateById(daily);
-        }
-
-        recordChronicle(
-                operatorPlayerId,
-                "WORLD_STATE",
-                "天象刷新：" + template.getName(),
-                template.getSummary(),
-                refreshPayload(previousCode, template)
-        );
-        return toStateResponse(daily, template);
-    }
-
     public List<WorldChronicleResponse> recentChronicles(int limit) {
         int pageSize = Math.max(1, Math.min(50, limit));
         return worldChronicleMapper.selectPage(
@@ -243,26 +208,6 @@ public class WorldService {
         return ordered.get(0);
     }
 
-    private WorldStateTemplate pickRefreshTemplate(String previousCode) {
-        List<WorldStateTemplate> ordered = worldStateTemplateMapper.selectList(new LambdaQueryWrapper<WorldStateTemplate>()
-                        .eq(WorldStateTemplate::getEnabled, 1))
-                .stream()
-                .sorted(Comparator.comparing(WorldStateTemplate::getCode))
-                .toList();
-        if (ordered.isEmpty()) {
-            throw new BusinessException("世界状态模板未配置");
-        }
-        if (previousCode == null || ordered.size() == 1) {
-            return ordered.get(0);
-        }
-        for (int index = 0; index < ordered.size(); index++) {
-            if (previousCode.equals(ordered.get(index).getCode())) {
-                return ordered.get((index + 1) % ordered.size());
-            }
-        }
-        return ordered.get(0);
-    }
-
     private WorldStateTemplate templateByCode(String code) {
         WorldStateTemplate template = worldStateTemplateMapper.selectOne(new LambdaQueryWrapper<WorldStateTemplate>()
                 .eq(WorldStateTemplate::getCode, code)
@@ -301,21 +246,6 @@ public class WorldService {
             throw exception;
         } catch (Exception exception) {
             throw new BusinessException("世界状态配置解析失败");
-        }
-    }
-
-    private String refreshPayload(String previousCode, WorldStateTemplate template) {
-        try {
-            return objectMapper.createObjectNode()
-                    .put("previousCode", previousCode == null ? "" : previousCode)
-                    .put("stateCode", template.getCode())
-                    .put("stateName", template.getName())
-                    .set("modifier", readModifier(template.getModifierJson()))
-                    .toString();
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (Exception exception) {
-            throw new BusinessException("世界状态刷新记录生成失败");
         }
     }
 

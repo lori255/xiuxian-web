@@ -2,8 +2,6 @@ package com.xiuxian.game.world.controller;
 
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
-import com.xiuxian.game.common.web.ForbiddenException;
-import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.world.dto.DelveDeeperRequest;
 import com.xiuxian.game.world.dto.DelveBoonRequest;
 import com.xiuxian.game.world.dto.DelveChooseRequest;
@@ -32,12 +30,10 @@ public class WorldController {
 
     private final WorldService worldService;
     private final WorldMapService worldMapService;
-    private final PlayerService playerService;
 
-    public WorldController(WorldService worldService, WorldMapService worldMapService, PlayerService playerService) {
+    public WorldController(WorldService worldService, WorldMapService worldMapService) {
         this.worldService = worldService;
         this.worldMapService = worldMapService;
-        this.playerService = playerService;
     }
 
     @GetMapping("/regions")
@@ -113,11 +109,4 @@ public class WorldController {
         return ApiResponse.ok(worldService.recentChronicles(limit));
     }
 
-    @PostMapping("/refresh-today")
-    public ApiResponse<WorldStateResponse> refreshToday(@CurrentPlayerId Long playerId) {
-        if (!playerService.isAdmin(playerId)) {
-            throw new ForbiddenException("仅管理员可刷新今日天象");
-        }
-        return ApiResponse.ok(worldService.refreshToday(playerId));
-    }
 }

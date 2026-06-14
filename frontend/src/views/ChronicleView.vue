@@ -1,18 +1,15 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, type Ref } from 'vue'
-import { AlertTriangle, Compass, MapPinned, ScrollText, ShieldAlert, Sparkles, Swords, RefreshCcw } from '@lucide/vue'
+import { computed, onMounted, ref } from 'vue'
+import { AlertTriangle, Compass, MapPinned, ScrollText, ShieldAlert, Sparkles, Swords } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
-import { api, type PlayerProfile, type WorldChronicle, type WorldState } from '../services/api'
+import { api, type WorldChronicle, type WorldState } from '../services/api'
 import { formatCode, formatDetailValue, formatEventType, formatRealmWithLevel } from '../utils/format'
 
 const chronicles = ref<WorldChronicle[]>([])
 const todayState = ref<WorldState | null>(null)
-const currentPlayer = inject<Ref<PlayerProfile | null>>('currentPlayer', ref(null))
 const activeView = ref('TODAY')
 const error = ref('')
 const loading = ref(false)
-const refreshing = ref(false)
-const isAdmin = computed(() => currentPlayer.value?.role === 'ADMIN')
 
 const chronicleViews = [
   { key: 'TODAY', label: '今日相关', description: '先看最近发生了什么，再决定是否继续当前主线。' },
@@ -143,20 +140,6 @@ const load = async () => {
   }
 }
 
-const refreshToday = async () => {
-  refreshing.value = true
-  error.value = ''
-  try {
-    todayState.value = await api.refreshWorldToday()
-    chronicles.value = await api.worldChronicle()
-    activeView.value = 'TODAY'
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '今日天象刷新失败'
-  } finally {
-    refreshing.value = false
-  }
-}
-
 onMounted(load)
 </script>
 
@@ -184,9 +167,6 @@ onMounted(load)
                 <option v-for="view in chronicleViews" :key="view.key" :value="view.key">{{ view.label }}</option>
               </select>
             </label>
-            <button v-if="isAdmin" class="btn btn-small btn-ghost" type="button" :disabled="loading || refreshing" @click="refreshToday">
-              <RefreshCcw :size="14" /> {{ refreshing ? '刷新中' : '刷新天象' }}
-            </button>
           </div>
         </div>
 

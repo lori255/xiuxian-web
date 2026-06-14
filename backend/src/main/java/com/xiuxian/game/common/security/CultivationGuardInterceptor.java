@@ -26,9 +26,8 @@ public class CultivationGuardInterceptor implements HandlerInterceptor {
             "/api/admin/"
     );
 
-    // 豁免具体路径：管理员运营 / 只读战斗模拟。
+    // 豁免具体路径：只读战斗模拟。
     private static final Set<String> ALLOWED_EXACT = Set.of(
-            "/api/world/refresh-today",
             "/api/battle/training/simulate"
     );
 

@@ -2008,7 +2008,6 @@ export const api = {
   ranking: (type: string) => request<Ranking>(`/api/rankings/${type}`),
   worldToday: () => request<WorldState>('/api/world/today'),
   skyPhenomenonToday: () => request<SkyPhenomenonToday>('/api/world/sky-phenomenon/today'),
-  refreshWorldToday: () => request<WorldState>('/api/world/refresh-today', { method: 'POST' }),
   worldChronicle: (limit = 30) => request<WorldChronicle[]>(`/api/world/chronicle?limit=${limit}`),
   currentWorldBoss: () => request<WorldBossCurrent>('/api/world-boss/current', { cache: 'no-store' }),
   startWorldBossBattle: (spawnId: ApiId | number) => request<WorldBossBattleStart>(`/api/world-boss/${String(spawnId)}/battle`, { method: 'POST' }),
