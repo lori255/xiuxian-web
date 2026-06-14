@@ -51,8 +51,8 @@ public class NodeDropChannelService {
         }
         addIfNotEmpty(channels, "SEARCH", "搜寻", searchPort.skillManualDrops(nodeId));
         if (!gatherItems.isEmpty()) {
-            // 探幽与采集同底池
-            channels.add(new NodeDropChannelResponse("DELVE", "探幽", gatherItems));
+            // 探幽与采集同底池（拷贝一份，避免两个渠道共享同一可变 list）
+            channels.add(new NodeDropChannelResponse("DELVE", "探幽", new ArrayList<>(gatherItems)));
         }
         addIfNotEmpty(channels, "CORE", "核心守关", npcPort.coreDrops(nodeId));
         addIfNotEmpty(channels, "ENCOUNTER", "敌踪", npcPort.encounterDrops(nodeId));
@@ -66,12 +66,18 @@ public class NodeDropChannelService {
         }
     }
 
-    /** 按渠道内 weight 归一化为相对百分比，最低 1%。 */
+    /** 按渠道内 weight 归一化为相对百分比，最低 1%。weight<=0 视为未启用/不掉落，直接跳过。 */
     static List<NodeDropResponse> normalizeByWeight(List<PoolDrop> drops) {
+        if (drops == null || drops.isEmpty()) {
+            return List.of();
+        }
         int total = drops.stream().mapToInt(PoolDrop::weight).filter(w -> w > 0).sum();
         List<NodeDropResponse> out = new ArrayList<>();
         for (PoolDrop drop : drops) {
-            int chance = total <= 0 ? 0 : Math.max(1, Math.round(drop.weight() * 100.0f / total));
+            if (drop.weight() <= 0) {
+                continue; // 权重<=0 表示未启用/不掉落，不展示
+            }
+            int chance = total <= 0 ? 1 : Math.max(1, Math.round(drop.weight() * 100.0f / total));
             out.add(new NodeDropResponse(drop.itemCode(), drop.itemName(), chance));
         }
         return out;

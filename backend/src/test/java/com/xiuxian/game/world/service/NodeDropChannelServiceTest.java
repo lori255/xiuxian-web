@@ -107,6 +107,31 @@ class NodeDropChannelServiceTest {
         List<NodeDropChannelResponse> result = service().channelsFor(node(100L));
         assertThat(result).extracting(NodeDropChannelResponse::channel)
                 .containsExactly("GATHER", "SEARCH", "DELVE", "CORE", "ENCOUNTER", "SECRET_REALM");
+        NodeDropChannelResponse gather = result.stream().filter(c -> c.channel().equals("GATHER")).findFirst().orElseThrow();
+        assertThat(gather.items().get(0).chancePercent()).isEqualTo(100);
+    }
+
+    @Test
+    void zeroOrNegativeWeightDropsAreSkipped() {
+        when(gatherPort.gatherDrops(100L)).thenReturn(List.of(
+                new NodeDropChannelService.PoolDrop("REAL", "真物", 50),
+                new NodeDropChannelService.PoolDrop("DISABLED", "停用", 0),
+                new NodeDropChannelService.PoolDrop("BADDATA", "脏数据", -5)
+        ));
+        List<NodeDropChannelResponse> result = service().channelsFor(node(100L));
+        NodeDropChannelResponse gather = result.stream().filter(c -> c.channel().equals("GATHER")).findFirst().orElseThrow();
+        assertThat(gather.items()).extracting(NodeDropResponse::itemCode).containsExactly("REAL");
+        assertThat(gather.items().get(0).chancePercent()).isEqualTo(100);
+    }
+
+    @Test
+    void allZeroWeightPoolOmitsGatherAndDelve() {
+        when(gatherPort.gatherDrops(100L)).thenReturn(List.of(
+                new NodeDropChannelService.PoolDrop("X", "x", 0),
+                new NodeDropChannelService.PoolDrop("Y", "y", 0)
+        ));
+        List<NodeDropChannelResponse> result = service().channelsFor(node(100L));
+        assertThat(result).noneMatch(c -> c.channel().equals("GATHER") || c.channel().equals("DELVE"));
     }
 
     @Test
