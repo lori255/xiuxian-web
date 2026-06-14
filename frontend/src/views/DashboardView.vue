@@ -613,23 +613,17 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
-  padding: 6px 12px;
-  border: 0.5px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
-  border-radius: 999px;
-  background: var(--gold-soft);
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--color-warning) 60%, var(--color-primary));
+  background: transparent;
 }
 
 .command-card__sky-icon {
-  display: grid;
-  width: 22px;
-  height: 22px;
   flex: none;
-  place-items: center;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--color-warning) 16%, transparent);
   color: var(--color-warning);
   font-family: var(--font-display);
   font-size: 13px;
+  font-weight: 700;
 }
 
 .command-card__sky strong {
