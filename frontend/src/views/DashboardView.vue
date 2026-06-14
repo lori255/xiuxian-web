@@ -614,9 +614,8 @@ onUnmounted(() => {
   gap: 8px;
   margin-bottom: 12px;
   padding: 6px 12px;
-  border: 0.5px solid var(--color-border);
-  border-left: 2px solid color-mix(in srgb, var(--color-warning) 55%, transparent);
-  border-radius: 8px;
+  border: 0.5px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
+  border-radius: 999px;
   background: var(--gold-soft);
 }
 
