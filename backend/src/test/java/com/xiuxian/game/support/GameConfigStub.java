@@ -64,6 +64,20 @@ public final class GameConfigStub {
         values.put("world.delve.ttl_minutes", "30");
         values.put("world.delve.setback_keep_ratio", "0.65");
         values.put("world.delve.daily_yield", "100,70,50,30,30");
+        values.put("world.delve.archetype.default", "STEADY");
+        values.put("world.delve.archetype.node_type_map",
+                "HERB_FIELD=STEADY,FIELD=STEADY,MARSH=STEADY,MINE=STEADY,ICE_FIELD=STEADY,"
+                + "FOREST=JACKPOT,BEAST_DEN=JACKPOT,WASTELAND=JACKPOT,VOLCANO=JACKPOT,THUNDER=JACKPOT,ABYSS=JACKPOT,REEF=JACKPOT,"
+                + "RUINS=SET_COLLECT,NECROPOLIS=SET_COLLECT,STAR_SEA=SET_COLLECT,VOID_RIFT=SET_COLLECT,"
+                + "SKY_CITY=MILESTONE");
+        values.put("world.delve.jackpot.yield", "100,100,95,90,90");
+        values.put("world.delve.jackpot.rare_chance_percent", "8");
+        values.put("world.delve.jackpot.rare_stone_per_depth", "30");
+        values.put("world.delve.milestone.yield", "100,60,40,40,40");
+        values.put("world.delve.dynamic.yield", "100,90,80,70,70");
+        values.put("world.delve.dynamic.sky_bonus_percent", "20");
+        values.put("world.delve.set_collect.yield", "100,90,80,70,70");
+        values.put("world.delve.mine.cave_in_percent", "18");
         values.put("delve.same_realm_base_risk", "30");
         values.put("delve.depth_risk_step", "3");
         values.put("delve.risk_per_realm_diff", "5");

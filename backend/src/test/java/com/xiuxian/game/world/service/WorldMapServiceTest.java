@@ -183,6 +183,9 @@ class WorldMapServiceTest {
         assertThat(response.currentNode().actions()).extracting("code").contains("SCOUT", "GATHER", "SEARCH", "REGISTER");
         assertThat(response.nodes()).extracting("id").contains(15001L, 15002L);
         assertThat(response.nodes().stream().filter(node -> node.id().equals(15002L)).findFirst()).get().extracting("reachable").isEqualTo(true);
+        // 产出原型暴露:registry 缺失时回退 STEADY=稳产
+        assertThat(response.currentNode().archetype()).isEqualTo("STEADY");
+        assertThat(response.currentNode().archetypeLabel()).isEqualTo("稳产");
     }
 
     @Test

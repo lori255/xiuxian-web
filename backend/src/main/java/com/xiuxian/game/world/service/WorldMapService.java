@@ -38,6 +38,13 @@ import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
+import com.xiuxian.game.world.service.delve.DelveArchetype;
+import com.xiuxian.game.world.service.delve.DelveArchetypeRegistry;
+import com.xiuxian.game.world.service.delve.DelveContext;
+import com.xiuxian.game.world.service.delve.DelveDrop;
+import com.xiuxian.game.world.service.delve.DelveModifier;
+import com.xiuxian.game.world.service.delve.DelveStepResult;
+import com.xiuxian.game.world.service.delve.SteadyArchetype;
 import com.xiuxian.game.world.entity.MapNodeNpcEncounter;
 import com.xiuxian.game.world.entity.MapRoute;
 import com.xiuxian.game.world.entity.DelveEventTemplate;
@@ -121,6 +128,13 @@ public class WorldMapService {
     // 探幽词条服务：可空字段注入，避免改动 WorldMapService 既有多构造器签名（及其测试桩）。
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private DelveBoonService delveBoonService;
+    // 探幽产出原型注册表：同上，可空字段注入。缺失（部分单测无 Spring 容器）时回退默认 STEADY = 现网行为。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private DelveArchetypeRegistry delveArchetypeRegistry;
+    private SteadyArchetype fallbackSteady;
+    // 探幽地形规则修饰链:Spring 自动收集所有 DelveModifier Bean;可空(无修饰则为 null)。
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private java.util.List<DelveModifier> delveModifiers;
 
     public WorldMapService(
             MapNodeMapper mapNodeMapper,
@@ -498,7 +512,7 @@ public class WorldMapService {
         }
         PlayerExplorationState exploreState = explorationAttemptService.ensureTodayState(playerId);
         explorationAttemptService.validateAvailable(playerId, exploreState);
-        int yield = dailyYieldPercent(playerId, node.getId());
+        int yield = dailyYieldPercent(playerId, node);
         LocalDateTime now = LocalDateTime.now();
         PlayerNodeDelve delve = new PlayerNodeDelve();
         delve.setId(IdWorker.getId());
@@ -750,31 +764,42 @@ public class WorldMapService {
     }
 
     private StepReward rollDelveEvent(MapNode node, int depth, int yieldPercent) {
-        List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
-        int wResource = resourceDrops.isEmpty() ? 0 : 55;
-        int wClue = 25;
-        int wEmpty = 22;
-        int wWindfall = resourceDrops.isEmpty() ? 0 : 8;
-        int roll = ThreadLocalRandom.current().nextInt(wResource + wClue + wEmpty + wWindfall);
-        if (roll < wResource) {
-            ResourceDrop gather = nodeGatherReward(node);
-            int qty = Math.max(1, scaleYield(Math.min(3, 1 + depth / 2), yieldPercent));
-            return new StepReward("采得灵材", "在第 " + depth + " 层采得" + gather.itemName() + " x" + qty,
-                    scaleYield(6L + depth * 2L, yieldPercent), 0, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+        DelveContext ctx = buildDelveContext(node, depth, yieldPercent);
+        DelveStepResult result = resolveArchetype(node).rollStep(ctx);
+        if (delveModifiers != null) {
+            for (DelveModifier modifier : delveModifiers) {
+                if (modifier.appliesTo(ctx)) {
+                    result = modifier.apply(result, ctx);
+                }
+            }
         }
-        roll -= wResource;
-        if (roll < wClue) {
-            return new StepReward("察觉线索", "第 " + depth + " 层留意到一条地脉线索，修为微长", scaleYield(10L + depth * 3L, yieldPercent), 0, List.of());
+        return toStepReward(result);
+    }
+
+    /** 解析当前节点的产出原型；注册表缺失（部分单测无 Spring 容器）时回退默认 STEADY = 现网行为。 */
+    private DelveArchetype resolveArchetype(MapNode node) {
+        if (delveArchetypeRegistry != null) {
+            return delveArchetypeRegistry.resolve(node);
         }
-        roll -= wClue;
-        if (roll < wEmpty) {
-            return new StepReward("一无所获", "第 " + depth + " 层空寂无物，唯余更深的去路", scaleYield(3L, yieldPercent), 0, List.of());
+        if (fallbackSteady == null) {
+            fallbackSteady = new SteadyArchetype(gameConfigService);
         }
-        ResourceDrop gather = nodeGatherReward(node);
-        long stone = scaleYield(20L + depth * 10L, yieldPercent);
-        int qty = Math.max(1, scaleYield(2, yieldPercent));
-        return new StepReward("奇遇", "第 " + depth + " 层得一处秘藏：灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
-                scaleYield(15L + depth * 3L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+        return fallbackSteady;
+    }
+
+    private DelveContext buildDelveContext(MapNode node, int depth, int yieldPercent) {
+        List<DelveDrop> drops = nodeResourceDrops(node).stream()
+                .map(d -> new DelveDrop(d.itemCode(), d.itemName(), d.weight()))
+                .toList();
+        return new DelveContext(node, nodeDisplayName(node), depth, nodeMaxDepth(node), yieldPercent, drops, 0,
+                skyPercent("DELVE_YIELD"));
+    }
+
+    private StepReward toStepReward(DelveStepResult result) {
+        List<DelveItem> items = result.items().stream()
+                .map(i -> new DelveItem(i.code(), i.name(), i.quantity()))
+                .toList();
+        return new StepReward(result.title(), result.detail(), result.exp(), result.spiritStone(), items);
     }
 
     /**
@@ -783,6 +808,7 @@ public class WorldMapService {
      */
     private DelveEventTemplate rollComplexEvent(MapNode node, int depth, PlayerNodeDelve delve) {
         int chance = Math.max(0, Math.min(100, gameConfigService.intValue("world.delve.complex_event_chance", 30) + skyPercent("DELVE_COMPLEX_EVENT")));
+        chance = Math.max(0, Math.min(100, resolveArchetype(node).complexEventChance(chance, buildDelveContext(node, depth, 100))));
         int minDepth = gameConfigService.intValue("world.delve.complex_event_min_depth", 1);
         if (chance <= 0 || depth < minDepth) {
             return null;
@@ -871,17 +897,7 @@ public class WorldMapService {
     }
 
     private StepReward coreBoon(MapNode node, int yieldPercent) {
-        int depth = nodeMaxDepth(node);
-        long stone = scaleYield(40L + depth * 15L, yieldPercent);
-        List<ResourceDrop> drops = nodeResourceDrops(node);
-        if (drops.isEmpty()) {
-            return new StepReward("贯通核心", "你贯通" + nodeDisplayName(node) + "核心，获灵石 +" + stone,
-                    scaleYield(30L + depth * 5L, yieldPercent), stone, List.of());
-        }
-        ResourceDrop gather = drops.get(0);
-        int qty = Math.max(1, scaleYield(3, yieldPercent));
-        return new StepReward("贯通核心", "你贯通" + nodeDisplayName(node) + "核心，获灵石 +" + stone + "、" + gather.itemName() + " x" + qty,
-                scaleYield(30L + depth * 5L, yieldPercent), stone, List.of(new DelveItem(gather.itemCode(), gather.itemName(), qty)));
+        return toStepReward(resolveArchetype(node).coreReward(buildDelveContext(node, nodeMaxDepth(node), yieldPercent)));
     }
 
     private int computeDelveRisk(MapNode node, Player player, int stepIndex, int maxDepth) {
@@ -1105,15 +1121,14 @@ public class WorldMapService {
         writeState(delve, "探幽中断", "探幽会话已过期，暂存收获散失。");
     }
 
-    private int dailyYieldPercent(Long playerId, Long nodeId) {
+    private int dailyYieldPercent(Long playerId, MapNode node) {
         Long done = playerNodeDelveMapper.selectCount(new LambdaQueryWrapper<PlayerNodeDelve>()
                 .eq(PlayerNodeDelve::getPlayerId, playerId)
-                .eq(PlayerNodeDelve::getNodeId, nodeId)
+                .eq(PlayerNodeDelve::getNodeId, node.getId())
                 .in(PlayerNodeDelve::getStatus, List.of("BANKED", "CLEARED", "FAILED"))
                 .ge(PlayerNodeDelve::getStartedAt, LocalDate.now().atStartOfDay()));
         int index = done == null ? 0 : done.intValue();
-        List<Integer> dailyYield = gameConfigService.requiredIntList("world.delve.daily_yield");
-        return dailyYield.get(Math.min(index, dailyYield.size() - 1));
+        return resolveArchetype(node).yieldPercent(index);
     }
 
     private void persistDelve(PlayerNodeDelve delve) {
@@ -1438,6 +1453,8 @@ public class WorldMapService {
                 node.getName(),
                 node.getNodeType(),
                 nodeTypeName(node.getNodeType()),
+                resolveArchetype(node).code(),
+                com.xiuxian.game.world.service.delve.DelveArchetypeLabels.labelOf(resolveArchetype(node).code()),
                 node.getContinentName(),
                 node.getZoneName(),
                 nodeRisk(node),
