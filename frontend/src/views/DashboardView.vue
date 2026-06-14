@@ -347,17 +347,13 @@ onUnmounted(() => {
       <div v-else-if="notice" class="dash-notice">{{ notice }}</div>
 
       <main class="dash-main">
-      <section v-if="worldState" class="world-state-banner">
-        <span class="world-state-icon">天</span>
-        <div class="world-state-copy">
-          <span class="section-label">今日天象</span>
+      <section class="command-card">
+        <div v-if="worldState" class="command-card__sky" :title="skyEffectText">
+          <span class="command-card__sky-icon">天</span>
           <strong>{{ skyNames }}</strong>
           <small>{{ skyEffectText }}</small>
+          <span v-if="worldBuffsText" class="command-card__sky-buffs">{{ worldBuffsText }}</span>
         </div>
-        <div class="world-state-buffs">{{ worldBuffsText }}</div>
-      </section>
-
-      <section class="command-card">
         <div class="command-meta-row">
           <span class="chip chip-jade">{{ formatRealmWithLevel(player.realm, player.realmLevel) }}</span>
           <span class="chip chip-gold">{{ formatSpiritRoot(player.spiritRoot) }}</span>
@@ -612,54 +608,51 @@ onUnmounted(() => {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.world-state-banner {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+.command-card__sky {
+  display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 6px 12px;
   border: 0.5px solid color-mix(in srgb, var(--color-warning) 24%, var(--color-border));
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--gold-soft);
 }
 
-.world-state-icon {
+.command-card__sky-icon {
   display: grid;
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
+  flex: none;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--color-warning) 16%, transparent);
   color: var(--color-warning);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 13px;
 }
 
-.world-state-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
+.command-card__sky strong {
+  flex: none;
+  color: var(--color-warning);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
 }
 
-.world-state-copy strong,
-.world-state-copy small,
-.world-state-buffs {
+.command-card__sky small,
+.command-card__sky-buffs {
   overflow: hidden;
+  color: var(--color-muted);
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.world-state-copy strong {
-  color: var(--color-warning);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 1px;
-}
-
-.world-state-copy small,
-.world-state-buffs {
-  color: var(--color-muted);
-  font-size: 12px;
+.command-card__sky-buffs {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
 }
 
 .section-label,
@@ -1040,7 +1033,6 @@ onUnmounted(() => {
     padding: 14px;
   }
 
-  .world-state-banner,
   .dash-skeleton-grid,
   .dash-skeleton-grid--three,
   .loop-grid,
@@ -1048,7 +1040,12 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .world-state-buffs {
+  .command-card__sky {
+    flex-wrap: wrap;
+  }
+
+  .command-card__sky-buffs {
+    margin-left: 0;
     white-space: normal;
   }
 }
