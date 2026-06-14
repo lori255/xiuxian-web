@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type SkyPhenomenonToday } from '../services/api'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeDrop, type NodeWorldMap, type NodeAction, type SkyPhenomenonToday } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -24,7 +24,10 @@ const error = ref('')
 const notice = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
-const activeDrawer = ref<'actions' | 'log' | ''>('')
+const activeDrawer = ref<'actions' | 'log' | 'drops' | ''>('')
+const nodeDrops = ref<NodeDrop[]>([])
+const nodeDropsLoading = ref(false)
+const nodeDropsError = ref('')
 const travelRemainingSeconds = ref(0)
 let travelCountdownTimer: number | undefined
 let applyingRouteNodeFocus = false
@@ -192,6 +195,23 @@ const runDelve = async (op: () => Promise<NodeWorldMap>, fallback: string) => {
 }
 
 const beginDelve = () => runDelve(() => api.startDelve(), '探幽失败')
+
+// 打开"掉落物"二级菜单：按需拉取选中地标的可采集掉落清单。
+const openNodeDrops = async (node: MapNode | null) => {
+  if (!node) return
+  selectedNodeId.value = node.id
+  activeDrawer.value = 'drops'
+  nodeDrops.value = []
+  nodeDropsError.value = ''
+  nodeDropsLoading.value = true
+  try {
+    nodeDrops.value = await api.nodeDrops(node.id)
+  } catch (e) {
+    nodeDropsError.value = e instanceof Error ? e.message : '掉落物加载失败'
+  } finally {
+    nodeDropsLoading.value = false
+  }
+}
 const goDeeper = async () => {
   const current = activeDelve.value
   if (!current) return
@@ -759,6 +779,10 @@ onBeforeUnmount(() => {
           <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
         </div>
         <p v-if="archetypeHint" class="node-archetype-hint">{{ archetypeHint }}</p>
+        <button class="btn btn-small btn-ghost node-drops-trigger" type="button" @click="openNodeDrops(selectedNode)">
+          <Sprout :size="14" />
+          查看掉落物
+        </button>
       </div>
 
       <div v-if="coreEntryReady" class="node-core-entry" :class="{ 'is-conquered': selectedNode?.conquered }">
@@ -914,6 +938,21 @@ onBeforeUnmount(() => {
         <CompactLog class="node-log-compact" title="地点日志" :messages="log" empty-text="暂无赶路、发现或行动记录。" :limit="8" open />
       </div>
     </SideDrawer>
+
+    <SideDrawer :show="activeDrawer === 'drops'" :title="`${selectedNode?.name || '地标'} · 掉落物`" eyebrow="可采集产出" @close="activeDrawer = ''">
+      <div class="node-drops">
+        <p v-if="nodeDropsLoading" class="text-label">加载中…</p>
+        <p v-else-if="nodeDropsError" class="error-banner">{{ nodeDropsError }}</p>
+        <p v-else-if="!nodeDrops.length" class="text-label">此地暂无可采集掉落物。</p>
+        <ul v-else class="node-drops__list">
+          <li v-for="drop in nodeDrops" :key="drop.itemCode" class="node-drops__item">
+            <span class="node-drops__name">{{ drop.itemName }}</span>
+            <span class="node-drops__chance">{{ drop.chancePercent }}%</span>
+          </li>
+        </ul>
+        <p class="text-label node-drops__hint">于该地标探幽或采集时按上述权重随机产出。</p>
+      </div>
+    </SideDrawer>
     </div>
   </div>
 </template>
@@ -943,6 +982,40 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   color: var(--text-secondary, #555);
   background: rgba(120, 120, 120, 0.08);
+}
+.node-drops-trigger {
+  margin-top: 10px;
+}
+.node-drops__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.node-drops__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+.node-drops__name {
+  font-size: 13px;
+  color: var(--color-text);
+}
+.node-drops__chance {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+.node-drops__hint {
+  margin-top: 10px;
 }
 .delve-recommend__chip {
   display: flex;

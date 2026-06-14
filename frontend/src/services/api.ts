@@ -1633,6 +1633,12 @@ export interface NodeAction {
   followUpRoutes: string[]
 }
 
+export interface NodeDrop {
+  itemCode: string
+  itemName: string
+  chancePercent: number
+}
+
 export interface MapNode {
   id: ApiId
   code: string
@@ -2008,6 +2014,7 @@ export const api = {
   startWorldBossBattle: (spawnId: ApiId | number) => request<WorldBossBattleStart>(`/api/world-boss/${String(spawnId)}/battle`, { method: 'POST' }),
   claimWorldBoss: (spawnId: ApiId | number) => request<WorldBossClaim>(`/api/world-boss/${String(spawnId)}/claim`, { method: 'POST' }),
   nodeWorldMap: () => request<NodeWorldMap>('/api/world/node-map', { cache: 'no-store' }),
+  nodeDrops: (nodeId: ApiId | number) => request<NodeDrop[]>(`/api/world/node/${nodeId}/drops`),
   travelWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/travel', {
     method: 'POST',
     body: JSON.stringify({ nodeId: String(nodeId) })

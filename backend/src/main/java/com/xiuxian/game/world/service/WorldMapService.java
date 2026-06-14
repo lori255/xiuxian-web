@@ -34,6 +34,7 @@ import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.sect.service.SectResourcePointService;
 import com.xiuxian.game.world.dto.MapNodeResponse;
+import com.xiuxian.game.world.dto.NodeDropResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
@@ -685,6 +686,28 @@ public class WorldMapService {
         messages.addAll(settleDelve(delve, node, "BANKED"));
         persistDelve(delve);
         return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    /** 地标可采集掉落物清单（供前端"掉落物"二级菜单按需加载）。chancePercent 按 GATHER 权重折算。 */
+    @Transactional(readOnly = true)
+    public List<NodeDropResponse> nodeDrops(Long nodeId) {
+        MapNode node = mapNodeMapper.selectById(nodeId);
+        if (node == null) {
+            throw new BusinessException("地标不存在", "WORLD_NODE_NOT_FOUND");
+        }
+        List<MapNodeGatherDropProvider.GatherDrop> drops = mapNodeGatherDropProvider.enabledGatherDrops(nodeId);
+        if (drops.isEmpty()) {
+            return List.of();
+        }
+        int totalWeight = drops.stream().mapToInt(MapNodeGatherDropProvider.GatherDrop::weight).sum();
+        List<NodeDropResponse> result = new ArrayList<>();
+        for (MapNodeGatherDropProvider.GatherDrop drop : drops) {
+            int chancePercent = totalWeight > 0
+                    ? (int) Math.round(drop.weight() * 100.0 / totalWeight)
+                    : (int) Math.round(100.0 / drops.size());
+            result.add(new NodeDropResponse(drop.itemCode(), drop.itemName(), chancePercent));
+        }
+        return result;
     }
 
     private List<String> enterCore(PlayerNodeDelve delve, MapNode node) {

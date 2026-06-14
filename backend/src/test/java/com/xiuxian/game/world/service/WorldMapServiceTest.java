@@ -802,4 +802,22 @@ class WorldMapServiceTest {
         route.setEnabled(1);
         return route;
     }
+
+    @Test
+    void nodeDropsComputesChancePercentFromWeights() {
+        when(mapNodeGatherDropProvider.enabledGatherDrops(15001L)).thenReturn(List.of(
+                new MapNodeGatherDropProvider.GatherDrop("BLACK_IRON", "黑铁矿", 1, 70),
+                new MapNodeGatherDropProvider.GatherDrop("SCRAP", "炼器残料", 1, 30)));
+
+        var drops = service.nodeDrops(15001L);
+
+        assertThat(drops).extracting("itemName").containsExactly("黑铁矿", "炼器残料");
+        assertThat(drops.get(0).chancePercent()).isEqualTo(70);
+        assertThat(drops.get(1).chancePercent()).isEqualTo(30);
+    }
+
+    @Test
+    void nodeDropsReturnsEmptyWhenNoGatherDrops() {
+        assertThat(service.nodeDrops(15002L)).isEmpty();
+    }
 }

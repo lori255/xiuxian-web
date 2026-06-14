@@ -623,10 +623,11 @@
   gap: 8px;
   min-width: 0;
   max-width: 300px;
-  padding: 4px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-border));
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+  padding: 5px 10px;
+  border: 0.5px solid var(--color-border);
+  border-left: 2px solid color-mix(in srgb, var(--color-warning) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-warning) 7%, var(--color-surface));
 }
 
 .world-compact-header__sky .text-label {
