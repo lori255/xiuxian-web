@@ -64,6 +64,7 @@ class SecretRealmServiceCostRuleTest {
         MapNodeMapper mapNodeMapper = mock(MapNodeMapper.class);
         explorationStateMapper = mock(PlayerExplorationStateMapper.class);
         costRuleConsumeService = mock(CostRuleConsumeService.class);
+        ObjectMapper objectMapper = new ObjectMapper();
         service = new SecretRealmService(
                 templateMapper,
                 runMapper,
@@ -78,8 +79,9 @@ class SecretRealmServiceCostRuleTest {
                 mock(WorldMapService.class),
                 mock(com.xiuxian.game.battle.service.BattleService.class),
                 new ExplorationAttemptService(explorationStateMapper, GameConfigStub.create()),
-                new ObjectMapper(),
-                mock(RealtimeEventService.class)
+                objectMapper,
+                mock(RealtimeEventService.class),
+                new SecretRealmEntranceMatcher(objectMapper)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);

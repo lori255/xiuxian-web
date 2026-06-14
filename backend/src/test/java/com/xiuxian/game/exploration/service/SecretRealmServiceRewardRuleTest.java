@@ -68,6 +68,7 @@ class SecretRealmServiceRewardRuleTest {
         PlayerExplorationStateMapper explorationStateMapper = mock(PlayerExplorationStateMapper.class);
         rewardRuleGrantService = mock(RewardRuleGrantService.class);
         CostRuleConsumeService costRuleConsumeService = mock(CostRuleConsumeService.class);
+        ObjectMapper objectMapper = new ObjectMapper();
         service = new SecretRealmService(
                 templateMapper,
                 runMapper,
@@ -82,8 +83,9 @@ class SecretRealmServiceRewardRuleTest {
                 mock(WorldMapService.class),
                 battleService,
                 new ExplorationAttemptService(explorationStateMapper, GameConfigStub.create()),
-                new ObjectMapper(),
-                mock(RealtimeEventService.class)
+                objectMapper,
+                mock(RealtimeEventService.class),
+                new SecretRealmEntranceMatcher(objectMapper)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(template());

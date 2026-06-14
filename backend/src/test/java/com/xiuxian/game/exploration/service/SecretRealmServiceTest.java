@@ -86,6 +86,7 @@ class SecretRealmServiceTest {
         worldMapService = mock(WorldMapService.class);
         battleService = mock(BattleService.class);
         explorationStateMapper = mock(PlayerExplorationStateMapper.class);
+        ObjectMapper objectMapper = new ObjectMapper();
         service = new SecretRealmService(
                 templateMapper,
                 runMapper,
@@ -100,8 +101,9 @@ class SecretRealmServiceTest {
                 worldMapService,
                 battleService,
                 new ExplorationAttemptService(explorationStateMapper, GameConfigStub.create()),
-                new ObjectMapper(),
-                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class)
+                objectMapper,
+                mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
+                new SecretRealmEntranceMatcher(objectMapper)
         );
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player());
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);

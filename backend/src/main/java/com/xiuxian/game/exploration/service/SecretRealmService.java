@@ -57,6 +57,7 @@ public class SecretRealmService {
     private final ExplorationAttemptService explorationAttemptService;
     private final ObjectMapper objectMapper;
     private final RealtimeEventService realtimeEventService;
+    private final SecretRealmEntranceMatcher entranceMatcher;
 
     public SecretRealmService(
             SecretRealmTemplateMapper templateMapper,
@@ -73,7 +74,8 @@ public class SecretRealmService {
             BattleService battleService,
             ExplorationAttemptService explorationAttemptService,
             ObjectMapper objectMapper,
-            RealtimeEventService realtimeEventService
+            RealtimeEventService realtimeEventService,
+            SecretRealmEntranceMatcher entranceMatcher
     ) {
         this.templateMapper = templateMapper;
         this.runMapper = runMapper;
@@ -90,6 +92,7 @@ public class SecretRealmService {
         this.explorationAttemptService = explorationAttemptService;
         this.objectMapper = objectMapper;
         this.realtimeEventService = realtimeEventService;
+        this.entranceMatcher = entranceMatcher;
     }
 
     public SecretRealmResponse active(Long playerId) {
@@ -113,7 +116,7 @@ public class SecretRealmService {
         SecretRealmTemplate template = requestedCode == null || requestedCode.isBlank()
                 ? matchTemplate(node, player)
                 : requireTemplate(requestedCode);
-        if (!entranceMatches(template, node)) {
+        if (!entranceMatcher.matches(template, node)) {
             throw new BusinessException("当前地标暂无该秘境入口");
         }
         if (playerService.realmIndex(player.getRealm()) < playerService.realmIndex(template.getMinRealm())) {
@@ -357,7 +360,7 @@ public class SecretRealmService {
     }
 
     private SecretRealmTemplate matchTemplate(MapNode node, Player player) {
-        if (!isSecretNode(node)) {
+        if (!entranceMatcher.isSecretNode(node)) {
             throw new BusinessException("当前地标暂无可进入秘境");
         }
         List<SecretRealmTemplate> templates = new ArrayList<>(templateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
@@ -368,7 +371,7 @@ public class SecretRealmService {
                 playerService.realmIndex(a.getMinRealm())
         ));
         for (SecretRealmTemplate template : templates) {
-            if (playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()) && entranceMatches(template, node)) {
+            if (playerService.realmIndex(player.getRealm()) >= playerService.realmIndex(template.getMinRealm()) && entranceMatcher.matches(template, node)) {
                 return template;
             }
         }
@@ -544,54 +547,6 @@ public class SecretRealmService {
             throw new BusinessException("当前地图地标不存在");
         }
         return node;
-    }
-
-    private boolean entranceMatches(SecretRealmTemplate template, MapNode node) {
-        if (!isSecretNode(node)) {
-            return false;
-        }
-        try {
-            JsonNode rule = objectMapper.readTree(template.getEntranceRuleJson());
-            String terrain = rule.path("terrain").asText("");
-            if (!terrain.isBlank() && !terrainMatches(terrain, node)) {
-                return false;
-            }
-            String specialLocation = rule.path("specialLocation").asText("");
-            return specialLocation.isBlank() || specialMatches(specialLocation, node);
-        } catch (Exception exception) {
-            return false;
-        }
-    }
-
-    private boolean terrainMatches(String terrain, MapNode node) {
-        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
-        return switch (terrain) {
-            case "ruins" -> "RUINS".equals(nodeType);
-            case "forest" -> "FOREST".equals(nodeType) || "HERB_FIELD".equals(nodeType);
-            case "mountain" -> "MINE".equals(nodeType);
-            case "water" -> "FERRY".equals(nodeType) || "PORT".equals(nodeType) || "MARSH".equals(nodeType) || "REEF".equals(nodeType);
-            case "wasteland" -> "WASTELAND".equals(nodeType) || "VOLCANO".equals(nodeType);
-            case "town" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
-            case "plain" -> "FIELD".equals(nodeType) || "CAVE".equals(nodeType);
-            default -> false;
-        };
-    }
-
-    private boolean specialMatches(String specialLocation, MapNode node) {
-        String nodeType = node.getNodeType() == null ? "" : node.getNodeType();
-        return switch (specialLocation) {
-            case "HERB_FIELD" -> "HERB_FIELD".equals(nodeType);
-            case "RUINS" -> "RUINS".equals(nodeType);
-            case "CAVE" -> "CAVE".equals(nodeType);
-            case "MINE" -> "MINE".equals(nodeType);
-            case "TOWN", "MARKET_TOWN" -> "MARKET".equals(nodeType) || "PORT".equals(nodeType);
-            case "SECRET_REALM" -> "RUINS".equals(nodeType) || "CAVE".equals(nodeType) || "VOLCANO".equals(nodeType);
-            default -> specialLocation.equals(nodeType);
-        };
-    }
-
-    private boolean isSecretNode(MapNode node) {
-        return node != null && node.getCapabilities() != null && (node.getCapabilities() & 4) != 0;
     }
 
     private String entranceText(MapNode node) {
