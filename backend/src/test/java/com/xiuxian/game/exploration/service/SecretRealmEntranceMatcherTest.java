@@ -53,4 +53,10 @@ class SecretRealmEntranceMatcherTest {
         MapNode node = node("RUINS", 4);
         assertThat(matcher.matches(template("not-json"), node)).isFalse();
     }
+
+    @Test
+    void terrainMatchesSecretNode() {
+        MapNode node = node("MINE", 4);
+        assertThat(matcher.matches(template("{\"terrain\":\"mountain\"}"), node)).isTrue();
+    }
 }
