@@ -383,12 +383,8 @@ public class CultivationService {
     }
 
     private String realmName(String realm) {
-        return switch (realm) {
-            case "FOUNDATION" -> "筑基";
-            case "GOLDEN_CORE" -> "金丹";
-            case "NASCHANT_SOUL" -> "元婴";
-            default -> "练气";
-        };
+        // 数据驱动：境界名取 realm_template，新境界自动正确显示（父 spec §2.2）。
+        return realmService.getRealmName(realm);
     }
 
     public double ratePerHour(Player player) {

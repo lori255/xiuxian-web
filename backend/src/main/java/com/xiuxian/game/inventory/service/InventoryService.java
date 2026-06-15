@@ -64,12 +64,6 @@ public class InventoryService {
             "EQUIPMENT", 4,
             "TALISMAN", 5
     );
-    private static final Map<String, Integer> REALM_ORDER = Map.of(
-            "QI_REFINING", 1,
-            "FOUNDATION", 2,
-            "GOLDEN_CORE", 3,
-            "NASCHANT_SOUL", 4
-    );
     /**
      * 稀有度排序映射（已废弃）
      *

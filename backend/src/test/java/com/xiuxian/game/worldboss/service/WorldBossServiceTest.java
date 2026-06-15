@@ -61,6 +61,7 @@ class WorldBossServiceTest {
     private RealtimeEventService realtimeEventService;
     private ChatService chatService;
     private com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService;
+    private com.xiuxian.game.realm.service.RealmService realmService;
     private WorldBossService worldBossService;
 
     @BeforeEach
@@ -78,6 +79,8 @@ class WorldBossServiceTest {
         chatService = mock(ChatService.class);
         playerService = mock(PlayerService.class);
         natalArtifactService = mock(com.xiuxian.game.natal.service.NatalArtifactService.class);
+        realmService = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realmService.getRealmName("NASCHANT_SOUL")).thenReturn("元婴");
 
         Player player = new Player();
         player.setId(PLAYER_ID);
@@ -98,7 +101,8 @@ class WorldBossServiceTest {
                 realtimeEventService,
                 chatService,
                 GameConfigStub.create(),
-                natalArtifactService
+                natalArtifactService,
+                realmService
         );
         when(rewardRuleGrantService.grantWorldBossTier(any(), any(), any(), any()))
                 .thenReturn(new RewardSummary(0, 0, List.of(), List.of()));

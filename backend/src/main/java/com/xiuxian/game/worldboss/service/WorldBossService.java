@@ -54,6 +54,7 @@ public class WorldBossService {
     private final ChatService chatService;
     private final GameConfigService gameConfigService;
     private final com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public WorldBossService(
             WorldBossTemplateMapper templateMapper,
@@ -69,7 +70,8 @@ public class WorldBossService {
             RealtimeEventService realtimeEventService,
             ChatService chatService,
             GameConfigService gameConfigService,
-            com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService
+            com.xiuxian.game.natal.service.NatalArtifactService natalArtifactService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.templateMapper = templateMapper;
         this.spawnMapper = spawnMapper;
@@ -85,6 +87,7 @@ public class WorldBossService {
         this.chatService = chatService;
         this.gameConfigService = gameConfigService;
         this.natalArtifactService = natalArtifactService;
+        this.realmService = realmService;
     }
 
     private int dailyAttackLimit() {
@@ -457,14 +460,8 @@ public class WorldBossService {
     }
 
     private String realmLabel(String realm) {
-        return switch (realm == null ? "" : realm) {
-            case "QI_REFINING" -> "练气";
-            case "FOUNDATION" -> "筑基";
-            case "GOLDEN_CORE" -> "金丹";
-            case "NASCHANT_SOUL" -> "元婴";
-            case "NASCENT_SOUL" -> "元婴";
-            default -> "未知";
-        };
+        // 数据驱动：境界名取 realm_template，新境界自动正确显示（父 spec §2.2）。
+        return realmService.getRealmName(realm);
     }
 
     private double percent(long value, long max) {

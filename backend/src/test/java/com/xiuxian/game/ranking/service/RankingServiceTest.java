@@ -60,6 +60,9 @@ class RankingServiceTest {
         Player goldenCore = player(1L, "金丹修士", "GOLDEN_CORE", 9, 10_000L);
         Player legacyNascentSoul = player(2L, "元婴修士", "NASCENT_SOUL", 1, 1L);
         when(playerMapper.selectList(any(Wrapper.class))).thenReturn(List.of(goldenCore, legacyNascentSoul));
+        // 境界序号现由 RealmService 数据驱动（含 NASCENT_SOUL→元婴 别名）；单测桩出真实序号。
+        when(playerService.realmIndex("GOLDEN_CORE")).thenReturn(2);
+        when(playerService.realmIndex("NASCENT_SOUL")).thenReturn(3);
 
         RankingResponse response = service.ranking("realm");
 

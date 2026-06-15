@@ -107,8 +107,13 @@ public class RankingService {
         for (Player player : players) {
             entries.add(toEntry(0, player, player.getUpdatedAt(), null, rankingType.metricLabel()));
         }
+        // 境界榜主排序键=境界序号，走数据驱动 realmIndex（playerService→RealmService），新境界正确排序。
+        Comparator<RankingEntryResponse> comparator = rankingType == RankingType.REALM
+                ? Comparator.comparingInt((RankingEntryResponse e) -> playerService.realmIndex(e.realm())).reversed()
+                        .thenComparing(rankingType.comparator())
+                : rankingType.comparator();
         List<RankingEntryResponse> sorted = entries.stream()
-                .sorted(rankingType.comparator())
+                .sorted(comparator)
                 .limit(limit())
                 .toList();
         return rerank(sorted);
@@ -239,9 +244,10 @@ public class RankingService {
     private enum RankingType {
         POWER("power", "战力榜", Comparator.comparing(RankingEntryResponse::powerScore).reversed()
                 .thenComparing(Comparator.comparing(RankingEntryResponse::exp).reversed())),
+        // 境界榜的"境界序号"主排序在 playerEntries 用数据驱动 realmIndex 施加（新境界正确排序，不再写死4境界轴）；
+        // 此处仅保留同境界内的次级排序键（层级、修为）。
         REALM("realm", "境界榜", Comparator
-                .comparingInt((RankingEntryResponse entry) -> realmIndex(entry.realm())).reversed()
-                .thenComparing(Comparator.comparing(RankingEntryResponse::realmLevel).reversed())
+                .comparing(RankingEntryResponse::realmLevel).reversed()
                 .thenComparing(Comparator.comparing(RankingEntryResponse::exp).reversed())),
         WEALTH("wealth", "财富榜", Comparator.comparing(RankingEntryResponse::spiritStone).reversed()
                 .thenComparing(Comparator.comparing(RankingEntryResponse::powerScore).reversed())),
@@ -298,18 +304,6 @@ public class RankingService {
 
         String metricLabel() {
             return metricLabel;
-        }
-
-        /**
-         * 获取境界序号（用于排名比较）。
-         *
-         * <p>本方法在静态枚举 {@code RankingType} 的 Comparator 里使用，拿不到 RealmService 实例，
-         * 故走 {@link com.xiuxian.game.realm.model.RealmAxis#legacyFourRealm()} 的默认轴去重映射，
-         * 而不再各写一份 switch。仅用于排序，4 境界下与历史行为逐位一致；新增境界若需在榜单正确排序，
-         * 应改为在有 RealmService 的上层注入序号后再排序。
-         */
-        private static int realmIndex(String realm) {
-            return com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm().order(realm);
         }
     }
 
