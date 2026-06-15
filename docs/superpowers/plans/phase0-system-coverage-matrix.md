@@ -16,8 +16,8 @@
 | 怪物 npc_template + decision_tree_json | 是 | 框架就绪 | 四维手写死值 → MonsterCurveProbe 反向校验(canonical×role_coeff) |
 | 世界Boss world_boss_template.realm | 是 | 框架就绪 | realmLabel 已数据驱动；数量/难度梯度由纵切定 |
 | 秘境 secret_realm_template.min_realm | 是 | **已加 difficulty_grade(LOW/MID/HIGH)** | 入场=该境界1层，按难度分档奖励梯度 |
-| 组队周本 raid_template.min_realm | 是 | min_realm 已有 | 阶段/掉落/法宝主材分散由纵切定 |
-| 灵宠 pet_template | 是 | **已加 realm_required** | 掉落源由纵切补 |
+| 组队周本 raid_template.min_realm | 是 | **已交付(V154)** | 6境界各1周本(3阶段SMALL_BOSS×2+FINAL_BOSS复用本境界怪+掉落池) |
+| 灵宠 pet_template | 是 | **已交付(V154)** | 6境界各1灵宠(realm_required+本境界技能池+捕获源秘境Boss/周本) |
 | 本命法宝 natal 阶数/胚来源 | 是 | realm_template.natal_max_stage 已就绪(新6境=10) | 胚来源渠道由纵切补 |
 | 宗门商店 sect_shop_item | 是 | sect_level_required 已有(现映射1/3/5/7) | 宗门等级上限决策见 §4；新境界门槛映射由纵切定 |
 | 坊市/商人 merchant / 拍卖 auction_pool_item.min_realm | 是 | min_realm 已有 | 商人是否按 min_realm 开放：纵切决策 |
