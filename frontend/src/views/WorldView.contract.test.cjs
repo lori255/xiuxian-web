@@ -41,6 +41,10 @@ if (!/SideDrawer[\s\S]*activeDrawer === 'drops'/.test(viewSource)) {
   throw new Error('WorldView should render node drops in a SideDrawer secondary menu.')
 }
 
+if (/if\s*\(\s*!result\.resultCard\s*&&\s*result\.messages\.length\s*\)\s*\{\s*notice\.value\s*=\s*result\.messages\[0\]/.test(viewSource)) {
+  throw new Error('WorldView must surface world action messages even when the backend also returns a resultCard.')
+}
+
 const skyRule = baseCss.match(/\.world-compact-header__sky\s*\{[^}]*\}/)
 if (!skyRule) {
   throw new Error('base.css must style .world-compact-header__sky.')

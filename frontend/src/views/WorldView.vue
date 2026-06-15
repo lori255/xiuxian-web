@@ -263,8 +263,8 @@ const locationActions = computed<LocationAction[]>(() => {
     },
     {
       key: 'clue',
-      label: isRuins || hasSpecialLocation ? '寻找入口' : '寻找线索',
-      description: '自动处理侦查、搜索、破阵和特殊地点入口。',
+      label: isRuins || hasSpecialLocation ? '搜寻玉简' : '寻找线索',
+      description: '自动处理搜索功法玉简、破阵和特殊地点入口。',
       intent: 'CLUE',
       meta: isRuins || hasSpecialLocation ? '秘境/线索' : '线索',
       ...clueState
@@ -501,7 +501,7 @@ const executeIntentAction = async (action: LocationAction) => {
     const result = await api.actWorldIntent(action.intent)
     resultCard.value = result.resultCard
     log.value.unshift(...result.messages)
-    if (!result.resultCard && result.messages.length) {
+    if (result.messages.length) {
       notice.value = result.messages[0]
     }
     world.value = await api.nodeWorldMap()
