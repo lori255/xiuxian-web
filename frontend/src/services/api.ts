@@ -1615,24 +1615,6 @@ export interface WorldBossClaim {
   boss: WorldBossCurrent
 }
 
-export interface NodeAction {
-  code: string
-  name: string
-  description: string
-  riskLabel: string
-  riskLevel: number
-  costText: string
-  rewardHint: string
-  routeHint: string
-  routeTarget: string
-  enabled: boolean
-  disabledReason: string
-  preparationHints: string[]
-  linkedSystems: string[]
-  failureRisks: string[]
-  followUpRoutes: string[]
-}
-
 export interface MapNode {
   id: ApiId
   code: string
@@ -1664,7 +1646,6 @@ export interface MapNode {
   spiritStoneCost: number
   hasTeleport: boolean
   teleportCost: number | null
-  actions: NodeAction[]
 }
 
 export interface NodeDropItem {
@@ -1710,6 +1691,9 @@ export interface NodeDelve {
   coreRoute: string
   awaitingChoice: boolean
   pendingEvent: DelvePendingEvent | null
+  // 导航型行动事件接受后的跳转入口(战斗/坊市/秘境);会话保留,处理完可返回继续。空串=无入口。
+  lastEventRoute: string
+  lastEventRouteLabel: string
 }
 
 export interface NodeWorldMap {
@@ -2027,14 +2011,6 @@ export const api = {
   teleportWorldNode: (nodeId: ApiId | number) => request<NodeWorldMap>('/api/world/teleport', {
     method: 'POST',
     body: JSON.stringify({ nodeId: String(nodeId) })
-  }),
-  actWorldAction: (actionCode: string) => request<NodeWorldMap>('/api/world/action', {
-    method: 'POST',
-    body: JSON.stringify({ actionCode })
-  }),
-  actWorldIntent: (intent: 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE' | string) => request<NodeWorldMap>('/api/world/intent-action', {
-    method: 'POST',
-    body: JSON.stringify({ intent })
   }),
   startDelve: () => request<NodeWorldMap>('/api/world/delve/start', { method: 'POST' }),
   delveDeeper: (expectedDepth: number) => request<NodeWorldMap>('/api/world/delve/deeper', {

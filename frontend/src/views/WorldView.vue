@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type NodeDropChannel, type SkyPhenomenonToday } from '../services/api'
+import { CircleDot, Landmark, Route, ScrollText, Skull, Sprout, Waypoints } from '@lucide/vue'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeDropChannel, type SkyPhenomenonToday } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -16,7 +16,6 @@ const world = ref<NodeWorldMap | null>(null)
 const skyPhenomenon = ref<SkyPhenomenonToday | null>(null)
 const loading = ref(false)
 const traveling = ref<ApiId | null>(null)
-const acting = ref('')
 const selectedContinent = ref('全部')
 const selectedZone = ref('全部')
 const selectedNodeId = ref<ApiId | null>(null)
@@ -24,25 +23,13 @@ const error = ref('')
 const notice = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
-const activeDrawer = ref<'actions' | 'log' | 'drops' | ''>('')
+const activeDrawer = ref<'log' | 'drops' | ''>('')
 const nodeDrops = ref<NodeDropChannel[]>([])
 const nodeDropsLoading = ref(false)
 const nodeDropsError = ref('')
 const travelRemainingSeconds = ref(0)
 let travelCountdownTimer: number | undefined
 let applyingRouteNodeFocus = false
-
-type LocationAction = {
-  key: string
-  label: string
-  description: string
-  intent?: LocationIntent
-  route?: string
-  meta: string
-  primary?: boolean
-  enabled: boolean
-  disabledReason: string
-}
 
 type LocationIntent = 'RESOURCE' | 'CLUE' | 'ENCOUNTER' | 'PREPARE'
 type WorldPageIntent = LocationIntent | 'SECRET_REALM'
@@ -57,45 +44,11 @@ const queryString = (value: unknown) => {
   return value ? String(value) : ''
 }
 
-const intentActionCodes: Record<LocationIntent, string[]> = {
-  RESOURCE: ['GATHER', 'IDENTIFY_HERB', 'REGISTER', 'SEARCH'],
-  CLUE: ['SEARCH', 'BREAK_ARRAY', 'ENTER_LOCATION', 'SCOUT'],
-  ENCOUNTER: ['TRACK', 'CHALLENGE', 'SCOUT'],
-  PREPARE: ['NEGOTIATE', 'CAMP', 'REGISTER', 'SCOUT']
-}
-
-const intentName = (intent: LocationIntent) => ({
-  RESOURCE: '资源',
-  CLUE: '线索',
-  ENCOUNTER: '敌踪',
-  PREPARE: '整备'
-}[intent])
-
-const intentState = (intent: LocationIntent) => {
-  const actions = currentNode.value?.actions ?? []
-  const candidates = intentActionCodes[intent]
-    .map((code) => actions.find((action) => action.code === code))
-    .filter((action): action is NodeAction => Boolean(action))
-  if (candidates.some((action) => action.enabled)) {
-    return { enabled: true, disabledReason: '' }
-  }
-  if (candidates.some((action) => action.disabledReason.includes('今日已在此地执行过'))) {
-    return { enabled: false, disabledReason: '今日此类地点行动已处理完毕，地点日志保留结果，明日可再次获取收益。' }
-  }
-  return {
-    enabled: false,
-    disabledReason: candidates.find((action) => action.disabledReason)?.disabledReason || `当前地点没有可执行的${intentName(intent)}行动。`
-  }
-}
 const professionMaterialIntent = computed(() => readMaterialIntent(route.query))
 const routeWorldIntent = computed<WorldPageIntent | null>(() => {
   const raw = typeof route.query.intent === 'string' ? route.query.intent.toUpperCase() : ''
   if (raw === 'RESOURCE' || raw === 'CLUE' || raw === 'ENCOUNTER' || raw === 'PREPARE' || raw === 'SECRET_REALM') return raw
   return professionMaterialIntent.value ? 'RESOURCE' : null
-})
-const requestedLocationIntent = computed<LocationIntent | null>(() => {
-  if (routeWorldIntent.value === 'SECRET_REALM') return 'CLUE'
-  return routeWorldIntent.value
 })
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
 
@@ -226,128 +179,6 @@ const chooseDelveEvent = (choiceCode: string) => {
   return runDelve(() => api.chooseDelveEvent(current.currentDepth, choiceCode), '决策失败')
 }
 
-const withNodeContext = (path: string) => {
-  const node = selectedNode.value
-  if (!node) return path
-  return {
-    path,
-    query: {
-      sourceType: 'WORLD_NODE',
-      sourceId: String(node.id),
-      sourceName: node.name
-    }
-  }
-}
-
-const locationActions = computed<LocationAction[]>(() => {
-  const node = selectedNode.value
-  if (!node?.current) return []
-  const nodeType = node.nodeType.toUpperCase()
-  const hasEncounters = node.encounterTags.length > 0 || node.dangerLevel >= 3
-  const hasResources = node.resourceTags.length > 0
-  const isMarket = nodeType.includes('MARKET') || node.code.includes('MARKET')
-  const isRuins = nodeType.includes('RUINS') || node.code.includes('RUINS') || node.description.includes('遗迹')
-  const hasSpecialLocation = ['MARKET', 'FERRY', 'PORT', 'HERB_FIELD', 'MINE', 'RUINS', 'CAVE', 'SECT', 'SKY_CITY', 'VOID_RIFT', 'ABYSS', 'NECROPOLIS'].some((type) => nodeType.includes(type))
-  const resourceState = intentState('RESOURCE')
-  const clueState = intentState('CLUE')
-  const encounterState = intentState('ENCOUNTER')
-  const prepareState = intentState('PREPARE')
-  const actions: LocationAction[] = [
-    {
-      key: 'resource',
-      label: '采集资源',
-      description: hasResources ? `自动处理${node.resourceTags.slice(0, 2).join('、')}等材料线索。` : '尝试从当前位置整理可用材料或资源线索。',
-      intent: 'RESOURCE',
-      meta: '资源',
-      ...resourceState
-    },
-    {
-      key: 'clue',
-      label: isRuins || hasSpecialLocation ? '搜寻玉简' : '寻找线索',
-      description: '自动处理搜索功法玉简、破阵和特殊地点入口。',
-      intent: 'CLUE',
-      meta: isRuins || hasSpecialLocation ? '秘境/线索' : '线索',
-      ...clueState
-    },
-    {
-      key: 'encounter',
-      label: '处理敌踪',
-      description: hasEncounters ? (node.encounterTags.length ? node.encounterTags.join('、') : '高风险地标会优先转入斗法准备。') : '没有明确敌踪时会先侦查周边风险。',
-      intent: 'ENCOUNTER',
-      meta: '斗法',
-      ...encounterState
-    },
-    {
-      key: 'prepare',
-      label: isMarket ? '整备交易' : '整备交互',
-      description: isMarket ? '自动处理交涉、交易线索和补给准备。' : '自动处理扎营、登记、交涉等低压行动。',
-      intent: 'PREPARE',
-      meta: isMarket ? '坊市' : '整备',
-      ...prepareState
-    }
-  ]
-  return actions
-})
-
-const primaryLocationAction = computed<LocationAction | null>(() => {
-  const actions = locationActions.value
-  if (!actions.length) return null
-  const node = selectedNode.value
-  if (!node) return actions[0]
-  const nodeType = node.nodeType.toUpperCase()
-  const hasEncounters = node.encounterTags.length > 0 || node.dangerLevel >= 3
-  const hasResources = node.resourceTags.length > 0
-  let preferred: LocationAction | undefined
-
-  if (requestedLocationIntent.value) {
-    preferred = actions.find((action) => action.intent === requestedLocationIntent.value)
-  } else if (professionMaterialIntent.value && hasResources) {
-    preferred = actions.find((action) => action.intent === 'RESOURCE')
-  } else if (hasEncounters) {
-    preferred = actions.find((action) => action.intent === 'ENCOUNTER')
-  } else if (nodeType.includes('MARKET') || node.code.includes('MARKET')) {
-    preferred = actions.find((action) => action.intent === 'PREPARE')
-  } else if (nodeType.includes('RUINS') || node.description.includes('秘境')) {
-    preferred = actions.find((action) => action.intent === 'CLUE')
-  } else if (hasResources) {
-    preferred = actions.find((action) => action.intent === 'RESOURCE')
-  } else {
-    preferred = actions.find((action) => action.intent === 'CLUE')
-  }
-  if (preferred?.enabled) return preferred
-  return actions.find((action) => action.enabled) || preferred || actions[0]
-})
-
-const supportLocationActions = computed(() => locationActions.value.filter((action) => action.key !== primaryLocationAction.value?.key))
-const requestedWorldAction = computed(() => {
-  const node = selectedNode.value
-  if (!node?.current) return null
-  if (routeWorldIntent.value === 'SECRET_REALM' && coreEntryReady.value && node.coreEntryRoute === '/secret-realm') {
-    return {
-      label: node.coreEntryLabel,
-      description: '当前地标已探明核心，可从世界入口进入秘境执行页。'
-    }
-  }
-  if (!requestedLocationIntent.value) return null
-  return locationActions.value.find((action) => action.intent === requestedLocationIntent.value && action.enabled) || null
-})
-
-const locationLoopTitle = computed(() => {
-  const node = selectedNode.value
-  if (!node) return '选择地标后再行动'
-  if (!node.current) return node.reachable ? '先抵达该地标' : '路线未明，先换目标'
-  if (!primaryLocationAction.value) return '当前地标暂无主行动'
-  return `${primaryLocationAction.value.label} -> 后续去向`
-})
-
-const locationLoopDescription = computed(() => {
-  const node = selectedNode.value
-  if (!node) return '世界地图负责决定探索、斗法、秘境和经营从哪里开始。'
-  if (!node.current) return node.reachable ? `抵达后会按 ${node.name} 的资源、敌踪和风险给出主行动。` : node.disabledReason || '需要先发现或打通路线。'
-  if (!primaryLocationAction.value) return '可查看高级地块行动，或换一个资源/敌踪更明确的地标。'
-  return primaryLocationAction.value.description
-})
-
 const worldResultActionRoute = computed(() => {
   return resultActionRoute(resultCard.value)
 })
@@ -356,19 +187,17 @@ const worldCommandActionText = computed(() => {
   const node = selectedNode.value
   if (resultCard.value) return '查看后续去向'
   if (delveBusy.value) return '探查中'
-  if (acting.value) return '行动中'
   if (activeTraveling.value) return `尚余 ${formatTravelDuration(travelRemainingSeconds.value)}`
   if (loading.value) return '观测中'
   if (!node) return '选择当前地标'
   if (!node.current) return node.reachable ? travelText(node) : '路线未明'
   if (activeDelve.value) return activeDelve.value.atCore ? activeDelve.value.coreLabel : `深入 ${activeDelve.value.riskPercent}%`
-  if (requestedWorldAction.value) return requestedWorldAction.value.label
   return '探幽'
 })
 
 const worldCommandDisabled = computed(() => {
   const node = selectedNode.value
-  if (loading.value || traveling.value || activeTraveling.value || acting.value || delveBusy.value) return true
+  if (loading.value || traveling.value || activeTraveling.value || delveBusy.value) return true
   if (resultCard.value) return !worldResultActionRoute.value
   if (!node) return false
   if (!node.current) return !node.reachable
@@ -488,32 +317,6 @@ const teleport = async (node: MapNode) => {
   }
 }
 
-const executeIntentAction = async (action: LocationAction) => {
-  if (!action.intent || acting.value || activeTraveling.value) return
-  if (!action.enabled) {
-    notice.value = action.disabledReason || '当前地点暂无可执行行动'
-    return
-  }
-  acting.value = action.intent
-  error.value = ''
-  notice.value = ''
-  try {
-    const result = await api.actWorldIntent(action.intent)
-    resultCard.value = result.resultCard
-    log.value.unshift(...result.messages)
-    if (result.messages.length) {
-      notice.value = result.messages[0]
-    }
-    world.value = await api.nodeWorldMap()
-    selectedNodeId.value = world.value.currentNode.id
-    activeDrawer.value = ''
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : '行动失败'
-  } finally {
-    acting.value = ''
-  }
-}
-
 const nodeClass = (node: MapNode) => [
   'map-node-card',
   node.current ? 'current' : '',
@@ -522,33 +325,6 @@ const nodeClass = (node: MapNode) => [
   node.hasTeleport ? 'has-teleport' : '',
   !node.reachable && !node.current ? 'locked' : ''
 ]
-
-const locationActionIcon = (action: LocationAction) => {
-  if (action.intent === 'RESOURCE') return Sprout
-  if (action.intent === 'CLUE') return Search
-  if (action.intent === 'ENCOUNTER') return ShieldAlert
-  if (action.intent === 'PREPARE') return ClipboardList
-  if (action.route === '/market') return Store
-  if (action.route === '/sect') return UsersRound
-  if (action.route === '/social') return MessageSquare
-  if (action.route === '/battle') return ShieldAlert
-  if (action.route === '/secret-realm') return Landmark
-  if (action.route === '/' || action.route === '/facilities' || action.route === '/long-tasks') return Home
-  return Compass
-}
-
-const navigateLocationAction = async (action: LocationAction) => {
-  if (action.intent) {
-    await executeIntentAction(action)
-    return
-  }
-  if (!action.route) return
-  if (action.route === '/explore' || action.route === '/battle' || action.route === '/secret-realm') {
-    await router.push(withNodeContext(action.route))
-    return
-  }
-  await router.push(action.route)
-}
 
 const handleWorldCommand = async () => {
   if (activeTraveling.value) return
@@ -573,11 +349,14 @@ const handleWorldCommand = async () => {
     await navigateCoreEntry()
     return
   }
-  if (requestedLocationIntent.value && primaryLocationAction.value?.intent === requestedLocationIntent.value) {
-    await executeIntentAction(primaryLocationAction.value)
-    return
-  }
   await beginDelve()
+}
+
+// 导航型行动事件接受后,前往其入口(战斗/坊市/秘境);探幽会话保留,处理完返回可继续深入。
+const goEventRoute = async () => {
+  const target = activeDelve.value?.lastEventRoute
+  if (!target) return
+  await router.push(target)
 }
 
 const travelText = (node: MapNode) => {
@@ -681,8 +460,8 @@ onBeforeUnmount(() => {
         v-if="professionMaterialIntent"
         :origin-label="professionMaterialIntent.originLabel"
         :material-name="professionMaterialIntent.materialName"
-        :description="professionMaterialIntent.source || (professionMaterialIntent.recipeName ? `用于 ${professionMaterialIntent.recipeName}` : '优先寻找资源地标和采集行动。')">
-        <button class="btn btn-small btn-primary" type="button" @click="activeDrawer = 'actions'">查看地标行动</button>
+        :description="professionMaterialIntent.source || (professionMaterialIntent.recipeName ? `用于 ${professionMaterialIntent.recipeName}` : '优先前往资源地标探幽，途中有概率遇到采集机缘。')">
+        <button class="btn btn-small btn-primary" type="button" :disabled="worldCommandDisabled" @click="handleWorldCommand">{{ worldCommandActionText }}</button>
       </MaterialIntentStrip>
 
       <div class="node-map-toolbar">
@@ -817,6 +596,10 @@ onBeforeUnmount(() => {
             </template>
             <span v-else class="text-label">空</span>
           </div>
+          <div v-if="activeDelve.lastEventRoute" class="delve-panel__route">
+            <button class="btn btn-secondary" type="button" @click="goEventRoute">{{ activeDelve.lastEventRouteLabel || '前往入口' }}</button>
+            <span class="text-label">已锁定入口，前往处理后回到此地可继续深入（会话在限时内保留）。</span>
+          </div>
           <div v-if="!activeDelve.atCore && !activeDelve.awaitingChoice" class="delve-panel__risk">
             <span class="text-label">下一步风险 {{ activeDelve.riskPercent }}%</span>
             <div class="delve-risk-bar"><i :style="{ width: activeDelve.riskPercent + '%' }" /></div>
@@ -850,14 +633,12 @@ onBeforeUnmount(() => {
         </template>
         <template v-else-if="coreEntryReady && !selectedNode.conquered">
           <p class="text-label delve-panel__hint">已探明至核心，{{ selectedNode.coreEntryLabel }}即可征服此地。</p>
-          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">高级行动</button>
         </template>
         <template v-else>
           <button class="btn btn-primary delve-panel__start" type="button" :disabled="delveBusy || activeTraveling" @click="beginDelve">
             {{ delveBusy ? '探查中' : (selectedNode.conquered || selectedNode.fullyExplored) ? '再探此地' : '探幽此地' }}
           </button>
-          <p class="text-label delve-panel__hint">逐层深入：每一步 roll 收获与风险，随时收手落袋；探明到底可冲击核心。</p>
-          <button class="btn btn-small btn-ghost" type="button" @click="activeDrawer = 'actions'">高级行动</button>
+          <p class="text-label delve-panel__hint">逐层深入：每一步 roll 收获与风险，随时收手落袋；途中有概率遇到采集、搜寻、破阵、敌踪等机缘，探明到底可冲击核心。</p>
         </template>
       </div>
 
@@ -869,67 +650,6 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </section>
-
-    <SideDrawer :show="activeDrawer === 'actions' && Boolean(selectedNode)" :title="selectedNode?.current ? '当前位置行动' : '前往地标'" eyebrow="行动选择" @close="activeDrawer = ''">
-      <div v-if="selectedNode" class="text-flow">
-        <div v-if="!selectedNode.current" class="node-travel-panel">
-          <button class="btn btn-primary" type="button" :disabled="activeTraveling || selectedNode.current || !selectedNode.reachable || traveling === selectedNode.id" @click="travel(selectedNode)">
-            {{ activeTraveling ? '赶路中' : traveling === selectedNode.id ? '赶路中' : travelText(selectedNode) }}
-          </button>
-          <button v-if="currentNode?.hasTeleport && selectedNode.hasTeleport && selectedNode.teleportCost != null" class="btn btn-secondary" type="button" :disabled="activeTraveling || selectedNode.current || traveling === selectedNode.id" @click="teleport(selectedNode)" :title="`传送费用 ${selectedNode.teleportCost} 灵石`">
-            传送 ({{ selectedNode.teleportCost }} 石)
-          </button>
-          <span class="text-label">{{ activeTraveling ? `正在前往 ${activeTravelDestinationName}，尚余 ${formatTravelDuration(travelRemainingSeconds)}。` : '抵达后会显示该地标可执行的探索、斗法、经营或宗门行动。' }}</span>
-        </div>
-
-        <template v-else>
-          <div class="location-action-panel">
-            <div class="location-action-panel__head">
-              <div>
-                <span class="text-label">主行动</span>
-                <strong>{{ locationLoopTitle }}</strong>
-                <small>{{ locationLoopDescription }}</small>
-              </div>
-              <span class="tag">{{ locationActions.length }}</span>
-            </div>
-
-            <button
-              v-if="primaryLocationAction"
-              class="location-primary-action"
-              type="button"
-              :disabled="Boolean(acting) || !primaryLocationAction.enabled"
-              :title="primaryLocationAction.disabledReason || primaryLocationAction.description"
-              @click="navigateLocationAction(primaryLocationAction)">
-              <component :is="locationActionIcon(primaryLocationAction)" :size="20" />
-              <span>
-                <small>推荐主行动</small>
-                <strong>{{ primaryLocationAction.label }}</strong>
-                <em>{{ primaryLocationAction.enabled ? primaryLocationAction.description : primaryLocationAction.disabledReason }}</em>
-              </span>
-              <b>{{ primaryLocationAction.meta }}</b>
-            </button>
-
-            <div v-if="supportLocationActions.length" class="location-action-grid">
-              <button
-                v-for="action in supportLocationActions"
-                :key="`drawer-${action.key}`"
-                class="location-action"
-                type="button"
-                :disabled="Boolean(acting) || !action.enabled"
-                :title="action.disabledReason || action.description"
-                @click="navigateLocationAction(action)">
-                <component :is="locationActionIcon(action)" :size="18" />
-                <span>
-                  <strong>{{ action.label }}</strong>
-                  <small>{{ action.enabled ? action.description : action.disabledReason }}</small>
-                </span>
-                <em>{{ action.meta }}</em>
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-    </SideDrawer>
 
     <SideDrawer :show="activeDrawer === 'log'" title="地点日志" eyebrow="行动记录" @close="activeDrawer = ''">
       <div class="text-flow">
@@ -1164,6 +884,16 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.delve-panel__route {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
+  background: rgba(28, 126, 214, 0.06);
 }
 
 .delve-panel__event {
