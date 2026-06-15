@@ -367,19 +367,18 @@ public class CultivationService {
     }
 
     private String successBreakthroughText(String realm, String spiritRoot) {
-        return switch (realm) {
-            case "FOUNDATION" -> "道基深处传来清响，" + spiritRoot + "灵根牵引天地灵机，金丹雏形在气海中一闪而过。";
-            case "GOLDEN_CORE" -> "金丹悬照识海，心魔刚起便被灵压镇下，你抓住那一瞬明悟向前踏出半步。";
-            default -> spiritRoot + "灵根微微发烫，周身窍穴同时洞开，练气瓶颈如薄冰般裂开。";
-        };
+        // 数据驱动：按源境界取突破文案模板，缺则用通用 default（新境界不空，父 spec §2.2）。{root} 插值灵根名。
+        String tpl = gameConfigService.value("cultivation.breakthrough.success_text." + realm,
+                gameConfigService.value("cultivation.breakthrough.success_text.default",
+                        "{root}灵根微微发烫，周身窍穴同时洞开，桎梏如薄冰般裂开，境界稳步推进。"));
+        return tpl.replace("{root}", spiritRoot == null ? "" : spiritRoot);
     }
 
     private String failedBreakthroughText(String realm, String spiritRoot) {
-        return switch (realm) {
-            case "FOUNDATION" -> "道基震颤，" + spiritRoot + "灵根一时难以镇住反噬，凝聚的金丹灵机散回四肢百骸。";
-            case "GOLDEN_CORE" -> "识海中杂念骤起，金丹光华被心魔遮蔽，你不得不提前中断冲关。";
-            default -> "灵力冲到瓶颈前忽然散乱，" + spiritRoot + "灵根护住心脉，却没能撑开最后一线关口。";
-        };
+        String tpl = gameConfigService.value("cultivation.breakthrough.failed_text." + realm,
+                gameConfigService.value("cultivation.breakthrough.failed_text.default",
+                        "灵力冲到瓶颈前忽然散乱，{root}灵根护住心脉，却没能撑开最后一线关口。"));
+        return tpl.replace("{root}", spiritRoot == null ? "" : spiritRoot);
     }
 
     private String realmName(String realm) {
