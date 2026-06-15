@@ -1,5 +1,6 @@
 import type { InventoryItem, MarketBuyOrder, MarketListing, MarketPriceSignal } from '../services/api'
 import type { MaterialIntent } from './materialIntent'
+import { realmOrder } from './format'
 
 export type MarketIntentFilter = 'ALL' | 'SUPPLY' | 'ALCHEMY' | 'SKILL' | 'BREAKTHROUGH' | 'SECT_BUILD'
 
@@ -33,7 +34,8 @@ export const marketIntentLabel = (value: string) => {
 export const estimateMarketUnitPrice = (item: InventoryItem) => {
   const base = item.itemType === 'PILL' ? 35 : item.itemType === 'SKILL_MANUAL' ? 80 : 18
   const rarity = item.rarity === 'UNCOMMON' ? 2 : item.rarity === 'RARE' ? 4 : item.rarity === 'EPIC' ? 8 : item.rarity === 'LEGENDARY' ? 16 : 1
-  const realm = item.realmRequired === 'FOUNDATION' ? 2 : item.realmRequired === 'GOLDEN_CORE' ? 3 : item.realmRequired === 'NASCHANT_SOUL' ? 4 : 1
+  // 境界系数 = 境界序号+1（复用 format 的 realmOrder 单一来源，加新境界自动适配）。
+  const realm = (realmOrder[item.realmRequired] ?? 0) + 1
   return base * rarity * realm
 }
 

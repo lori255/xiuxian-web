@@ -6,6 +6,8 @@ export const setRuntimeCodeLabels = (labels: Record<string, string> | null | und
   runtimeCodeLabels = labels || {}
 }
 
+// 前端境界映射的单一来源：realmLabels（中文名）与下方 realmOrder（序号）。
+// 加新境界（如化神）只需更新这两处映射，SkillsView / market 等均复用，不再各写一份。
 const realmLabels: Record<string, string> = {
   QI_REFINING: '练气',
   FOUNDATION: '筑基',

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { api, type PlayerProfile, type Skill } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatElement, formatRealm, formatSkillPath, formatSkillType, formatSources, formatSpiritRoot } from '../utils/format'
+import { formatElement, formatRealm, formatSkillPath, formatSkillType, formatSources, formatSpiritRoot, realmOrder } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import InfoRow from '../components/InfoRow.vue'
 import PrimaryActionPanel from '../components/PrimaryActionPanel.vue'
@@ -27,7 +27,7 @@ const error = ref('')
 const actionMessage = ref('')
 let refreshQueued = false
 
-const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
+// realmOrder 复用 utils/format 的单一来源（加新境界只改 format.ts 一处）。
 const elementOrder: Record<string, number> = { METAL: 10, WOOD: 20, WATER: 30, FIRE: 40, EARTH: 50, THUNDER: 60, WIND: 70, ICE: 80, MIXED: 90 }
 const typeOrder: Record<string, number> = { ATTACK: 10, CONTROL: 20, DEFENSE: 30, SUPPORT: 40, PASSIVE: 50 }
 const maxActiveSkillSlots = 3
