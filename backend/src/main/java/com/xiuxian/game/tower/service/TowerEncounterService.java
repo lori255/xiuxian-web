@@ -25,6 +25,9 @@ public class TowerEncounterService {
 
     /** 塔池可选的 npc_type（排除 BOSS / WORLD_BOSS：那是专属玩法的本体）。 */
     private static final List<String> POOL_TYPES = List.of("MONSTER", "GUARDIAN", "ELITE", "BEAST");
+    private static final String HP_OVERFLOW_GROWTH_CONFIG = "tower.overflow.hp_growth_percent";
+    private static final String ATTACK_OVERFLOW_GROWTH_CONFIG = "tower.overflow.attack_growth_percent";
+    private static final String DEFENSE_OVERFLOW_GROWTH_CONFIG = "tower.overflow.defense_growth_percent";
 
     private final NpcTemplateMapper npcTemplateMapper;
     private final GameConfigService gameConfigService;
@@ -57,9 +60,9 @@ public class TowerEncounterService {
      * 线性而非复利，避免几层就爆炸；要更陡只需调大对应 game_config 百分比。
      */
     private void applyOverflowGrowth(NpcTemplate npc, int overflow) {
-        double hpRate = gameConfigService.doubleValue("tower.hp_growth_percent", 15) / 100.0;
-        double attackRate = gameConfigService.doubleValue("tower.attack_growth_percent", 10) / 100.0;
-        double defenseRate = gameConfigService.doubleValue("tower.defense_growth_percent", 8) / 100.0;
+        double hpRate = gameConfigService.doubleValue(HP_OVERFLOW_GROWTH_CONFIG, 15) / 100.0;
+        double attackRate = gameConfigService.doubleValue(ATTACK_OVERFLOW_GROWTH_CONFIG, 10) / 100.0;
+        double defenseRate = gameConfigService.doubleValue(DEFENSE_OVERFLOW_GROWTH_CONFIG, 8) / 100.0;
         npc.setMaxHp(grow(npc.getMaxHp(), hpRate, overflow));
         npc.setMaxMp(grow(npc.getMaxMp(), hpRate, overflow));
         npc.setAttack(grow(npc.getAttack(), attackRate, overflow));

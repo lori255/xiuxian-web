@@ -95,6 +95,9 @@ public final class GameConfigStub {
         values.put("tower.level.per_floor", "1.0");
         values.put("tower.level.base", "0");
         values.put("tower.auto_resolve_max_rounds", "200");
+        values.put("tower.overflow.hp_growth_percent", "15");
+        values.put("tower.overflow.attack_growth_percent", "10");
+        values.put("tower.overflow.defense_growth_percent", "8");
         values.put("account.max_nickname_length", "20");
         values.put("chat.max_content_length", "500");
         values.put("chat.max_history_limit", "100");

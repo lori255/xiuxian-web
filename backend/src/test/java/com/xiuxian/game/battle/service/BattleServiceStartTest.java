@@ -77,6 +77,7 @@ class BattleServiceStartTest {
     private RankingService rankingService;
     private WorldService worldService;
     private WorldMapService worldMapService;
+    private TowerEncounterService towerEncounterService;
     private StringRedisTemplate redisTemplate;
     private ValueOperations<String, String> valueOperations;
     private SimpMessagingTemplate messagingTemplate;
@@ -102,6 +103,7 @@ class BattleServiceStartTest {
         rankingService = mock(RankingService.class);
         worldService = mock(WorldService.class);
         worldMapService = mock(WorldMapService.class);
+        towerEncounterService = mock(TowerEncounterService.class);
         redisTemplate = mock(StringRedisTemplate.class);
         valueOperations = mock(ValueOperations.class);
         messagingTemplate = mock(SimpMessagingTemplate.class);
@@ -136,7 +138,7 @@ class BattleServiceStartTest {
                 mock(ChatPresenceService.class),
                 mock(RealtimeEventService.class),
                 mock(SkyPhenomenonService.class),
-                mock(com.xiuxian.game.tower.service.TowerEncounterService.class),
+                towerEncounterService,
                 mock(org.springframework.context.ApplicationEventPublisher.class),
                 redisTemplate,
                 messagingTemplate,
@@ -392,6 +394,32 @@ class BattleServiceStartTest {
         assertThat(room.npc().realmLevel()).isEqualTo(7);
         assertThat(room.npc().maxHp()).isEqualTo(760);
         assertThat(room.npc().attack()).isEqualTo(80);
+    }
+
+    @Test
+    void startSourceBattleUsesTowerEncounterSnapshotForManualTowerBattle() {
+        NpcTemplate scaled = npc();
+        scaled.setRealm("NASCHANT_SOUL");
+        scaled.setRealmLevel(9);
+        scaled.setMaxHp(1240);
+        scaled.setMaxMp(924);
+        scaled.setAttack(178);
+        scaled.setDefense(117);
+        when(valueOperations.get("battle:active:" + PLAYER_ID)).thenReturn(null);
+        when(valueOperations.setIfAbsent(eq("battle:active:" + PLAYER_ID), any(String.class), any(Duration.class))).thenReturn(true);
+        when(towerEncounterService.encounterFor(50)).thenReturn(scaled);
+        when(towerEncounterService.encounterName(50)).thenReturn("心魔塔·第 50 层");
+
+        BattleRoom room = battleService.startSourceBattle(PLAYER_ID, new StartNpcBattleRequest(null, "TOWER", "2026-W24:50", null));
+
+        assertThat(room.sourceType()).isEqualTo("TOWER");
+        assertThat(room.sourceId()).isEqualTo("2026-W24:50");
+        assertThat(room.sourceName()).isEqualTo("心魔塔·第 50 层");
+        assertThat(room.npc().maxHp()).isEqualTo(1240);
+        assertThat(room.npc().attack()).isEqualTo(178);
+        assertThat(room.npc().defense()).isEqualTo(117);
+        verify(towerEncounterService).encounterFor(50);
+        verify(npcService, never()).requireTemplate(NPC_ID);
     }
 
     @Test

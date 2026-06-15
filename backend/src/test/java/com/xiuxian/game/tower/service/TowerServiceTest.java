@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -89,6 +90,7 @@ class TowerServiceTest {
 
         assertThat(response.success()).isTrue();
         assertThat(response.messages()).contains("通过心魔塔第 1 层");
+        verify(towerEncounterService).encounterFor(1);
     }
 
     @Test
@@ -151,6 +153,17 @@ class TowerServiceTest {
         when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(10, false, true));
 
         assertThatThrownBy(() -> service.claimWeekly(1L)).hasMessageContaining("本周试炼塔奖励已领取");
+    }
+
+    @Test
+    void sweepDoesNotGenerateTowerEncounter() {
+        when(progressMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(progress(0, false, false));
+
+        TowerStatusResponse response = service.sweep(1L);
+
+        assertThat(response.progress().highestFloor()).isEqualTo(16);
+        verify(towerEncounterService, never()).encounterFor(anyInt());
+        verify(battleService, never()).autoResolveTowerBattle(any(), any(), any(), any());
     }
 
     private PlayerTowerProgress progress(int floor, boolean sweepUsed, boolean rewardClaimed) {
