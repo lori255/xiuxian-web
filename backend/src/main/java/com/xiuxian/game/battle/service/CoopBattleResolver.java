@@ -38,17 +38,20 @@ public class CoopBattleResolver {
     private final SkillMapper skillMapper;
     private final SkillEffectMapper skillEffectMapper;
     private final GameConfigService gameConfigService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public CoopBattleResolver(
             PlayerSkillMapper playerSkillMapper,
             SkillMapper skillMapper,
             SkillEffectMapper skillEffectMapper,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.playerSkillMapper = playerSkillMapper;
         this.skillMapper = skillMapper;
         this.skillEffectMapper = skillEffectMapper;
         this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
     }
 
     /** 自动推演结果。 */
@@ -234,7 +237,8 @@ public class CoopBattleResolver {
     private BattleEngine.LevelSuppression levelSuppression() {
         return new BattleEngine.LevelSuppression(
                 gameConfigService.intValue("battle.level_suppression.per_level_percent", 6),
-                gameConfigService.intValue("battle.level_suppression.max_percent", 85));
+                gameConfigService.intValue("battle.level_suppression.max_percent", 85),
+                realmService.axis());
     }
 
     /** 玩家单位的可用技能上下文。 */

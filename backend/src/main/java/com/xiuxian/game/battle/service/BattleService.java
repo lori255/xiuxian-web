@@ -108,6 +108,7 @@ public class BattleService {
     private final SimpMessagingTemplate messagingTemplate;
     private final ObjectMapper objectMapper;
     private final GameConfigService gameConfigService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
     private final long roundSeconds;
     private final long roomTtlMinutes;
     private final DefaultRedisScript<Long> saveRoomIfVersionScript;
@@ -141,6 +142,7 @@ public class BattleService {
             SimpMessagingTemplate messagingTemplate,
             ObjectMapper objectMapper,
             GameConfigService gameConfigService,
+            com.xiuxian.game.realm.service.RealmService realmService,
             @Value("${game.battle.round-seconds}") long roundSeconds,
             @Value("${game.battle.room-ttl-minutes}") long roomTtlMinutes
     ) {
@@ -172,6 +174,7 @@ public class BattleService {
         this.messagingTemplate = messagingTemplate;
         this.objectMapper = objectMapper;
         this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
         this.roundSeconds = roundSeconds;
         this.roomTtlMinutes = roomTtlMinutes;
         this.saveRoomIfVersionScript = new DefaultRedisScript<>("""
@@ -902,7 +905,8 @@ public class BattleService {
     private BattleEngine.LevelSuppression levelSuppression() {
         return new BattleEngine.LevelSuppression(
                 gameConfigService.intValue("battle.level_suppression.per_level_percent", 6),
-                gameConfigService.intValue("battle.level_suppression.max_percent", 85));
+                gameConfigService.intValue("battle.level_suppression.max_percent", 85),
+                realmService.axis());
     }
 
     private List<BattleEngine.ElementDamageModifier> elementDamageModifiers() {
@@ -1424,14 +1428,10 @@ public class BattleService {
     }
 
     private String realmText(String realm, Integer realmLevel) {
-        String name = switch (realm == null ? "" : realm) {
-            case "QI_REFINING" -> "练气";
-            case "FOUNDATION" -> "筑基";
-            case "GOLDEN_CORE" -> "金丹";
-            case "NASCENT_SOUL" -> "元婴";
-            case "NASCHANT_SOUL" -> "元婴";
-            default -> "未知境界";
-        };
+        String name = realmService.getRealmName(realm);
+        if (name == null || name.isBlank() || name.equals(realm)) {
+            name = "未知境界";
+        }
         return name + " " + Math.max(1, realmLevel == null ? 1 : realmLevel) + " 层";
     }
 

@@ -86,7 +86,8 @@ class HuntServiceTest {
                 materialCapService,
                 auxiliaryMaterialRewardService,
                 redisTemplate,
-                mock(com.xiuxian.game.pet.service.PetService.class)
+                mock(com.xiuxian.game.pet.service.PetService.class),
+                realmServiceStub()
         );
     }
 
@@ -124,5 +125,11 @@ class HuntServiceTest {
         npc.setAttack(1);
         npc.setDefense(0);
         return npc;
+    }
+
+    private com.xiuxian.game.realm.service.RealmService realmServiceStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realm.axis()).thenReturn(com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm());
+        return realm;
     }
 }

@@ -301,21 +301,15 @@ public class RankingService {
         }
 
         /**
-         * 获取境界序号（用于排名比较）
+         * 获取境界序号（用于排名比较）。
          *
-         * @deprecated 使用 {@link com.xiuxian.game.realm.service.RealmService#getRealmOrder(String)} 替代
+         * <p>本方法在静态枚举 {@code RankingType} 的 Comparator 里使用，拿不到 RealmService 实例，
+         * 故走 {@link com.xiuxian.game.realm.model.RealmAxis#legacyFourRealm()} 的默认轴去重映射，
+         * 而不再各写一份 switch。仅用于排序，4 境界下与历史行为逐位一致；新增境界若需在榜单正确排序，
+         * 应改为在有 RealmService 的上层注入序号后再排序。
          */
-        @Deprecated
         private static int realmIndex(String realm) {
-            // TODO: 重构为使用 RealmService，但当前内部类无法访问实例
-            // 暂时保留硬编码逻辑
-            return switch (realm == null ? "" : realm) {
-                case "FOUNDATION" -> 1;
-                case "GOLDEN_CORE" -> 2;
-                case "NASCENT_SOUL" -> 3;
-                case "NASCHANT_SOUL" -> 3;
-                default -> 0;
-            };
+            return com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm().order(realm);
         }
     }
 

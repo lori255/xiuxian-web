@@ -144,6 +144,7 @@ class BattleServiceStartTest {
                 messagingTemplate,
                 objectMapper,
                 GameConfigStub.create(),
+                battleRealmServiceStub(),
                 30,
                 30
         );
@@ -632,5 +633,16 @@ class BattleServiceStartTest {
                         "战斗结束：测试修士 战败"
                 )
         );
+    }
+
+    private com.xiuxian.game.realm.service.RealmService battleRealmServiceStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realm.axis()).thenReturn(com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm());
+        when(realm.getRealmName("QI_REFINING")).thenReturn("练气");
+        when(realm.getRealmName("FOUNDATION")).thenReturn("筑基");
+        when(realm.getRealmName("GOLDEN_CORE")).thenReturn("金丹");
+        when(realm.getRealmName("NASCHANT_SOUL")).thenReturn("元婴");
+        when(realm.getRealmName("NASCENT_SOUL")).thenReturn("元婴");
+        return realm;
     }
 }

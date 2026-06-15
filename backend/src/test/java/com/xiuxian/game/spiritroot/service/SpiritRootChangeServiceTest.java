@@ -70,7 +70,8 @@ class SpiritRootChangeServiceTest {
                 mock(RealtimeEventService.class),
                 goalService,
                 mock(ItemCatalogSourceService.class),
-                mock(BattleRoomStateMapper.class)
+                mock(BattleRoomStateMapper.class),
+                spiritRootRealmStub()
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(playerService.realmIndex("FOUNDATION")).thenReturn(1);
@@ -174,5 +175,20 @@ class SpiritRootChangeServiceTest {
         item.setItemTemplateId(templateId);
         item.setQuantity(quantity);
         return item;
+    }
+
+    private com.xiuxian.game.realm.service.RealmService spiritRootRealmStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realm.getRealmName(any())).thenAnswer(inv -> {
+            String code = inv.getArgument(0);
+            return switch (code == null ? "" : code) {
+                case "QI_REFINING" -> "练气";
+                case "FOUNDATION" -> "筑基";
+                case "GOLDEN_CORE" -> "金丹";
+                case "NASCHANT_SOUL", "NASCENT_SOUL" -> "元婴";
+                default -> code;
+            };
+        });
+        return realm;
     }
 }

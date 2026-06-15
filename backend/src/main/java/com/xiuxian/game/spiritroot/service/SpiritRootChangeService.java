@@ -57,6 +57,7 @@ public class SpiritRootChangeService {
     private final GoalService goalService;
     private final ItemCatalogSourceService itemCatalogSourceService;
     private final BattleRoomStateMapper battleRoomStateMapper;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public SpiritRootChangeService(
             PlayerService playerService,
@@ -71,7 +72,8 @@ public class SpiritRootChangeService {
             RealtimeEventService realtimeEventService,
             GoalService goalService,
             ItemCatalogSourceService itemCatalogSourceService,
-            BattleRoomStateMapper battleRoomStateMapper
+            BattleRoomStateMapper battleRoomStateMapper,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -86,6 +88,7 @@ public class SpiritRootChangeService {
         this.goalService = goalService;
         this.itemCatalogSourceService = itemCatalogSourceService;
         this.battleRoomStateMapper = battleRoomStateMapper;
+        this.realmService = realmService;
     }
 
     public SpiritRootOptionsResponse options(Long playerId) {
@@ -419,13 +422,10 @@ public class SpiritRootChangeService {
     }
 
     private String realmName(String realm) {
-        return switch (realm == null ? "" : realm) {
-            case "QI_REFINING" -> "练气";
-            case "FOUNDATION" -> "筑基";
-            case "GOLDEN_CORE" -> "金丹";
-            case "NASCHANT_SOUL" -> "元婴";
-            default -> realm == null ? "" : realm;
-        };
+        if (realm == null) {
+            return "";
+        }
+        return realmService.getRealmName(realm);
     }
 
     private record ChangeConfig(String targetRoot, String minRealm, int minRealmLevel, long spiritStoneCost, int cooldownHours, List<MaterialCost> materials) {

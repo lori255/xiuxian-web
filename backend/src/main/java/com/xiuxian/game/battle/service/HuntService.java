@@ -65,6 +65,7 @@ public class HuntService {
     private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final StringRedisTemplate redisTemplate;
     private final com.xiuxian.game.pet.service.PetService petService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public HuntService(
             PlayerService playerService,
@@ -77,7 +78,8 @@ public class HuntService {
             MaterialCapService materialCapService,
             AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
             StringRedisTemplate redisTemplate,
-            com.xiuxian.game.pet.service.PetService petService
+            com.xiuxian.game.pet.service.PetService petService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -90,6 +92,7 @@ public class HuntService {
         this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
         this.redisTemplate = redisTemplate;
         this.petService = petService;
+        this.realmService = realmService;
     }
 
     /**
@@ -460,7 +463,7 @@ public class HuntService {
     private BattleEngine.LevelSuppression levelSuppression() {
         int perLevel = gameConfigService.intValue("battle.level_suppression.per_level_percent", 6);
         int max = gameConfigService.intValue("battle.level_suppression.max_percent", 85);
-        return new BattleEngine.LevelSuppression(perLevel, max);
+        return new BattleEngine.LevelSuppression(perLevel, max, realmService.axis());
     }
 
     /** 与 BattleService.PlayerSkillContext 同形的本地技能上下文。 */

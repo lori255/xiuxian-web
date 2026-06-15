@@ -2432,15 +2432,11 @@ public class WorldMapService {
      *
      * @deprecated 使用 {@link com.xiuxian.game.realm.service.RealmService#getRealmName(String)} 替代
      */
-    @Deprecated
     private String realmName(String realm) {
-        // TODO: 未来可直接使用 RealmService.getRealmName()
-        return switch (realm == null ? "" : realm) {
-            case "FOUNDATION" -> "筑基";
-            case "GOLDEN_CORE" -> "金丹";
-            case "NASCHANT_SOUL" -> "元婴";
-            default -> "练气";
-        };
+        if (realm == null || realm.isBlank()) {
+            return realmService.getRealmName("QI_REFINING");
+        }
+        return realmService.getRealmName(realm);
     }
 
     private List<String> parseTags(String json) {
