@@ -2,6 +2,7 @@ package com.xiuxian.game.raid.controller;
 
 import com.xiuxian.game.common.security.CurrentPlayerId;
 import com.xiuxian.game.common.web.ApiResponse;
+import com.xiuxian.game.raid.dto.RaidPuppetCandidateResponse;
 import com.xiuxian.game.raid.entity.RaidLootRoll;
 import com.xiuxian.game.raid.entity.RaidRun;
 import com.xiuxian.game.raid.entity.RaidTeam;
@@ -82,6 +83,11 @@ public class RaidController {
             return ApiResponse.ok(List.of());
         }
         return ApiResponse.ok(raidTeamService.members(membership.getTeamId()));
+    }
+
+    @GetMapping("/team/puppet-candidates")
+    public ApiResponse<List<RaidPuppetCandidateResponse>> puppetCandidates(@CurrentPlayerId Long leaderId) {
+        return ApiResponse.ok(raidTeamService.puppetCandidates(leaderId));
     }
 
     @PostMapping("/start")

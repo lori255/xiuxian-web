@@ -1502,6 +1502,15 @@ export interface RaidTeamMember {
   joinedAt: string
 }
 
+export interface RaidPuppetCandidate {
+  playerId: string
+  nickname: string
+  realm: string
+  realmLevel: number
+  powerScore: number
+  lastOnlineAt: string | null
+}
+
 export interface RaidRun {
   id: string
   teamId: string
@@ -2040,6 +2049,7 @@ export const api = {
   raidCreateTeam: (name: string, role: string) => request<RaidTeam>('/api/raid/team/create', { method: 'POST', body: JSON.stringify({ name, role }) }),
   raidJoinTeam: (teamId: string, role: string) => request<RaidTeamMember>('/api/raid/team/join', { method: 'POST', body: JSON.stringify({ teamId, role }) }),
   raidSetPuppet: (borrowedPlayerId: string, role: string) => request<RaidTeamMember>('/api/raid/team/set-puppet', { method: 'POST', body: JSON.stringify({ borrowedPlayerId, role }) }),
+  raidPuppetCandidates: () => request<RaidPuppetCandidate[]>('/api/raid/team/puppet-candidates', { cache: 'no-store' }),
   raidLeaveTeam: () => request<void>('/api/raid/team/leave', { method: 'POST' }),
   raidDisbandTeam: () => request<void>('/api/raid/team/disband', { method: 'POST' }),
   raidMembers: () => request<RaidTeamMember[]>('/api/raid/team/members', { cache: 'no-store' }),

@@ -39,6 +39,7 @@ if (!layoutSource.includes("'/raid'")) {
 for (const apiMethod of [
   'raidCreateTeam',
   'raidMembers',
+  'raidPuppetCandidates',
   'raidStart',
   'raidChallengeStage',
   'raidContributeMechanism',
@@ -55,6 +56,8 @@ for (const viewTerm of [
   '荒古兽王窟',
   '创建队伍',
   '傀儡补位',
+  '选择傀儡队友',
+  '可借用队友',
   '开启周本',
   '阶段推进',
   '破解机关',
@@ -63,4 +66,40 @@ for (const viewTerm of [
   if (!viewSource.includes(viewTerm)) {
     throw new Error(`RaidView must expose core weekly raid workflow: ${viewTerm}`)
   }
+}
+
+if (viewSource.includes('v-model="puppetPlayerId"')) {
+  throw new Error('RaidView must not require players to type puppet player IDs manually.')
+}
+
+if (!viewSource.includes('showPuppetPicker')) {
+  throw new Error('RaidView must use a puppet picker modal instead of an inline ID input.')
+}
+
+if (viewSource.includes('创建队伍 / 加入队伍')) {
+  throw new Error('RaidView must keep create-team and join-team workflows visually separate.')
+}
+
+if (!viewSource.includes('创建固定队') || !viewSource.includes('加入队伍')) {
+  throw new Error('RaidView must expose create-team form and join-team link entry.')
+}
+
+if (!viewSource.includes('showJoinTeamModal')) {
+  throw new Error('RaidView must open join-team as a secondary modal page.')
+}
+
+if (!viewSource.includes('class="link-action"') || !viewSource.includes('增加傀儡')) {
+  throw new Error('RaidView must expose join-team and puppet replacement as text link actions.')
+}
+
+if (viewSource.includes('raid-card--join')) {
+  throw new Error('RaidView must not render join-team as a main page card.')
+}
+
+if (!viewSource.includes('openPuppetFlow')) {
+  throw new Error('RaidView must open puppet replacement as a separate flow from the member card.')
+}
+
+if (viewSource.includes('class="puppet-select"')) {
+  throw new Error('RaidView must not keep the puppet candidate selector inline in the member card.')
 }

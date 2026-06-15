@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.player.entity.Player;
+import com.xiuxian.game.player.mapper.PlayerMapper;
 import com.xiuxian.game.player.service.PlayerService;
+import com.xiuxian.game.raid.dto.RaidPuppetCandidateResponse;
 import com.xiuxian.game.raid.entity.RaidRun;
 import com.xiuxian.game.raid.entity.RaidTeam;
 import com.xiuxian.game.raid.entity.RaidTeamMember;
@@ -13,6 +15,8 @@ import com.xiuxian.game.raid.mapper.RaidRunMapper;
 import com.xiuxian.game.raid.mapper.RaidTeamMapper;
 import com.xiuxian.game.raid.mapper.RaidTeamMemberMapper;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Service;
@@ -43,6 +47,7 @@ public class RaidTeamService {
     private final RaidTeamMemberMapper memberMapper;
     private final RaidRunMapper runMapper;
     private final PlayerService playerService;
+    private final PlayerMapper playerMapper;
     private final GameConfigService gameConfigService;
 
     public RaidTeamService(
@@ -50,12 +55,14 @@ public class RaidTeamService {
             RaidTeamMemberMapper memberMapper,
             RaidRunMapper runMapper,
             PlayerService playerService,
+            PlayerMapper playerMapper,
             GameConfigService gameConfigService
     ) {
         this.teamMapper = teamMapper;
         this.memberMapper = memberMapper;
         this.runMapper = runMapper;
         this.playerService = playerService;
+        this.playerMapper = playerMapper;
         this.gameConfigService = gameConfigService;
     }
 
@@ -216,6 +223,28 @@ public class RaidTeamService {
                 .orderByAsc(RaidTeamMember::getJoinedAt));
     }
 
+    public List<RaidPuppetCandidateResponse> puppetCandidates(Long leaderId) {
+        requireLedTeam(leaderId);
+        int limit = Math.min(100, Math.max(1, gameConfigService.intValue("raid.puppet_candidate_limit", 24)));
+        int queryLimit = Math.min(300, Math.max(limit, limit * 4));
+        Set<Long> occupiedPlayerIds = new HashSet<>(memberMapper.selectList(new LambdaQueryWrapper<RaidTeamMember>())
+                .stream()
+                .map(RaidTeamMember::getPlayerId)
+                .toList());
+        List<Player> players = playerMapper.selectList(new LambdaQueryWrapper<Player>()
+                .eq(Player::getDeleted, 0)
+                .eq(Player::getBanStatus, "NORMAL")
+                .ne(Player::getId, leaderId)
+                .orderByDesc(Player::getUpdatedAt)
+                .last("LIMIT " + queryLimit));
+        return players.stream()
+                .filter(player -> !occupiedPlayerIds.contains(player.getId()))
+                .map(this::toPuppetCandidate)
+                .sorted(Comparator.comparing(RaidPuppetCandidateResponse::powerScore, Comparator.nullsLast(Comparator.reverseOrder())))
+                .limit(limit)
+                .toList();
+    }
+
     public boolean isPuppet(RaidTeamMember member) {
         return Integer.valueOf(1).equals(member.getIsPuppet());
     }
@@ -230,6 +259,18 @@ public class RaidTeamService {
     }
 
     // ===== 内部 =====
+
+    private RaidPuppetCandidateResponse toPuppetCandidate(Player player) {
+        var stats = playerService.effectiveStats(player);
+        return new RaidPuppetCandidateResponse(
+                player.getId(),
+                player.getNickname(),
+                player.getRealm(),
+                player.getRealmLevel(),
+                stats.powerScore(),
+                player.getLastOnlineAt()
+        );
+    }
 
     private RaidTeamMember addMember(Long teamId, Long playerId, String role, boolean puppet) {
         RaidTeamMember member = new RaidTeamMember();

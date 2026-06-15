@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Boxes, Crown, RotateCcw, Shield, Swords, Users } from '@lucide/vue'
-import { api, type RaidLootRoll, type RaidRun, type RaidStageResult, type RaidTeam, type RaidTeamMember } from '../services/api'
+import { Boxes, Crown, RotateCcw, Shield, Swords, UserPlus, Users } from '@lucide/vue'
+import Modal from '../components/Modal.vue'
+import { api, type RaidLootRoll, type RaidPuppetCandidate, type RaidRun, type RaidStageResult, type RaidTeam, type RaidTeamMember } from '../services/api'
 import { emitXiuxianEvent, xiuxianEvents } from '../utils/events'
+import { formatRealmWithLevel } from '../utils/format'
 
 const RAID_CODE = 'ANCIENT_BEAST_DEN'
 const stages = [
@@ -13,7 +15,7 @@ const stages = [
   { index: 5, name: '荒古兽王', type: 'battle', note: '终 Boss，需前序阶段全清。' }
 ]
 const roles = [
-  { code: 'DAMAGE', label: '主攻', hint: '伤害提高，适合主力输出。' },
+  { code: 'MAIN', label: '主攻', hint: '伤害提高，适合主力输出。' },
   { code: 'BREAK', label: '破势', hint: '机关需求打折，破盾更强。' },
   { code: 'GUARD', label: '护持', hint: '承伤更稳，适合兜底。' }
 ]
@@ -27,12 +29,17 @@ const loading = ref(false)
 const acting = ref('')
 const error = ref('')
 const messages = ref<string[]>([])
+const showJoinTeamModal = ref(false)
+const showPuppetPicker = ref(false)
+const puppetCandidates = ref<RaidPuppetCandidate[]>([])
+const puppetCandidatesLoading = ref(false)
+const puppetCandidatesError = ref('')
 
 const teamName = ref('周本小队')
-const selectedRole = ref('DAMAGE')
+const selectedRole = ref('MAIN')
 const joinTeamId = ref('')
-const joinRole = ref('DAMAGE')
-const puppetPlayerId = ref('')
+const joinRole = ref('MAIN')
+const selectedPuppet = ref<RaidPuppetCandidate | null>(null)
 const puppetRole = ref('GUARD')
 
 const stageState = computed<Record<string, { cleared?: boolean; ferocity?: number; bossHpRemaining?: number }>>(() => {
@@ -72,6 +79,12 @@ const stageCleared = (stageIndex: number) => Boolean(stageState.value[String(sta
 const stageFerocity = (stageIndex: number) => stageState.value[String(stageIndex)]?.ferocity || 0
 const stageBossHp = (stageIndex: number) => stageState.value[String(stageIndex)]?.bossHpRemaining || 0
 const memberName = (member: RaidTeamMember) => `修士 ${member.playerId}`
+const candidateRealm = (candidate: RaidPuppetCandidate) => formatRealmWithLevel(candidate.realm, candidate.realmLevel)
+const candidateLastOnline = (candidate: RaidPuppetCandidate) => formatTime(candidate.lastOnlineAt)
+const selectedPuppetTitle = computed(() => {
+  if (!selectedPuppet.value) return '尚未选择队友'
+  return `${selectedPuppet.value.nickname} · ${candidateRealm(selectedPuppet.value)} · 战力 ${selectedPuppet.value.powerScore.toLocaleString('zh-CN')}`
+})
 
 const load = async () => {
   loading.value = true
@@ -102,6 +115,9 @@ const runAction = async (key: string, action: () => Promise<unknown>) => {
     if (key === 'create' && result && typeof result === 'object') {
       team.value = result as RaidTeam
       messages.value = ['队伍已创建，可让队友用队伍 ID 加入，或设置傀儡补位。']
+    } else if (key === 'puppet') {
+      selectedPuppet.value = null
+      messages.value = ['傀儡队友已加入固定队。']
     } else if (key === 'start' && result && typeof result === 'object') {
       run.value = result as RaidRun
       messages.value = ['周本已开启，队伍名单锁定。']
@@ -127,9 +143,39 @@ const joinTeam = () => {
   if (!joinTeamId.value.trim()) return
   return runAction('join', () => api.raidJoinTeam(joinTeamId.value.trim(), joinRole.value))
 }
+const openJoinTeamModal = () => {
+  showJoinTeamModal.value = true
+}
+const submitJoinTeam = async () => {
+  await joinTeam()
+  if (!error.value) {
+    showJoinTeamModal.value = false
+  }
+}
 const setPuppet = () => {
-  if (!puppetPlayerId.value.trim()) return
-  return runAction('puppet', () => api.raidSetPuppet(puppetPlayerId.value.trim(), puppetRole.value))
+  const puppet = selectedPuppet.value
+  if (!puppet) return
+  return runAction('puppet', () => api.raidSetPuppet(puppet.playerId, puppetRole.value))
+}
+const loadPuppetCandidates = async () => {
+  if (acting.value) return
+  puppetCandidatesLoading.value = true
+  puppetCandidatesError.value = ''
+  try {
+    puppetCandidates.value = await api.raidPuppetCandidates()
+  } catch (err) {
+    puppetCandidatesError.value = err instanceof Error ? err.message : '可借用队友加载失败'
+  } finally {
+    puppetCandidatesLoading.value = false
+  }
+}
+const openPuppetFlow = async () => {
+  selectedPuppet.value = null
+  showPuppetPicker.value = true
+  await loadPuppetCandidates()
+}
+const selectPuppet = (candidate: RaidPuppetCandidate) => {
+  selectedPuppet.value = candidate
 }
 const leaveTeam = () => runAction('leave', () => api.raidLeaveTeam())
 const disbandTeam = () => runAction('disband', () => api.raidDisbandTeam())
@@ -176,11 +222,11 @@ onMounted(load)
       <span v-for="message in messages" :key="message">{{ message }}</span>
     </div>
 
-    <div class="raid-grid">
-      <section class="raid-card">
+    <div class="raid-team-grid">
+      <section class="raid-card raid-card--create">
         <div class="section-head">
-          <span class="text-label">固定队</span>
-          <strong><Users :size="16" /> 创建队伍 / 加入队伍</strong>
+          <span class="text-label">队长入口</span>
+          <strong><Users :size="16" /> 创建固定队</strong>
         </div>
 
         <div class="raid-form-grid">
@@ -197,26 +243,17 @@ onMounted(load)
           <button class="btn btn-primary" type="button" :disabled="Boolean(acting)" @click="createTeam">创建队伍</button>
         </div>
 
-        <div class="raid-form-grid">
-          <label>
-            <span class="text-label">队伍 ID</span>
-            <input v-model="joinTeamId" type="text" inputmode="numeric" placeholder="输入队伍 ID">
-          </label>
-          <label>
-            <span class="text-label">职责</span>
-            <select v-model="joinRole">
-              <option v-for="role in roles" :key="role.code" :value="role.code">{{ role.label }}</option>
-            </select>
-          </label>
-          <button class="btn btn-secondary" type="button" :disabled="Boolean(acting) || !joinTeamId.trim()" @click="joinTeam">加入队伍</button>
-        </div>
-
         <div class="role-strip">
           <span v-for="role in roles" :key="role.code"><b>{{ role.label }}</b>{{ role.hint }}</span>
         </div>
+
+        <div class="link-action-row">
+          <span class="text-label">已有队伍 ID？</span>
+          <button class="link-action" type="button" :disabled="Boolean(acting)" @click="openJoinTeamModal">加入队伍</button>
+        </div>
       </section>
 
-      <section class="raid-card">
+      <section class="raid-card raid-card--members">
         <div class="section-head">
           <span class="text-label">成员</span>
           <strong>{{ realMembers.length }} 真人 · {{ puppetMembers.length }} 傀儡补位</strong>
@@ -233,26 +270,105 @@ onMounted(load)
           <div v-if="!loading && members.length === 0" class="empty-state">尚未加入周本队伍。</div>
         </div>
 
-        <div class="raid-form-grid">
-          <label>
-            <span class="text-label">傀儡补位玩家 ID</span>
-            <input v-model="puppetPlayerId" type="text" inputmode="numeric" placeholder="借用离线好友 ID">
-          </label>
-          <label>
-            <span class="text-label">职责</span>
-            <select v-model="puppetRole">
-              <option v-for="role in roles" :key="role.code" :value="role.code">{{ role.label }}</option>
-            </select>
-          </label>
-          <button class="btn btn-ghost" type="button" :disabled="Boolean(acting) || !puppetPlayerId.trim()" @click="setPuppet">傀儡补位</button>
-        </div>
-
         <div class="team-actions">
+          <button class="link-action" type="button" :disabled="Boolean(acting) || members.length >= 3" @click="openPuppetFlow">增加傀儡</button>
           <button class="btn btn-small btn-ghost" type="button" :disabled="Boolean(acting) || !members.length" @click="leaveTeam">离队</button>
           <button class="btn btn-small btn-ghost" type="button" :disabled="Boolean(acting) || !members.length" @click="disbandTeam">解散队伍</button>
         </div>
       </section>
     </div>
+
+    <Modal v-model:show="showJoinTeamModal" title="加入队伍" tag="固定队">
+      <div class="join-team-panel">
+        <label>
+          <span class="text-label">队伍 ID</span>
+          <input v-model="joinTeamId" type="text" inputmode="numeric" placeholder="输入队伍 ID">
+        </label>
+        <section class="puppet-picker__step">
+          <span class="text-label">入队职责</span>
+          <div class="puppet-role-grid">
+            <button
+              v-for="role in roles"
+              :key="role.code"
+              class="puppet-role"
+              :class="{ active: joinRole === role.code }"
+              type="button"
+              @click="joinRole = role.code"
+            >
+              <strong>{{ role.label }}</strong>
+              <small>{{ role.hint }}</small>
+            </button>
+          </div>
+        </section>
+        <div class="modal-actions">
+          <button class="btn btn-primary" type="button" :disabled="Boolean(acting) || !joinTeamId.trim()" @click="submitJoinTeam">确认加入</button>
+        </div>
+      </div>
+    </Modal>
+
+    <Modal v-model:show="showPuppetPicker" title="选择傀儡队友" tag="周本补位">
+      <div class="puppet-picker">
+        <section class="puppet-picker__step">
+          <span class="text-label">补位职责</span>
+          <div class="puppet-role-grid">
+            <button
+              v-for="role in roles"
+              :key="role.code"
+              class="puppet-role"
+              :class="{ active: puppetRole === role.code }"
+              type="button"
+              @click="puppetRole = role.code"
+            >
+              <strong>{{ role.label }}</strong>
+              <small>{{ role.hint }}</small>
+            </button>
+          </div>
+        </section>
+
+        <div class="puppet-picker__head">
+          <div>
+            <span class="text-label">可借用队友</span>
+            <strong>{{ puppetCandidates.length }} 名候选</strong>
+          </div>
+          <button class="btn btn-small btn-ghost" type="button" :disabled="puppetCandidatesLoading" @click="loadPuppetCandidates">
+            <RotateCcw :size="14" />
+            刷新
+          </button>
+        </div>
+
+        <div v-if="puppetCandidatesError" class="empty-state">{{ puppetCandidatesError }}</div>
+        <div v-else-if="puppetCandidatesLoading" class="empty-state">正在整理可借用队友...</div>
+        <div v-else-if="puppetCandidates.length === 0" class="empty-state">暂无可借用队友。</div>
+
+        <div v-else class="puppet-candidate-list">
+          <button
+            v-for="candidate in puppetCandidates"
+            :key="candidate.playerId"
+            class="puppet-candidate"
+            :class="{ active: selectedPuppet?.playerId === candidate.playerId }"
+            type="button"
+            @click="selectPuppet(candidate)"
+          >
+            <span class="puppet-candidate__avatar">{{ candidate.nickname.slice(0, 1) }}</span>
+            <span>
+              <strong>{{ candidate.nickname }}</strong>
+              <small>{{ candidateRealm(candidate) }} · 最近在线 {{ candidateLastOnline(candidate) }}</small>
+            </span>
+            <span class="tag tag-primary">战力 {{ candidate.powerScore.toLocaleString('zh-CN') }}</span>
+          </button>
+        </div>
+
+        <div class="puppet-confirm">
+          <div>
+            <span class="text-label">当前选择</span>
+            <strong>{{ selectedPuppetTitle }}</strong>
+          </div>
+          <button class="btn btn-primary" type="button" :disabled="Boolean(acting) || !selectedPuppet" @click="setPuppet">
+            确认补位
+          </button>
+        </div>
+      </div>
+    </Modal>
 
     <section class="raid-card">
       <div class="section-head">
@@ -421,6 +537,16 @@ onMounted(load)
   gap: 16px;
 }
 
+.raid-team-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.raid-card--members {
+  grid-column: 1 / -1;
+}
+
 .raid-card {
   display: grid;
   gap: 12px;
@@ -452,8 +578,40 @@ onMounted(load)
   gap: 4px;
 }
 
+.puppet-target {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.link-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.link-action {
+  border: 0;
+  background: transparent;
+  color: var(--color-primary);
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.link-action:disabled {
+  color: var(--color-muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
 .raid-form-grid input,
-.raid-form-grid select {
+.raid-form-grid select,
+.join-team-panel input {
   width: 100%;
   height: 36px;
   border: 1px solid var(--color-border);
@@ -461,6 +619,160 @@ onMounted(load)
   background: var(--color-surface-muted);
   color: var(--color-text);
   padding: 0 10px;
+}
+
+.join-team-panel {
+  display: grid;
+  width: min(560px, calc(100vw - 48px));
+  max-width: 100%;
+  gap: 12px;
+}
+
+.join-team-panel label {
+  display: grid;
+  gap: 4px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.puppet-picker {
+  display: grid;
+  width: min(620px, calc(100vw - 48px));
+  max-width: 100%;
+  gap: 12px;
+}
+
+.puppet-picker__step,
+.puppet-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+}
+
+.puppet-role-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.puppet-role {
+  display: grid;
+  gap: 3px;
+  min-height: 68px;
+  padding: 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.puppet-role small {
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.puppet-role.active,
+.puppet-candidate.active {
+  border-color: color-mix(in srgb, var(--color-primary) 62%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface-muted));
+}
+
+.puppet-picker__head,
+.puppet-candidate {
+  display: grid;
+  align-items: center;
+  gap: 10px;
+}
+
+.puppet-picker__head {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.puppet-picker__head > div {
+  display: grid;
+  gap: 2px;
+}
+
+.puppet-candidate-list {
+  display: grid;
+  max-height: min(460px, 58vh);
+  gap: 8px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.puppet-candidate {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.puppet-candidate:hover {
+  border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-muted));
+}
+
+.puppet-candidate > span:not(.tag) {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.puppet-candidate strong,
+.puppet-candidate small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.puppet-candidate small {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.puppet-candidate__avatar {
+  display: grid;
+  width: 36px;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
+  border-radius: 8px;
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.puppet-confirm {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.puppet-confirm > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.puppet-confirm strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .role-strip,
@@ -580,6 +892,7 @@ onMounted(load)
   .raid-hero,
   .raid-next,
   .raid-grid,
+  .raid-team-grid,
   .stage-row,
   .raid-start-band {
     grid-template-columns: 1fr;
@@ -591,14 +904,22 @@ onMounted(load)
   }
 
   .raid-form-grid,
-  .role-strip {
+  .role-strip,
+  .puppet-role-grid,
+  .puppet-confirm {
     grid-template-columns: 1fr;
   }
 
   .member-row,
-  .loot-row {
+  .loot-row,
+  .puppet-candidate {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .puppet-picker__head,
+  .puppet-candidate {
+    grid-template-columns: 1fr;
   }
 }
 </style>
