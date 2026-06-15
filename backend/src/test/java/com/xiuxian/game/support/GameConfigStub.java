@@ -89,6 +89,7 @@ public final class GameConfigStub {
         values.put("delve.risk_per_level", "3");
         values.put("material.weekly_auxiliary_cap", "20");
         values.put("material.auxiliary_overcap_spirit_stone", "25");
+        values.put("natal.grandmaster_title_code", "NATAL_GRAND_MASTER");
         values.put("sky.daily_count", "2");
         values.put("sky.effect_percent_cap", "15");
         values.put("tower.level.per_floor", "1.0");

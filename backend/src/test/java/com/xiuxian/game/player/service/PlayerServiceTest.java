@@ -174,6 +174,52 @@ class PlayerServiceTest {
     }
 
     @Test
+    void battleUseAllowsOwnedNatalSkillWithoutSpiritRootAffinity() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("FIRE");
+        Skill natalSkill = testSkill(980101L, "NATAL_METAL_EDGE", "ATTACK", "METAL");
+        natalSkill.setPathType("NATAL");
+
+        playerService.validatePlayerCanUseBattleSkill(player, natalSkill);
+
+        assertThat(playerService.canUseSkillInAutoBattle(player, natalSkill)).isTrue();
+    }
+
+    @Test
+    void playerManagedSkillActionsStillRejectNatalSkills() {
+        Player player = goldenCorePlayer();
+        player.setSpiritRoot("METAL");
+        Skill natalSkill = testSkill(980101L, "NATAL_METAL_EDGE", "ATTACK", "METAL");
+        natalSkill.setPathType("NATAL");
+        when(playerSkillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(playerSkill(980101L, 0, "ACTIVE"));
+        when(skillMapper.selectById(980101L)).thenReturn(natalSkill);
+
+        assertThatThrownBy(() -> playerService.equipSkill(PLAYER_ID, 980101L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("该功法不可使用");
+
+        verify(playerSkillMapper, never()).equip(any(), any(), any());
+    }
+
+    @Test
+    void playerManagedRemovalActionsStillRejectNatalSkills() {
+        Skill natalSkill = testSkill(980101L, "NATAL_METAL_EDGE", "ATTACK", "METAL");
+        natalSkill.setPathType("NATAL");
+        when(playerSkillMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(playerSkill(980101L, 1, "NATAL"));
+        when(skillMapper.selectById(980101L)).thenReturn(natalSkill);
+
+        assertThatThrownBy(() -> playerService.unequipSkill(PLAYER_ID, 980101L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("该功法不可卸下");
+        assertThatThrownBy(() -> playerService.forgetSkill(PLAYER_ID, 980101L))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("该功法不可遗忘");
+
+        verify(playerSkillMapper, never()).unequip(any(), any());
+        verify(playerSkillMapper, never()).deleteOwnedSkill(any(), any());
+    }
+
+    @Test
     void learnSkillFromManualRejectsMismatchedSpiritRootElement() {
         Player player = goldenCorePlayer();
         player.setSpiritRoot("FIRE");

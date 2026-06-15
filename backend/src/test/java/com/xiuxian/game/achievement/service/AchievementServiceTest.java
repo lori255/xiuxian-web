@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.achievement.entity.AchievementTemplate;
 import com.xiuxian.game.achievement.entity.PlayerAchievement;
+import com.xiuxian.game.achievement.entity.TitleTemplate;
 import com.xiuxian.game.achievement.mapper.AchievementTemplateMapper;
 import com.xiuxian.game.achievement.mapper.PlayerAchievementMapper;
 import com.xiuxian.game.achievement.mapper.PlayerTitleMapper;
@@ -35,6 +36,7 @@ class AchievementServiceTest {
 
     private AchievementTemplateMapper achievementTemplateMapper;
     private PlayerAchievementMapper playerAchievementMapper;
+    private TitleTemplateMapper titleTemplateMapper;
     private PlayerTitleMapper playerTitleMapper;
     private RewardRuleGrantService rewardRuleGrantService;
     private WorldService worldService;
@@ -44,6 +46,7 @@ class AchievementServiceTest {
     void setUp() {
         achievementTemplateMapper = mock(AchievementTemplateMapper.class);
         playerAchievementMapper = mock(PlayerAchievementMapper.class);
+        titleTemplateMapper = mock(TitleTemplateMapper.class);
         playerTitleMapper = mock(PlayerTitleMapper.class);
         rewardRuleGrantService = mock(RewardRuleGrantService.class);
         worldService = mock(WorldService.class);
@@ -57,7 +60,7 @@ class AchievementServiceTest {
         achievementService = new AchievementService(
                 achievementTemplateMapper,
                 playerAchievementMapper,
-                mock(TitleTemplateMapper.class),
+                titleTemplateMapper,
                 playerTitleMapper,
                 playerService,
                 rewardRuleGrantService,
@@ -66,6 +69,15 @@ class AchievementServiceTest {
                 new ObjectMapper(),
                 mock(RealtimeEventService.class)
         );
+    }
+
+    @Test
+    void grantTitleValidatesTemplateAndNotifiesAchievementState() {
+        when(titleTemplateMapper.selectOne(any())).thenReturn(title("NATAL_GRAND_MASTER"));
+
+        achievementService.grantTitle(PLAYER_ID, "NATAL_GRAND_MASTER", false);
+
+        verify(playerTitleMapper).grantTitle(any(), eq(PLAYER_ID), eq("NATAL_GRAND_MASTER"), eq(0), any());
     }
 
     @Test
@@ -2033,5 +2045,16 @@ class AchievementServiceTest {
         achievement.setProgress(progress);
         achievement.setCompleted(completed);
         return achievement;
+    }
+
+    private TitleTemplate title(String code) {
+        TitleTemplate template = new TitleTemplate();
+        template.setId(980401L);
+        template.setCode(code);
+        template.setName("器成天命");
+        template.setRarity("LEGENDARY");
+        template.setAttrJson("{}");
+        template.setEnabled(1);
+        return template;
     }
 }

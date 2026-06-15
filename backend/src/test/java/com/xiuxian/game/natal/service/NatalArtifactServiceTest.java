@@ -52,6 +52,7 @@ class NatalArtifactServiceTest {
     private NatalArtifactTemplateMapper templateMapper;
     private PlayerNatalArtifactMapper playerArtifactMapper;
     private NatalForgeStageRuleMapper stageRuleMapper;
+    private AchievementService achievementService;
     private NatalArtifactService service;
     private final AtomicReference<PlayerNatalArtifact> storedArtifact = new AtomicReference<>();
 
@@ -64,11 +65,13 @@ class NatalArtifactServiceTest {
         templateMapper = mock(NatalArtifactTemplateMapper.class);
         playerArtifactMapper = mock(PlayerNatalArtifactMapper.class);
         stageRuleMapper = mock(NatalForgeStageRuleMapper.class);
+        achievementService = mock(AchievementService.class);
         StringRedisTemplate redisTemplate = mock(StringRedisTemplate.class);
         ValueOperations<String, String> valueOps = mock(ValueOperations.class);
 
         when(redisTemplate.opsForValue()).thenReturn(valueOps);
         when(valueOps.setIfAbsent(any(), any(), any())).thenReturn(true);
+        when(valueOps.setIfAbsent(any(), any())).thenReturn(true);
         when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player("GOLDEN_CORE", 1));
         when(playerService.effectiveStats(any(Player.class))).thenReturn(new EffectivePlayerStats(100, 100, 80, 100, 20, 10, 300));
         when(playerArtifactMapper.selectById(PLAYER_ID)).thenAnswer(invocation -> storedArtifact.get());
@@ -98,7 +101,7 @@ class NatalArtifactServiceTest {
                 new ObjectMapper(),
                 redisTemplate,
                 mock(RealtimeEventService.class),
-                mock(AchievementService.class),
+                achievementService,
                 mock(ChatService.class)
         );
     }
@@ -150,6 +153,42 @@ class NatalArtifactServiceTest {
         assertThatThrownBy(() -> service.forge(PLAYER_ID))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("境界不足");
+    }
+
+    @Test
+    void forgeToMaxStageGrantsConfiguredGrandMasterTitleOnlyForFirstClaim() {
+        when(playerService.requirePlayer(PLAYER_ID)).thenReturn(player("NASCENT_SOUL", 1));
+        PlayerNatalArtifact artifact = new PlayerNatalArtifact();
+        artifact.setPlayerId(PLAYER_ID);
+        artifact.setArtifactCode("NATAL_SWORD");
+        artifact.setStage(9);
+        artifact.setFailStreak(0);
+        artifact.setDormant(0);
+        artifact.setForgedAt(LocalDateTime.now());
+        storedArtifact.set(artifact);
+        NatalForgeStageRule rule = stageRule(10);
+        rule.setAuxMaterialCount(0);
+        when(stageRuleMapper.selectById(10)).thenReturn(rule);
+        when(templateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(artifact("NATAL_SWORD", "本命剑"));
+        when(templateMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(artifact("NATAL_SWORD", "本命剑")));
+        ItemTemplate material = new ItemTemplate();
+        material.setId(980002L);
+        material.setCode("NATAL_FORGE_BONE");
+        material.setName("玄铁法骨");
+        when(itemTemplateMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(material);
+        PlayerItem owned = new PlayerItem();
+        owned.setId(1001L);
+        owned.setPlayerId(PLAYER_ID);
+        owned.setItemTemplateId(980002L);
+        owned.setQuantity(10);
+        when(playerItemMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(owned);
+        when(playerItemMapper.decrementQuantity(1001L, PLAYER_ID, 1)).thenReturn(1);
+        when(playerMapper.spendSpiritStone(PLAYER_ID, 10L)).thenReturn(1);
+
+        service.forge(PLAYER_ID);
+
+        verify(achievementService).recordAction(PLAYER_ID, "NATAL_FORGE_MAX", 1, "{}");
+        verify(achievementService).grantTitle(PLAYER_ID, "NATAL_GRAND_MASTER", false);
     }
 
     private Player player(String realm, int realmLevel) {

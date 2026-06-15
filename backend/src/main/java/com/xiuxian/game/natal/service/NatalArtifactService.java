@@ -62,6 +62,8 @@ public class NatalArtifactService {
 
     private static final String EMBRYO_CODE = "NATAL_EMBRYO";
     private static final String MAIN_MATERIAL_CODE = "NATAL_FORGE_BONE";
+    private static final String GRANDMASTER_TITLE_CONFIG = "natal.grandmaster_title_code";
+    private static final String DEFAULT_GRANDMASTER_TITLE_CODE = "NATAL_GRAND_MASTER";
     private static final int MAX_STAGE = 10;
 
     private final PlayerService playerService;
@@ -490,6 +492,9 @@ public class NatalArtifactService {
         Boolean first = redisTemplate.opsForValue().setIfAbsent("natal:grandmaster:claimed", String.valueOf(player.getId()));
         achievementService.recordAction(player.getId(), "NATAL_FORGE_MAX", 1, "{}");
         if (Boolean.TRUE.equals(first)) {
+            achievementService.grantTitle(player.getId(),
+                    gameConfigService.value(GRANDMASTER_TITLE_CONFIG, DEFAULT_GRANDMASTER_TITLE_CODE),
+                    false);
             chatService.broadcastSystem("【本命圆满】" + player.getNickname() + " 成为全服首位将本命法宝淬至圆满（10 阶）的修士，得天命之称！");
         }
     }

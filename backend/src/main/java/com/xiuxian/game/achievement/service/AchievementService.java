@@ -111,6 +111,16 @@ public class AchievementService {
     }
 
     @Transactional
+    public void grantTitle(Long playerId, String titleCode, boolean equipped) {
+        TitleTemplate template = requireTitle(titleCode);
+        playerTitleMapper.grantTitle(IdWorker.getId(), playerId, template.getCode(), equipped ? 1 : 0, LocalDateTime.now());
+        if (equipped) {
+            playerTitleMapper.equipExclusive(playerId, template.getCode());
+        }
+        notifyAchievementState(playerId);
+    }
+
+    @Transactional
     public void recordAction(Long playerId, String actionType, int value, String detailJson) {
         Player player = playerService.requirePlayer(playerId);
         List<AchievementTemplate> templates = achievementTemplateMapper.selectList(new LambdaQueryWrapper<AchievementTemplate>()

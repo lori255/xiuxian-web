@@ -6,6 +6,8 @@ import com.xiuxian.game.battle.model.BattleFighter;
 import com.xiuxian.game.battle.model.BattleRoom;
 import com.xiuxian.game.battle.model.BattleUnit;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.inventory.dto.RewardSummary;
+import com.xiuxian.game.material.service.AuxiliaryMaterialRewardService;
 import com.xiuxian.game.material.service.MaterialCapResult;
 import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.meta.service.GameConfigService;
@@ -49,6 +51,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class HuntService {
 
     private static final int MAX_ROUNDS = 30;
+    private static final String AUXILIARY_REWARD_SOURCE_TYPE = "HUNT";
+    private static final String AUXILIARY_REWARD_REASON = "Hunt auxiliary";
 
     private final PlayerService playerService;
     private final PlayerMapper playerMapper;
@@ -58,6 +62,7 @@ public class HuntService {
     private final NpcService npcService;
     private final GameConfigService gameConfigService;
     private final MaterialCapService materialCapService;
+    private final AuxiliaryMaterialRewardService auxiliaryMaterialRewardService;
     private final StringRedisTemplate redisTemplate;
     private final com.xiuxian.game.pet.service.PetService petService;
 
@@ -70,6 +75,7 @@ public class HuntService {
             NpcService npcService,
             GameConfigService gameConfigService,
             MaterialCapService materialCapService,
+            AuxiliaryMaterialRewardService auxiliaryMaterialRewardService,
             StringRedisTemplate redisTemplate,
             com.xiuxian.game.pet.service.PetService petService
     ) {
@@ -81,6 +87,7 @@ public class HuntService {
         this.npcService = npcService;
         this.gameConfigService = gameConfigService;
         this.materialCapService = materialCapService;
+        this.auxiliaryMaterialRewardService = auxiliaryMaterialRewardService;
         this.redisTemplate = redisTemplate;
         this.petService = petService;
     }
@@ -225,6 +232,8 @@ public class HuntService {
             // 灵纹辅料（计入周上限）
             MaterialCapResult aux = materialCapService.tryGrantAuxiliary(playerId, 1);
             rewardMessages.addAll(aux.messages());
+            RewardSummary auxiliaryReward = grantAuxiliaryReward(playerId, npcTemplateId, aux);
+            rewardMessages.addAll(auxiliaryReward.messages());
 
             // 被借离线玩家分成
             if (borrowed != null && lendPercent > 0) {
@@ -252,6 +261,18 @@ public class HuntService {
                 gameConfigService.intValue("hunt.daily_limit", 3),
                 rewardMessages,
                 room.battleLog());
+    }
+
+    private RewardSummary grantAuxiliaryReward(Long playerId, Long npcTemplateId, MaterialCapResult cap) {
+        if (cap == null || cap.grantedCount() <= 0) {
+            return new RewardSummary(0L, 0L, List.of(), List.of());
+        }
+        return auxiliaryMaterialRewardService.grantAuxiliaryMaterials(
+                playerId,
+                AUXILIARY_REWARD_SOURCE_TYPE,
+                cap.weekKey() + ":" + npcTemplateId,
+                AUXILIARY_REWARD_REASON,
+                cap.grantedCount());
     }
 
     // ===== 行动选择（自动 AI，与离线应战同策略：选可用的最高伤害技；护持单位优先治疗血量最低队友） =====

@@ -57,6 +57,8 @@ public class PlayerService {
     private static final String SLOT_ACTIVE = "ACTIVE";
     private static final String SLOT_PASSIVE = "PASSIVE";
     private static final String SLOT_NATAL = "NATAL";
+    private static final String PATH_NATAL = "NATAL";
+    private static final String ELEMENT_BEAST = "BEAST";
 
     private final PlayerMapper playerMapper;
     private final SkillMapper skillMapper;
@@ -421,6 +423,8 @@ public class PlayerService {
         if (playerSkill == null) {
             throw new BusinessException("未掌握该功法");
         }
+        Skill skill = requireSkill(skillId);
+        validatePlayerCanManageOwnedSkill(skill, "卸下");
         int updated = playerSkillMapper.unequip(playerId, skillId);
         if (updated != 1) {
             throw new BusinessException("功法卸下失败");
@@ -440,6 +444,7 @@ public class PlayerService {
             throw new BusinessException("未掌握该功法");
         }
         Skill skill = requireSkill(skillId);
+        validatePlayerCanManageOwnedSkill(skill, "遗忘");
         int level = safeSkillLevel(playerSkill);
         long refundedExp = skillUpgradeRefundExp(skill, level);
         long refundedSpiritStone = skillUpgradeRefundSpiritStone(skill, level);
@@ -859,12 +864,26 @@ public class PlayerService {
         return skill;
     }
 
+    private boolean isSkillEnabled(Skill skill) {
+        return skill != null && !Integer.valueOf(0).equals(skill.getEnabled());
+    }
+
+    private boolean isNatalSkill(Skill skill) {
+        return PATH_NATAL.equals(normalize(skill == null ? null : skill.getPathType()));
+    }
+
     private boolean isPlayerLearnable(Skill skill) {
         return skill != null
-                && !"BEAST".equals(normalize(skill.getElement()))
+                && !ELEMENT_BEAST.equals(normalize(skill.getElement()))
                 // 本命技能（path_type=NATAL）只能由本命法宝锻造解锁，不可在功法页学习/遗忘/装配。
-                && !"NATAL".equals(normalize(skill.getPathType()))
-                && !Integer.valueOf(0).equals(skill.getEnabled());
+                && !isNatalSkill(skill)
+                && isSkillEnabled(skill);
+    }
+
+    private boolean isBattleUsableSkill(Skill skill) {
+        return skill != null
+                && !ELEMENT_BEAST.equals(normalize(skill.getElement()))
+                && isSkillEnabled(skill);
     }
 
     private void validatePlayerCanLearnSkill(Player player, Skill skill) {
@@ -873,6 +892,12 @@ public class PlayerService {
         }
         if (!hasSkillElementAffinity(player, skill)) {
             throw new BusinessException("灵根不合，无法学习该元素功法");
+        }
+    }
+
+    private void validatePlayerCanManageOwnedSkill(Skill skill, String action) {
+        if (!isPlayerLearnable(skill)) {
+            throw new BusinessException("该功法不可" + action);
         }
     }
 
@@ -885,8 +910,21 @@ public class PlayerService {
         }
     }
 
+    public void validatePlayerCanUseBattleSkill(Player player, Skill skill) {
+        if (!isBattleUsableSkill(skill)) {
+            throw new BusinessException("该功法不可使用");
+        }
+        if (!isNatalSkill(skill) && !hasSkillElementAffinity(player, skill)) {
+            throw new BusinessException("灵根不合，无法使用该元素功法");
+        }
+    }
+
     public boolean canUseSkillWithSpiritRoot(Player player, Skill skill) {
         return isPlayerLearnable(skill) && hasSkillElementAffinity(player, skill);
+    }
+
+    public boolean canUseSkillInAutoBattle(Player player, Skill skill) {
+        return isBattleUsableSkill(skill) && (isNatalSkill(skill) || hasSkillElementAffinity(player, skill));
     }
 
     private boolean hasSkillElementAffinity(Player player, Skill skill) {
@@ -912,7 +950,7 @@ public class PlayerService {
         Map<Long, Skill> skillById = skillsById(equippedSkills);
         List<Skill> incompatible = equippedSkills.stream()
                 .map(playerSkill -> skillById.get(playerSkill.getSkillId()))
-                .filter(skill -> skill != null && !canUseSkillWithSpiritRoot(player, skill))
+                .filter(skill -> skill != null && !canUseSkillInAutoBattle(player, skill))
                 .toList();
         if (incompatible.isEmpty()) {
             return List.of();
