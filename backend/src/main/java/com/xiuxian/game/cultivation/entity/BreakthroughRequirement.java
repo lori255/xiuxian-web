@@ -16,6 +16,7 @@ public class BreakthroughRequirement {
     private Long itemTemplateId;
     private Integer quantity;
     private Integer sortOrder;
+    private String status;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

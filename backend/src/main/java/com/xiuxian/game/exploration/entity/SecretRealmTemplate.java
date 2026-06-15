@@ -22,6 +22,7 @@ public class SecretRealmTemplate {
     private String dropTableJson;
     private Long defaultNpcTemplateId;
     private Long bossNpcTemplateId;
+    private String difficultyGrade;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

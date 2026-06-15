@@ -18,6 +18,7 @@ public class PetTemplate {
     private String skillPoolJson;
     private String captureSourceJson;
     private String description;
+    private String realmRequired;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
