@@ -7,6 +7,7 @@ const CharacterView = () => import('../views/CharacterView.vue')
 const WorldView = () => import('../views/WorldView.vue')
 const WorldBossView = () => import('../views/WorldBossView.vue')
 const TowerView = () => import('../views/TowerView.vue')
+const RaidView = () => import('../views/RaidView.vue')
 const BattleView = () => import('../views/BattleView.vue')
 const SecretRealmView = () => import('../views/SecretRealmView.vue')
 const InventoryView = () => import('../views/InventoryView.vue')
@@ -81,6 +82,12 @@ const router = createRouter({
       name: 'tower',
       component: TowerView,
       meta: { title: '试炼塔', requiresAuth: true, updatesProfile: true }
+    },
+    {
+      path: '/raid',
+      name: 'raid',
+      component: RaidView,
+      meta: { title: '组队周本', requiresAuth: true, updatesProfile: true }
     },
     {
       path: '/natal-artifact',

@@ -47,7 +47,7 @@ type NavItem = {
 
 const navItems: NavItem[] = [
   { key: 'dashboard', label: '洞府', to: '/', icon: LayoutDashboard, paths: ['/'] },
-  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/battle', '/secret-realm', '/tower'] },
+  { key: 'world', label: '世界', to: '/world', icon: MapPinned, paths: ['/world', '/world-boss', '/battle', '/secret-realm', '/tower', '/raid'] },
   { key: 'return', label: '整备', to: '/character', icon: PackageCheck, paths: ['/character', '/inventory', '/skills', '/professions', '/natal-artifact', '/market', '/merchant', '/sect', '/social'] },
   { key: 'homekeeping', label: '内务', to: '/facilities', icon: ShieldCheck, paths: ['/facilities', '/long-tasks'], badge: () => readyLongTaskCount.value },
   { key: 'records', label: '记录', to: '/records', icon: History, paths: ['/records', '/codex', '/chronicle', '/rankings', '/achievements'] },
@@ -58,7 +58,8 @@ const navItems: NavItem[] = [
 const subMenus: Record<string, { label: string; to: string }[]> = {
   world: [
     { label: '地标', to: '/world' },
-    { label: '试炼塔', to: '/tower' }
+    { label: '试炼塔', to: '/tower' },
+    { label: '周本', to: '/raid' }
   ],
   return: [
     { label: '构筑', to: '/character' },
@@ -96,6 +97,7 @@ const officeNavLabels: Record<string, string> = {
 
 const officeSubLabels: Record<string, string> = {
   '/tower': '试炼塔',
+  '/raid': '组队周本',
   '/world-boss': '公共事件',
   '/battle': '世界斗法',
   '/secret-realm': '世界核心',
@@ -122,6 +124,7 @@ const officePageTitles: Record<string, string> = {
   '/': '工作台',
   '/world': '区域看板',
   '/tower': '试炼塔',
+  '/raid': '组队周本',
   '/world-boss': '公共事件',
   '/battle': '世界斗法',
   '/secret-realm': '世界核心',
