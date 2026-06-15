@@ -954,7 +954,7 @@ onBeforeUnmount(() => {
             </ul>
           </section>
         </div>
-        <p class="text-label node-drops__hint">按渠道展示该地标各途径的可获取产物；概率为该渠道内的相对权重折算。</p>
+        <p class="text-label node-drops__hint">按渠道展示该地标各途径的可获取产物；概率为各渠道按其规则折算的参考值。</p>
       </div>
     </SideDrawer>
     </div>
