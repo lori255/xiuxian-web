@@ -278,7 +278,8 @@ class BattleEngineTest {
                 30
         );
 
-        assertThat(next.npc().buffMagnitude("CONTROL_PRESSURE")).hasValue(50);
+        // 单次连控压力为 25（放缓衰减曲线：第二次控制仍保留 75% 命中，不会立刻失效）。
+        assertThat(next.npc().buffMagnitude("CONTROL_PRESSURE")).hasValue(25);
     }
 
     @Test

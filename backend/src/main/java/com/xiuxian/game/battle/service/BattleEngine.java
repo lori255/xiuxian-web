@@ -17,7 +17,10 @@ import java.util.concurrent.ThreadLocalRandom;
 final class BattleEngine {
 
     private static final int ROOT_OUTGOING_DAMAGE_PERCENT = 65;
-    private static final int CONTROL_PRESSURE_PER_CONTROL = 50;
+    // 连控衰减：每次成功控制叠加 25 点压力（上限 100），按 effectRolls 直接从命中率扣减。
+    // 放缓曲线（25 而非 50）使第二次控制仍保留约 75% 命中，避免"控一次后第二次直接失效"，
+    // 需连控 4 次才达到免疫阈值，符合 V91"只做连控衰减"而非"控一次即免疫"的设计意图。
+    private static final int CONTROL_PRESSURE_PER_CONTROL = 25;
     private static final int MAX_CONTROL_PRESSURE = 100;
     private static final int CONTROL_PRESSURE_ROUNDS = 2;
     private static final Map<String, SkillEffectHandler> EFFECT_HANDLERS = effectHandlers();
