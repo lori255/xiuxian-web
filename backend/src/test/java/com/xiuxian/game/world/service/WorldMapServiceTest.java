@@ -125,6 +125,7 @@ class WorldMapServiceTest {
         when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
         when(realmService.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
         when(realmService.getRealmOrder("NASCENT_SOUL")).thenReturn(3);
+        when(realmService.axis()).thenReturn(com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm());
         gameConfigService = GameConfigStub.create();
         service = new WorldMapService(
                 mapNodeMapper,

@@ -1263,8 +1263,9 @@ public class WorldMapService {
         int depthAdjustment = Math.max(0, stepIndex - 2) * depthStep;
         double perDanger = gameConfigService.doubleValue("monster.level.per_danger", 2.3);
         int levelBase = gameConfigService.intValue("monster.level.base", 0);
-        int monsterLevel = MonsterThreatScaling.targetCombatLevel(nodeRisk(node), perDanger, levelBase);
-        int playerLevel = MonsterThreatScaling.combatLevel(player.getRealm(), player.getRealmLevel());
+        com.xiuxian.game.realm.model.RealmAxis axis = realmService.axis();
+        int monsterLevel = MonsterThreatScaling.targetCombatLevel(axis, nodeRisk(node), perDanger, levelBase);
+        int playerLevel = axis.combatLevel(player.getRealm(), player.getRealmLevel());
         int finalRisk = riskBase + riskPerLevel * (monsterLevel - playerLevel)
                 + depthAdjustment + skyPercent("DELVE_RISK");
         int minRisk = gameConfigService.intValue("delve.risk_min", 5);
@@ -2290,10 +2291,11 @@ public class WorldMapService {
         double perDanger = gameConfigService.doubleValue("monster.level.per_danger", 2.3);
         int levelBase = gameConfigService.intValue("monster.level.base", 0);
         int danger = node == null ? 0 : nodeRisk(node);
-        int gTarget = MonsterThreatScaling.targetCombatLevel(danger, perDanger, levelBase);
-        int gTemplate = MonsterThreatScaling.combatLevel(template.getRealm(), template.getRealmLevel());
+        com.xiuxian.game.realm.model.RealmAxis axis = realmService.axis();
+        int gTarget = MonsterThreatScaling.targetCombatLevel(axis, danger, perDanger, levelBase);
+        int gTemplate = axis.combatLevel(template.getRealm(), template.getRealmLevel());
         MonsterThreatScaling.ScaledStats stats = MonsterThreatScaling.scale(
-                gTemplate, gTarget,
+                axis, gTemplate, gTarget,
                 nullToOne(template.getMaxHp()), nullToOne(template.getMaxMp()),
                 nullToOne(template.getAttack()), nullToOne(template.getDefense()));
         NpcTemplate scaled = copyNpcTemplate(template);

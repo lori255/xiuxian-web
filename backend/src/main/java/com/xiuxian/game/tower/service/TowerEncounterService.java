@@ -31,23 +31,28 @@ public class TowerEncounterService {
 
     private final NpcTemplateMapper npcTemplateMapper;
     private final GameConfigService gameConfigService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
-    public TowerEncounterService(NpcTemplateMapper npcTemplateMapper, GameConfigService gameConfigService) {
+    public TowerEncounterService(NpcTemplateMapper npcTemplateMapper, GameConfigService gameConfigService,
+            com.xiuxian.game.realm.service.RealmService realmService) {
         this.npcTemplateMapper = npcTemplateMapper;
         this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
     }
 
     /** 第 floor 层的守关敌人（已缩放）。floor 从 1 起。 */
     public NpcTemplate encounterFor(int floor) {
         int safeFloor = Math.max(1, floor);
+        com.xiuxian.game.realm.model.RealmAxis axis = realmService.axis();
+        int maxCombatLevel = axis.maxCombatLevel();
         double perFloor = gameConfigService.doubleValue("tower.level.per_floor", 1.0);
         int base = gameConfigService.intValue("tower.level.base", 0);
         long rawLevel = Math.round(perFloor * safeFloor) + base;
-        int targetLevel = (int) Math.max(1, Math.min(MonsterThreatScaling.MAX_COMBAT_LEVEL, rawLevel));
-        // 超出战斗等级天花板（元婴9=36）的层数：境界阶梯已封顶，改为按层纯加数值，让塔顶不再被白刷。
-        int overflow = (int) Math.max(0, rawLevel - MonsterThreatScaling.MAX_COMBAT_LEVEL);
-        NpcTemplate baseTemplate = pickBaseTemplate(safeFloor, targetLevel);
-        NpcTemplate scaled = scaleTemplate(baseTemplate, targetLevel);
+        int targetLevel = (int) Math.max(1, Math.min(maxCombatLevel, rawLevel));
+        // 超出战斗等级天花板（境界数×每境界层数）的层数：境界阶梯已封顶，改为按层纯加数值，让塔顶不再被白刷。
+        int overflow = (int) Math.max(0, rawLevel - maxCombatLevel);
+        NpcTemplate baseTemplate = pickBaseTemplate(axis, safeFloor, targetLevel);
+        NpcTemplate scaled = scaleTemplate(axis, baseTemplate, targetLevel);
         if (overflow > 0) {
             applyOverflowGrowth(scaled, overflow);
         }
@@ -83,7 +88,7 @@ public class TowerEncounterService {
      * 选基础模板：取池中战斗等级 ≤ 目标等级里最接近的一只（让缩放尽量"抬"而非凭空造），
      * 没有更低的就取池中最低的一只。同层全服一致（按 id 排序后取确定性的一只）。
      */
-    private NpcTemplate pickBaseTemplate(int floor, int targetLevel) {
+    private NpcTemplate pickBaseTemplate(com.xiuxian.game.realm.model.RealmAxis axis, int floor, int targetLevel) {
         List<NpcTemplate> pool = npcTemplateMapper.selectList(new LambdaQueryWrapper<NpcTemplate>()
                 .in(NpcTemplate::getNpcType, POOL_TYPES)
                 .orderByAsc(NpcTemplate::getId));
@@ -92,9 +97,9 @@ public class TowerEncounterService {
         }
         List<NpcTemplate> atOrBelow = new ArrayList<>();
         NpcTemplate lowest = pool.get(0);
-        int lowestLevel = combatLevel(lowest);
+        int lowestLevel = combatLevel(axis, lowest);
         for (NpcTemplate npc : pool) {
-            int level = combatLevel(npc);
+            int level = combatLevel(axis, npc);
             if (level < lowestLevel) {
                 lowest = npc;
                 lowestLevel = level;
@@ -107,21 +112,21 @@ public class TowerEncounterService {
             return lowest;
         }
         // 取 ≤ 目标等级中等级最高的一只；同等级用层数做确定性轮换，保证全服一致又不千层一面。
-        atOrBelow.sort((a, b) -> Integer.compare(combatLevel(b), combatLevel(a)));
-        int topLevel = combatLevel(atOrBelow.get(0));
+        atOrBelow.sort((a, b) -> Integer.compare(combatLevel(axis, b), combatLevel(axis, a)));
+        int topLevel = combatLevel(axis, atOrBelow.get(0));
         List<NpcTemplate> top = new ArrayList<>();
         for (NpcTemplate npc : atOrBelow) {
-            if (combatLevel(npc) == topLevel) {
+            if (combatLevel(axis, npc) == topLevel) {
                 top.add(npc);
             }
         }
         return top.get(floor % top.size());
     }
 
-    private NpcTemplate scaleTemplate(NpcTemplate base, int targetLevel) {
-        int templateLevel = combatLevel(base);
+    private NpcTemplate scaleTemplate(com.xiuxian.game.realm.model.RealmAxis axis, NpcTemplate base, int targetLevel) {
+        int templateLevel = combatLevel(axis, base);
         MonsterThreatScaling.ScaledStats stats = MonsterThreatScaling.scale(
-                templateLevel, targetLevel,
+                axis, templateLevel, targetLevel,
                 nullToOne(base.getMaxHp()), nullToOne(base.getMaxMp()),
                 nullToOne(base.getAttack()), nullToOne(base.getDefense()));
         NpcTemplate scaled = copyNpcTemplate(base);
@@ -134,8 +139,8 @@ public class TowerEncounterService {
         return scaled;
     }
 
-    private int combatLevel(NpcTemplate npc) {
-        return MonsterThreatScaling.combatLevel(npc.getRealm(), npc.getRealmLevel());
+    private int combatLevel(com.xiuxian.game.realm.model.RealmAxis axis, NpcTemplate npc) {
+        return axis.combatLevel(npc.getRealm(), npc.getRealmLevel());
     }
 
     private int nullToOne(Integer value) {

@@ -3,7 +3,9 @@ package com.xiuxian.game.realm.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xiuxian.game.realm.entity.RealmTemplate;
 import com.xiuxian.game.realm.mapper.RealmTemplateMapper;
+import com.xiuxian.game.realm.model.RealmAxis;
 import jakarta.annotation.PostConstruct;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +25,14 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RealmService {
+
+    /** 每个境界的子层数（练气1-9 … 元婴1-9）。是固定游戏规则，新增境界同样 9 层。 */
+    public static final int LEVELS_PER_REALM = 9;
+
+    /** 元婴拼写别名：库内规范是 NASCHANT_SOUL（历史 typo），兼容正确拼写 NASCENT_SOUL。 */
+    private static final Map<String, String> SPELLING_ALIASES = Map.of(
+            "NASCENT_SOUL", "NASCHANT_SOUL",
+            "NASCHANT_SOUL", "NASCENT_SOUL");
 
     private final RealmTemplateMapper realmMapper;
 
@@ -104,7 +114,62 @@ public class RealmService {
             refreshCache();
         }
 
-        return Optional.ofNullable(realmCache.get(realmCode));
+        RealmTemplate template = realmCache.get(realmCode);
+        if (template == null) {
+            // 拼写别名兜底（NASCENT_SOUL ↔ NASCHANT_SOUL），避免正确拼写解析失败被当成最低境界。
+            String alias = SPELLING_ALIASES.get(realmCode);
+            if (alias != null) {
+                template = realmCache.get(alias);
+            }
+        }
+        return Optional.ofNullable(template);
+    }
+
+    /** 每境界层数（固定 9）。 */
+    public int getLevelsPerRealm() {
+        return LEVELS_PER_REALM;
+    }
+
+    /** 当前启用的境界数量。 */
+    public int getRealmCount() {
+        return getAllRealms().size();
+    }
+
+    /** 战斗等级天花板 = 境界数 × 每境界层数（加新境界自动抬高，取代写死的 36）。 */
+    public int getMaxCombatLevel() {
+        return Math.max(LEVELS_PER_REALM, getRealmCount() * LEVELS_PER_REALM);
+    }
+
+    /** 序号 → 境界 code。 */
+    public String getRealmCodeByOrder(int order) {
+        return axis().realmCodeByOrder(order);
+    }
+
+    /** 战斗等级 g = 境界序号 × 每境界层数 + 子层级。 */
+    public int combatLevel(String realm, Integer realmLevel) {
+        return axis().combatLevel(realm, realmLevel);
+    }
+
+    /**
+     * 构造境界轴快照（纯数据）：把当前 realm_template 的 code↔序号、每境界层数、天花板打包，
+     * 供 MonsterThreatScaling / BattleEngine 等纯函数取代散落 switch 与写死的 9/36 使用。
+     */
+    public RealmAxis axis() {
+        Map<String, Integer> orderByCode = new HashMap<>();
+        Map<Integer, String> codeByOrder = new HashMap<>();
+        for (RealmTemplate realm : getAllRealms()) {
+            orderByCode.put(realm.getCode(), realm.getDisplayOrder());
+            codeByOrder.put(realm.getDisplayOrder(), realm.getCode());
+        }
+        // 别名兜底：让正确拼写也能解析到同一序号。
+        SPELLING_ALIASES.forEach((alias, canonical) -> {
+            if (!orderByCode.containsKey(alias) && orderByCode.containsKey(canonical)) {
+                orderByCode.put(alias, orderByCode.get(canonical));
+            }
+        });
+        int count = codeByOrder.size();
+        int maxCombatLevel = Math.max(LEVELS_PER_REALM, count * LEVELS_PER_REALM);
+        return new RealmAxis(LEVELS_PER_REALM, maxCombatLevel, orderByCode, codeByOrder);
     }
 
     /**

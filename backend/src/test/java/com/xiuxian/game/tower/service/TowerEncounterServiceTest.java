@@ -25,13 +25,20 @@ class TowerEncounterServiceTest {
     private NpcTemplateMapper npcTemplateMapper;
     private TowerEncounterService service;
 
+    /** 旧 4 境界轴(天花板36)的 RealmService 桩，保证缩放数值与解耦前逐位一致。 */
+    private com.xiuxian.game.realm.service.RealmService realmStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realm.axis()).thenReturn(com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm());
+        return realm;
+    }
+
     @BeforeEach
     void setUp() {
         npcTemplateMapper = mock(NpcTemplateMapper.class);
         // 池中只有一只元婴9级（战斗等级36）模板，四维取 canonical(36) 基准。
         when(npcTemplateMapper.selectList(any(LambdaQueryWrapper.class)))
                 .thenReturn(List.of(nascentSoulNine()));
-        service = new TowerEncounterService(npcTemplateMapper, GameConfigStub.create());
+        service = new TowerEncounterService(npcTemplateMapper, GameConfigStub.create(), realmStub());
     }
 
     @Test
@@ -71,7 +78,7 @@ class TowerEncounterServiceTest {
         when(config.doubleValue(eq("tower.hp_growth_percent"), anyDouble())).thenReturn(0.0);
         when(config.doubleValue(eq("tower.attack_growth_percent"), anyDouble())).thenReturn(0.0);
         when(config.doubleValue(eq("tower.defense_growth_percent"), anyDouble())).thenReturn(0.0);
-        service = new TowerEncounterService(npcTemplateMapper, config);
+        service = new TowerEncounterService(npcTemplateMapper, config, realmStub());
 
         NpcTemplate floor50 = service.encounterFor(50);
 

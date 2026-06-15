@@ -731,8 +731,13 @@ final class BattleEngine {
 
     // 等级压制：以「境界序号*9 + 层数」为综合战斗等级，按双方等级差对最终伤害做乘算。
     // 高打低增伤、低打高减伤，差距越大越夸张，使跨等级作战变得困难。perLevelPercent/maxPercent 为 0 时不生效。
-    record LevelSuppression(int perLevelPercent, int maxPercent) {
+    record LevelSuppression(int perLevelPercent, int maxPercent, com.xiuxian.game.realm.model.RealmAxis axis) {
         static final LevelSuppression NONE = new LevelSuppression(0, 0);
+
+        /** 2 参兼容构造：未显式传境界轴时用 4 境界默认轴（与旧硬编码 switch 逐位一致）。 */
+        LevelSuppression(int perLevelPercent, int maxPercent) {
+            this(perLevelPercent, maxPercent, com.xiuxian.game.realm.model.RealmAxis.legacyFourRealm());
+        }
 
         boolean active() {
             return perLevelPercent > 0 && maxPercent > 0;
@@ -790,19 +795,13 @@ final class BattleEngine {
             int rawPercent = diff * perLevelPercent;
             return Math.max(-maxPercent, Math.min(maxPercent, rawPercent));
         }
+
+        /** 战斗等级 = 境界轴序号 × 每境界层数 + 子层级（轴来自 RealmService，取代写死的 switch/×9）。 */
+        private int combatLevel(BattleFighter fighter) {
+            return axis.combatLevel(fighter.realm(), fighter.realmLevel());
+        }
     }
 
-    private static int combatLevel(BattleFighter fighter) {
-        int realmIndex = switch (fighter.realm() == null ? "" : fighter.realm()) {
-            case "QI_REFINING" -> 0;
-            case "FOUNDATION" -> 1;
-            case "GOLDEN_CORE" -> 2;
-            case "NASCHANT_SOUL" -> 3;
-            default -> 0;
-        };
-        int realmLevel = fighter.realmLevel() == null ? 1 : Math.max(1, fighter.realmLevel());
-        return realmIndex * 9 + realmLevel;
-    }
 
     record SuppressionResult(int damage, String prefix) {
     }
