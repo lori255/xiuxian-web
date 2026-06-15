@@ -1,8 +1,10 @@
 package com.xiuxian.game.world.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiuxian.game.common.web.BusinessException;
 import com.xiuxian.game.drop.mapper.DropRuleMapper;
 import com.xiuxian.game.drop.model.DropRollContext;
+import com.xiuxian.game.drop.model.DropRollItemResult;
 import com.xiuxian.game.drop.model.DropRollResult;
 import com.xiuxian.game.drop.service.DropService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -12,7 +14,9 @@ import com.xiuxian.game.reward.service.DropRewardAdapter;
 import com.xiuxian.game.reward.service.RewardGrantExecutor;
 import com.xiuxian.game.world.entity.MapNode;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 
 /**
@@ -93,6 +97,58 @@ public class MapNodeDropRewardService {
                 List.copyOf(targets)
         ));
         return new MapNodeDropRewardResult(summary);
+    }
+
+    /**
+     * 探幽行动事件「采集/搜寻」专用:按掉落规则掷一次,但<strong>不</strong>立即落库,
+     * 而是把掉落折算成奖励 JSON({@code {exp,spiritStone,items:[{code,quantity}]}})返回,
+     * 由探幽会话并入暂存收获(haul),收手或进核心时再统一结算。这样行动产出也遵循
+     * 探幽的「步步深入·见好就收」:中途遇挫会按比例折损。
+     */
+    public String previewDropRewards(Long playerId, MapNode node, String dropChannel, int baseExp) {
+        if (playerId == null || node == null || node.getId() == null) {
+            throw new BusinessException("地图节点掉落参数缺失");
+        }
+        String normalizedChannel = normalize(dropChannel);
+        if (normalizedChannel.isBlank()) {
+            throw new BusinessException("地图节点掉落通道缺失");
+        }
+        DropRollResult rollResult = dropService.roll(
+                OWNER_TYPE_MAP_NODE,
+                node.getId(),
+                new DropRollContext(playerId, null, normalizedChannel, null)
+        );
+        long exp = Math.max(0, baseExp);
+        long spiritStone = 0;
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (DropRollItemResult reward : rollResult.rewards()) {
+            if (reward == null || reward.quantity() == null || reward.quantity() <= 0
+                    || reward.targetCode() == null || reward.targetCode().isBlank()) {
+                continue;
+            }
+            String type = reward.targetType() == null ? "" : reward.targetType().trim().toUpperCase();
+            if ("ITEM".equals(type)) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("code", reward.targetCode());
+                item.put("quantity", reward.quantity());
+                items.add(item);
+            } else if ("CURRENCY".equals(type) && "SPIRIT_STONE".equalsIgnoreCase(reward.targetCode())) {
+                spiritStone += reward.quantity();
+            } else if ("STAT".equals(type) && "EXP".equalsIgnoreCase(reward.targetCode())) {
+                exp += reward.quantity();
+            }
+        }
+        Map<String, Object> reward = new LinkedHashMap<>();
+        reward.put("exp", exp);
+        if (spiritStone > 0) {
+            reward.put("spiritStone", spiritStone);
+        }
+        reward.put("items", items);
+        try {
+            return new ObjectMapper().writeValueAsString(reward);
+        } catch (Exception exception) {
+            throw new BusinessException("探幽采集预览生成失败");
+        }
     }
 
     private String normalize(String value) {

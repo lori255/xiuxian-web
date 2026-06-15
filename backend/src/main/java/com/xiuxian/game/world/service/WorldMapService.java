@@ -687,9 +687,11 @@ public class WorldMapService {
         if (!delve.getNodeId().equals(node.getId())) {
             throw new BusinessException("探幽地点已变化，请刷新后再深入", "DELVE_NODE_MISMATCH");
         }
-        if (delve.getPendingEventId() != null) {
+        if (awaitingChoice(delve)) {
             throw new BusinessException("请先处理当前事件再深入", "DELVE_CHOICE_PENDING");
         }
+        // 进入新一层前清除上一次导航型行动事件遗留的入口提示。
+        clearEventRoute(delve);
         if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
             throw new BusinessException("探幽进度已变化，请刷新后再深入", "DELVE_STEP_STALE");
         }
@@ -704,14 +706,25 @@ public class WorldMapService {
         // 仅当 nextDepth <= maxDepth 时才掷：玩家在最深层做完决策后 currentDepth 会推进到 maxDepth，
         // 此后再深入 nextDepth=maxDepth+1，跳过复杂事件直接进核心，避免卡在最深层反复触发。
         if (nextDepth <= delve.getMaxDepth()) {
-            DelveEventTemplate complexEvent = rollComplexEvent(node, nextDepth, delve);
-            if (complexEvent != null) {
-                delve.setPendingEventId(complexEvent.getId());
-                delve.setPendingEventChoicesJson(complexEvent.getChoicesJson());
-                markUsedEvent(delve, complexEvent.getId());
-                writeState(delve, complexEvent.getName(), complexEvent.getDescription());
+            DelveEncounter encounter = rollDelveEncounter(node, nextDepth, delve);
+            if (encounter != null) {
+                if (encounter.action()) {
+                    // 行动事件:无对应模板 id,行动元数据写入 state,挂起等待抉择。
+                    delve.setPendingEventId(null);
+                    delve.setPendingEventChoicesJson(encounter.choicesJson());
+                    writeState(delve, encounter.title(), encounter.description());
+                    putState(delve, "pendingKind", "ACTION");
+                    putState(delve, "pendingActionCode", encounter.actionCode());
+                    putState(delve, "pendingRoute", encounter.routeTarget() == null ? "" : encounter.routeTarget());
+                } else {
+                    delve.setPendingEventId(encounter.templateId());
+                    delve.setPendingEventChoicesJson(encounter.choicesJson());
+                    markUsedEvent(delve, encounter.templateId());
+                    writeState(delve, encounter.title(), encounter.description());
+                    putState(delve, "pendingKind", "COMPLEX");
+                }
                 persistDelve(delve);
-                messages.add(complexEvent.getName() + "：" + complexEvent.getDescription());
+                messages.add(encounter.title() + "：" + encounter.description());
                 messages.add("请在下方做出抉择。");
                 return buildNodeMap(playerId, position, node, messages, null);
             }
@@ -752,7 +765,7 @@ public class WorldMapService {
         if (!delve.getNodeId().equals(node.getId())) {
             throw new BusinessException("探幽地点已变化，请刷新后再决策", "DELVE_NODE_MISMATCH");
         }
-        if (delve.getPendingEventId() == null) {
+        if (!awaitingChoice(delve)) {
             throw new BusinessException("当前没有待决策的事件", "DELVE_NO_PENDING_EVENT");
         }
         if (expectedDepth != null && !expectedDepth.equals(delve.getCurrentDepth())) {
@@ -764,7 +777,10 @@ public class WorldMapService {
         }
         DelveChoiceSpec choice = delveChoiceParser.find(delve.getPendingEventChoicesJson(), choiceCode);
         String eventTitle = readState(delve, "lastEventTitle");
+        boolean actionEvent = "ACTION".equals(readState(delve, "pendingKind"));
         List<String> messages = new ArrayList<>();
+        // 进入决策前先清除上一次导航入口提示;若本次为导航型再重新写入。
+        clearEventRoute(delve);
 
         // 扣除选项灵石成本（如供奉、购买）
         if (choice.costSpiritStone() != null && choice.costSpiritStone() > 0) {
@@ -776,21 +792,31 @@ public class WorldMapService {
         }
 
         int nextDepth = delve.getCurrentDepth() + 1;
-        int envRisk = computeDelveRisk(node, player, nextDepth, delve.getMaxDepth());
-        int effectiveRisk = Math.min(95, Math.max(choice.risk(), choice.risk() + envRisk / 3));
-        boolean success = ThreadLocalRandom.current().nextInt(100) >= effectiveRisk;
 
-        if (success) {
-            if (choice.hasReward()) {
-                mergeRewardIntoHaul(delve, choice.rewardJson());
-            }
-            writeState(delve, eventTitle, "你选择「" + choice.label() + "」，应对妥当，收获并入暂存。");
-            messages.add(eventTitle + "：「" + choice.label() + "」成功，收获并入暂存收获。");
+        if (actionEvent) {
+            // 行动事件（原高级行动）：接受=执行该行动并入暂存收获 / 给出跳转入口；忽略=按兵不动。
+            // 行动事件不掷遇挫（玩家主动选择，是否接受由其决定），避免折损已有暂存。
+            messages.addAll(resolveActionChoice(delve, node, playerId, choice, eventTitle));
+            putState(delve, "pendingKind", "");
+            putState(delve, "pendingActionCode", "");
+            putState(delve, "pendingRoute", "");
         } else {
-            delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
-                    gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
-            writeState(delve, eventTitle, "你选择「" + choice.label() + "」却遇挫，散落了部分暂存收获。");
-            messages.add(eventTitle + "：「" + choice.label() + "」遇挫，损失部分暂存收获。");
+            int envRisk = computeDelveRisk(node, player, nextDepth, delve.getMaxDepth());
+            int effectiveRisk = Math.min(95, Math.max(choice.risk(), choice.risk() + envRisk / 3));
+            boolean success = ThreadLocalRandom.current().nextInt(100) >= effectiveRisk;
+
+            if (success) {
+                if (choice.hasReward()) {
+                    mergeRewardIntoHaul(delve, choice.rewardJson());
+                }
+                writeState(delve, eventTitle, "你选择「" + choice.label() + "」，应对妥当，收获并入暂存。");
+                messages.add(eventTitle + "：「" + choice.label() + "」成功，收获并入暂存收获。");
+            } else {
+                delve.setPendingHaulJson(writeHaul(scaleHaul(readHaul(delve),
+                        gameConfigService.requiredDouble("world.delve.setback_keep_ratio"))));
+                writeState(delve, eventTitle, "你选择「" + choice.label() + "」却遇挫，散落了部分暂存收获。");
+                messages.add(eventTitle + "：「" + choice.label() + "」遇挫，损失部分暂存收获。");
+            }
         }
 
         // 清挂起、推进层数、重算下一层风险
@@ -811,7 +837,7 @@ public class WorldMapService {
         MapNode node = ensurePlayerNodePosition(playerId, position);
         settleExpiredDelve(playerId);
         PlayerNodeDelve delve = requireActiveDelve(playerId);
-        if (delve.getPendingEventId() != null) {
+        if (awaitingChoice(delve)) {
             throw new BusinessException("请先处理当前事件再收手", "DELVE_CHOICE_PENDING");
         }
         List<String> messages = new ArrayList<>();
@@ -936,11 +962,18 @@ public class WorldMapService {
         return new StepReward(result.title(), result.detail(), result.exp(), result.spiritStone(), items);
     }
 
+    /** 探幽逐层时可触发的「行动事件」码（原地标高级行动，全部合并进探幽）。 */
+    private static final List<String> ACTION_EVENT_CODES = List.of(
+            "GATHER", "SEARCH", "IDENTIFY_HERB", "REGISTER", "SCOUT", "CAMP",
+            "TRACK", "CHALLENGE", "BREAK_ARRAY", "NEGOTIATE", "ENTER_LOCATION");
+
     /**
-     * 按概率与层级抽取一条带选项的复杂事件（原探索事件）。命中返回模板，否则返回 null（走普通逐层事件）。
-     * 已使用过的事件会被过滤，避免同一探索中重复遇到相同事件。
+     * 按概率掷一次探幽事件，命中后从<strong>统一事件池</strong>按权重抽取一条：
+     * 池 = 该地标的签名复杂事件（各用模板自身 weight）+ 该地标语境适用的行动事件
+     * （每个用 {@code world.delve.action_event_weight}，0=关闭，未配置环境亦为 0）。
+     * 未命中或池为空返回 null（走普通逐层事件/进核心/遇挫）。
      */
-    private DelveEventTemplate rollComplexEvent(MapNode node, int depth, PlayerNodeDelve delve) {
+    private DelveEncounter rollDelveEncounter(MapNode node, int depth, PlayerNodeDelve delve) {
         int chance = Math.max(0, Math.min(100, gameConfigService.intValue("world.delve.complex_event_chance", 30) + skyPercent("DELVE_COMPLEX_EVENT")));
         chance = Math.max(0, Math.min(100, resolveArchetype(node).complexEventChance(chance, buildDelveContext(node, depth, 100))));
         int minDepth = gameConfigService.intValue("world.delve.complex_event_min_depth", 1);
@@ -950,12 +983,50 @@ public class WorldMapService {
         if (ThreadLocalRandom.current().nextInt(100) >= chance) {
             return null;
         }
+        List<DelveEventTemplate> signatures = eligibleSignatureEvents(node, depth, delve);
+        int actionWeight = Math.max(0, gameConfigService.intValue("world.delve.action_event_weight", 0));
+        List<String> actionCodes = actionWeight > 0 ? applicableActionCodes(node) : List.of();
+
+        int totalWeight = 0;
+        for (DelveEventTemplate template : signatures) {
+            totalWeight += signatureWeight(template);
+        }
+        totalWeight += actionWeight * actionCodes.size();
+        if (totalWeight <= 0) {
+            return null;
+        }
+        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
+        for (DelveEventTemplate template : signatures) {
+            roll -= signatureWeight(template);
+            if (roll < 0) {
+                return DelveEncounter.signature(template);
+            }
+        }
+        for (String code : actionCodes) {
+            roll -= actionWeight;
+            if (roll < 0) {
+                return synthesizeActionEvent(node, code);
+            }
+        }
+        // 浮点/取整兜底：返回最后一个候选。
+        if (!actionCodes.isEmpty()) {
+            return synthesizeActionEvent(node, actionCodes.get(actionCodes.size() - 1));
+        }
+        return signatures.isEmpty() ? null : DelveEncounter.signature(signatures.get(signatures.size() - 1));
+    }
+
+    private int signatureWeight(DelveEventTemplate template) {
+        return Math.max(1, template.getWeight() == null ? 1 : template.getWeight());
+    }
+
+    /** 该地标当前层级可用的签名复杂事件（过滤已用、按 depthBand 匹配）。 */
+    private List<DelveEventTemplate> eligibleSignatureEvents(MapNode node, int depth, PlayerNodeDelve delve) {
         List<DelveEventTemplate> candidates = delveEventTemplateMapper.selectList(
                 new LambdaQueryWrapper<DelveEventTemplate>()
                         .eq(DelveEventTemplate::getNodeId, node.getId())
                         .eq(DelveEventTemplate::getEnabled, 1));
-        if (candidates.isEmpty()) {
-            return null;
+        if (candidates == null || candidates.isEmpty()) {
+            return List.of();
         }
         String band = depthBand(depth, nodeMaxDepth(node));
         Set<Long> usedEventIds = usedEventIds(delve);
@@ -966,21 +1037,163 @@ public class WorldMapService {
                 eligible.add(template);
             }
         }
-        if (eligible.isEmpty()) {
-            return null;
-        }
-        int totalWeight = 0;
-        for (DelveEventTemplate template : eligible) {
-            totalWeight += Math.max(1, template.getWeight() == null ? 1 : template.getWeight());
-        }
-        int roll = ThreadLocalRandom.current().nextInt(totalWeight);
-        for (DelveEventTemplate template : eligible) {
-            roll -= Math.max(1, template.getWeight() == null ? 1 : template.getWeight());
-            if (roll < 0) {
-                return template;
+        return eligible;
+    }
+
+    /** 依地标语境（资源/敌踪/类型）筛出当前可触发的行动事件码，复用各行动的可用性判定。 */
+    private List<String> applicableActionCodes(MapNode node) {
+        List<String> codes = new ArrayList<>();
+        for (String code : ACTION_EVENT_CODES) {
+            if (nodeActionDisabledReason(node, code) == null) {
+                codes.add(code);
             }
         }
-        return eligible.get(eligible.size() - 1);
+        return codes;
+    }
+
+    /**
+     * 把一个高级行动合成为探幽事件卡：选项「接受 / 按兵不动」。
+     * 接受后由 {@link #resolveActionChoice} 执行该行动产出（并入暂存）或给出跳转入口。
+     * 行动事件不预掷掉落（采集/搜寻在「接受」时才滚，保证 push-your-luck 的公平）。
+     */
+    private DelveEncounter synthesizeActionEvent(MapNode node, String code) {
+        String actionName = actionName(code);
+        String title = nodeDisplayName(node) + "·" + actionName + "之机";
+        String description = nodeActionEventDescription(node, code);
+        String route = ("GATHER".equals(code) || "SEARCH".equals(code))
+                ? "" : safeActionRoute(node, code);
+        String choices = "[{\"code\":\"ACCEPT\",\"label\":\"" + actionName + "\",\"risk\":0},"
+                + "{\"code\":\"IGNORE\",\"label\":\"按兵不动\",\"risk\":0}]";
+        return DelveEncounter.action(code, title, description, choices, route);
+    }
+
+    private String safeActionRoute(MapNode node, String code) {
+        try {
+            String route = nodeActionOutcome(node, code).routeTarget();
+            return route == null ? "" : route;
+        } catch (RuntimeException exception) {
+            return "";
+        }
+    }
+
+    private String nodeActionEventDescription(MapNode node, String code) {
+        String place = nodeDisplayName(node);
+        return switch (code) {
+            case "GATHER" -> "你在" + place + "深处瞥见一处可采之物，要停下采集吗？";
+            case "SEARCH" -> "断壁残卷间似藏功法玉简，要细细搜寻吗？";
+            case "IDENTIFY_HERB" -> "一株药性难辨的灵草引你驻足，要就地辨药吗？";
+            case "REGISTER" -> "此处发现可整理入宗门循环，要登记吗？";
+            case "SCOUT" -> "前路灵机不明，要先侦查周边再决定吗？";
+            case "CAMP" -> "寻得一处避风之地，要扎营整备吗？";
+            case "TRACK" -> "你察觉到一缕敌踪，要追踪并锁定为斗法目标吗？";
+            case "CHALLENGE" -> "守关者就在前方，要现在挑战吗？";
+            case "BREAK_ARRAY" -> "一道阵纹横亘眼前，要尝试破阵打开入口吗？";
+            case "NEGOTIATE" -> "偶遇可交涉的修士，要上前周旋吗？";
+            case "ENTER_LOCATION" -> "一处可进入的地点入口浮现，要前往吗？";
+            default -> "探幽途中遇到一桩" + actionName(code) + "之事。";
+        };
+    }
+
+    /**
+     * 处理行动事件抉择：接受=执行该行动（采集/搜寻并入暂存收获；其余行动产出并入或给跳转入口），
+     * 忽略=按兵不动。行动事件不掷遇挫。返回过程消息。
+     */
+    private List<String> resolveActionChoice(PlayerNodeDelve delve, MapNode node, Long playerId,
+            DelveChoiceSpec choice, String eventTitle) {
+        List<String> messages = new ArrayList<>();
+        String code = readState(delve, "pendingActionCode");
+        if (!"ACCEPT".equals(choice.code())) {
+            writeState(delve, eventTitle, "你按兵不动，未触发此事。");
+            messages.add(eventTitle + "：你按兵不动，继续深入。");
+            return messages;
+        }
+        String route = readState(delve, "pendingRoute");
+        if ("GATHER".equals(code)) {
+            mergeRewardIntoHaul(delve, mapNodeDropRewardService.previewDropRewards(playerId, node, "GATHER", gatherBaseExp(node)));
+            messages.add(eventTitle + "：你就地采集，所得并入暂存收获。");
+        } else if ("SEARCH".equals(code)) {
+            mergeRewardIntoHaul(delve, mapNodeDropRewardService.previewDropRewards(playerId, node, "SKILL_MANUAL", searchBaseExp(node)));
+            messages.add(eventTitle + "：你细细搜寻，所得并入暂存收获。");
+        } else {
+            ActionOutcome outcome = nodeActionOutcome(node, code);
+            if (outcome.rewardJson() != null && !outcome.rewardJson().isBlank()) {
+                mergeRewardIntoHaul(delve, outcome.rewardJson());
+            }
+            messages.addAll(outcome.messages());
+            if ("REGISTER".equals(code)) {
+                messages.addAll(sectResourcePointService.registerFromWorldAction(playerId, node, "REGISTER", resourceTags(node)));
+            }
+            recordNodeIntelIfAny(playerId, node, code, outcome);
+        }
+        writeState(delve, eventTitle, "你选择「" + actionName(code) + "」，已处置妥当。");
+        if (route != null && !route.isBlank()) {
+            putState(delve, "lastEventRoute", route);
+            putState(delve, "lastEventRouteLabel", actionRouteLabel(code, node));
+        }
+        return messages;
+    }
+
+    private String actionRouteLabel(String code, MapNode node) {
+        return switch (code) {
+            case "CHALLENGE", "TRACK" -> "前往斗法";
+            case "ENTER_LOCATION" -> "进入" + nodeDisplayName(node);
+            case "BREAK_ARRAY" -> "进入秘境/遗迹";
+            case "NEGOTIATE", "IDENTIFY_HERB" -> "前往坊市";
+            case "REGISTER" -> "前往宗门";
+            default -> "前往";
+        };
+    }
+
+    private boolean awaitingChoice(PlayerNodeDelve delve) {
+        return delve != null && delve.getPendingEventChoicesJson() != null && !delve.getPendingEventChoicesJson().isBlank();
+    }
+
+    /** 向探幽 state JSON 写入/更新一个字符串键（保留其它键，如 usedEventIds/lastEvent*）。 */
+    private void putState(PlayerNodeDelve delve, String key, String value) {
+        ObjectNode state;
+        try {
+            JsonNode current = delve.getStateJson() == null || delve.getStateJson().isBlank()
+                    ? objectMapper.createObjectNode()
+                    : objectMapper.readTree(delve.getStateJson());
+            state = current.isObject() ? (ObjectNode) current : objectMapper.createObjectNode();
+        } catch (Exception exception) {
+            state = objectMapper.createObjectNode();
+        }
+        state.put(key, value == null ? "" : value);
+        try {
+            delve.setStateJson(objectMapper.writeValueAsString(state));
+        } catch (Exception ignored) {
+            // 保底:写入失败时保留原 state。
+        }
+    }
+
+    /** 清除导航型行动事件遗留的跳转入口提示。 */
+    private void clearEventRoute(PlayerNodeDelve delve) {
+        if ((readState(delve, "lastEventRoute").isBlank()) && readState(delve, "lastEventRouteLabel").isBlank()) {
+            return;
+        }
+        putState(delve, "lastEventRoute", "");
+        putState(delve, "lastEventRouteLabel", "");
+    }
+
+    /** 探幽事件遭遇：签名复杂事件或合成行动事件（二者共用挂起决策流程）。 */
+    private record DelveEncounter(
+            boolean action,
+            Long templateId,
+            String actionCode,
+            String title,
+            String description,
+            String choicesJson,
+            String routeTarget
+    ) {
+        static DelveEncounter signature(DelveEventTemplate template) {
+            return new DelveEncounter(false, template.getId(), null, template.getName(),
+                    template.getDescription(), template.getChoicesJson(), null);
+        }
+
+        static DelveEncounter action(String code, String title, String description, String choicesJson, String route) {
+            return new DelveEncounter(true, null, code, title, description, choicesJson, route);
+        }
     }
 
     /** 按当前层 / 总层数把深度划分为 EARLY / MID / DEEP。 */
@@ -1142,7 +1355,7 @@ public class WorldMapService {
         }
         CoreEntry core = nodeCoreEntry(node);
         boolean atCore = delve.getCurrentDepth() + 1 >= delve.getMaxDepth();
-        boolean awaitingChoice = delve.getPendingEventId() != null;
+        boolean awaitingChoice = awaitingChoice(delve);
         DelvePendingEventResponse pendingEvent = awaitingChoice ? buildPendingEvent(delve) : null;
         return new NodeDelveResponse(
                 node.getId(),
@@ -1158,17 +1371,25 @@ public class WorldMapService {
                 core.label(),
                 core.route(),
                 awaitingChoice,
-                pendingEvent
+                pendingEvent,
+                readState(delve, "lastEventRoute"),
+                readState(delve, "lastEventRouteLabel")
         );
     }
 
     /** 构造待决策复杂事件的前端响应（含选项与奖励提示）。 */
     private DelvePendingEventResponse buildPendingEvent(PlayerNodeDelve delve) {
-        if (delve.getPendingEventId() == null) {
+        if (!awaitingChoice(delve)) {
             return null;
         }
-        DelveEventTemplate template = delveEventTemplateMapper.selectById(delve.getPendingEventId());
-        String code = template == null ? "" : template.getCode();
+        String code;
+        if (delve.getPendingEventId() != null) {
+            DelveEventTemplate template = delveEventTemplateMapper.selectById(delve.getPendingEventId());
+            code = template == null ? "" : template.getCode();
+        } else {
+            // 行动事件无模板:用 ACTION_<行动码> 作为前端可识别的事件 code。
+            code = "ACTION_" + readState(delve, "pendingActionCode");
+        }
         String title = readState(delve, "lastEventTitle");
         String description = readState(delve, "lastEventDetail");
         List<DelveEventChoiceResponse> choices = new ArrayList<>();

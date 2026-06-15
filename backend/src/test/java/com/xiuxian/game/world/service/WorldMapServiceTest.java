@@ -460,6 +460,61 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void delveDeeperTriggersActionEventWhenWeightConfigured() {
+        PlayerNodeDelve delve = activeDelveFixture(15001L, 2, 5, 0);
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+        when(gameConfigService.intValue(eq("world.delve.complex_event_chance"), eq(30))).thenReturn(100);
+        when(gameConfigService.intValue(eq("world.delve.action_event_weight"), eq(0))).thenReturn(100);
+
+        NodeWorldMapResponse response = service.delveDeeper(PLAYER_ID, 2);
+
+        // 命中行动事件:挂起会话等待抉择,不推进层数,卡片含「接受/按兵不动」。
+        assertThat(response.delve().awaitingChoice()).isTrue();
+        assertThat(response.delve().currentDepth()).isEqualTo(2);
+        assertThat(response.delve().pendingEvent()).isNotNull();
+        assertThat(response.delve().pendingEvent().choices()).extracting("code").contains("ACCEPT", "IGNORE");
+    }
+
+    @Test
+    void resolveGatherActionEventAcceptMergesDropsIntoHaul() {
+        PlayerNodeDelve delve = actionEventDelveFixture(15001L, 2, 5, "GATHER", "");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+        when(mapNodeDropRewardService.previewDropRewards(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), anyInt()))
+                .thenReturn("{\"exp\":14,\"items\":[{\"code\":\"SPIRIT_HERB\",\"quantity\":2}]}");
+
+        service.resolveDelveEvent(PLAYER_ID, 2, "ACCEPT");
+
+        // 接受产出型:掉落并入暂存收获(不立即落库),层数推进,挂起清除。
+        assertThat(delve.getCurrentDepth()).isEqualTo(3);
+        assertThat(delve.getPendingEventChoicesJson()).isNull();
+        assertThat(delve.getPendingHaulJson()).contains("SPIRIT_HERB").contains("\"exp\":14");
+    }
+
+    @Test
+    void resolveNavigationActionEventAcceptSurfacesRoute() {
+        PlayerNodeDelve delve = actionEventDelveFixture(15001L, 2, 5, "ENTER_LOCATION", "/secret-realm");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+
+        NodeWorldMapResponse response = service.resolveDelveEvent(PLAYER_ID, 2, "ACCEPT");
+
+        // 接受导航型:产出入口路由,会话保留,层数推进(可返回继续)。
+        assertThat(response.delve().lastEventRoute()).isEqualTo("/secret-realm");
+        assertThat(delve.getCurrentDepth()).isEqualTo(3);
+    }
+
+    @Test
+    void resolveActionEventIgnoreAdvancesWithoutReward() {
+        PlayerNodeDelve delve = actionEventDelveFixture(15001L, 2, 5, "GATHER", "");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+
+        service.resolveDelveEvent(PLAYER_ID, 2, "IGNORE");
+
+        assertThat(delve.getCurrentDepth()).isEqualTo(3);
+        assertThat(delve.getPendingHaulJson()).contains("\"exp\":0");
+        verify(mapNodeDropRewardService, never()).previewDropRewards(any(), any(), any(), anyInt());
+    }
+
+    @Test
     void delveDeeperAtSecretRealmCoreOnlyRevealsEntrance() {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 4, 5));
 
@@ -674,6 +729,18 @@ class WorldMapServiceTest {
         delve.setPendingHaulJson("{\"exp\":0,\"spiritStone\":0,\"items\":[]}");
         delve.setStateJson("{}");
         delve.setExpiresAt(LocalDateTime.now().plusMinutes(10));
+        return delve;
+    }
+
+    /** 构造一个已挂起「行动事件」的探幽会话:state 内含 pendingActionCode/pendingRoute,choices 为接受/按兵不动。 */
+    private PlayerNodeDelve actionEventDelveFixture(long nodeId, int depth, int maxDepth, String actionCode, String route) {
+        PlayerNodeDelve delve = activeDelveFixture(nodeId, depth, maxDepth, 0);
+        delve.setPendingEventId(null);
+        delve.setPendingEventChoicesJson("[{\"code\":\"ACCEPT\",\"label\":\"" + actionCode
+                + "\",\"risk\":0},{\"code\":\"IGNORE\",\"label\":\"按兵不动\",\"risk\":0}]");
+        delve.setStateJson("{\"pendingKind\":\"ACTION\",\"pendingActionCode\":\"" + actionCode
+                + "\",\"pendingRoute\":\"" + route + "\",\"lastEventTitle\":\"" + actionCode
+                + "之机\",\"lastEventDetail\":\"测试事件\"}");
         return delve;
     }
 
