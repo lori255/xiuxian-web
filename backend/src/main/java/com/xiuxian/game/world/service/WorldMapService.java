@@ -9,7 +9,10 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiuxian.game.common.util.JsonText;
 import com.xiuxian.game.common.web.BusinessException;
+import com.xiuxian.game.drop.entity.DropRule;
+import com.xiuxian.game.drop.entity.DropRuleItem;
 import com.xiuxian.game.exploration.entity.PlayerExplorationState;
+import com.xiuxian.game.exploration.entity.SecretRealmTemplate;
 import com.xiuxian.game.exploration.service.ExplorationAttemptService;
 import com.xiuxian.game.exploration.service.PlayerIntelService;
 import com.xiuxian.game.inventory.dto.RewardSummary;
@@ -18,6 +21,7 @@ import com.xiuxian.game.material.service.MaterialCapResult;
 import com.xiuxian.game.material.service.MaterialCapService;
 import com.xiuxian.game.inventory.entity.ItemTemplate;
 import com.xiuxian.game.inventory.mapper.ItemTemplateMapper;
+import com.xiuxian.game.reward.model.RewardGrantTargetCommand;
 import com.xiuxian.game.reward.service.DirectRewardGrantService;
 import com.xiuxian.game.meta.service.GameConfigService;
 import com.xiuxian.game.npc.entity.NpcTemplate;
@@ -343,8 +347,8 @@ public class WorldMapService {
     /** 读 owner/channel 下所有 enabled 掉落项，按 weight 归一化为百分比。物品名来自 item_template。 */
     private List<NodeDropResponse> channelItemDrops(String ownerType, Long ownerId, String channel) {
         List<NodeDropChannelService.PoolDrop> pool = new ArrayList<>();
-        for (com.xiuxian.game.drop.entity.DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel(ownerType, ownerId, channel)) {
-            for (com.xiuxian.game.drop.entity.DropRuleItem item : dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId())) {
+        for (DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel(ownerType, ownerId, channel)) {
+            for (DropRuleItem item : dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId())) {
                 if (!"ITEM".equals(item.getTargetType()) || item.getTargetCode() == null || item.getTargetCode().isBlank()) continue;
                 int weight = item.getWeight() == null ? 0 : item.getWeight();
                 pool.add(new NodeDropChannelService.PoolDrop(item.getTargetCode(), itemName(item.getTargetCode()), Math.max(0, weight)));
@@ -357,11 +361,11 @@ public class WorldMapService {
     private List<NodeDropResponse> npcBattleDrops(List<Long> npcIds) {
         Map<String, NodeDropResponse> byCode = new LinkedHashMap<>();
         for (Long npcId : npcIds) {
-            for (com.xiuxian.game.drop.entity.DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel("NPC", npcId, "BATTLE")) {
-                List<com.xiuxian.game.drop.entity.DropRuleItem> items = dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId());
+            for (DropRule rule : dropRuleMapper.selectEnabledRulesByOwnerAndChannel("NPC", npcId, "BATTLE")) {
+                List<DropRuleItem> items = dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId());
                 int weightTotal = items.stream().filter(i -> i.getProbability() == null)
                         .mapToInt(i -> i.getWeight() == null ? 0 : Math.max(0, i.getWeight())).sum();
-                for (com.xiuxian.game.drop.entity.DropRuleItem item : items) {
+                for (DropRuleItem item : items) {
                     if (!"ITEM".equals(item.getTargetType()) || item.getTargetCode() == null || item.getTargetCode().isBlank()) continue;
                     int chance;
                     if (item.getProbability() != null) {
@@ -399,17 +403,17 @@ public class WorldMapService {
 
     private List<NodeDropResponse> secretRealmDropsForNode(MapNode node) {
         Map<String, NodeDropResponse> byCode = new LinkedHashMap<>();
-        for (com.xiuxian.game.exploration.entity.SecretRealmTemplate template :
-                secretRealmTemplateMapper.selectList(new LambdaQueryWrapper<com.xiuxian.game.exploration.entity.SecretRealmTemplate>()
-                        .eq(com.xiuxian.game.exploration.entity.SecretRealmTemplate::getEnabled, 1))) {
+        for (SecretRealmTemplate template :
+                secretRealmTemplateMapper.selectList(new LambdaQueryWrapper<SecretRealmTemplate>()
+                        .eq(SecretRealmTemplate::getEnabled, 1))) {
             if (!secretRealmEntranceMatcher.matches(template, node)) continue;
-            List<com.xiuxian.game.reward.model.RewardGrantTargetCommand> targets = new ArrayList<>();
+            List<RewardGrantTargetCommand> targets = new ArrayList<>();
             int stepCount = template.getStepCount() == null ? 0 : template.getStepCount();
             for (int step = 1; step <= stepCount; step++) {
                 targets.addAll(secretRealmStepRewardRuleProvider.targetsForStep(template, step));
             }
             targets.addAll(secretRealmFirstClearRewardRuleProvider.targetsForFirstClear(template));
-            for (com.xiuxian.game.reward.model.RewardGrantTargetCommand t : targets) {
+            for (RewardGrantTargetCommand t : targets) {
                 if (!"ITEM".equals(t.targetType()) || t.targetCode() == null || t.targetCode().isBlank()) continue;
                 byCode.putIfAbsent(t.targetCode(), new NodeDropResponse(t.targetCode(), itemName(t.targetCode()), 100));
             }

@@ -838,4 +838,48 @@ class WorldMapServiceTest {
 
         assertThat(service.nodeDrops(15002L)).isEmpty();
     }
+
+    @Test
+    void nodeDropsFoldsNpcCoreDropsByProbabilityAndWeight() {
+        // 只让 CORE 渠道有数据：节点无采集/搜寻/秘境产出，CORE 守关 NPC=7001，ENCOUNTER 为空。
+        when(mapNodeMapper.selectById(15001L)).thenReturn(battleNode(15001L, "CORE_DROP_NODE", 2001L, "守关节点", "MINE", 4, "[]"));
+        when(mapNodeGatherDropProvider.enabledGatherDrops(15001L)).thenReturn(List.of());
+        // selectList 第一次为 WORLD_NODE_CORE（返回 7001），第二次为 WORLD_NODE（空），避免敌踪重复同一 NPC。
+        when(mapNodeNpcEncounterMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(encounter(15001L, 7001L, "WORLD_NODE_CORE", 100, 100)))
+                .thenReturn(List.of());
+        when(dropRuleMapper.selectEnabledRulesByOwnerAndChannel(eq("NPC"), eq(7001L), eq("BATTLE")))
+                .thenReturn(List.of(dropRule(1L, "NPC", 7001L, "BATTLE")));
+        when(dropRuleItemMapper.selectEnabledItemsByRuleId(1L)).thenReturn(List.of(
+                dropRuleItem("A", new java.math.BigDecimal("0.25"), null), // 独立概率 25%
+                dropRuleItem("B", null, 10)));                              // 权重制，唯一 -> 100%
+
+        var channels = service.nodeDrops(15001L);
+
+        var core = channels.stream().filter(c -> c.channel().equals("CORE")).findFirst().orElseThrow();
+        // itemName 回退为 code（ItemTemplateMapper 未 stub，selectOne 返回 null）
+        var byCode = core.items().stream()
+                .collect(java.util.stream.Collectors.toMap(i -> i.itemName(), i -> i.chancePercent()));
+        assertThat(byCode).containsEntry("A", 25).containsEntry("B", 100);
+    }
+
+    private com.xiuxian.game.drop.entity.DropRule dropRule(long id, String ownerType, long ownerId, String channel) {
+        com.xiuxian.game.drop.entity.DropRule rule = new com.xiuxian.game.drop.entity.DropRule();
+        rule.setId(id);
+        rule.setOwnerType(ownerType);
+        rule.setOwnerId(ownerId);
+        rule.setDropChannel(channel);
+        rule.setEnabled(1);
+        return rule;
+    }
+
+    private com.xiuxian.game.drop.entity.DropRuleItem dropRuleItem(String targetCode, java.math.BigDecimal probability, Integer weight) {
+        com.xiuxian.game.drop.entity.DropRuleItem item = new com.xiuxian.game.drop.entity.DropRuleItem();
+        item.setTargetType("ITEM");
+        item.setTargetCode(targetCode);
+        item.setProbability(probability);
+        item.setWeight(weight);
+        item.setEnabled(1);
+        return item;
+    }
 }
