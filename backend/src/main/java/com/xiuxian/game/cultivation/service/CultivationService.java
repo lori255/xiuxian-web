@@ -260,7 +260,8 @@ public class CultivationService {
             throw new BusinessException("正在打坐中，请先收功");
         }
         long requiredExp = playerService.nextBreakthroughExp(player);
-        long requiredStone = 50L * Math.max(1, player.getRealmLevel()) * (playerService.realmIndex(player.getRealm()) + 1);
+        long requiredStone = gameConfigService.longValue("cultivation.breakthrough_stone_base", 50L)
+                * Math.max(1, player.getRealmLevel()) * (playerService.realmIndex(player.getRealm()) + 1);
         String beforeRealm = player.getRealm();
         Integer beforeLevel = player.getRealmLevel();
         LocalDateTime previousLastOnlineAt = player.getLastOnlineAt();
@@ -403,13 +404,16 @@ public class CultivationService {
 
     public double baseRatePerHour(Player player) {
         BigDecimal regionRate = worldService.cultivationRate(player.getCurrentRegionId());
-        BigDecimal realmRate = BigDecimal.valueOf(1.0 + playerService.realmIndex(player.getRealm()) * 0.65);
-        BigDecimal levelRate = BigDecimal.valueOf(1.0 + Math.max(0, player.getRealmLevel() - 1) * 0.08);
+        double realmRatePerOrder = gameConfigService.doubleValue("cultivation.realm_rate_per_order", 0.65);
+        double levelRatePerSublevel = gameConfigService.doubleValue("cultivation.level_rate_per_sublevel", 0.08);
+        BigDecimal realmRate = BigDecimal.valueOf(1.0 + playerService.realmIndex(player.getRealm()) * realmRatePerOrder);
+        BigDecimal levelRate = BigDecimal.valueOf(1.0 + Math.max(0, player.getRealmLevel() - 1) * levelRatePerSublevel);
         BigDecimal skillRate = BigDecimal.valueOf(1.0 + playerService.cultivationSkillRatePercent(player.getId()) / 100.0);
         BigDecimal spiritRootRate = BigDecimal.valueOf(1.0 + playerService.spiritRootCultivationRatePercent(player) / 100.0);
         BigDecimal facilityRate = BigDecimal.valueOf(1.0 + facilityService.cultivationBonusPercent(player.getId()) / 100.0);
-        BigDecimal buffRate = player.getMp() >= player.getMaxMp() * 0.8 ? BigDecimal.valueOf(1.05) : BigDecimal.ONE;
-        return BigDecimal.valueOf(240)
+        BigDecimal buffRate = player.getMp() >= player.getMaxMp() * 0.8
+                ? BigDecimal.valueOf(gameConfigService.doubleValue("cultivation.full_mp_buff_rate", 1.05)) : BigDecimal.ONE;
+        return BigDecimal.valueOf(gameConfigService.doubleValue("cultivation.base_rate_per_hour", 240))
                 .multiply(regionRate)
                 .multiply(realmRate)
                 .multiply(levelRate)

@@ -103,7 +103,7 @@ public class TowerService {
         List<String> messages = new ArrayList<>();
         long stones = 0L;
         if (success) {
-            stones = 15L + 5L * nextFloor;
+            stones = firstClearStones(nextFloor);
             messages.add("通过心魔塔第 " + nextFloor + " 层");
         } else {
             messages.add("心魔塔第 " + nextFloor + " 层挑战失败，可继续重试。");
@@ -137,7 +137,7 @@ public class TowerService {
         progress.setHighestFloor(floor);
         progress.setUpdatedAt(LocalDateTime.now(clock));
         progressMapper.updateById(progress);
-        long stones = 15L + 5L * floor;
+        long stones = firstClearStones(floor);
         directRewardGrantService.grant(event.playerId(), "TOWER", weekKey() + ":" + floor,
                 "Tower first clear", 0, stones, List.of());
     }
@@ -173,7 +173,7 @@ public class TowerService {
         progressMapper.updateById(progress);
         long stones = 0L;
         for (int floor = 1; floor <= target; floor++) {
-            stones += Math.floorDiv(15L + 5L * floor, 2L);
+            stones += Math.floorDiv(firstClearStones(floor), 2L);
         }
         directRewardGrantService.grant(playerId, "TOWER_SWEEP", weekKey(), "Tower weekly sweep", 0, stones, List.of());
         return status(playerId);
@@ -269,6 +269,13 @@ public class TowerService {
 
     private int safeFloor(Integer value) {
         return value == null ? 0 : Math.max(0, value);
+    }
+
+    /** 试炼塔某层首通灵石 = base + per_floor * 层（参数走 game_config）。 */
+    private long firstClearStones(long floor) {
+        long base = gameConfigService.longValue("tower.first_clear.base_stones", 15L);
+        long perFloor = gameConfigService.longValue("tower.first_clear.per_floor_stones", 5L);
+        return base + perFloor * floor;
     }
 
     private String weekKey() {

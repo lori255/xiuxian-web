@@ -49,7 +49,8 @@ class BattleNpcDropRewardServiceTest {
                 dropService,
                 new DropRewardAdapter(),
                 rewardGrantExecutor,
-                realmService
+                realmService,
+                com.xiuxian.game.support.GameConfigStub.create()
         );
     }
 

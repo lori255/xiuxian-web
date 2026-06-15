@@ -397,7 +397,7 @@ public class BattleService {
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         int playerPower = stats.powerScore();
         int npcPower = playerService.combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
-        int winRate = Math.max(5, Math.min(95, 50 + Math.round((playerPower - npcPower) * 45.0f / Math.max(1, npcPower))));
+        int winRate = estimateWinRate(playerPower, npcPower);
         String level;
         String recommendation;
         if (winRate >= winRateSafeThreshold()) {
@@ -578,9 +578,9 @@ public class BattleService {
         EffectivePlayerStats stats = playerService.effectiveStats(player);
         int playerPower = stats.powerScore();
         int npcPower = playerService.combatPower(npc.getMaxHp(), npc.getMaxMp(), npc.getAttack(), npc.getDefense(), npc.getRealm(), npc.getRealmLevel());
-        int winRate = Math.max(5, Math.min(95, 50 + Math.round((playerPower - npcPower) * 45.0f / Math.max(1, npcPower))));
-        int playerDamage = Math.max(1, stats.attack() + 32 - npc.getDefense());
-        int npcDamage = Math.max(1, npc.getAttack() + 24 - stats.defense());
+        int winRate = estimateWinRate(playerPower, npcPower);
+        int playerDamage = Math.max(1, stats.attack() + gameConfigService.intValue("battle.training.player_damage_base", 32) - npc.getDefense());
+        int npcDamage = Math.max(1, npc.getAttack() + gameConfigService.intValue("battle.training.npc_damage_base", 24) - stats.defense());
         int playerRoundsToWin = (int) Math.ceil(npc.getMaxHp() / (double) playerDamage);
         int npcRoundsToWin = (int) Math.ceil(stats.maxHp() / (double) npcDamage);
         int estimatedRounds = Math.max(1, Math.min(playerRoundsToWin, npcRoundsToWin));
@@ -900,6 +900,16 @@ public class BattleService {
         Skill npcSkill = chooseAffordableNpcSkill(room, npcSkillList);
         BattleEngine.PlayerSkillAction action = playerSkill == null ? null : new BattleEngine.PlayerSkillAction(playerSkill.skill(), playerSkill.level(), playerSkill.effects());
         return BattleEngine.resolveRound(room, action, npcSkill, skillEffects(npcSkill), 1, stance, "BALANCED", playerTimeout, roundSeconds, levelSuppression(), elementDamageModifiers());
+    }
+
+    /** 胜率预估：clamp(base + round((玩家战力-敌战力)*coeff/max(1,敌战力)), min, max)。参数走 game_config。 */
+    private int estimateWinRate(int playerPower, int npcPower) {
+        int base = gameConfigService.intValue("battle.winrate.base_percent", 50);
+        double coeff = gameConfigService.doubleValue("battle.winrate.power_coeff", 45.0);
+        int min = gameConfigService.intValue("battle.winrate.min_percent", 5);
+        int max = gameConfigService.intValue("battle.winrate.max_percent", 95);
+        int raw = base + Math.round((float) ((playerPower - npcPower) * coeff / Math.max(1, npcPower)));
+        return Math.max(min, Math.min(max, raw));
     }
 
     private BattleEngine.LevelSuppression levelSuppression() {

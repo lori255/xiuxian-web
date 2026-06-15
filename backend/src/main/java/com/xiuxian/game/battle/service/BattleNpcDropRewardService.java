@@ -34,19 +34,22 @@ public class BattleNpcDropRewardService {
     private final DropRewardAdapter dropRewardAdapter;
     private final RewardGrantExecutor rewardGrantExecutor;
     private final RealmService realmService;
+    private final com.xiuxian.game.meta.service.GameConfigService gameConfigService;
 
     public BattleNpcDropRewardService(
             DropRuleMapper dropRuleMapper,
             DropService dropService,
             DropRewardAdapter dropRewardAdapter,
             RewardGrantExecutor rewardGrantExecutor,
-            RealmService realmService
+            RealmService realmService,
+            com.xiuxian.game.meta.service.GameConfigService gameConfigService
     ) {
         this.dropRuleMapper = dropRuleMapper;
         this.dropService = dropService;
         this.dropRewardAdapter = dropRewardAdapter;
         this.rewardGrantExecutor = rewardGrantExecutor;
         this.realmService = realmService;
+        this.gameConfigService = gameConfigService;
     }
 
     /**
@@ -94,11 +97,13 @@ public class BattleNpcDropRewardService {
     }
 
     private long baseExp(NpcTemplate npcTemplate) {
-        return 80L * (realmIndex(npcTemplate) + 1) * realmLevel(npcTemplate);
+        long perRealmLevel = gameConfigService.longValue("battle.npc_drop.base_exp_per_realm_level", 80L);
+        return perRealmLevel * (realmIndex(npcTemplate) + 1) * realmLevel(npcTemplate);
     }
 
     private long rawSpiritStone(NpcTemplate npcTemplate, List<RewardGrantTargetCommand> dropTargets) {
-        long spiritStone = 20L * (realmIndex(npcTemplate) + 1) * realmLevel(npcTemplate);
+        long perRealmLevel = gameConfigService.longValue("battle.npc_drop.base_spirit_stone_per_realm_level", 20L);
+        long spiritStone = perRealmLevel * (realmIndex(npcTemplate) + 1) * realmLevel(npcTemplate);
         for (RewardGrantTargetCommand target : dropTargets) {
             if (TARGET_TYPE_CURRENCY.equals(target.targetType())
                     && TARGET_CODE_SPIRIT_STONE.equals(target.targetCode())
