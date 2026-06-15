@@ -64,11 +64,8 @@ class ObtainabilityValidator {
                 .isEmpty();
     }
 
-    /** 占位：突破占位丹 code 后缀，或被 PLACEHOLDER 突破料引用。 */
+    /** 占位：被 PLACEHOLDER 状态的突破料引用（激活转 ACTIVE 后即按普通物品要求有真实入边）。 */
     private boolean isPlaceholder(long itemId, String code) {
-        if (code != null && code.endsWith("_BREAKTHROUGH_PILL")) {
-            return true;
-        }
         Integer n = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM breakthrough_requirement WHERE item_template_id = ? AND status = 'PLACEHOLDER'",
                 Integer.class, itemId);
