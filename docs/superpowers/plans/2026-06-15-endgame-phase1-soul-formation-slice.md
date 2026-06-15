@@ -89,6 +89,31 @@ skill 24000–24999；item_template 64000–65999；npc_template 34000–34999�
 
 ---
 
+---
+
+## 执行进度（2026-06-15）
+
+**已完成并验证（V127–V131，feature/endgame-phase0 分支）：**
+- ✅ Task1 V127：化神大洲 + 4 节点（3 探幽+1 市集枢纽）+ 资源/遭遇标签 + 3 探幽签名事件 + 4 材料 + GATHER 采集闭环 + 接入路线。DelveEventCoverageTest 绿。
+- ✅ Task2 V128：10 化神技能（元素×类型矩阵）+ skill_effect + 玉简配置键；玉简+四类来源由 SkillManualProvisioningService 启动自动生成。
+- ✅ Task3 V129：化神装备整套 4 槽位 + effect_rule 四维 + 强化/修理材料键 + 宗门商店入边。
+- ✅ Task4+5 V130：化神丹药 3 + effect_rule + 5 配方 + **化神破境丹激活（配方用元婴可达料，status 转 ACTIVE）**。
+- ✅ Task6 V131：化神怪物 7 只（g37-45，四维=canonical×role_coeff，MonsterCurveProbe 绿）+ npc_skill + 节点遭遇。
+- ✅ 校验：ObtainabilityValidator(化神零孤儿、无 PLACEHOLDER 残留)、MonsterCurveProbe、BalanceProbe、DelveEventCoverageTest、全量 mvn test 847/0/0 绿。
+
+**本期暂未涉及（显式标注，后续补，§2.8 矩阵）：** 化神世界Boss、化神秘境(difficulty_grade)、组队周本、灵宠、成就(target_realm)/称号(min_realm)、坊市/拍卖扩展。框架字段已在 Phase 0 就绪，可纯数据补。
+
+## 化神 vs 元婴 对照表（DoD 平衡产物）
+| 维度 | 元婴 | 化神 | 梯度 |
+|---|---|---|---|
+| 怪物顶层四维(g) | g36 hp400/atk74/def55 | g45 hp480/atk90/def68 | hp ×1.20（线性） |
+| 狩猎基础 exp/stone | 600/450 | 1200/900 | ×2.0 |
+| 突破 exp(9层) | 43200 | 54000 | ×1.25 |
+| 突破灵石(9层) | 1800 | 2250 | ×1.25 |
+| 装备主属性(武器ATK) | 28 | 46 | ×1.64（tier 战力梯度） |
+| 装备槽位 | 4 | 4 | — |
+| 破境丹 | 元婴为旧顶境界 | 化神破境丹(元婴可达料炼制) | 突破链激活 |
+
 ## DoD（对应纵切模板 §5 + §2.8/§2.9 矩阵）
 - [ ] 五维内容（技能/装备/丹药/材料/地图/资源）+ 怪物 + 获取来源就位。
 - [ ] ObtainabilityValidator(化神) 零孤儿、无 PLACEHOLDER 残留（突破丹 ACTIVE）。
