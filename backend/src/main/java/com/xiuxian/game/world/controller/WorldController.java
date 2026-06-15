@@ -9,9 +9,7 @@ import com.xiuxian.game.world.dto.NodeDropChannelResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
 import com.xiuxian.game.world.dto.TeleportNodeRequest;
 import com.xiuxian.game.world.dto.TravelNodeRequest;
-import com.xiuxian.game.world.dto.WorldActionRequest;
 import com.xiuxian.game.world.dto.WorldChronicleResponse;
-import com.xiuxian.game.world.dto.WorldIntentActionRequest;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.entity.MapRegion;
 import com.xiuxian.game.world.service.WorldMapService;
@@ -61,15 +59,8 @@ public class WorldController {
         return ApiResponse.ok(worldMapService.teleport(playerId, request.nodeId()));
     }
 
-    @PostMapping("/action")
-    public ApiResponse<NodeWorldMapResponse> action(@CurrentPlayerId Long playerId, @RequestBody WorldActionRequest request) {
-        return ApiResponse.ok(worldMapService.act(playerId, request.actionCode()));
-    }
-
-    @PostMapping("/intent-action")
-    public ApiResponse<NodeWorldMapResponse> intentAction(@CurrentPlayerId Long playerId, @RequestBody WorldIntentActionRequest request) {
-        return ApiResponse.ok(worldMapService.actIntent(playerId, request.intent()));
-    }
+    // 地标「高级行动」(采集/搜寻/侦查/…)已并入探幽:不再有独立的手动入口,
+    // 改为在探幽逐层时按概率作为事件触发。原 /action、/intent-action 端点已移除。
 
     @PostMapping("/delve/start")
     public ApiResponse<NodeWorldMapResponse> startDelve(@CurrentPlayerId Long playerId) {

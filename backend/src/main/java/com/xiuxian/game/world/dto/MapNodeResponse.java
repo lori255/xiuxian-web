@@ -32,7 +32,6 @@ public record MapNodeResponse(
         Integer travelSeconds,
         Integer spiritStoneCost,
         Boolean hasTeleport,
-        Integer teleportCost,
-        List<NodeActionResponse> actions
+        Integer teleportCost
 ) {
 }

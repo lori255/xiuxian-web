@@ -41,7 +41,6 @@ import com.xiuxian.game.world.dto.MapNodeResponse;
 import com.xiuxian.game.world.dto.NodeDropChannelResponse;
 import com.xiuxian.game.world.dto.NodeDropResponse;
 import com.xiuxian.game.world.dto.NodeWorldMapResponse;
-import com.xiuxian.game.world.dto.NodeActionResponse;
 import com.xiuxian.game.world.dto.NodeDelveResponse;
 import com.xiuxian.game.world.entity.MapNode;
 import com.xiuxian.game.world.service.delve.DelveArchetype;
@@ -531,28 +530,6 @@ public class WorldMapService {
         playerTeleportLogMapper.insert(log);
         return buildNodeMap(playerId, position, targetNode,
                 List.of("你步入" + currentNode.getName() + "传送阵，灵光一闪，已抵达" + targetNode.getName() + "传送阵。"), null);
-    }
-
-    @Transactional
-    public NodeWorldMapResponse act(Long playerId, String actionCode) {
-        PlayerPosition position = ensurePlayerPosition(playerId);
-        settleCompletedTravel(playerId, position);
-        ensureNotTraveling(position);
-        MapNode node = ensurePlayerNodePosition(playerId, position);
-        return executeNodeAction(playerId, position, node, normalizeAction(actionCode));
-    }
-
-    @Transactional
-    public NodeWorldMapResponse actIntent(Long playerId, String intent) {
-        PlayerPosition position = ensurePlayerPosition(playerId);
-        settleCompletedTravel(playerId, position);
-        ensureNotTraveling(position);
-        MapNode node = ensurePlayerNodePosition(playerId, position);
-        IntentActionSelection selection = nodeActionSelectionForIntent(playerId, node, normalizeIntent(intent));
-        if (selection.actionCode() == null || selection.actionCode().isBlank()) {
-            return buildNodeMap(playerId, position, node, List.of(selection.message()), null);
-        }
-        return executeNodeAction(playerId, position, node, selection.actionCode());
     }
 
     /**
@@ -1657,83 +1634,6 @@ public class WorldMapService {
         }
     }
 
-    private NodeWorldMapResponse executeNodeAction(Long playerId, PlayerPosition position, MapNode node, String normalizedAction) {
-        String disabledReason = nodeActionDisabledReason(node, normalizedAction);
-        if (disabledReason != null) {
-            throw new BusinessException(disabledReason, "WORLD_ACTION_DISABLED");
-        }
-        if (actedTodayAtNode(playerId, node.getId(), normalizedAction)) {
-            return buildNodeMap(playerId, position, node, List.of(repeatedActionMessage(normalizedAction)), null);
-        }
-
-        NodeActionExecution execution = nodeActionExecution(playerId, node, normalizedAction);
-        ActionOutcome outcome = execution.outcome();
-        if (!execution.rewardAlreadyGranted() && outcome.rewardJson() != null && !outcome.rewardJson().isBlank()) {
-            RewardSummary reward = directRewardGrantService.grantRewardJson(playerId, "WORLD_NODE_ACTION",
-                    node.getId() + ":" + normalizedAction, "World node action reward", outcome.rewardJson());
-            if (!reward.messages().isEmpty()) {
-                outcome = outcome.withMessages(appendMessages(outcome.messages(), reward.messages()));
-            }
-        }
-        List<String> sectMessages = sectResourcePointService.registerFromWorldAction(playerId, node, normalizedAction, resourceTags(node));
-        if (!sectMessages.isEmpty()) {
-            outcome = outcome.withMessages(appendMessages(outcome.messages(), sectMessages));
-        }
-        int maxDepth = nodeMaxDepth(node);
-        if (playerNodeDiscoveryMapper.advanceDepth(playerId, node.getId(), maxDepth) > 0) {
-            int depth = currentExploreDepth(playerId, node.getId());
-            String depthMessage = depth >= maxDepth
-                    ? "（" + nodeDisplayName(node) + "已探明 " + depth + "/" + maxDepth + "，可深入核心）"
-                    : "（" + nodeDisplayName(node) + "探明度提升至 " + depth + "/" + maxDepth + "）";
-            outcome = outcome.withMessages(appendMessages(outcome.messages(), List.of(depthMessage)));
-        }
-        String detailJson = nodeActionDetailJson(node, normalizedAction, outcome);
-        goalService.recordAction(playerId, outcome.goalActionType(), 1, detailJson);
-        recordNodeIntelIfAny(playerId, node, normalizedAction, outcome);
-        if (outcome.chronicleTitle() != null && !outcome.chronicleTitle().isBlank()) {
-            worldService.recordChronicle(playerId, "WORLD_NODE_ACTION", outcome.chronicleTitle(), outcome.chronicleSummary(), detailJson);
-        }
-        return buildNodeMap(playerId, position, node, outcome.messages(), nodeResultCard(node, normalizedAction, outcome));
-    }
-
-    private NodeActionExecution nodeActionExecution(Long playerId, MapNode node, String normalizedAction) {
-        if ("GATHER".equals(normalizedAction)) {
-            RewardSummary summary = mapNodeDropRewardService.grantWithDropRules(
-                    playerId,
-                    node,
-                    normalizedAction,
-                    "GATHER",
-                    gatherBaseExp(node)
-            ).summary();
-            return new NodeActionExecution(new ActionOutcome(
-                    summary.messages(),
-                    "",
-                    "EXPLORE",
-                    "",
-                    "",
-                    ""
-            ), true);
-        }
-        if ("SEARCH".equals(normalizedAction)) {
-            RewardSummary summary = mapNodeDropRewardService.grantWithDropRules(
-                    playerId,
-                    node,
-                    normalizedAction,
-                    "SKILL_MANUAL",
-                    searchBaseExp(node)
-            ).summary();
-            return new NodeActionExecution(new ActionOutcome(
-                    summary.messages(),
-                    "",
-                    "EXPLORE",
-                    "",
-                    "",
-                    ""
-            ), true);
-        }
-        return new NodeActionExecution(nodeActionOutcome(node, normalizedAction), false);
-    }
-
     private int gatherBaseExp(MapNode node) {
         return 8 + nodeSpirit(node) / 10;
     }
@@ -1831,8 +1731,7 @@ public class WorldMapService {
                 route == null ? 0 : route.getTravelSeconds(),
                 route == null ? 0 : route.getSpiritStoneCost(),
                 Integer.valueOf(1).equals(node.getHasTeleport()),
-                teleportCost,
-                current ? nodeActions(node, actedActionCodesTodayAtNode(playerId, node.getId())) : List.of()
+                teleportCost
         );
     }
 
@@ -2070,63 +1969,6 @@ public class WorldMapService {
         return parts;
     }
 
-    private List<NodeActionResponse> nodeActions(MapNode node, Set<String> completedActionCodes) {
-        List<String> resourceTags = resourceTags(node);
-        List<ResourceDrop> resourceDrops = nodeResourceDrops(node);
-        List<String> encounterTags = encounterTags(node);
-        int riskLevel = nodeRisk(node);
-        List<NodeActionResponse> actions = new ArrayList<>();
-        actions.add(nodeActionResponse(node, "SCOUT", "侦查", "观察地标周边灵机和潜在遭遇，降低下一次行动的不确定性。", riskLabel(riskLevel - 1), Math.max(0, riskLevel - 1), "消耗少量时间", "可能获得情报", nodeRouteHint(node), "", true, "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "GATHER", "采集", "采集当前地标孕育的材料，后续可用于炼丹、炼器或制符。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", resourceDrops.isEmpty() ? "暂无明确材料" : "可能获得：" + String.join("、", resourceDrops.stream().map(ResourceDrop::itemName).distinct().toList()), nodeRouteHint(node), "", !resourceDrops.isEmpty(), resourceDrops.isEmpty() ? "此地暂未配置采集产物" : "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "SEARCH", "搜索", "寻找隐藏事件、秘境入口或过路 NPC。", riskLabel(riskLevel), riskLevel, "消耗 1 次探索", "可能触发事件链", nodeRouteHint(node), "", true, "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "TRACK", "追踪", "沿敌踪反查活动范围，把模糊遭遇转成可准备的斗法目标。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗情报与体力", encounterTags.isEmpty() ? "暂无可追踪敌踪" : "追踪：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可追踪敌踪" : "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "BREAK_ARRAY", "破阵", "尝试破解遗迹、秘境或灵脉阵纹，优先打开非战斗入口。", riskLabel(riskLevel), riskLevel, "消耗灵力或符箓", canBreakArray(node) ? "可能开启秘境、遗迹或隐藏通路" : "暂无明显阵纹", nodeRouteHint(node), canBreakArray(node) ? nodeRouteTarget(node) : "", canBreakArray(node), canBreakArray(node) ? "" : "此地没有可破解阵纹", completedActionCodes));
-        actions.add(nodeActionResponse(node, "IDENTIFY_HERB", "辨药", "辨认草脉药性，提升材料品质判断，并可能形成炼丹或坊市情报。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "消耗少量时间", canIdentifyHerb(node, resourceTags) ? "可能获得药性情报" : "暂无可辨药材", nodeRouteHint(node), "/market", canIdentifyHerb(node, resourceTags), canIdentifyHerb(node, resourceTags) ? "" : "此地暂无可辨认药材", completedActionCodes));
-        actions.add(nodeActionResponse(node, "NEGOTIATE", "交涉", "与城镇、商旅或守地修士交涉，可能转为交易、委托或避免战斗。", riskLabel(Math.max(0, riskLevel - 1)), Math.max(0, riskLevel - 1), "可能消耗灵石或声望", canNegotiate(node) ? "可能获得交易和委托线索" : "暂无可交涉对象", nodeRouteHint(node), canNegotiate(node) ? "/market" : "", canNegotiate(node), canNegotiate(node) ? "" : "此地没有稳定交涉对象", completedActionCodes));
-        actions.add(nodeActionResponse(node, "CHALLENGE", "挑战", "处理此地潜伏的敌人或资源守卫，战利品可进入背包、坊市和拍卖。", riskLabel(riskLevel + 1), riskLevel + 1, "消耗气血与灵力", encounterTags.isEmpty() ? "暂无明确敌踪" : "可能遭遇：" + String.join("、", encounterTags), nodeRouteHint(node), encounterTags.isEmpty() ? "" : battleRouteForNode(node, "WORLD_NODE"), !encounterTags.isEmpty(), encounterTags.isEmpty() ? "此地暂未发现可挑战目标" : "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "CAMP", "扎营", "整理伤势、记录地标和补给情况，为下一次探索或战斗做准备。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", "获得少量修为并记录地点日志", nodeRouteHint(node), "", true, "", completedActionCodes));
-        actions.add(nodeActionResponse(node, "REGISTER", "登记", "把资源点、敌踪或入口整理成宗门/社交/市场可消费的情报。", "低风险", Math.max(0, riskLevel - 2), "消耗少量时间", canRegister(node, resourceTags, encounterTags) ? "登记后可进入宗门、情报或行情循环" : "暂无可登记发现", nodeRouteHint(node), "/sect", canRegister(node, resourceTags, encounterTags), canRegister(node, resourceTags, encounterTags) ? "" : "此地暂无可登记发现", completedActionCodes));
-        if (isEnterableNode(node)) {
-            actions.add(nodeActionResponse(node, "ENTER_LOCATION", "进入地点", "进入" + nodeDisplayName(node) + "，可能开启秘境、城镇功能或宗门委托。", riskLabel(riskLevel), riskLevel, "视地点而定", nodeTypeName(node.getNodeType()), nodeRouteHint(node), nodeRouteTarget(node), true, "", completedActionCodes));
-        }
-        return actions;
-    }
-
-    private NodeActionResponse nodeActionResponse(MapNode node, String code, String name, String description, String riskLabel, Integer riskLevel, String costText, String rewardHint, String routeHint, String routeTarget, Boolean enabled, String disabledReason, Set<String> completedActionCodes) {
-        String repeatedReason = completedActionCodes.contains(code) ? repeatedActionMessage(code) : "";
-        boolean actionEnabled = Boolean.TRUE.equals(enabled) && repeatedReason.isBlank();
-        String actionDisabledReason = repeatedReason.isBlank() ? (disabledReason == null ? "" : disabledReason) : repeatedReason;
-        return new NodeActionResponse(code, name, description, riskLabel, riskLevel, costText, rewardHint, routeHint, routeTarget, actionEnabled, actionDisabledReason, nodePreparationHints(node, code), nodeLinkedSystems(node, code), nodeFailureRisks(node, code), nodeFollowUpRoutes(actionCodeOrDefault(code), routeTarget));
-    }
-
-    private String actionCodeOrDefault(String code) {
-        return code == null ? "" : code;
-    }
-
-    private IntentActionSelection nodeActionSelectionForIntent(Long playerId, MapNode node, String intent) {
-        List<String> candidates = switch (intent) {
-            case "RESOURCE" -> List.of("GATHER", "IDENTIFY_HERB", "REGISTER", "SEARCH");
-            case "CLUE" -> List.of("SEARCH", "BREAK_ARRAY", "ENTER_LOCATION", "SCOUT");
-            case "ENCOUNTER" -> List.of("TRACK", "CHALLENGE", "SCOUT");
-            case "PREPARE" -> List.of("NEGOTIATE", "CAMP", "REGISTER", "SCOUT");
-            default -> List.of("SCOUT");
-        };
-        List<String> enabledCandidates = new ArrayList<>();
-        for (String candidate : candidates) {
-            if (nodeActionDisabledReason(node, candidate) != null) {
-                continue;
-            }
-            enabledCandidates.add(candidate);
-            if (!actedTodayAtNode(playerId, node.getId(), candidate)) {
-                return new IntentActionSelection(candidate, "");
-            }
-        }
-        if (!enabledCandidates.isEmpty()) {
-            return new IntentActionSelection("", "今日此类地点行动已处理完毕，地点日志保留结果，明日可再次获取收益。");
-        }
-        return new IntentActionSelection("", "当前地点没有可执行的" + intentName(intent) + "行动。");
-    }
-
     private String nodeActionDisabledReason(MapNode node, String actionCode) {
         List<String> resourceTags = resourceTags(node);
         List<String> encounterTags = encounterTags(node);
@@ -2140,35 +1982,6 @@ public class WorldMapService {
         if ("REGISTER".equals(actionCode) && !canRegister(node, resourceTags, encounterTags)) return "此地暂无可登记发现";
         if ("ENTER_LOCATION".equals(actionCode) && !isEnterableNode(node)) return "此地没有可进入的特殊地点";
         return null;
-    }
-
-    private boolean actedTodayAtNode(Long playerId, Long nodeId, String actionCode) {
-        Long count = playerActionLogMapper.selectCount(new LambdaQueryWrapper<PlayerActionLog>()
-                .eq(PlayerActionLog::getPlayerId, playerId)
-                .ge(PlayerActionLog::getCreatedAt, LocalDateTime.now().toLocalDate().atStartOfDay())
-                .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.nodeId')) = {0}", String.valueOf(nodeId))
-                .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.action')) = {0}", actionCode));
-        return count != null && count > 0;
-    }
-
-    private Set<String> actedActionCodesTodayAtNode(Long playerId, Long nodeId) {
-        if (playerId == null || nodeId == null) return Set.of();
-        List<PlayerActionLog> rows = playerActionLogMapper.selectList(new LambdaQueryWrapper<PlayerActionLog>()
-                .eq(PlayerActionLog::getPlayerId, playerId)
-                .ge(PlayerActionLog::getCreatedAt, LocalDateTime.now().toLocalDate().atStartOfDay())
-                .apply("JSON_UNQUOTE(JSON_EXTRACT(detail_json, '$.nodeId')) = {0}", String.valueOf(nodeId)));
-        if (rows == null || rows.isEmpty()) return Set.of();
-        Set<String> actionCodes = new HashSet<>();
-        for (PlayerActionLog row : rows) {
-            try {
-                Map<String, Object> detail = objectMapper.readValue(row.getDetailJson(), new TypeReference<Map<String, Object>>() {
-                });
-                Object action = detail.get("action");
-                if (action != null) actionCodes.add(String.valueOf(action));
-            } catch (Exception ignored) {
-            }
-        }
-        return actionCodes;
     }
 
     private ActionOutcome nodeActionOutcome(MapNode node, String actionCode) {
@@ -2198,14 +2011,6 @@ public class WorldMapService {
         return new ActionOutcome(messages, JsonText.of("exp", Math.max(4, nodeSpirit(node) / 12)), "EXPLORE", "", "", routeTarget);
     }
 
-    private ResourceDrop nodeGatherReward(MapNode node) {
-        List<ResourceDrop> drops = nodeResourceDrops(node);
-        if (drops.isEmpty()) {
-            throw new BusinessException("此地暂未配置采集产物", "WORLD_GATHER_REWARD_MISSING");
-        }
-        return selectWeightedDrop(drops);
-    }
-
     /** 节点采集/探幽物产定义：drop_rule(MAP_NODE, GATHER) 唯一数据源。 */
     private List<ResourceDrop> nodeResourceDrops(MapNode node) {
         if (node == null || node.getId() == null) {
@@ -2214,27 +2019,6 @@ public class WorldMapService {
         return mapNodeGatherDropProvider.enabledGatherDrops(node.getId()).stream()
                 .map(drop -> new ResourceDrop(drop.itemCode(), drop.itemName(), drop.quantity(), drop.weight()))
                 .toList();
-    }
-
-    private ResourceDrop selectWeightedDrop(List<ResourceDrop> drops) {
-        int totalWeight = drops.stream()
-                .mapToInt(ResourceDrop::weight)
-                .sum();
-        if (totalWeight <= 0) {
-            return drops.get(0);
-        }
-        int cursor = ThreadLocalRandom.current().nextInt(totalWeight);
-        for (ResourceDrop drop : drops) {
-            cursor -= drop.weight();
-            if (cursor < 0) {
-                return drop;
-            }
-        }
-        return drops.get(drops.size() - 1);
-    }
-
-    private ActionOutcome nodeSearchOutcome(MapNode node) {
-        return new ActionOutcome(List.of("你细搜" + nodeDisplayName(node) + "，记录了一条适合后续事件链使用的地脉线索。"), JsonText.of("exp", 10L + nodeRisk(node) * 2L), "EXPLORE", "", "", "");
     }
 
     private ActionOutcome nodeTrackOutcome(MapNode node) {
@@ -2285,46 +2069,6 @@ public class WorldMapService {
         return new ActionOutcome(List.of("你进入" + location + "外围，记录了可供秘境、副业或城镇功能继续接入的入口。"), JsonText.of("exp", 12L + nodeRisk(node) * 3L), "EXPLORE", "进入" + location, "有修士抵达" + location + "。", nodeRouteTarget(node));
     }
 
-    private String nodeActionDetailJson(MapNode node, String actionCode, ActionOutcome outcome) {
-        try {
-            Map<String, Object> detail = new LinkedHashMap<>();
-            detail.put("nodeId", String.valueOf(node.getId()));
-            detail.put("nodeName", nodeDisplayName(node));
-            detail.put("nodeType", node.getNodeType() == null ? "" : node.getNodeType());
-            detail.put("action", actionCode);
-            detail.put("actionName", actionName(actionCode));
-            detail.put("riskLevel", nodeRisk(node));
-            detail.put("routeTarget", outcome.routeTarget());
-            detail.put("messages", outcome.messages());
-            return objectMapper.writeValueAsString(detail);
-        } catch (Exception exception) {
-            throw new BusinessException("地点行动记录生成失败", "WORLD_ACTION_DETAIL_INVALID");
-        }
-    }
-
-    private GameResultCardResponse nodeResultCard(MapNode node, String actionCode, ActionOutcome outcome) {
-        String resultType = switch (actionCode) {
-            case "SCOUT", "TRACK", "CHALLENGE" -> "ENCOUNTER";
-            case "GATHER", "IDENTIFY_HERB" -> "RESOURCE";
-            case "SEARCH" -> "CLUE";
-            case "BREAK_ARRAY", "ENTER_LOCATION" -> "SECRET_REALM";
-            case "NEGOTIATE" -> "MARKET_SIGNAL";
-            case "CAMP" -> "WOUND";
-            case "REGISTER" -> "SECT_PROGRESS";
-            default -> "NOTHING";
-        };
-        Map<String, Object> effects = new LinkedHashMap<>();
-        effects.put("nodeId", node.getId());
-        effects.put("nodeName", nodeDisplayName(node));
-        effects.put("actionCode", actionCode);
-        effects.put("riskLevel", nodeRisk(node));
-        effects.put("nodeType", node.getNodeType() == null ? "" : node.getNodeType());
-        effects.put("routeTarget", outcome.routeTarget());
-        effects.put("rewardJson", outcome.rewardJson());
-        effects.put("messages", outcome.messages());
-        return new GameResultCardResponse(resultType, resultTypeName(resultType), actionTitle(actionCode), String.join("；", outcome.messages()), "WORLD_NODE", String.valueOf(node.getId()), nodeDisplayName(node), outcome.routeTarget(), new ArrayList<>(outcome.messages()), nodeLinkedSystems(node, actionCode), nodeFollowUpRoutes(actionCode, outcome.routeTarget()), effects, "WORLD_NODE:" + node.getId() + ":" + actionCode);
-    }
-
     private void recordNodeIntelIfAny(Long playerId, MapNode node, String actionCode, ActionOutcome outcome) {
         List<String> resourceTags = resourceTags(node);
         List<String> encounterTags = encounterTags(node);
@@ -2350,74 +2094,6 @@ public class WorldMapService {
         if (("SEARCH".equals(actionCode) || "BREAK_ARRAY".equals(actionCode) || "NEGOTIATE".equals(actionCode) || "ENTER_LOCATION".equals(actionCode)) && isEnterableNode(node)) {
             playerIntelService.record(playerId, "NEGOTIATE".equals(actionCode) ? "MARKET" : isSecretNode(node) ? "SECRET_REALM" : "CLUE", "WORLD_NODE", node.getId() + ":" + actionCode, "NEGOTIATE".equals(actionCode) ? "交涉线索：" + nodeDisplayName(node) : "发现地点：" + nodeDisplayName(node), content, "NEGOTIATE".equals(actionCode) ? "/market" : nodeRouteTarget(node).isBlank() ? "/world" : nodeRouteTarget(node), LocalDateTime.now().plusDays(3));
         }
-    }
-
-    private List<String> nodePreparationHints(MapNode node, String actionCode) {
-        List<String> hints = new ArrayList<>();
-        switch (actionCode) {
-            case "SCOUT" -> hints.addAll(List.of("带罗盘或地图残片可提高线索质量", "优先确认敌踪，再决定是否挑战"));
-            case "GATHER" -> hints.addAll(List.of("药锄、矿镐或采集工具可减少损耗", "材料可进入炼丹、炼器、制符或坊市求购"));
-            case "SEARCH" -> hints.addAll(List.of("保留一次探索次数，避免线索过期", "发现事件链后可先整理补给再继续"));
-            case "TRACK" -> hints.addAll(List.of("先查看敌踪情报，再决定是否进入斗法", "追踪会把模糊遭遇整理成战斗准备入口"));
-            case "BREAK_ARRAY" -> hints.addAll(List.of("法修、阵盘和破阵符可以降低失败损耗", "破阵优先打开秘境、遗迹或非战斗分支"));
-            case "IDENTIFY_HERB" -> hints.addAll(List.of("丹修和药锄更容易辨认药性", "药性情报可用于炼丹、坊市求购和宗门灵田"));
-            case "NEGOTIATE" -> hints.addAll(List.of("交涉前预留灵石或宗门身份更稳", "交涉可转成交易、护送、委托或避免战斗"));
-            case "CHALLENGE" -> hints.addAll(List.of("检查气血、灵力、丹药和装备耐久", "先侦查可把敌踪沉淀为情报"));
-            case "CAMP" -> hints.addAll(List.of("适合在高风险地点行动前整理状态", "扎营会记录地点，方便后续回看"));
-            case "REGISTER" -> hints.addAll(List.of("登记会把发现转成宗门、情报或市场可消费线索", "适合在采集、侦查或进入地点后补充公共进度"));
-            case "ENTER_LOCATION" -> hints.addAll(List.of("进入前确认灵石、补给和可撤退路线", "地点入口可沉淀为秘境或市场情报"));
-            default -> hints.add("按当前状态行动");
-        }
-        if (nodeRisk(node) >= 5) hints.add("当前地点风险较高，建议准备恢复丹药");
-        return hints;
-    }
-
-    private List<String> nodeLinkedSystems(MapNode node, String actionCode) {
-        return switch (actionCode) {
-            case "SCOUT" -> List.of("情报", "战斗准备", "记录");
-            case "GATHER" -> List.of("背包", "副业", "坊市");
-            case "SEARCH" -> List.of("事件链", "秘境", "纪事");
-            case "TRACK" -> List.of("斗法准备", "情报", "记录");
-            case "BREAK_ARRAY" -> List.of("秘境", "路线", "事件链");
-            case "IDENTIFY_HERB" -> List.of("炼丹", "坊市", "情报");
-            case "NEGOTIATE" -> List.of("坊市", "委托", "社交");
-            case "CHALLENGE" -> List.of("斗法", "战利品", "记录");
-            case "CAMP" -> List.of("洞府", "状态", "地点日志");
-            case "REGISTER" -> List.of("宗门", "情报", "市场");
-            case "ENTER_LOCATION" -> List.of(nodeLocationSystem(node), "情报", "纪事");
-            default -> List.of("世界");
-        };
-    }
-
-    private List<String> nodeFailureRisks(MapNode node, String actionCode) {
-        List<String> risks = new ArrayList<>();
-        switch (actionCode) {
-            case "GATHER" -> risks.add("可能只获得少量材料或消耗探索次数");
-            case "SEARCH" -> risks.add("可能触发敌踪或得到不完整线索");
-            case "TRACK" -> risks.add("追踪失败可能暴露行踪并提高战斗风险");
-            case "BREAK_ARRAY" -> risks.add("破阵失败可能损耗灵力、符箓或打开危险分支");
-            case "IDENTIFY_HERB" -> risks.add("辨药失败可能得到低品质材料或假药性");
-            case "NEGOTIATE" -> risks.add("交涉失败可能提高价格或触发敌意");
-            case "CHALLENGE" -> risks.addAll(List.of("失败可能产生伤势和耐久损耗", "战斗奖励只由真实斗法结算"));
-            case "REGISTER" -> risks.add("登记本身风险低，但会公开部分发现信息");
-            case "ENTER_LOCATION" -> risks.add("入口可能需要灵石或境界条件");
-            default -> risks.add("失败损失较低，主要消耗时间");
-        }
-        if (nodeRisk(node) >= 5) risks.add("高风险地点可能放大失败损失");
-        return risks;
-    }
-
-    private List<String> nodeFollowUpRoutes(String actionCode, String routeTarget) {
-        List<String> routes = new ArrayList<>();
-        routes.add("/inventory");
-        if ("GATHER".equals(actionCode) || "IDENTIFY_HERB".equals(actionCode)) routes.add("/professions");
-        if ("GATHER".equals(actionCode) || "SEARCH".equals(actionCode) || "IDENTIFY_HERB".equals(actionCode) || "NEGOTIATE".equals(actionCode)) routes.add("/market");
-        if ("CHALLENGE".equals(actionCode) || "SCOUT".equals(actionCode) || "TRACK".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/world?intent=ENCOUNTER" : routeTarget);
-        if ("BREAK_ARRAY".equals(actionCode)) routes.add(routeTarget == null || routeTarget.isBlank() ? "/world?intent=SECRET_REALM" : routeTarget);
-        if ("REGISTER".equals(actionCode)) routes.addAll(List.of("/sect", "/social"));
-        if ("ENTER_LOCATION".equals(actionCode) && routeTarget != null && !routeTarget.isBlank()) routes.add(routeTarget);
-        if ("CAMP".equals(actionCode)) routes.add("/facilities");
-        return routes.stream().distinct().toList();
     }
 
     private boolean canBreakArray(MapNode node) {
@@ -2491,15 +2167,6 @@ public class WorldMapService {
     private record CoreEntry(String label, String route) {
     }
 
-    private String nodeLocationSystem(MapNode node) {
-        return switch (node.getNodeType() == null ? "" : node.getNodeType()) {
-            case "MARKET", "FERRY", "PORT", "SKY_CITY" -> "坊市";
-            case "HERB_FIELD", "MINE", "RUINS", "CAVE", "VOID_RIFT", "ABYSS", "NECROPOLIS" -> "秘境";
-            case "SECT" -> "宗门";
-            default -> "地点";
-        };
-    }
-
     private int nodeRisk(MapNode node) {
         return Math.max(1, node.getDangerLevel() == null ? 1 : node.getDangerLevel());
     }
@@ -2510,17 +2177,6 @@ public class WorldMapService {
 
     private String nodeDisplayName(MapNode node) {
         return node.getName() == null || node.getName().isBlank() ? nodeTypeName(node.getNodeType()) : node.getName();
-    }
-
-    private String nodeRouteHint(MapNode node) {
-        return switch (node.getNodeType() == null ? "" : node.getNodeType()) {
-            case "FOREST", "HERB_FIELD" -> "丹修辨药更稳";
-            case "MINE" -> "器修采矿更利";
-            case "FERRY", "PORT", "REEF" -> "法修水行更顺";
-            case "WASTELAND", "VOLCANO" -> "体修硬闯损耗更低";
-            case "RUINS", "CAVE" -> "剑修破障更快";
-            default -> "按当前状态行动";
-        };
     }
 
     private String nodeRouteTarget(MapNode node) {
@@ -2713,36 +2369,6 @@ public class WorldMapService {
         };
     }
 
-    private String normalizeAction(String actionCode) {
-        String value = actionCode == null ? "" : actionCode.trim().toUpperCase();
-        return switch (value) {
-            case "SCOUT", "GATHER", "SEARCH", "TRACK", "BREAK_ARRAY", "IDENTIFY_HERB", "NEGOTIATE", "CHALLENGE", "CAMP", "REGISTER", "ENTER_LOCATION" -> value;
-            default -> throw new BusinessException("未知地点行动", "WORLD_ACTION_UNKNOWN");
-        };
-    }
-
-    private String normalizeIntent(String intent) {
-        String value = intent == null ? "" : intent.trim().toUpperCase();
-        return switch (value) {
-            case "RESOURCE", "CLUE", "ENCOUNTER", "PREPARE" -> value;
-            default -> throw new BusinessException("未知行动意图", "WORLD_ACTION_INTENT_UNKNOWN");
-        };
-    }
-
-    private String intentName(String intent) {
-        return switch (intent) {
-            case "RESOURCE" -> "资源";
-            case "CLUE" -> "线索";
-            case "ENCOUNTER" -> "敌踪";
-            case "PREPARE" -> "整备";
-            default -> "地点";
-        };
-    }
-
-    private String repeatedActionMessage(String actionCode) {
-        return "今日已在此地执行过" + actionName(actionCode) + "，地点日志保留结果，明日可再次获取收益。";
-    }
-
     private String actionName(String actionCode) {
         return switch (actionCode) {
             case "SCOUT" -> "侦查";
@@ -2758,42 +2384,6 @@ public class WorldMapService {
             case "ENTER_LOCATION" -> "进入地点";
             default -> "行动";
         };
-    }
-
-    private String actionTitle(String actionCode) {
-        return switch (actionCode) {
-            case "SCOUT" -> "侦查结果";
-            case "GATHER" -> "采集结果";
-            case "SEARCH" -> "搜索结果";
-            case "TRACK" -> "追踪结果";
-            case "BREAK_ARRAY" -> "破阵结果";
-            case "IDENTIFY_HERB" -> "辨药结果";
-            case "NEGOTIATE" -> "交涉结果";
-            case "CHALLENGE" -> "战斗准备";
-            case "CAMP" -> "扎营记录";
-            case "REGISTER" -> "登记结果";
-            case "ENTER_LOCATION" -> "地点入口";
-            default -> "行动结果";
-        };
-    }
-
-    private String resultTypeName(String resultType) {
-        return switch (resultType == null ? "" : resultType) {
-            case "RESOURCE" -> "资源结果";
-            case "CLUE" -> "线索结果";
-            case "ENCOUNTER" -> "遭遇结果";
-            case "SECRET_REALM" -> "秘境结果";
-            case "SECT_PROGRESS" -> "宗门结果";
-            case "MARKET_SIGNAL" -> "行情结果";
-            case "WOUND" -> "伤势结果";
-            default -> "普通结果";
-        };
-    }
-
-    private String riskLabel(int riskLevel) {
-        if (riskLevel >= 6) return "高风险";
-        if (riskLevel >= 3) return "有风险";
-        return "低风险";
     }
 
     /**
@@ -2846,15 +2436,6 @@ public class WorldMapService {
         return item;
     }
 
-    private List<String> appendMessages(List<String> messages, List<String> append) {
-        List<String> next = new ArrayList<>(messages);
-        next.addAll(append);
-        return next;
-    }
-
-    private record IntentActionSelection(String actionCode, String message) {
-    }
-
     private record ResourceDrop(String itemCode, String itemName, int quantity, int weight) {
     }
 
@@ -2866,12 +2447,6 @@ public class WorldMapService {
             String chronicleSummary,
             String routeTarget
     ) {
-        private ActionOutcome withMessages(List<String> nextMessages) {
-            return new ActionOutcome(nextMessages, rewardJson, goalActionType, chronicleTitle, chronicleSummary, routeTarget);
-        }
-    }
-
-    private record NodeActionExecution(ActionOutcome outcome, boolean rewardAlreadyGranted) {
     }
 
     private record TravelStatus(

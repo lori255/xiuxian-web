@@ -190,11 +190,10 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void nodeMapReturnsCurrentNodeActionsAndReachableRoute() {
+    void nodeMapReturnsCurrentNodeAndReachableRoute() {
         NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
 
         assertThat(response.currentNode().id()).isEqualTo(15001L);
-        assertThat(response.currentNode().actions()).extracting("code").contains("SCOUT", "GATHER", "SEARCH", "REGISTER");
         assertThat(response.nodes()).extracting("id").contains(15001L, 15002L);
         assertThat(response.nodes().stream().filter(node -> node.id().equals(15002L)).findFirst()).get().extracting("reachable").isEqualTo(true);
         // 产出原型暴露:registry 缺失时回退 STEADY=稳产
@@ -214,32 +213,6 @@ class WorldMapServiceTest {
     }
 
     @Test
-    void gatherActionRecordsNodeDetailAndReturnsNodeMap() {
-        NodeWorldMapResponse response = service.act(PLAYER_ID, "GATHER");
-
-        assertThat(response.resultCard()).isNotNull();
-        assertThat(response.resultCard().sourceType()).isEqualTo("WORLD_NODE");
-        verify(mapNodeDropRewardService).grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15));
-        verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), org.mockito.ArgumentMatchers.contains("\"nodeId\":\"15001\""));
-    }
-
-    @Test
-    void gatherActionGrantsThroughDropRulesOnly() {
-        RewardSummary summary = new RewardSummary(15, 0, List.of("凝露草 x2"), List.of("获得修为 15", "获得物品 凝露草 x2"));
-        when(mapNodeDropRewardService.grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15)))
-                .thenReturn(new MapNodeDropRewardResult(summary));
-
-        NodeWorldMapResponse response = service.act(PLAYER_ID, "GATHER");
-
-        assertThat(response.resultCard()).isNotNull();
-        assertThat(response.messages()).contains("获得修为 15", "获得物品 凝露草 x2");
-        verify(mapNodeDropRewardService).grantWithDropRules(eq(PLAYER_ID), any(MapNode.class), eq("GATHER"), eq("GATHER"), eq(15));
-        verify(directRewardGrantService, never()).grantRewardJson(any(), any(), any(), any(), any());
-        verify(playerNodeDiscoveryMapper).advanceDepth(eq(PLAYER_ID), eq(15001L), eq(5));
-        verify(goalService).recordAction(eq(PLAYER_ID), eq("EXPLORE"), eq(1), org.mockito.ArgumentMatchers.contains("\"action\":\"GATHER\""));
-    }
-
-    @Test
     void nodeMapExposesDepthProgressAndCoreEntry() {
         NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
 
@@ -249,13 +222,6 @@ class WorldMapServiceTest {
         assertThat(response.currentNode().coreEntryLabel()).isEqualTo("深入秘境核心");
         assertThat(response.currentNode().coreEntryRoute()).isEqualTo("/secret-realm");
         assertThat(response.currentNode().depthHint()).contains("深入秘境核心");
-    }
-
-    @Test
-    void gatherActionAdvancesNodeDepthTowardMax() {
-        service.act(PLAYER_ID, "GATHER");
-
-        verify(playerNodeDiscoveryMapper).advanceDepth(eq(PLAYER_ID), eq(15001L), eq(5));
     }
 
     @Test
