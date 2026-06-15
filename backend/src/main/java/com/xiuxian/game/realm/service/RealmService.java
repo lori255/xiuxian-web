@@ -125,6 +125,24 @@ public class RealmService {
         return Optional.ofNullable(template);
     }
 
+    /** 结伴狩猎该境界敌人基础修为奖励（缺列回退 fallback）。 */
+    public long getHuntBaseExp(String realmCode, long fallback) {
+        return getTemplate(realmCode).map(RealmTemplate::getHuntBaseExp)
+                .filter(v -> v != null && v > 0).orElse(fallback);
+    }
+
+    /** 结伴狩猎该境界敌人基础灵石奖励（缺列回退 fallback）。 */
+    public long getHuntBaseStone(String realmCode, long fallback) {
+        return getTemplate(realmCode).map(RealmTemplate::getHuntBaseStone)
+                .filter(v -> v != null && v > 0).orElse(fallback);
+    }
+
+    /** 该境界本命法宝可锻造的最大阶数（缺列回退 fallback）。 */
+    public int getNatalMaxStage(String realmCode, int fallback) {
+        return getTemplate(realmCode).map(RealmTemplate::getNatalMaxStage)
+                .filter(v -> v != null && v > 0).orElse(fallback);
+    }
+
     /** 每境界层数（固定 9）。 */
     public int getLevelsPerRealm() {
         return LEVELS_PER_REALM;

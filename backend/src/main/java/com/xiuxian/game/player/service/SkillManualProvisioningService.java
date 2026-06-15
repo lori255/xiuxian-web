@@ -56,6 +56,8 @@ public class SkillManualProvisioningService {
     private final EffectRuleMapper effectRuleMapper;
     private final EffectRuleItemMapper effectRuleItemMapper;
     private final CacheManager cacheManager;
+    private final com.xiuxian.game.meta.service.GameConfigService gameConfigService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public SkillManualProvisioningService(
             SkillMapper skillMapper,
@@ -69,7 +71,9 @@ public class SkillManualProvisioningService {
             DropRuleItemMapper dropRuleItemMapper,
             EffectRuleMapper effectRuleMapper,
             EffectRuleItemMapper effectRuleItemMapper,
-            CacheManager cacheManager
+            CacheManager cacheManager,
+            com.xiuxian.game.meta.service.GameConfigService gameConfigService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.skillMapper = skillMapper;
         this.itemTemplateMapper = itemTemplateMapper;
@@ -83,6 +87,8 @@ public class SkillManualProvisioningService {
         this.effectRuleMapper = effectRuleMapper;
         this.effectRuleItemMapper = effectRuleItemMapper;
         this.cacheManager = cacheManager;
+        this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -460,39 +466,80 @@ public class SkillManualProvisioningService {
         return "记载「" + skill.getName() + "」的功法玉简。使用后若境界足够，可习得该功法。";
     }
 
+    /** 稀有度阶梯：基础 = 境界序号；特殊功法（被动/控制）再升一阶。由序号推导，加境界自动正确。 */
+    private static final String[] RARITY_LADDER = {"COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"};
+
     private String manualRarity(Skill skill) {
-        return switch (realmRequired(skill)) {
-            case "NASCHANT_SOUL" -> specialSkill(skill) ? "LEGENDARY" : "EPIC";
-            case "GOLDEN_CORE" -> specialSkill(skill) ? "EPIC" : "RARE";
-            case "FOUNDATION" -> specialSkill(skill) ? "RARE" : "UNCOMMON";
-            default -> specialSkill(skill) ? "UNCOMMON" : "COMMON";
-        };
+        int index = realmOrder(skill) + (specialSkill(skill) ? 1 : 0);
+        return RARITY_LADDER[Math.max(0, Math.min(RARITY_LADDER.length - 1, index))];
     }
 
     private boolean specialSkill(Skill skill) {
         return "PASSIVE".equals(skill.getType()) || "CONTROL".equals(skill.getType());
     }
 
+    /** 宗门等级门槛 = 1 + 序号×2（练气1/筑基3/金丹5/元婴7…），由序号推导。 */
     private int sectLevelRequired(Skill skill) {
-        return switch (realmRequired(skill)) {
-            case "NASCHANT_SOUL" -> 7;
-            case "GOLDEN_CORE" -> 5;
-            case "FOUNDATION" -> 3;
-            default -> 1;
-        };
+        return 1 + realmOrder(skill) * 2;
     }
 
     private long sectContributionCost(Skill skill) {
-        long base = switch (realmRequired(skill)) {
+        long base = gameConfigService.longValue(
+                "skill.manual.sect_contribution_base." + realmRequired(skill), defaultContributionBase(skill));
+        return base * (specialSkill(skill) ? 2L : 1L);
+    }
+
+    private int poolChancePercent(Skill skill) {
+        return gameConfigService.intValue(
+                "skill.manual.pool_chance_percent." + realmRequired(skill), defaultPoolChance(skill));
+    }
+
+    private int rarityWeight(Skill skill) {
+        return gameConfigService.intValue(
+                "skill.manual.rarity_weight." + realmRequired(skill), defaultRarityWeight(skill));
+    }
+
+    private int manualSortOrder(Skill skill) {
+        return Math.toIntExact(Math.min(Integer.MAX_VALUE, manualSortBase(skill) + safeSkillId(skill)));
+    }
+
+    /** 排序基数 = 6000 + 序号×1000，纯展示分组，由序号推导。 */
+    private int manualSortBase(Skill skill) {
+        return 6000 + realmOrder(skill) * 1000;
+    }
+
+    /** 玉简池 code = 前缀 + 境界码，由境界码推导。 */
+    private String manualPoolCode(Skill skill) {
+        String realm = realmRequired(skill);
+        return SKILL_MANUAL_POOL_PREFIX + (realm.isBlank() ? "QI_REFINING" : realm);
+    }
+
+    private String worldNodeCode(Skill skill) {
+        return gameConfigService.value(
+                "skill.manual.world_node_code." + realmRequired(skill), defaultWorldNodeCode(skill));
+    }
+
+    private int worldDropWeight(Skill skill) {
+        return gameConfigService.intValue(
+                "skill.manual.world_drop_weight." + realmRequired(skill), defaultWorldDropWeight(skill));
+    }
+
+    /** 境界序号（走 RealmService 数据驱动；未知=0）。 */
+    private int realmOrder(Skill skill) {
+        return realmService.getRealmOrder(realmRequired(skill));
+    }
+
+    // —— 未配置环境/单测的兜底默认（与历史 switch 逐位一致）——
+    private long defaultContributionBase(Skill skill) {
+        return switch (realmRequired(skill)) {
             case "NASCHANT_SOUL" -> 900L;
             case "GOLDEN_CORE" -> 520L;
             case "FOUNDATION" -> 260L;
             default -> 120L;
         };
-        return base * (specialSkill(skill) ? 2L : 1L);
     }
 
-    private int poolChancePercent(Skill skill) {
+    private int defaultPoolChance(Skill skill) {
         return switch (realmRequired(skill)) {
             case "NASCHANT_SOUL" -> 3;
             case "GOLDEN_CORE" -> 8;
@@ -501,7 +548,7 @@ public class SkillManualProvisioningService {
         };
     }
 
-    private int rarityWeight(Skill skill) {
+    private int defaultRarityWeight(Skill skill) {
         return switch (realmRequired(skill)) {
             case "NASCHANT_SOUL" -> 2;
             case "GOLDEN_CORE" -> 6;
@@ -510,29 +557,7 @@ public class SkillManualProvisioningService {
         };
     }
 
-    private int manualSortOrder(Skill skill) {
-        return Math.toIntExact(Math.min(Integer.MAX_VALUE, manualSortBase(skill) + safeSkillId(skill)));
-    }
-
-    private int manualSortBase(Skill skill) {
-        return switch (realmRequired(skill)) {
-            case "NASCHANT_SOUL" -> 9000;
-            case "GOLDEN_CORE" -> 8000;
-            case "FOUNDATION" -> 7000;
-            default -> 6000;
-        };
-    }
-
-    private String manualPoolCode(Skill skill) {
-        return SKILL_MANUAL_POOL_PREFIX + switch (realmRequired(skill)) {
-            case "NASCHANT_SOUL" -> "NASCHANT_SOUL";
-            case "GOLDEN_CORE" -> "GOLDEN_CORE";
-            case "FOUNDATION" -> "FOUNDATION";
-            default -> "QI_REFINING";
-        };
-    }
-
-    private String worldNodeCode(Skill skill) {
+    private String defaultWorldNodeCode(Skill skill) {
         return switch (realmRequired(skill)) {
             case "NASCHANT_SOUL", "GOLDEN_CORE" -> "CORE_LIGHT_DAIS_NODE";
             case "FOUNDATION" -> "ANCIENT_RUINS_NODE";
@@ -540,7 +565,7 @@ public class SkillManualProvisioningService {
         };
     }
 
-    private int worldDropWeight(Skill skill) {
+    private int defaultWorldDropWeight(Skill skill) {
         return switch (realmRequired(skill)) {
             case "NASCHANT_SOUL", "GOLDEN_CORE" -> 1;
             case "FOUNDATION" -> 2;

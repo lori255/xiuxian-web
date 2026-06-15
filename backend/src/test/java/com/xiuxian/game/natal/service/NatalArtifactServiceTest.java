@@ -102,8 +102,25 @@ class NatalArtifactServiceTest {
                 redisTemplate,
                 mock(RealtimeEventService.class),
                 achievementService,
-                mock(ChatService.class)
+                mock(ChatService.class),
+                natalRealmStub()
         );
+    }
+
+    private com.xiuxian.game.realm.service.RealmService natalRealmStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        // 与旧 stageCapFor switch 逐位一致（2/4/7/10），保证行为不变。
+        when(realm.getNatalMaxStage(any(), org.mockito.ArgumentMatchers.anyInt())).thenAnswer(inv -> {
+            String code = inv.getArgument(0);
+            return switch (code == null ? "" : code) {
+                case "QI_REFINING" -> 2;
+                case "FOUNDATION" -> 4;
+                case "GOLDEN_CORE" -> 7;
+                case "NASCHANT_SOUL", "NASCENT_SOUL" -> 10;
+                default -> 10;
+            };
+        });
+        return realm;
     }
 
     @Test

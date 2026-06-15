@@ -84,8 +84,20 @@ class SkillManualProvisioningServiceTest {
                 dropRuleItemMapper,
                 effectRuleMapper,
                 effectRuleItemMapper,
-                cacheManager
+                cacheManager,
+                com.xiuxian.game.support.GameConfigStub.create(),
+                skillManualRealmStub()
         );
+    }
+
+    /** RealmService 桩：境界序号 0/1/2/3，供稀有度阶梯/宗门等级/排序基数推导（与旧 switch 一致）。 */
+    private com.xiuxian.game.realm.service.RealmService skillManualRealmStub() {
+        com.xiuxian.game.realm.service.RealmService realm = mock(com.xiuxian.game.realm.service.RealmService.class);
+        when(realm.getRealmOrder("QI_REFINING")).thenReturn(0);
+        when(realm.getRealmOrder("FOUNDATION")).thenReturn(1);
+        when(realm.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
+        when(realm.getRealmOrder("NASCHANT_SOUL")).thenReturn(3);
+        return realm;
     }
 
     @Test

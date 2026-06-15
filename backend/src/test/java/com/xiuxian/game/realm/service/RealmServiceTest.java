@@ -66,12 +66,36 @@ class RealmServiceTest {
         assertThat(withNewRealm.axis().combatLevel("SPIRIT_TRANSFORM", 9)).isEqualTo(45);
     }
 
+    @Test
+    void exposesIntrinsicStatsFromTemplateWithSafeDefaults() {
+        RealmTemplateMapper mapper = mock(RealmTemplateMapper.class);
+        when(mapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(
+                intrinsic("GOLDEN_CORE", "金丹", 2, 300L, 220L, 7)));
+        RealmService svc = new RealmService(mapper);
+        svc.refreshCache();
+
+        assertThat(svc.getHuntBaseExp("GOLDEN_CORE", 1L)).isEqualTo(300L);
+        assertThat(svc.getHuntBaseStone("GOLDEN_CORE", 1L)).isEqualTo(220L);
+        assertThat(svc.getNatalMaxStage("GOLDEN_CORE", 10)).isEqualTo(7);
+        // 未知境界回退到调用方默认（保证未配置/新境界不崩）。
+        assertThat(svc.getHuntBaseExp("UNKNOWN", 60L)).isEqualTo(60L);
+        assertThat(svc.getNatalMaxStage("UNKNOWN", 10)).isEqualTo(10);
+    }
+
     private RealmTemplate realm(String code, String name, int order) {
         RealmTemplate t = new RealmTemplate();
         t.setCode(code);
         t.setName(name);
         t.setDisplayOrder(order);
         t.setEnabled(1);
+        return t;
+    }
+
+    private RealmTemplate intrinsic(String code, String name, int order, long exp, long stone, int stage) {
+        RealmTemplate t = realm(code, name, order);
+        t.setHuntBaseExp(exp);
+        t.setHuntBaseStone(stone);
+        t.setNatalMaxStage(stage);
         return t;
     }
 }

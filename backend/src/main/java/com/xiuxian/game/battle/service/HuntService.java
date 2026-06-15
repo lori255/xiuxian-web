@@ -443,21 +443,12 @@ public class HuntService {
     }
 
     private long realmBaseExp(String realm) {
-        return switch (realm == null ? "" : realm) {
-            case "FOUNDATION" -> 120;
-            case "GOLDEN_CORE" -> 300;
-            case "NASCHANT_SOUL" -> 600;
-            default -> 60;
-        };
+        // 境界固有基础奖励走 realm_template（V120）；缺列回退练气档 60。
+        return realmService.getHuntBaseExp(realm, 60L);
     }
 
     private long realmBaseStone(String realm) {
-        return switch (realm == null ? "" : realm) {
-            case "FOUNDATION" -> 90;
-            case "GOLDEN_CORE" -> 220;
-            case "NASCHANT_SOUL" -> 450;
-            default -> 45;
-        };
+        return realmService.getHuntBaseStone(realm, 45L);
     }
 
     private BattleEngine.LevelSuppression levelSuppression() {

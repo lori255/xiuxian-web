@@ -17,6 +17,10 @@ public class RealmTemplate {
     private Long minExp;
     private BigDecimal statMultiplier;
     private String description;
+    // 境界固有强度（V120）：结伴狩猎基础奖励、本命法宝阶数上限。加新境界=填这几列。
+    private Long huntBaseExp;
+    private Long huntBaseStone;
+    private Integer natalMaxStage;
     private Integer enabled;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

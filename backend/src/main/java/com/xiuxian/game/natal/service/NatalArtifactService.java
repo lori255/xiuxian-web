@@ -82,6 +82,7 @@ public class NatalArtifactService {
     private final RealtimeEventService realtimeEventService;
     private final AchievementService achievementService;
     private final ChatService chatService;
+    private final com.xiuxian.game.realm.service.RealmService realmService;
 
     public NatalArtifactService(
             PlayerService playerService,
@@ -99,7 +100,8 @@ public class NatalArtifactService {
             StringRedisTemplate redisTemplate,
             RealtimeEventService realtimeEventService,
             AchievementService achievementService,
-            ChatService chatService
+            ChatService chatService,
+            com.xiuxian.game.realm.service.RealmService realmService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -117,6 +119,7 @@ public class NatalArtifactService {
         this.realtimeEventService = realtimeEventService;
         this.achievementService = achievementService;
         this.chatService = chatService;
+        this.realmService = realmService;
     }
 
     // ===== 查询 =====
@@ -698,14 +701,9 @@ public class NatalArtifactService {
     }
 
     private int stageCapFor(Player player) {
-        String realm = player == null || player.getRealm() == null ? "" : player.getRealm();
-        return switch (realm) {
-            case "QI_REFINING" -> 2;
-            case "FOUNDATION" -> 4;
-            case "GOLDEN_CORE" -> 7;
-            case "NASCHANT_SOUL", "NASCENT_SOUL" -> 10;
-            default -> 10;
-        };
+        String realm = player == null ? null : player.getRealm();
+        // 该境界本命法宝阶数上限走 realm_template（V120）；缺列/未知境界回退 10。
+        return realmService.getNatalMaxStage(realm, 10);
     }
 
     private void capVitals(Long playerId) {
