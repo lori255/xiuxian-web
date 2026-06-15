@@ -28,6 +28,7 @@ import com.xiuxian.game.progression.mapper.PlayerDailyTaskMapper;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.reward.service.RewardCostRulePreviewService;
 import com.xiuxian.game.reward.service.RewardRuleGrantService;
+import com.xiuxian.game.common.constant.GameRoutes;
 import com.xiuxian.game.world.dto.WorldStateResponse;
 import com.xiuxian.game.world.service.WorldService;
 import java.time.LocalDate;
@@ -354,34 +355,34 @@ public class GoalService {
             return new RecommendationResponse("BREAKTHROUGH", "准备突破", "修为已经达到当前境界要求，可以尝试突破。", "/");
         }
         if (hasUsablePill(player.getId())) {
-            return new RecommendationResponse("USE_PILL", "使用背包丹药", "背包中有可用丹药，适合出战或突破前整理状态。", "/inventory");
+            return new RecommendationResponse("USE_PILL", "使用背包丹药", "背包中有可用丹药，适合出战或突破前整理状态。", GameRoutes.INVENTORY);
         }
         for (DailyTaskResponse task : tasks) {
             if ("EXPLORE".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "EXPLORE", "前往当前地块", "查看脚下地块的资源、敌踪和风险，再选择采集、搜索或挑战。", "/world");
+                return taskRecommendation(task, "EXPLORE", "前往当前地块", "查看脚下地块的资源、敌踪和风险，再选择采集、搜索或挑战。", GameRoutes.WORLD);
             }
         }
         for (DailyTaskResponse task : tasks) {
             if ("LONG_TASK".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "LONG_TASK", "安排长期派遣", "今日目标需要完成长期派遣，优先查看洞府、灵田或炼器台已解锁的任务。", "/long-tasks");
+                return taskRecommendation(task, "LONG_TASK", "安排长期派遣", "今日目标需要完成长期派遣，优先查看洞府、灵田或炼器台已解锁的任务。", GameRoutes.LONG_TASKS);
             }
         }
         for (DailyTaskResponse task : tasks) {
             if ("SECT_CONTRIBUTION".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "SECT_CONTRIBUTION", "处理宗门事务", "今日目标需要获得宗门贡献，优先查看宗门任务、资源点或可提交的巡查差事。", "/sect");
+                return taskRecommendation(task, "SECT_CONTRIBUTION", "处理宗门事务", "今日目标需要获得宗门贡献，优先查看宗门任务、资源点或可提交的巡查差事。", GameRoutes.SECT);
             }
         }
         for (DailyTaskResponse task : tasks) {
             if ("BATTLE".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", "/world?intent=ENCOUNTER");
+                return taskRecommendation(task, "BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", GameRoutes.WORLD_ENCOUNTER);
             }
         }
         for (DailyTaskResponse task : tasks) {
             if ("PROFESSION_CRAFT".equals(task.taskType()) && !task.completed()) {
-                return taskRecommendation(task, "PROFESSION_CRAFT", "处理副业炼制", "今日目标需要完成副业炼制，先检查配方材料和成功率。", "/professions");
+                return taskRecommendation(task, "PROFESSION_CRAFT", "处理副业炼制", "今日目标需要完成副业炼制，先检查配方材料和成功率。", GameRoutes.PROFESSIONS);
             }
         }
-        return new RecommendationResponse("BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", "/world?intent=ENCOUNTER");
+        return new RecommendationResponse("BATTLE", "处理世界敌踪", "回到世界地标，从敌踪或核心守关进入斗法并推进每日战斗目标。", GameRoutes.WORLD_ENCOUNTER);
     }
 
     private RecommendationResponse taskRecommendation(DailyTaskResponse task, String action, String fallbackTitle, String fallbackDescription, String fallbackRoute) {
@@ -393,10 +394,10 @@ public class GoalService {
 
     private String worldCenteredRoute(String route) {
         if (route == null || route.isBlank()) return route;
-        if (route.equals("/battle")) return "/world?intent=ENCOUNTER";
-        if (route.equals("/explore")) return "/world?intent=CLUE";
-        if (route.equals("/secret-realm")) return "/world?intent=SECRET_REALM";
-        if (route.startsWith("/battle?npc=")) return "/world?intent=ENCOUNTER";
+        if (route.equals(GameRoutes.BATTLE)) return GameRoutes.WORLD_ENCOUNTER;
+        if (route.equals("/explore")) return GameRoutes.WORLD_CLUE;
+        if (route.equals(GameRoutes.SECRET_REALM)) return GameRoutes.WORLD_SECRET_REALM;
+        if (route.startsWith("/battle?npc=")) return GameRoutes.WORLD_ENCOUNTER;
         return route;
     }
 
