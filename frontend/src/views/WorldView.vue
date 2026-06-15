@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CircleDot, ClipboardList, Compass, Home, Landmark, MessageSquare, Route, ScrollText, Search, ShieldAlert, Skull, Sprout, Store, UsersRound, Waypoints } from '@lucide/vue'
-import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type NodeDrop, type SkyPhenomenonToday } from '../services/api'
+import { api, type ApiId, type GameResultCard, type MapNode, type NodeWorldMap, type NodeAction, type NodeDropChannel, type SkyPhenomenonToday } from '../services/api'
 import CompactLog from '../components/CompactLog.vue'
 import ResultFlowCard from '../components/ResultFlowCard.vue'
 import SideDrawer from '../components/SideDrawer.vue'
@@ -25,7 +25,7 @@ const notice = ref('')
 const log = ref<string[]>([])
 const resultCard = ref<GameResultCard | null>(null)
 const activeDrawer = ref<'actions' | 'log' | 'drops' | ''>('')
-const nodeDrops = ref<NodeDrop[]>([])
+const nodeDrops = ref<NodeDropChannel[]>([])
 const nodeDropsLoading = ref(false)
 const nodeDropsError = ref('')
 const travelRemainingSeconds = ref(0)
@@ -942,14 +942,19 @@ onBeforeUnmount(() => {
       <div class="node-drops">
         <p v-if="nodeDropsLoading" class="text-label">加载中...</p>
         <p v-else-if="nodeDropsError" class="error-banner">{{ nodeDropsError }}</p>
-        <p v-else-if="!nodeDrops.length" class="text-label">此地暂无可采集掉落物。</p>
-        <ul v-else class="node-drops__list">
-          <li v-for="drop in nodeDrops" :key="drop.itemCode" class="node-drops__item">
-            <span class="node-drops__name">{{ drop.itemName }}</span>
-            <span class="node-drops__chance">{{ drop.chancePercent }}%</span>
-          </li>
-        </ul>
-        <p class="text-label node-drops__hint">探幽或采集时按权重随机产出，实际收益受地标原型、深度和天象影响。</p>
+        <p v-else-if="!nodeDrops.length" class="text-label">此地暂无可获取掉落物。</p>
+        <div v-else class="node-drops__channels">
+          <section v-for="ch in nodeDrops" :key="ch.channel" class="node-drops__channel">
+            <h4 class="node-drops__channel-title">{{ ch.channelLabel }}</h4>
+            <ul class="node-drops__list">
+              <li v-for="drop in ch.items" :key="drop.itemCode" class="node-drops__item">
+                <span class="node-drops__name">{{ drop.itemName }}</span>
+                <span class="node-drops__chance">{{ drop.chancePercent }}%</span>
+              </li>
+            </ul>
+          </section>
+        </div>
+        <p class="text-label node-drops__hint">按渠道展示该地标各途径的可获取产物；概率为该渠道内的相对权重折算。</p>
       </div>
     </SideDrawer>
     </div>
@@ -985,6 +990,19 @@ onBeforeUnmount(() => {
 
 .node-drops-trigger {
   margin-top: 10px;
+}
+
+.node-drops__channels {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.node-drops__channel-title {
+  margin: 0 0 6px;
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .node-drops__list {
