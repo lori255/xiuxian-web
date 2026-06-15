@@ -281,6 +281,10 @@ public class CultivationService {
         player.setSpiritStone(player.getSpiritStone() - requiredStone);
         player.setExp(player.getExp() - requiredExp);
         double baseRate = Math.min(0.95, 0.72 + player.getRealmLevel() * 0.02 + playerService.spiritRootBreakthroughRatePercent(player) / 100.0);
+        // 0h：高境界突破额外难度（每大境界递减的百分点），默认 0=维持现公式；渡劫/飞升可经 game_config 调高。
+        double realmPenalty = gameConfigService.intValue("cultivation.breakthrough.realm_penalty_per_order", 0)
+                * playerService.realmIndex(player.getRealm()) / 100.0;
+        baseRate = Math.max(0.05, baseRate - realmPenalty);
         int toxinPenalty = breakthroughToxinPenaltyPercent(player);
         double successRate = baseRate * (1.0 - toxinPenalty / 100.0);
         boolean success = ThreadLocalRandom.current().nextDouble() < successRate;
