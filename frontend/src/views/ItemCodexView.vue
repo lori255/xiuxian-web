@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router'
 import SplitLayout from '../components/SplitLayout.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import { api, type CodexItemEntry } from '../services/api'
+import { formatRealm, realmOrder } from '../utils/format'
 
 type EffectChip = {
   label: string
@@ -43,12 +44,12 @@ const rarityOptions: FilterOption[] = [
   { key: 'LEGENDARY', label: '传说' }
 ]
 
+// 境界筛选项由 format.ts 单一源派生（realmOrder + formatRealm），加新境界无需改本组件。
 const realmOptions: FilterOption[] = [
   { key: 'ALL', label: '全部境界' },
-  { key: 'QI_REFINING', label: '练气' },
-  { key: 'FOUNDATION', label: '筑基' },
-  { key: 'GOLDEN_CORE', label: '金丹' },
-  { key: 'NASCHANT_SOUL', label: '元婴' }
+  ...Object.keys(realmOrder)
+    .sort((a, b) => realmOrder[a] - realmOrder[b])
+    .map(code => ({ key: code, label: formatRealm(code) }))
 ]
 
 const knownTypes = new Set(['PILL', 'MATERIAL', 'SKILL_MANUAL', 'EQUIPMENT', 'TALISMAN'])

@@ -12,7 +12,13 @@ const realmLabels: Record<string, string> = {
   QI_REFINING: '练气',
   FOUNDATION: '筑基',
   GOLDEN_CORE: '金丹',
-  NASCHANT_SOUL: '元婴'
+  NASCHANT_SOUL: '元婴',
+  SOUL_FORMATION: '化神',
+  VOID_REFINEMENT: '炼虚',
+  INTEGRATION: '合体',
+  MAHAYANA: '大乘',
+  TRIBULATION: '渡劫',
+  ASCENSION: '飞升'
 }
 
 const spiritRootLabels: Record<string, string> = {
@@ -720,7 +726,13 @@ export const realmOrder: Record<string, number> = {
   QI_REFINING: 0,
   FOUNDATION: 1,
   GOLDEN_CORE: 2,
-  NASCHANT_SOUL: 3
+  NASCHANT_SOUL: 3,
+  SOUL_FORMATION: 4,
+  VOID_REFINEMENT: 5,
+  INTEGRATION: 6,
+  MAHAYANA: 7,
+  TRIBULATION: 8,
+  ASCENSION: 9
 }
 
 const readCode = (value: OptionalCode) => String(value || '').trim()

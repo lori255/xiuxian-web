@@ -4,7 +4,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import { api, type InventoryItem } from '../services/api'
 import { usePlayerStore } from '../stores/player'
 import { addXiuxianEventListener, removeXiuxianEventListener, xiuxianEvents } from '../utils/events'
-import { formatEffectType, formatItemType, formatRarity, formatRealm, formatSources } from '../utils/format'
+import { formatEffectType, formatItemType, formatRarity, formatRealm, formatSources, realmOrder } from '../utils/format'
 import SplitLayout from '../components/SplitLayout.vue'
 import Modal from '../components/Modal.vue'
 import InfoRow from '../components/InfoRow.vue'
@@ -68,7 +68,7 @@ const hpRatio = computed(() => player.value && player.value.maxHp > 0 ? player.v
 const mpRatio = computed(() => player.value && player.value.maxMp > 0 ? player.value.mp / player.value.maxMp : 1)
 const needsRecovery = computed(() => hpRatio.value < 0.55 || mpRatio.value < 0.55)
 const equippedTemplateIds = computed(() => new Set((player.value?.equipment || []).map((item) => item.itemTemplateId)))
-const realmOrder: Record<string, number> = { QI_REFINING: 0, FOUNDATION: 1, GOLDEN_CORE: 2, NASCHANT_SOUL: 3 }
+// realmOrder 复用 format.ts 单一源（加新境界无需改本组件）。
 
 const primaryPreparation = computed(() => {
   if (inCultivation.value) {
