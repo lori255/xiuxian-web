@@ -57,3 +57,62 @@
 | 飞升(9) | … | … | … | … | … |
 
 > 定稿时填实并在 BalanceProbe 中以这些值为断言基准。
+
+---
+
+## 查漏补充（对应主路线图 §12，本期落地项）
+
+> 主路线图 §12 的护栏，Phase 0 必须把"工具/矩阵/基线/规范"先建好。以下为 Phase 0 新增/增补任务。
+
+### 0e 经济基线（主路线图 §12.2）
+- 产出"灵石流量表"：6 新境界各 faucet（怪掉落/秘境/世界Boss/材料变现/派遣）月产估算 vs 现 1–4 境 baseline。
+- 列举/设计 sink（突破消耗、装备强化、坊市手续费、宗门贡献涨价等），定目标比（如净产出增量受控、月产/月耗落容差）。
+- BalanceProbe 增经济断言（产消比、相邻境界灵石产出梯度落区间）。
+- 材料 tier 规则定稿：新境界配方只吃本境界 tier 材料（不跨级 fallback）；新材料周上限策略（`material.weekly_<realm>_cap` 或沿用通用上限，显式决策）。
+
+### 0f 系统覆盖矩阵 + 一次性补缺字段（主路线图 §12.1）
+- 产出**权威"系统覆盖矩阵"**（即主路线图 §12.1 表，落为可勾选清单），每期纵切照它核对。
+- **一次性补字段/框架**（避免每期反复改表）：
+  - `achievement_template.target_realm`、`title_template.min_realm`（成就/称号按境界派发）。
+  - 评估 `pet_template.realm_required`、`secret_realm_template.difficulty_grade`（或威胁随队伍均级缩放）是否加列。
+  - 宗门等级上限决策（现 1–4 → 扩到几？影响 `sect_shop_item.sect_level_required` 门槛映射）。
+  - 排行榜架构决策（战力是否按境界段位分榜 + 新增哪些榜）。
+  - 地图大洲接入规范（新洲经 map_route/传送如何挂载既有世界，枢纽/支线/传送点分类）。
+  - 每日任务/长期派遣推荐**数据驱动化**（按 realm_required 筛，勿硬编码 case）。
+  - 渡劫特殊机制：本期只记决策点，Phase 5 前定（主路线图 §12.6）。
+
+### 0a 增补（迁移工程，主路线图 §12.4）
+- **ID 段分配表（定稿）**：为 6 境界的 skill / item_template / npc_template / map_region / secret_realm / 等预留不冲突 ID 段，按境界顺序分子段；新 code 带 `<REALM>` 前/后缀。
+- **迁移组织**：新内容从 **V123** 起；每境界按表分段、必要时多个 V；模板表 `ON DUPLICATE KEY UPDATE`（幂等），调参 game_config 键 `INSERT IGNORE`（不覆盖线上热调值），曲线键 ON DUPLICATE。
+- **GameConfigStub 同步**：新键迁移默认值必须与 `GameConfigStub.defaults()` 一致；提供 diff 检查步骤。
+- **enabled 列规范**：新增内容表一律带 `enabled`（默认1）。
+- **占位/defer 机制**：突破链等可先占位（`PLACEHOLDER_<realm>` code 或 `breakthrough_requirement.status=PENDING`）；ObtainabilityValidator 对占位输出 WARNING 不 FAIL；纵切补实后转 ACTIVE，合入前校验无 PLACEHOLDER 残留。
+
+### 0b 增补（BalanceProbe 具体化 + 回归基线，主路线图 §12.2/§12.4）
+- **BalanceProbe 显式断言清单**（容差可配，走 game_config）：
+  1. `stat_multiplier` 严格递增且相邻比 ∈ [2.2,2.6]；
+  2. `hunt_base_exp/stone` 严格递增且相邻比 ∈ [目标区间，定稿]；
+  3. `min_exp` 严格递增且相邻比 ∈ [目标区间]；
+  4. 玩家基础四维(g) / 怪物威胁(g) ∈ 容差（不碾压/不送）；
+  5. 跨境界单调、梯度落区间。
+- **养成反推公式**：给出 `min_exp = 目标天数 × 日时长 × (α·狩猎速率 + (1-α)·闭关速率)` 之类显式模型 + 基线假设（α、遭遇率），并定**层级内节奏**（1–9 层是否递减加速，落 `game_config`）。
+- **回归 baseline + 容差**：保存现 1–4 境界关键数值快照（realm_template 4 行、`canonical(g)` g≤36、突破 exp/产出），新增 `RealmRegressionTest` 断言这些不变（容差显式，如 canonical ≤0.5%）；改任何共享公式必须过此测试。
+- **语义平衡人工评审清单**（BalanceProbe 测不了的）：技能矩阵覆盖率（元素×类型无空缺/无纯重复）、同境界装备四维组合互补（非全 HP+DEF）、获取难度与稀有度相符、无严格劣化项。BalanceProbe 可输出这些"信息表"供人工评审，DoD 要求数值/策划签字。
+
+### 0c 增补（ObtainabilityValidator 设计，主路线图 §12.3/§12.4）
+- **参数化**：`@ParameterizedTest` 遍历 `realmService.getAllRealms()`，按境界过滤校验，加境界零改测试代码。
+- **递归前置不悬空**：对每个 item/skill 校验 ≥1 有效入边，且入边前置（配方输入材料、节点 min_realm、商店境界/宗门等级）递归可达；用拓扑排序检测环、缓存递归结果、超时告警（防 N² 卡死）。
+- **专项检查**：配方输入不跨级 fallback（全本境界材料）；突破料与配方输入重叠时校验非竞争来源；占位 code 输出 WARNING；区分一次性/重复获取（后者启发式校验周产出满足消耗）。
+
+### 0d 增补（前端，主路线图 §12.1）
+- `format.ts` 补 `realmLabels` + **`realmOrder`** 6 新境界（前端排序/渲染用单一源）。
+- 评估前端"境界可见 flag"（`game_config ui.realm.<realm>.visible`），配合 enabled 下线时前端隐藏。
+- 攻略骨架"境界阶梯(10境)"章节。
+
+### Phase 0 验证清单增补
+- [ ] 系统覆盖矩阵已产出并评审；一次性补缺字段迁移就位（成就/称号等）。
+- [ ] 灵石流量表 + sink 设计 + 经济 BalanceProbe 断言就位。
+- [ ] ID 段分配表、迁移幂等/拆分规范、GameConfigStub 同步检查就位。
+- [ ] BalanceProbe 显式断言清单 + RealmRegressionTest（1–4 境不变）+ 养成反推公式 + 语义评审清单 就位。
+- [ ] ObtainabilityValidator 参数化 + 递归前置 + 占位 WARNING + 配方不跨级 就位。
+- [ ] 防 `switch(realm)` grep 守卫纳入评审。
