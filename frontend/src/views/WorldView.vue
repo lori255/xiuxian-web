@@ -353,9 +353,15 @@ const handleWorldCommand = async () => {
 }
 
 // 导航型行动事件接受后,前往其入口(战斗/坊市/秘境);探幽会话保留,处理完返回可继续深入。
+// 入口是一次性的:跳转前先在后端消费掉,避免返回后入口仍在、可反复进入刷怪。
 const goEventRoute = async () => {
   const target = activeDelve.value?.lastEventRoute
   if (!target) return
+  try {
+    world.value = await api.consumeDelveRoute()
+  } catch {
+    // 消费失败不阻断跳转,最坏情况下入口仍在,下次深入/决策时也会清除。
+  }
   await router.push(target)
 }
 

@@ -481,6 +481,36 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void delveDeeperAvoidsRepeatingTheImmediatelyPreviousEvent() {
+        PlayerNodeDelve delve = activeDelveFixture(15001L, 2, 5, 0);
+        // 上一次事件是 90001（即便它权重极高），本次也应避开它，改抽池中另一个。
+        delve.setStateJson("{\"lastEventKey\":\"SIG:90001\",\"lastEventTitle\":\"x\",\"lastEventDetail\":\"y\"}");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+        when(gameConfigService.intValue(eq("world.delve.complex_event_chance"), eq(30))).thenReturn(100);
+        when(delveEventTemplateMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(delveEvent(90001L, "EVT_A", "ANY", 999), delveEvent(90002L, "EVT_B", "ANY", 1)));
+
+        service.delveDeeper(PLAYER_ID, 2);
+
+        assertThat(delve.getPendingEventId()).isEqualTo(90002L);
+    }
+
+    @Test
+    void consumeDelveEventRouteClearsPendingEntranceSoItIsOneTime() {
+        PlayerNodeDelve delve = activeDelveFixture(15001L, 3, 5, 0);
+        delve.setStateJson("{\"lastEventRoute\":\"/secret-realm\",\"lastEventRouteLabel\":\"进入秘境/遗迹\","
+                + "\"lastEventTitle\":\"百草灵田·破阵之机\",\"lastEventDetail\":\"x\"}");
+        when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(delve);
+
+        NodeWorldMapResponse response = service.consumeDelveEventRoute(PLAYER_ID);
+
+        // 入口被消费:返回的 delve 不再带 route，会话仍在(可继续深入)，避免返回后重复进入刷怪。
+        assertThat(response.delve()).isNotNull();
+        assertThat(response.delve().lastEventRoute()).isEmpty();
+        assertThat(delve.getStateJson()).doesNotContain("/secret-realm");
+    }
+
+    @Test
     void delveDeeperAtSecretRealmCoreOnlyRevealsEntrance() {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 4, 5));
 

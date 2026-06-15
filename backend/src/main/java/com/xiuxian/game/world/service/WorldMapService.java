@@ -700,6 +700,8 @@ public class WorldMapService {
                     writeState(delve, encounter.title(), encounter.description());
                     putState(delve, "pendingKind", "COMPLEX");
                 }
+                // 记录本次事件 key，供下一层"不连续重复"判定。
+                putState(delve, "lastEventKey", encounter.eventKey());
                 persistDelve(delve);
                 messages.add(encounter.title() + "：" + encounter.description());
                 messages.add("请在下方做出抉择。");
@@ -822,6 +824,24 @@ public class WorldMapService {
         messages.addAll(settleDelve(delve, node, "BANKED"));
         persistDelve(delve);
         return buildNodeMap(playerId, position, node, messages, null);
+    }
+
+    /**
+     * 消费导航型行动事件留下的跳转入口（一次性）：玩家点「前往」战斗/坊市/秘境时调用，
+     * 立即清除会话里的 lastEventRoute，使其用过即失效——避免处理完返回后入口仍在、可反复进入刷怪。
+     * 探幽会话本身保留（仍可继续深入），仅清掉这一次性的入口提示。
+     */
+    @Transactional
+    public NodeWorldMapResponse consumeDelveEventRoute(Long playerId) {
+        PlayerPosition position = ensurePlayerPosition(playerId);
+        MapNode node = ensurePlayerNodePosition(playerId, position);
+        settleExpiredDelve(playerId);
+        PlayerNodeDelve delve = activeDelve(playerId);
+        if (delve != null) {
+            clearEventRoute(delve);
+            persistDelve(delve);
+        }
+        return buildNodeMap(playerId, position, node, List.of(), null);
     }
 
     private List<String> enterCore(PlayerNodeDelve delve, MapNode node) {
@@ -960,36 +980,44 @@ public class WorldMapService {
         if (ThreadLocalRandom.current().nextInt(100) >= chance) {
             return null;
         }
-        List<DelveEventTemplate> signatures = eligibleSignatureEvents(node, depth, delve);
         int actionWeight = Math.max(0, gameConfigService.intValue("world.delve.action_event_weight", 0));
-        List<String> actionCodes = actionWeight > 0 ? applicableActionCodes(node) : List.of();
-
-        int totalWeight = 0;
-        for (DelveEventTemplate template : signatures) {
-            totalWeight += signatureWeight(template);
+        List<DelveCandidate> candidates = new ArrayList<>();
+        for (DelveEventTemplate template : eligibleSignatureEvents(node, depth, delve)) {
+            candidates.add(new DelveCandidate("SIG:" + template.getId(), signatureWeight(template), template, null));
         }
-        totalWeight += actionWeight * actionCodes.size();
-        if (totalWeight <= 0) {
+        if (actionWeight > 0) {
+            for (String code : applicableActionCodes(node)) {
+                candidates.add(new DelveCandidate("ACT:" + code, actionWeight, null, code));
+            }
+        }
+        if (candidates.isEmpty()) {
             return null;
         }
+        // 不连续重复：池中还有其它选项时，排除上一次刚触发的同一事件，避免"总是同一个"。
+        String lastKey = readState(delve, "lastEventKey");
+        if (candidates.size() > 1 && !lastKey.isBlank()) {
+            candidates.removeIf(candidate -> candidate.key().equals(lastKey));
+        }
+        int totalWeight = 0;
+        for (DelveCandidate candidate : candidates) {
+            totalWeight += Math.max(1, candidate.weight());
+        }
         int roll = ThreadLocalRandom.current().nextInt(totalWeight);
-        for (DelveEventTemplate template : signatures) {
-            roll -= signatureWeight(template);
+        DelveCandidate picked = candidates.get(candidates.size() - 1);
+        for (DelveCandidate candidate : candidates) {
+            roll -= Math.max(1, candidate.weight());
             if (roll < 0) {
-                return DelveEncounter.signature(template);
+                picked = candidate;
+                break;
             }
         }
-        for (String code : actionCodes) {
-            roll -= actionWeight;
-            if (roll < 0) {
-                return synthesizeActionEvent(node, code);
-            }
-        }
-        // 浮点/取整兜底：返回最后一个候选。
-        if (!actionCodes.isEmpty()) {
-            return synthesizeActionEvent(node, actionCodes.get(actionCodes.size() - 1));
-        }
-        return signatures.isEmpty() ? null : DelveEncounter.signature(signatures.get(signatures.size() - 1));
+        return picked.template() != null
+                ? DelveEncounter.signature(picked.template())
+                : synthesizeActionEvent(node, picked.actionCode());
+    }
+
+    /** 事件池候选：签名事件(template 非空)或行动事件(actionCode 非空)，key 用于不连续重复判定。 */
+    private record DelveCandidate(String key, int weight, DelveEventTemplate template, String actionCode) {
     }
 
     private int signatureWeight(DelveEventTemplate template) {
@@ -1161,15 +1189,16 @@ public class WorldMapService {
             String title,
             String description,
             String choicesJson,
-            String routeTarget
+            String routeTarget,
+            String eventKey
     ) {
         static DelveEncounter signature(DelveEventTemplate template) {
             return new DelveEncounter(false, template.getId(), null, template.getName(),
-                    template.getDescription(), template.getChoicesJson(), null);
+                    template.getDescription(), template.getChoicesJson(), null, "SIG:" + template.getId());
         }
 
         static DelveEncounter action(String code, String title, String description, String choicesJson, String route) {
-            return new DelveEncounter(true, null, code, title, description, choicesJson, route);
+            return new DelveEncounter(true, null, code, title, description, choicesJson, route, "ACT:" + code);
         }
     }
 

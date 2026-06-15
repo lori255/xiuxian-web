@@ -2027,6 +2027,7 @@ export const api = {
     body: JSON.stringify({ expectedDepth })
   }),
   bankDelve: () => request<NodeWorldMap>('/api/world/delve/bank', { method: 'POST' }),
+  consumeDelveRoute: () => request<NodeWorldMap>('/api/world/delve/consume-route', { method: 'POST' }),
   chooseDelveEvent: (expectedDepth: number, choiceCode: string) => request<NodeWorldMap>('/api/world/delve/choose', {
     method: 'POST',
     body: JSON.stringify({ expectedDepth, choiceCode })

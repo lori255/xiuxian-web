@@ -90,6 +90,12 @@ public class WorldController {
         return ApiResponse.ok(worldMapService.chooseBoon(playerId, request == null ? null : request.boonCode()));
     }
 
+    /** 消费导航型行动事件的跳转入口：前端在玩家点「前往」时调用，使该入口一次性、防止返回后重复进入刷怪。 */
+    @PostMapping("/delve/consume-route")
+    public ApiResponse<NodeWorldMapResponse> consumeDelveRoute(@CurrentPlayerId Long playerId) {
+        return ApiResponse.ok(worldMapService.consumeDelveEventRoute(playerId));
+    }
+
     @GetMapping("/today")
     public ApiResponse<WorldStateResponse> today() {
         return ApiResponse.ok(worldService.today());
