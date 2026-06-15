@@ -69,7 +69,8 @@ class CultivationServiceTest {
                 facilityService,
                 breakthroughRequirementService,
                 mock(com.xiuxian.game.realtime.service.RealtimeEventService.class),
-                GameConfigStub.create()
+                GameConfigStub.create(),
+                mock(com.xiuxian.game.realm.service.RealmService.class)
         );
         when(playerService.realmIndex("QI_REFINING")).thenReturn(0);
         when(worldService.cultivationRate(REGION_ID)).thenReturn(BigDecimal.ONE);

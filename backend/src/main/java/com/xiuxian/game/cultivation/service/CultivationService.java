@@ -16,6 +16,7 @@ import com.xiuxian.game.player.service.EffectivePlayerStats;
 import com.xiuxian.game.player.service.PlayerService;
 import com.xiuxian.game.progression.service.GoalService;
 import com.xiuxian.game.ranking.service.RankingService;
+import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.realtime.service.RealtimeEventService;
 import com.xiuxian.game.world.service.WorldService;
 import java.math.BigDecimal;
@@ -45,6 +46,7 @@ public class CultivationService {
     private final BreakthroughRequirementService breakthroughRequirementService;
     private final RealtimeEventService realtimeEventService;
     private final GameConfigService gameConfigService;
+    private final RealmService realmService;
 
     public CultivationService(
             PlayerService playerService,
@@ -57,7 +59,8 @@ public class CultivationService {
             FacilityService facilityService,
             BreakthroughRequirementService breakthroughRequirementService,
             RealtimeEventService realtimeEventService,
-            GameConfigService gameConfigService
+            GameConfigService gameConfigService,
+            RealmService realmService
     ) {
         this.playerService = playerService;
         this.playerMapper = playerMapper;
@@ -70,6 +73,7 @@ public class CultivationService {
         this.breakthroughRequirementService = breakthroughRequirementService;
         this.realtimeEventService = realtimeEventService;
         this.gameConfigService = gameConfigService;
+        this.realmService = realmService;
     }
 
     /** 闭关/打坐离线结算的最长时长（小时），超过不再累计。走 game_config 可热调，默认 10。 */
@@ -593,19 +597,20 @@ public class CultivationService {
             player.setMp(player.getMaxMp());
             return;
         }
-        switch (player.getRealm()) {
-            case "QI_REFINING" -> player.setRealm("FOUNDATION");
-            case "FOUNDATION" -> player.setRealm("GOLDEN_CORE");
-            case "GOLDEN_CORE" -> player.setRealm("NASCHANT_SOUL");
-            default -> throw new BusinessException("未知境界，无法晋升：" + player.getRealm());
+        // 大境界突破：下一境界与增量均数据驱动（父 spec §2.2 加境界零代码改）。
+        int currentOrder = realmService.getRealmOrder(player.getRealm());
+        String nextRealm = realmService.getRealmCodeByOrder(currentOrder + 1);
+        if (nextRealm == null || nextRealm.equals(player.getRealm())) {
+            // 顶境界（如飞升 9 层）已无更高境界，无法继续晋升。
+            throw new BusinessException("已至当世最高境界，无法继续晋升：" + realmService.getRealmName(player.getRealm()));
         }
-        player.setRealmLevel(1);
-        player.setMaxHp(player.getMaxHp() + 40);
-        player.setMaxMp(player.getMaxMp() + 30);
-        player.setAttack(player.getAttack() + 8);
-        player.setDefense(player.getDefense() + 5);
-        player.setHp(player.getMaxHp());
-        player.setMp(player.getMaxMp());
+        // 大境界突破增量按"源境界"取 game_config，默认 40/30/8/5（与历史行为及 canonical 曲线对齐）。
+        String key = "progression.major_breakthrough." + player.getRealm() + ".";
+        RealmAdvancement.apply(player, nextRealm, new RealmAdvancement.Gains(
+                gameConfigService.intValue(key + "hp", 40),
+                gameConfigService.intValue(key + "mp", 30),
+                gameConfigService.intValue(key + "attack", 8),
+                gameConfigService.intValue(key + "defense", 5)));
     }
 
     private record CultivationRateContext(double ratePerHour, double baseRatePerHour, int toxicityPenaltyPercent) {
