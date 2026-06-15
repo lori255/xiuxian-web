@@ -37,20 +37,43 @@ public class TowerEncounterService {
     /** 第 floor 层的守关敌人（已缩放）。floor 从 1 起。 */
     public NpcTemplate encounterFor(int floor) {
         int safeFloor = Math.max(1, floor);
-        int targetLevel = targetCombatLevel(safeFloor);
-        NpcTemplate base = pickBaseTemplate(safeFloor, targetLevel);
-        return scaleTemplate(base, targetLevel);
+        double perFloor = gameConfigService.doubleValue("tower.level.per_floor", 1.0);
+        int base = gameConfigService.intValue("tower.level.base", 0);
+        long rawLevel = Math.round(perFloor * safeFloor) + base;
+        int targetLevel = (int) Math.max(1, Math.min(MonsterThreatScaling.MAX_COMBAT_LEVEL, rawLevel));
+        // 超出战斗等级天花板（元婴9=36）的层数：境界阶梯已封顶，改为按层纯加数值，让塔顶不再被白刷。
+        int overflow = (int) Math.max(0, rawLevel - MonsterThreatScaling.MAX_COMBAT_LEVEL);
+        NpcTemplate baseTemplate = pickBaseTemplate(safeFloor, targetLevel);
+        NpcTemplate scaled = scaleTemplate(baseTemplate, targetLevel);
+        if (overflow > 0) {
+            applyOverflowGrowth(scaled, overflow);
+        }
+        return scaled;
+    }
+
+    /**
+     * 过顶成长：到达战斗等级上限后，每多一层按配置百分比<strong>线性</strong>放大守关怪四维
+     * （HP/MP 用 hp 系数、攻击用 attack 系数、防御用 defense 系数），直到满级玩家也刷不动。
+     * 线性而非复利，避免几层就爆炸；要更陡只需调大对应 game_config 百分比。
+     */
+    private void applyOverflowGrowth(NpcTemplate npc, int overflow) {
+        double hpRate = gameConfigService.doubleValue("tower.hp_growth_percent", 15) / 100.0;
+        double attackRate = gameConfigService.doubleValue("tower.attack_growth_percent", 10) / 100.0;
+        double defenseRate = gameConfigService.doubleValue("tower.defense_growth_percent", 8) / 100.0;
+        npc.setMaxHp(grow(npc.getMaxHp(), hpRate, overflow));
+        npc.setMaxMp(grow(npc.getMaxMp(), hpRate, overflow));
+        npc.setAttack(grow(npc.getAttack(), attackRate, overflow));
+        npc.setDefense(grow(npc.getDefense(), defenseRate, overflow));
+    }
+
+    private int grow(Integer base, double perFloorRate, int overflow) {
+        int safeBase = nullToOne(base);
+        return (int) Math.max(1, Math.round(safeBase * (1.0 + perFloorRate * overflow)));
     }
 
     /** 该层守关敌人展示名（用于战斗 sourceName / 预览）。 */
     public String encounterName(int floor) {
         return "心魔塔·第 " + Math.max(1, floor) + " 层";
-    }
-
-    private int targetCombatLevel(int floor) {
-        double perFloor = gameConfigService.doubleValue("tower.level.per_floor", 1.0);
-        int base = gameConfigService.intValue("tower.level.base", 0);
-        return MonsterThreatScaling.targetCombatLevel(floor, perFloor, base);
     }
 
     /**

@@ -1,0 +1,71 @@
+package com.xiuxian.game.tower.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xiuxian.game.npc.entity.NpcTemplate;
+import com.xiuxian.game.npc.mapper.NpcTemplateMapper;
+import com.xiuxian.game.support.GameConfigStub;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+@SuppressWarnings("unchecked")
+class TowerEncounterServiceTest {
+
+    private NpcTemplateMapper npcTemplateMapper;
+    private TowerEncounterService service;
+
+    @BeforeEach
+    void setUp() {
+        npcTemplateMapper = mock(NpcTemplateMapper.class);
+        // 池中只有一只元婴9级（战斗等级36）模板，四维取 canonical(36) 基准。
+        when(npcTemplateMapper.selectList(any(LambdaQueryWrapper.class)))
+                .thenReturn(List.of(nascentSoulNine()));
+        service = new TowerEncounterService(npcTemplateMapper, GameConfigStub.create());
+    }
+
+    @Test
+    void atOrBelowCapFloorKeepsBaseStats() {
+        // 第 36 层 rawLevel=36，无 overflow，保持元婴9基准属性。
+        NpcTemplate floor36 = service.encounterFor(36);
+        assertThat(floor36.getMaxHp()).isEqualTo(400);
+        assertThat(floor36.getAttack()).isEqualTo(74);
+        assertThat(floor36.getDefense()).isEqualTo(55);
+    }
+
+    @Test
+    void beyondCapFloorScalesStatsLinearlyByGrowthPercent() {
+        // 第 50 层 rawLevel=50，overflow=14；growth: hp15%/atk10%/def8% 每 overflow 层（线性）。
+        NpcTemplate floor50 = service.encounterFor(50);
+        assertThat(floor50.getMaxHp()).isEqualTo(1240);   // 400 * (1 + 0.15*14) = 400*3.1
+        assertThat(floor50.getAttack()).isEqualTo(178);   // 74  * (1 + 0.10*14) = 74*2.4
+        assertThat(floor50.getDefense()).isEqualTo(117);  // 55  * (1 + 0.08*14) = 55*2.12
+    }
+
+    @Test
+    void deeperFloorsKeepGrowingMonotonically() {
+        assertThat(service.encounterFor(100).getMaxHp())
+                .isGreaterThan(service.encounterFor(50).getMaxHp());
+        assertThat(service.encounterFor(50).getMaxHp())
+                .isGreaterThan(service.encounterFor(36).getMaxHp());
+    }
+
+    private NpcTemplate nascentSoulNine() {
+        NpcTemplate npc = new NpcTemplate();
+        npc.setId(3026L);
+        npc.setCode("NETHER_KING_REMNANT");
+        npc.setName("冥君残识");
+        npc.setNpcType("ELITE");
+        npc.setRealm("NASCHANT_SOUL");
+        npc.setRealmLevel(9);
+        npc.setMaxHp(400);
+        npc.setMaxMp(298);
+        npc.setAttack(74);
+        npc.setDefense(55);
+        return npc;
+    }
+}
