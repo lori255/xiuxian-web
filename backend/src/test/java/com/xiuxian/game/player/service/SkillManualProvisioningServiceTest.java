@@ -213,6 +213,9 @@ class SkillManualProvisioningServiceTest {
         MapNode node = node(21L);
         DropRule rule = dropRule(500L, node);
         DropRuleItem dropItem = dropRuleItem(600L, rule.getId(), manual.getId(), manual.getCode(), 2);
+        // 已完整 provision 的玉简掉落应带本境界界限(FOUNDATION)，使重跑判定无变更(幂等)。
+        dropItem.setRealmMin("FOUNDATION");
+        dropItem.setRealmMax("FOUNDATION");
         EffectRule effectRule = effectRule(700L, manual.getCode());
         EffectRuleItem effectRuleItem = effectRuleItem(800L, effectRule.getId());
 
