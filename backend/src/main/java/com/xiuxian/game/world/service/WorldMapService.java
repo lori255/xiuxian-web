@@ -981,13 +981,17 @@ public class WorldMapService {
             return null;
         }
         int actionWeight = Math.max(0, gameConfigService.intValue("world.delve.action_event_weight", 0));
+        // 功法玉简(SEARCH)单独配权重，默认高于通用行动事件——提升探幽得功法玉简的频率，
+        // 又不抬高其它行动事件/全局触发率（解决"玉简掉落概率偏低"）。
+        int searchWeight = Math.max(0, gameConfigService.intValue("world.delve.search_event_weight", actionWeight));
         List<DelveCandidate> candidates = new ArrayList<>();
         for (DelveEventTemplate template : eligibleSignatureEvents(node, depth, delve)) {
             candidates.add(new DelveCandidate("SIG:" + template.getId(), signatureWeight(template), template, null));
         }
-        if (actionWeight > 0) {
-            for (String code : applicableActionCodes(node)) {
-                candidates.add(new DelveCandidate("ACT:" + code, actionWeight, null, code));
+        for (String code : applicableActionCodes(node)) {
+            int weight = "SEARCH".equals(code) ? searchWeight : actionWeight;
+            if (weight > 0) {
+                candidates.add(new DelveCandidate("ACT:" + code, weight, null, code));
             }
         }
         if (candidates.isEmpty()) {
