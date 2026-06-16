@@ -18,6 +18,7 @@ public record MapNodeResponse(
         String description,
         List<String> resourceTags,
         List<String> encounterTags,
+        List<String> highlights,
         String discoveryLevel,
         Integer exploreDepth,
         Integer maxDepth,

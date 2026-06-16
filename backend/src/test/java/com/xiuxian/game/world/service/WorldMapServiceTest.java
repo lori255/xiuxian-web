@@ -203,6 +203,21 @@ class WorldMapServiceTest {
     }
 
     @Test
+    void nodeMapHighlightsAreDerivedFromRealNodeContent() {
+        // 仅给当前节点(15001)挂功法玉简掉落规则,其它节点 count 默认 0
+        when(dropRuleMapper.countEnabledRulesByOwnerAndChannel(eq("MAP_NODE"), eq(15001L), eq("SKILL_MANUAL")))
+                .thenReturn(1);
+
+        NodeWorldMapResponse response = service.nodeMap(PLAYER_ID);
+
+        // 当前节点挂了玉简规则 + capabilities=7(秘境+破阵) → 真实看点齐全,且「功法玉简」与 SEARCH 同源
+        assertThat(response.currentNode().highlights()).containsExactly("功法玉简", "秘境", "阵纹机关");
+        // 坊市(15002)没挂玉简规则 → 不会误标「功法玉简」,只反映其真实能力(可入地点)
+        var market = response.nodes().stream().filter(node -> node.id().equals(15002L)).findFirst().orElseThrow();
+        assertThat(market.highlights()).contains("可入地点").doesNotContain("功法玉简");
+    }
+
+    @Test
     void nodeMapRestoresActiveDelveAfterRefresh() {
         when(playerNodeDelveMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(activeDelveFixture(15001L, 2, 5));
 

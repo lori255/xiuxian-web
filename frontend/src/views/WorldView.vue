@@ -527,6 +527,13 @@ onBeforeUnmount(() => {
                   <em v-if="node.archetypeLabel" class="archetype-tag" :data-archetype="node.archetype">{{ node.archetypeLabel }}</em>
                 </small>
                 <small>灵气 {{ node.spiritDensity }} · {{ travelText(node) }}</small>
+                <small v-if="node.highlights && node.highlights.length" class="map-node-card__highlights">
+                  <em
+                    v-for="tag in node.highlights"
+                    :key="`h-${tag}`"
+                    class="node-highlight"
+                    :class="{ 'node-highlight--manual': tag === '功法玉简' }">{{ tag }}</em>
+                </small>
                 <small v-if="node.current || node.exploreDepth > 0">{{ node.conquered ? '已征服' : node.fullyExplored ? '已探明 · 可深入核心' : `探明 ${node.exploreDepth}/${node.maxDepth}` }}</small>
               </span>
               <span class="map-node-card__state">{{ activeTraveling && node.id === world?.destinationNodeId ? '目的地' : node.current ? '当前' : node.reachable ? '可达' : '已知' }}</span>
@@ -558,9 +565,14 @@ onBeforeUnmount(() => {
           <i v-for="step in selectedNode.maxDepth" :key="step" :class="{ filled: step <= selectedNode.exploreDepth }" />
         </div>
         <div class="node-tags node-tags--compact">
+          <span
+            v-for="tag in selectedNode.highlights"
+            :key="`h-${tag}`"
+            class="tag node-highlight"
+            :class="{ 'node-highlight--manual': tag === '功法玉简' }">{{ tag }}</span>
           <span v-for="tag in selectedNode.resourceTags.slice(0, 2)" :key="`r-${tag}`" class="tag tag-primary">{{ tag }}</span>
           <span v-for="tag in selectedNode.encounterTags.slice(0, 2)" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
-          <span v-if="!selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确资源或敌踪。</span>
+          <span v-if="!selectedNode.highlights.length && !selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确看点、资源或敌踪。</span>
         </div>
         <p v-if="archetypeHint" class="node-archetype-hint">{{ archetypeHint }}</p>
         <button class="btn btn-small btn-ghost node-drops-trigger" type="button" @click="openNodeDrops(selectedNode)">
@@ -704,6 +716,26 @@ onBeforeUnmount(() => {
 .archetype-tag[data-archetype='SET_COLLECT'] { background: #1c7ed6; }
 .archetype-tag[data-archetype='MILESTONE'] { background: #7048e8; }
 .archetype-tag[data-archetype='DYNAMIC'] { background: #0ca678; }
+.map-node-card__highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.node-highlight {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.6;
+  color: #fff;
+  background: #495057;
+}
+/* 功法玉简：地图上最醒目的看点，认准它去探幽即可搜到对应境界功法 */
+.node-highlight--manual {
+  background: #f08c00;
+  font-weight: 600;
+}
 .node-archetype-hint {
   margin: 8px 0 0;
   padding: 8px 10px;

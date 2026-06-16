@@ -1640,6 +1640,7 @@ export interface MapNode {
   description: string
   resourceTags: string[]
   encounterTags: string[]
+  highlights: string[]
   discoveryLevel: string
   exploreDepth: number
   maxDepth: number

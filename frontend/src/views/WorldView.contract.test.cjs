@@ -45,6 +45,15 @@ if (/if\s*\(\s*!result\.resultCard\s*&&\s*result\.messages\.length\s*\)\s*\{\s*n
   throw new Error('WorldView must surface world action messages even when the backend also returns a resultCard.')
 }
 
+// 地图节点必须暴露由真实内容派生的「看点」标签（尤其「功法玉简」），否则玩家无从知道去哪个节点搜功法。
+if (!/node\.highlights/.test(viewSource)) {
+  throw new Error('WorldView must render node.highlights so players can see which node yields skill manuals (功法玉简) etc.')
+}
+
+if (!/node-highlight--manual/.test(viewSource)) {
+  throw new Error("WorldView must visually emphasize the 功法玉简 highlight (node-highlight--manual) so the skill-manual node is obvious on the map.")
+}
+
 const skyRule = baseCss.match(/\.world-compact-header__sky\s*\{[^}]*\}/)
 if (!skyRule) {
   throw new Error('base.css must style .world-compact-header__sky.')

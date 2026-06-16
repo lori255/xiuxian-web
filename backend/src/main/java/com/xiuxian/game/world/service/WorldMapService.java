@@ -1751,6 +1751,7 @@ public class WorldMapService {
                 node.getDescription(),
                 resourceTags(node),
                 encounterTags(node),
+                nodeHighlights(node),
                 discoveryLevel,
                 exploreDepth,
                 maxDepth,
@@ -2156,6 +2157,27 @@ public class WorldMapService {
         }
         int count = dropRuleMapper.countEnabledRulesByOwnerAndChannel("MAP_NODE", node.getId(), "SKILL_MANUAL");
         return count > 0;
+    }
+
+    /**
+     * 地图节点「看点」标签：全部由节点真实能力派生，与探幽事件门控判定同源，
+     * 保证「地图显示什么 = 实际探幽能做什么」，不会像 archetypeLabel 那样与产出失同步。
+     * 采集/敌踪已由 resourceTags/encounterTags 覆盖，这里只补地图原先缺失的高价值看点（功法玉简优先）。
+     */
+    private List<String> nodeHighlights(MapNode node) {
+        List<String> highlights = new ArrayList<>();
+        if (hasSkillManualDrops(node)) {
+            highlights.add("功法玉简");   // 与 SEARCH 搜寻事件同一判定，认准此标签去探幽即可搜到功法
+        }
+        if (isSecretNode(node)) {
+            highlights.add("秘境");
+        } else if (isEnterableNode(node)) {
+            highlights.add("可入地点");
+        }
+        if (canBreakArray(node)) {
+            highlights.add("阵纹机关");
+        }
+        return highlights;
     }
 
     private boolean isEnterableNode(MapNode node) {
