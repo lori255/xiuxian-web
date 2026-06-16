@@ -1742,8 +1742,6 @@ public class WorldMapService {
                 node.getName(),
                 node.getNodeType(),
                 nodeTypeName(node.getNodeType()),
-                resolveArchetype(node).code(),
-                com.xiuxian.game.world.service.delve.DelveArchetypeLabels.labelOf(resolveArchetype(node).code()),
                 node.getContinentName(),
                 node.getZoneName(),
                 nodeRisk(node),

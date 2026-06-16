@@ -52,31 +52,6 @@ const routeWorldIntent = computed<WorldPageIntent | null>(() => {
 })
 const selectedNode = computed(() => world.value?.nodes.find((node) => node.id === selectedNodeId.value) || currentNode.value)
 
-// 产出原型说明:让玩家一眼明白"这张图适合刷什么、怎么刷"。
-const ARCHETYPE_HINTS: Record<string, string> = {
-  STEADY: '稳产管饱：低风险、量大稳定，缺基础材料就来这里，但当日重复探幽收益会明显递减。',
-  JACKPOT: '搏稀有：越深越险，多数层只有小额保底，但有低概率爆出稀有材料与大笔灵石；当日衰减平缓，适合搏一把。',
-  SET_COLLECT: '集碎片：稳定掉落残卷碎片，攒够即可兑换成套大件（功法/图纸/丹方），毕业后可转图。',
-  MILESTONE: '进度打卡：逐层产出克制，核心首通给一次性大奖与门票，重复价值低。',
-  DYNAMIC: '灵机波动：当日天象顺时整体产出抬升，看准好天再来收益最高。',
-}
-const archetypeHint = computed(() => ARCHETYPE_HINTS[selectedNode.value?.archetype || ''] || '')
-
-// 今日推荐:在当前可达(可前往或当前位置)的可探幽地标里,挑出原型各异的若干张,
-// 直接引导玩家"换图就是换刷法",对抗只盯着一张图反复刷。
-const recommendedNodes = computed(() => {
-  const nodes = world.value?.nodes || []
-  const candidates = nodes.filter((node) => (node.current || node.reachable) && !!node.archetypeLabel)
-  const seen = new Set<string>()
-  const picks: typeof candidates = []
-  for (const node of candidates) {
-    if (seen.has(node.archetype)) continue
-    seen.add(node.archetype)
-    picks.push(node)
-    if (picks.length >= 3) break
-  }
-  return picks
-})
 const continents = computed(() => ['全部', ...(world.value?.continents || [])])
 const zones = computed(() => {
   const nodes = world.value?.nodes || []
@@ -483,20 +458,6 @@ onBeforeUnmount(() => {
             <option v-for="zone in zones" :key="zone" :value="zone">{{ zone }}</option>
           </select>
         </label>
-        <div v-if="recommendedNodes.length > 1" class="node-map-toolbar__recommend">
-          <span class="text-label">今日推荐</span>
-          <button
-            v-for="node in recommendedNodes"
-            :key="`rec-${node.id}`"
-            type="button"
-            class="delve-recommend__chip"
-            :data-archetype="node.archetype"
-            :title="`${node.archetypeLabel} · ${node.name}`"
-            @click="selectedNodeId = node.id">
-            <strong>{{ node.archetypeLabel }}</strong>
-            <small>{{ node.name }}</small>
-          </button>
-        </div>
       </div>
 
       <div class="node-map-board" aria-label="世界地标">
@@ -524,7 +485,6 @@ onBeforeUnmount(() => {
                 <strong>{{ node.name }}</strong>
                 <small>
                   {{ node.nodeTypeName }} · 风险 {{ node.dangerLevel }}
-                  <em v-if="node.archetypeLabel" class="archetype-tag" :data-archetype="node.archetype">{{ node.archetypeLabel }}</em>
                 </small>
                 <small>灵气 {{ node.spiritDensity }} · {{ travelText(node) }}</small>
                 <small v-if="node.highlights && node.highlights.length" class="map-node-card__highlights">
@@ -551,7 +511,6 @@ onBeforeUnmount(() => {
           <small class="text-label">{{ selectedNodeContext }}</small>
         </div>
         <span v-if="selectedNode" class="tag">{{ selectedNode.nodeTypeName }}</span>
-        <span v-if="selectedNode?.archetypeLabel" class="tag archetype-tag" :data-archetype="selectedNode.archetype">{{ selectedNode.archetypeLabel }}</span>
       </header>
 
       <div v-if="selectedNode" class="node-summary-card">
@@ -574,7 +533,6 @@ onBeforeUnmount(() => {
           <span v-for="tag in selectedNode.encounterTags.slice(0, 2)" :key="`e-${tag}`" class="tag tag-warning">{{ tag }}</span>
           <span v-if="!selectedNode.highlights.length && !selectedNode.resourceTags.length && !selectedNode.encounterTags.length" class="text-label">暂无明确看点、资源或敌踪。</span>
         </div>
-        <p v-if="archetypeHint" class="node-archetype-hint">{{ archetypeHint }}</p>
         <button class="btn btn-small btn-ghost node-drops-trigger" type="button" @click="openNodeDrops(selectedNode)">
           <Sprout :size="14" />
           掉落物
@@ -700,22 +658,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.archetype-tag {
-  display: inline-block;
-  margin-left: 4px;
-  padding: 0 6px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-style: normal;
-  line-height: 1.6;
-  color: #fff;
-  background: #6b7280;
-}
-.archetype-tag[data-archetype='STEADY'] { background: #2f9e44; }
-.archetype-tag[data-archetype='JACKPOT'] { background: #e8590c; }
-.archetype-tag[data-archetype='SET_COLLECT'] { background: #1c7ed6; }
-.archetype-tag[data-archetype='MILESTONE'] { background: #7048e8; }
-.archetype-tag[data-archetype='DYNAMIC'] { background: #0ca678; }
 .map-node-card__highlights {
   display: flex;
   flex-wrap: wrap;
@@ -735,15 +677,6 @@ onBeforeUnmount(() => {
 .node-highlight--manual {
   background: #f08c00;
   font-weight: 600;
-}
-.node-archetype-hint {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-secondary, #555);
-  background: rgba(120, 120, 120, 0.08);
 }
 
 .node-drops-trigger {
@@ -802,31 +735,6 @@ onBeforeUnmount(() => {
 .node-drops__hint {
   margin-top: 10px;
 }
-
-.delve-recommend__chip {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 5px 9px;
-  border: 1px solid rgba(120, 120, 120, 0.25);
-  border-left: 3px solid #6b7280;
-  border-radius: 8px;
-  background: var(--surface, #fff);
-  cursor: pointer;
-}
-.delve-recommend__chip strong {
-  font-size: 12px;
-}
-.delve-recommend__chip small {
-  font-size: 11px;
-  color: var(--text-secondary, #666);
-}
-.delve-recommend__chip[data-archetype='STEADY'] { border-left-color: #2f9e44; }
-.delve-recommend__chip[data-archetype='JACKPOT'] { border-left-color: #e8590c; }
-.delve-recommend__chip[data-archetype='SET_COLLECT'] { border-left-color: #1c7ed6; }
-.delve-recommend__chip[data-archetype='MILESTONE'] { border-left-color: #7048e8; }
-.delve-recommend__chip[data-archetype='DYNAMIC'] { border-left-color: #0ca678; }
 
 .node-depth-bar {
   display: flex;

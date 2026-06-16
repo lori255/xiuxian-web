@@ -1631,8 +1631,6 @@ export interface MapNode {
   name: string
   nodeType: string
   nodeTypeName: string
-  archetype: string
-  archetypeLabel: string
   continentName: string
   zoneName: string
   dangerLevel: number
