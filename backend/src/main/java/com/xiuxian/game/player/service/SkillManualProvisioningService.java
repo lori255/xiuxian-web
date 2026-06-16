@@ -378,9 +378,7 @@ public class SkillManualProvisioningService {
             item.setQuantityMin(1);
             item.setQuantityMax(1);
             item.setWeight(worldDropWeight(skill));
-            // 境界界限=玉简境界：探幽掉落仅对本境界玩家生效，避免高境界玩家刷到低境界玉简的无效产出。
-            item.setRealmMin(realmRequired(skill));
-            item.setRealmMax(realmRequired(skill));
+            // 玉简掉落不按玩家境界设界限：境界区分由"玉简挂载在对应境界地图节点"实现（见 defaultWorldNodeCode/world_node_code 配置）。
             item.setPriority(0);
             item.setEnabled(1);
             dropRuleItemMapper.insert(item);
@@ -388,15 +386,6 @@ public class SkillManualProvisioningService {
             return;
         }
         boolean changed = false;
-        String realm = realmRequired(skill);
-        if (!Objects.equals(realm, existing.getRealmMin())) {
-            existing.setRealmMin(realm);
-            changed = true;
-        }
-        if (!Objects.equals(realm, existing.getRealmMax())) {
-            existing.setRealmMax(realm);
-            changed = true;
-        }
         if (!Objects.equals(manual.getId(), existing.getTargetId())) {
             existing.setTargetId(manual.getId());
             changed = true;
@@ -570,8 +559,11 @@ public class SkillManualProvisioningService {
     }
 
     private String defaultWorldNodeCode(Skill skill) {
+        // 玉简挂载在"对应境界地图"的探幽节点：玩家去某境界地图探幽即得该境界玉简（按地图境界区分）。
+        // 金丹/元婴此前误挂在筑基境界的 CORE_LIGHT_DAIS_NODE，现各归本境界 region 的 RUINS 节点。
         return switch (realmRequired(skill)) {
-            case "NASCHANT_SOUL", "GOLDEN_CORE" -> "CORE_LIGHT_DAIS_NODE";
+            case "NASCHANT_SOUL" -> "UNDERWORLD_ARCHIVE_NODE"; // 元婴境界 region 的遗墟节点
+            case "GOLDEN_CORE" -> "FALLEN_MAST_RUINS_NODE";    // 金丹境界 region 的遗墟节点
             case "FOUNDATION" -> "ANCIENT_RUINS_NODE";
             default -> "OUTER_SECT_HILL_NODE";
         };

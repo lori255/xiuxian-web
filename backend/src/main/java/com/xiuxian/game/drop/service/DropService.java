@@ -10,7 +10,6 @@ import com.xiuxian.game.drop.model.DropRollItemResult;
 import com.xiuxian.game.drop.model.DropRollResult;
 import com.xiuxian.game.drop.model.DropRuleMode;
 import com.xiuxian.game.drop.random.DropRandomSource;
-import com.xiuxian.game.realm.service.RealmService;
 import com.xiuxian.game.sky.service.SkyPhenomenonEffect;
 import com.xiuxian.game.sky.service.SkyPhenomenonService;
 import java.math.BigDecimal;
@@ -31,23 +30,17 @@ public class DropService {
     private final DropRuleItemMapper dropRuleItemMapper;
     private final DropRandomSource defaultRandomSource;
     private final SkyPhenomenonService skyPhenomenonService;
-    private final RealmService realmService;
 
     public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource) {
-        this(dropRuleMapper, dropRuleItemMapper, defaultRandomSource, null, null);
-    }
-
-    public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource, SkyPhenomenonService skyPhenomenonService) {
-        this(dropRuleMapper, dropRuleItemMapper, defaultRandomSource, skyPhenomenonService, null);
+        this(dropRuleMapper, dropRuleItemMapper, defaultRandomSource, null);
     }
 
     @Autowired
-    public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource, SkyPhenomenonService skyPhenomenonService, RealmService realmService) {
+    public DropService(DropRuleMapper dropRuleMapper, DropRuleItemMapper dropRuleItemMapper, DropRandomSource defaultRandomSource, SkyPhenomenonService skyPhenomenonService) {
         this.dropRuleMapper = dropRuleMapper;
         this.dropRuleItemMapper = dropRuleItemMapper;
         this.defaultRandomSource = defaultRandomSource;
         this.skyPhenomenonService = skyPhenomenonService;
-        this.realmService = realmService;
     }
 
     public DropRollResult roll(String ownerType, Long ownerId, DropRollContext context) {
@@ -77,7 +70,6 @@ public class DropService {
             }
             List<DropRuleItem> items = dropRuleItemMapper.selectEnabledItemsByRuleId(rule.getId()).stream()
                     .filter(this::enabled)
-                    .filter(item -> realmEligible(item, context))
                     .toList();
             if (items.isEmpty()) {
                 continue;
@@ -208,37 +200,6 @@ public class DropService {
     private int safeRollMax(DropRule rule) {
         int min = safeRollMin(rule);
         return rule.getRollCountMax() == null || rule.getRollCountMax() < min ? min : rule.getRollCountMax();
-    }
-
-    /**
-     * 境界资格过滤：当掉落项设置了 realm_min/realm_max 且上下文带玩家境界时，
-     * 仅当玩家境界序号 ∈ [realm_min, realm_max] 才有资格掉落。
-     *
-     * <p>用于让功法玉简只对"本境界"玩家掉落（避免金丹玩家探幽还刷到筑基玉简的无效产出）。
-     * 未设界限的掉落项（材料/装备等，realm_min/max 为空）一律不过滤，行为不变。
-     */
-    private boolean realmEligible(DropRuleItem item, DropRollContext context) {
-        if (item == null) {
-            return false;
-        }
-        String min = item.getRealmMin();
-        String max = item.getRealmMax();
-        boolean hasMin = min != null && !min.isBlank();
-        boolean hasMax = max != null && !max.isBlank();
-        if (!hasMin && !hasMax) {
-            return true; // 无境界界限 → 不按境界过滤
-        }
-        if (realmService == null || context == null || context.playerRealm() == null || context.playerRealm().isBlank()) {
-            return true; // 无境界轴或无玩家境界上下文 → 不过滤（防御，保持兼容）
-        }
-        int playerOrder = realmService.getRealmOrder(context.playerRealm());
-        if (hasMin && playerOrder < realmService.getRealmOrder(min)) {
-            return false;
-        }
-        if (hasMax && playerOrder > realmService.getRealmOrder(max)) {
-            return false;
-        }
-        return true;
     }
 
     private boolean enabled(DropRule rule) {

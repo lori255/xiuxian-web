@@ -267,52 +267,6 @@ class DropServiceTest {
         assertThat(result.empty()).isTrue();
     }
 
-    @Test
-    void realmBoundedDropsOnlyForMatchingPlayerRealm() {
-        DropRule rule = rule(101L, "MAP_NODE", 16001L, "ANY", "INDEPENDENT", "SKILL_MANUAL", 1, 1, 1);
-        DropRuleItem foundationManual = item(201L, 101L, "ITEM", 1001L, "SKILL_MANUAL_FOUNDATION", "1.000000", null, 1, 1, 1);
-        foundationManual.setRealmMin("FOUNDATION");
-        foundationManual.setRealmMax("FOUNDATION");
-        DropRuleItem goldenCoreManual = item(202L, 101L, "ITEM", 1002L, "SKILL_MANUAL_GOLDEN_CORE", "1.000000", null, 1, 1, 1);
-        goldenCoreManual.setRealmMin("GOLDEN_CORE");
-        goldenCoreManual.setRealmMax("GOLDEN_CORE");
-
-        DropService service = realmAwareService(List.of(rule), Map.of(101L, List.of(foundationManual, goldenCoreManual)));
-
-        // 金丹玩家：只应掉落金丹玉简，筑基玉简被境界过滤。
-        DropRollResult goldenResult = service.roll("MAP_NODE", 16001L,
-                new DropRollContext(1L, "GOLDEN_CORE", "SKILL_MANUAL", random()));
-        assertThat(goldenResult.rewards()).extracting(DropRollItemResult::targetCode)
-                .containsExactly("SKILL_MANUAL_GOLDEN_CORE");
-
-        // 筑基玩家：只应掉落筑基玉简。
-        DropRollResult foundationResult = service.roll("MAP_NODE", 16001L,
-                new DropRollContext(2L, "FOUNDATION", "SKILL_MANUAL", random()));
-        assertThat(foundationResult.rewards()).extracting(DropRollItemResult::targetCode)
-                .containsExactly("SKILL_MANUAL_FOUNDATION");
-    }
-
-    @Test
-    void unboundedDropsIgnoreRealmFilter() {
-        DropRule rule = rule(101L, "MAP_NODE", 16001L, "ANY", "INDEPENDENT", "GATHER", 1, 1, 1);
-        // 无 realm_min/max 的普通材料：任何境界玩家都应掉落（材料/装备不受境界门控）。
-        DropRuleItem material = item(201L, 101L, "ITEM", 6003L, "SPIRIT_HERB", "1.000000", null, 1, 1, 1);
-        DropService service = realmAwareService(List.of(rule), Map.of(101L, List.of(material)));
-
-        DropRollResult result = service.roll("MAP_NODE", 16001L,
-                new DropRollContext(1L, "GOLDEN_CORE", "GATHER", random()));
-        assertThat(result.rewards()).extracting(DropRollItemResult::targetCode).containsExactly("SPIRIT_HERB");
-    }
-
-    private DropService realmAwareService(List<DropRule> rules, Map<Long, List<DropRuleItem>> items) {
-        com.xiuxian.game.realm.service.RealmService realmService =
-                org.mockito.Mockito.mock(com.xiuxian.game.realm.service.RealmService.class);
-        org.mockito.Mockito.when(realmService.getRealmOrder("QI_REFINING")).thenReturn(0);
-        org.mockito.Mockito.when(realmService.getRealmOrder("FOUNDATION")).thenReturn(1);
-        org.mockito.Mockito.when(realmService.getRealmOrder("GOLDEN_CORE")).thenReturn(2);
-        return new DropService(dropRuleMapper(rules), dropRuleItemMapper(items), null, null, realmService);
-    }
-
     private DropService service(List<DropRule> rules, Map<Long, List<DropRuleItem>> items, DropRandomSource randomSource) {
         return new DropService(dropRuleMapper(rules), dropRuleItemMapper(items), randomSource);
     }
