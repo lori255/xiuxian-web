@@ -378,6 +378,9 @@ public class SkillManualProvisioningService {
             item.setQuantityMin(1);
             item.setQuantityMax(1);
             item.setWeight(worldDropWeight(skill));
+            // 境界界限=玉简境界：探幽掉落仅对本境界玩家生效，避免高境界玩家刷到低境界玉简的无效产出。
+            item.setRealmMin(realmRequired(skill));
+            item.setRealmMax(realmRequired(skill));
             item.setPriority(0);
             item.setEnabled(1);
             dropRuleItemMapper.insert(item);
@@ -385,6 +388,15 @@ public class SkillManualProvisioningService {
             return;
         }
         boolean changed = false;
+        String realm = realmRequired(skill);
+        if (!Objects.equals(realm, existing.getRealmMin())) {
+            existing.setRealmMin(realm);
+            changed = true;
+        }
+        if (!Objects.equals(realm, existing.getRealmMax())) {
+            existing.setRealmMax(realm);
+            changed = true;
+        }
         if (!Objects.equals(manual.getId(), existing.getTargetId())) {
             existing.setTargetId(manual.getId());
             changed = true;

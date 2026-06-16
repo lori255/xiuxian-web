@@ -36,17 +36,30 @@ public class MapNodeDropRewardService {
     private final DropService dropService;
     private final DropRewardAdapter dropRewardAdapter;
     private final RewardGrantExecutor rewardGrantExecutor;
+    private final com.xiuxian.game.player.service.PlayerService playerService;
 
     public MapNodeDropRewardService(
             DropRuleMapper dropRuleMapper,
             DropService dropService,
             DropRewardAdapter dropRewardAdapter,
-            RewardGrantExecutor rewardGrantExecutor
+            RewardGrantExecutor rewardGrantExecutor,
+            com.xiuxian.game.player.service.PlayerService playerService
     ) {
         this.dropRuleMapper = dropRuleMapper;
         this.dropService = dropService;
         this.dropRewardAdapter = dropRewardAdapter;
         this.rewardGrantExecutor = rewardGrantExecutor;
+        this.playerService = playerService;
+    }
+
+    /** 安全取玩家当前境界（用于掉落境界过滤）；玩家缺失时返回 null（退化为不过滤）。 */
+    private String playerRealm(Long playerId) {
+        try {
+            com.xiuxian.game.player.entity.Player player = playerService.requirePlayer(playerId);
+            return player == null ? null : player.getRealm();
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     public MapNodeDropRewardResult grantWithDropRules(
@@ -70,7 +83,7 @@ public class MapNodeDropRewardService {
         DropRollResult rollResult = dropService.roll(
                 OWNER_TYPE_MAP_NODE,
                 node.getId(),
-                new DropRollContext(playerId, null, normalizedChannel, null)
+                new DropRollContext(playerId, playerRealm(playerId), normalizedChannel, null)
         );
         List<RewardGrantTargetCommand> targets = new ArrayList<>();
         if (baseExp > 0) {
@@ -116,7 +129,7 @@ public class MapNodeDropRewardService {
         DropRollResult rollResult = dropService.roll(
                 OWNER_TYPE_MAP_NODE,
                 node.getId(),
-                new DropRollContext(playerId, null, normalizedChannel, null)
+                new DropRollContext(playerId, playerRealm(playerId), normalizedChannel, null)
         );
         long exp = Math.max(0, baseExp);
         long spiritStone = 0;

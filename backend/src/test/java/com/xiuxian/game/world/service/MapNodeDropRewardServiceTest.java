@@ -42,7 +42,8 @@ class MapNodeDropRewardServiceTest {
                 dropRuleMapper,
                 dropService,
                 new DropRewardAdapter(),
-                rewardGrantExecutor
+                rewardGrantExecutor,
+                mock(com.xiuxian.game.player.service.PlayerService.class)
         );
     }
 
